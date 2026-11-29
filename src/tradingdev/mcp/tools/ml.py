@@ -341,8 +341,8 @@ def register(
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Page saved pointwise-series artifacts, or their rows by artifact_id.
 
-        For candidate IDs use rank_candidates with a signal metric, even without
-        saved series. Analyze selected IDs with analyze_parameter_plateau.
+        Use series IDs with compare_signal_series. For analyze_parameter_plateau,
+        get candidate IDs via rank_candidates (signal metric, no series needed).
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,

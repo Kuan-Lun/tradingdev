@@ -23,9 +23,9 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 
 **從權益推導報酬。** 第一期以本金為期初值，後續以相鄰保存列計算。某列權益為空或非有限時，
 該期與下一期均缺值；淨值從正數降為零時該期為 −100%，下一期無法以零為分母。如果某時間戳
-根本沒有保存列，相鄰列推導的報酬可能跨過缺少的時間。有 `returns` 的來源直接採用其保存值。
+根本沒有保存列，相鄰列推導的報酬可能跨過缺少的時間。缺少整條報酬序列時，推導會使用有限且非零的前期權益作分母，包含負權益。標準績效計算可能因非正本金而停算報酬，因此配對得到的推導值不能視為當時已保存的績效指標。有 `returns` 的來源直接採用其保存值。
 同一次比較對同一 run 的選擇共用一次歷史載入。[服務的 _run_identity](../src/tradingdev/app/paired_comparison_service.py)
-綁定所選 scope 的績效、觀察、參數及 run 識別資訊，不涵蓋整個工作區或所有研究證據。
+綁定所選 scope 的績效、觀察、參數及 run 識別資訊，指標定義目錄與用於樣本外標記的研究證據另行保存，無法僅憑此雜湊確認兩者相同。
 
 **零成本原始價格。** `list_artifacts(artifact_type="raw_price_series")` 可查已登錄的價格檔。
 檔案解析後的路徑須在 workspace 內。服務核對同一份檔案位元組的 SHA-256 後解析 JSON；
@@ -36,15 +36,16 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 第一天從檔案第一筆價格算到該日最後一筆；整份只有一筆價格時得到一個零報酬，
 若來源相容且得到一筆共同有效觀察，回報 `insufficient_observations`。後續相對上一個有觀察的日收盤，報酬可能跨日曆缺口。
 服務先載入 run，該步失敗會保留歷史來源錯誤。登錄、檔案或價格內容不符時回報 `zero_cost_prices_unavailable`。
-價格時間戳接受全有時區或全無時區（按 UTC），拒絕混用及純數字時間。目前 MCP 使用預先登錄的價格檔，沒有從行情快取建立或登錄這種檔案的工具。
+整合程式可使用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 登錄工作區內的價格檔與其 SHA-256。價格時間戳接受全有時區或全無時區（按 UTC），拒絕混用及純數字時間。目前 MCP 使用預先登錄的價格檔，沒有從行情快取建立或登錄這種檔案的工具。
 
 **可配對的定義。** run 可與 run、產品基準或零成本基準配對。兩個產品基準可互比，
 兩個零成本基準也可互比；產品基準與零成本基準不能直接配對。run 與產品基準的組合
 （包含同類互比）按各自所屬 run scope 比對 `init_cash`、`periods_per_year` 與 `risk_free_rate`。
 產品基準的 `capital_basis` 沿用基準自己的設定。有初始本金時為 `run_init_cash`，
 沒有本金的 volume scope 則使用單位本金 1（`normalized_unit`）；仍可在相容的基準間比較報酬。
-含零成本價格的組合不比本金設定。配對不要求標的、成交成本、完整涵蓋期間相同，
+含零成本價格的組合不比對上述三項設定。配對不要求標的、成交成本、完整涵蓋期間相同，
 計算的共同樣本平均差，與標準報告要求完整基準涵蓋的超額報酬有不同用途。
+對齊只核對報酬的時間戳。例如基準缺少週二價格，週三的報酬可能從週一收盤算起，而同一列策略報酬只涵蓋週二到週三。解讀差額時，應一併查看原始價格涵蓋期間。
 
 訊號只能配對同一欄位。雙方預測期 `horizon` 須為至少 1 的整數，評估視窗 `window` 須為至少
 2 的整數。除 `candidate` 外，保存的所有評估設定均須一致，包括已保存的分位數量及 IC 方法。
@@ -96,7 +97,7 @@ paired stationary bootstrap，省略區塊長度時以差額的 jackknife 估計
   `source_qualification_unknown`。p 值由線性插值的百分位區間邊界反解。
   這些條件無法保證任意報酬過程的名目涵蓋率或消除多重搜尋偏誤。
 - **樣本外資格**由整對來源的 `claim_scope` 表示。只有兩側選取的 run scope 都是 test
-  且具保存研究證據，才標示 `verified_out_of_sample`。訊號、基準及不可用結果皆為
+  且具保存研究證據，才標示 `verified_out_of_sample`。此標記核對的是已保存的測試範圍與證據，無法確認研究者曾否用同一期間選參或進行其他研究。訊號、基準及不可用結果皆為
   `in_sample_or_unknown`。通過推論的來源檢查不會自行取得樣本外資格。不同 dataset 或
   model ID、未訓練模型都不能證明未調參。
 
@@ -119,16 +120,13 @@ MCP 的 `compare_saved_series` 會在解析巢狀選擇器時拒絕缺少必要�
 都是 `null`。兩份成果以各自內容的 SHA-256 登錄，存於 `paired_comparisons/`，
 檔名使用雜湊前 16 碼。相同內容可重用，舊報告不被覆寫。兩份都保留方法版本、來源、統計設定、
 資格與限制，以及完整有效遮罩、全部排除座標與有進行日曆稽核時的缺少座標。
-出版衍生比較不會替原始訊號資料增加清理保護。
+檔案未內嵌完整共同時間戳索引與每對原始數值。要逐筆重建，須保留兩側原始資料；出版衍生比較不會替原始訊號資料增加清理保護。
 
-服務先檢查兩個目標是否衝突，再依序寫入、登錄 Markdown 與 HTML。每個檔案的寫入和登錄
+首次出版需要工作區檔案系統支援硬連結；缺乏支援時可取得比較數值，但要求出版會回報操作錯誤。服務先檢查兩個目標是否衝突，再依序寫入、登錄 Markdown 與 HTML。每個檔案的寫入和登錄
 是兩個步驟：若登錄失敗，磁碟可能留有尚未登錄的 Markdown 或 HTML；若 HTML 失敗，
 用 `list_artifacts` 按 `artifact_type="paired_comparison"` 或 `"paired_comparison_html"` 找已登錄的檔案，勿傳來源 `run_id`（兩類皆獨立登錄）。整體出版失敗會回報操作錯誤。
 
-`artifact` 與 `html_artifact` 各含 ID 與內容雜湊。同機可開啟已登錄檔案；遠端客戶端
-用 `get_artifact` 依[文字成果分頁契約](run_artifacts.md#reading-artifact-text)逐頁取得。
-每頁傳同一 `artifact_id`、`include_content=true` 及出版的 `expected_sha256`，
-以 `content_page.next_offset` 續讀到 `null`，按序重組原文，以 UTF-8 保存並核對最終位元組的 SHA-256。
+`artifact` 與 `html_artifact` 各含 ID 與內容雜湊。同機可用 `get_artifact(artifact_id)` 取得登錄路徑後開啟。能保存並分享檔案的遠端客戶端依[文字成果分頁契約](run_artifacts.md#reading-artifact-text)取得經核對的副本，使用者無法取得檔案時須明示。
 兩種配對檔案均不在[簽署 HTTP 下載](run_artifacts.md#reading-artifact-delivery)的允許類型內。
 完整績效報告與研究筆記需另有要求。筆記可摘要配對分析；兩種配對檔案不屬於[研究筆記](reports.md#research-notebooks-and-archives)可附加的報告類型。
 

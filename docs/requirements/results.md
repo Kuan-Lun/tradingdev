@@ -76,9 +76,9 @@
 
 - **需求**：使用者可選兩側已保存且驗證過的序列（驗證行為見配對比較契約），在比較可用時取得同時間觀察的差額與不確定性；明確要求且結果可用時另可出版可離線閱讀的 Markdown 與自含 HTML 分析成果。產生完整績效報告或保存研究筆記須另有使用者要求。比較請求不得啟動回測、訓練、下載或重新 predict；不可用結果須回報原因。
 - **驗收**：可選兩側已保存且核驗通過的序列，依共同 UTC 時間戳上兩側都有限的觀察計算 A 平均值減 B 平均值及其不確定性。明確要求且結果可用時交付兩份可開啟的 Markdown／HTML。無法直接開啟伺服器路徑時由具備能力的客戶端取得並核對完整副本，無法交付時明示限制。不可用時回報原因且不出版；出版失敗是操作錯誤，
-已登錄的成果可查詢，先寫入但登錄失敗的檔案可能只留在工作區。比較不得啟動回測、訓練、下載或重新 predict。兩側須有可核實且相同的取樣頻率。描述與推論資格分開，推論須有精確 UTC 日頻或小時頻的完整日曆、暖身期後沒有無效配對，且兩側來源可識別；描述模式的 p 值不承載顯著性結論；推論區間不保證名目涵蓋率或多比較校正。評估方式相同時可比較不同候選訊號的同類資訊係數或保存的前瞻報酬。資訊係數不與報酬混檢，已保存的前瞻報酬不冒充成交績效，零成本價格基準只在有核驗過的原始價格 artifact 時提供。差異原因與操作錯誤分開。時間戳處理、配對、排除、來源資格、回覆界線與成果格式的完整語意以[配對比較契約](../paired_comparison.md)為準。
+已登錄的成果可查詢，先寫入但登錄失敗的檔案可能只留在工作區。比較不得啟動回測、訓練、下載或重新 predict。兩側須有可核實且相同的取樣頻率。描述與推論資格分開，推論須有精確 UTC 日頻或小時頻的完整日曆、暖身期後沒有無效配對，且兩側均有契約要求的來源標記；描述模式的 p 值不承載顯著性結論；推論區間不保證名目涵蓋率或多比較校正。評估方式相同時可比較不同候選訊號的同類資訊係數或保存的前瞻報酬。資訊係數不與報酬混檢，已保存的前瞻報酬不冒充成交績效，零成本價格基準只在有核驗過的原始價格 artifact 時提供。差異原因與操作錯誤分開。時間戳處理、配對、排除、來源資格、回覆界線與成果格式的完整語意以[配對比較契約](../paired_comparison.md)為準。
 - **契約**：[保存序列配對比較](../paired_comparison.md)（對齊、cadence、來源資格與成果）、[逐點評估序列](../ml_research.md#saved-pointwise-evaluation-series)、[產物註冊](../run_artifacts.md#artifact-references)。
-- **驗證**：[純對齊](../../tests/domain/statistics/test_statistics_alignment.py)、[服務](../../tests/app/test_paired_comparison.py)、[出版失敗邊界](../../tests/app/test_paired_comparison_edges.py)、[MCP 契約及兩份成果的分頁副本](../../tests/mcp/test_paired_comparison_contracts.py)。[同機交付與訊號比較的自然需求測試](../../tests/e2e/test_llm_paired_comparison.py) 須另啟模型測試。
+- **驗證**：[純對齊](../../tests/domain/statistics/test_statistics_alignment.py)、[服務](../../tests/app/test_paired_comparison.py)、[出版失敗邊界](../../tests/app/test_paired_comparison_edges.py)、[MCP 契約及兩份成果的分頁副本](../../tests/mcp/test_paired_comparison_contracts.py)。[同機交付與訊號比較的自然需求測試](../../tests/e2e/test_llm_paired_comparison.py) 須另啟模型測試。另以無法分享檔案的遠端客戶端驗收交付失敗時的限制說明。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 
