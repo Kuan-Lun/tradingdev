@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path  # noqa: TC003
@@ -549,6 +550,7 @@ def test_inference_requires_complete_calendar_but_description_does_not(
 
 def test_artifact_is_reusable_and_does_not_change_old_content(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
@@ -556,6 +558,18 @@ def test_artifact_is_reusable_and_does_not_change_old_content(
     arguments = (
         {"kind": "run", "run_id": "run-a"},
         {"kind": "run", "run_id": "run-b"},
+    )
+    # Exercise the Windows text-mode default on every test host.
+    from tempfile import NamedTemporaryFile
+
+    def windows_default_newlines(*args: Any, **kwargs: Any) -> Any:
+        if "b" not in kwargs.get("mode", "w+b"):
+            kwargs.setdefault("newline", "\r\n")
+        return NamedTemporaryFile(*args, **kwargs)
+
+    monkeypatch.setattr(
+        "tradingdev.app.paired_comparison_service.NamedTemporaryFile",
+        windows_default_newlines,
     )
     first = comparison.compare(*arguments, save_artifact=True)
     PairedComparisonResponse.model_validate(first)
@@ -599,7 +613,12 @@ def test_artifact_is_reusable_and_does_not_change_old_content(
     ):
         registered = store.get_artifact(registered_id)
         assert registered is not None
-        assert registered["sha256"] == record["sha256"]
+        content = Path(registered["path"]).read_bytes()
+        assert (
+            hashlib.sha256(content).hexdigest()
+            == record["sha256"]
+            == registered["sha256"]
+        )
 
 
 def test_verified_raw_price_artifact_enables_zero_cost_benchmark(

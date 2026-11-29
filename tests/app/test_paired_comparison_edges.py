@@ -607,7 +607,7 @@ def test_artifact_conflict_paths(
 ) -> None:
     from tradingdev.adapters.storage.filesystem import sha256_text
 
-    document = "hello"
+    document = "hello\nworld\n"
     kwargs: dict[str, Any] = {
         "document": document,
         "prefix": "paired-comparison-test",
@@ -628,10 +628,10 @@ def test_artifact_conflict_paths(
         / "paired_comparisons"
         / f"{text_digest(document)[:16]}.md"
     )
-    conflict_path.write_text("changed", encoding="utf-8")
+    conflict_path.write_bytes(document.replace("\n", "\r\n").encode("utf-8"))
     with pytest.raises(ValueError, match="existing comparison artifact differs"):
         service._publish_text({}, **kwargs)
-    conflict_path.write_text(document, encoding="utf-8")
+    conflict_path.write_bytes(document.encode("utf-8"))
 
     digest = sha256_text(document)
     service._store.create_artifact(
@@ -987,3 +987,47 @@ def test_artifact_symlink_and_link_race(
         payload={"mode": "descriptive", "claim_scope": "x", "status": "available"},
     )
     assert result["artifact_id"].startswith("paired-comparison-race:")
+
+
+def test_competing_artifact_bytes_and_failed_staging_are_never_registered(
+    service: PairedComparisonService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tradingdev.adapters.storage.filesystem import sha256_text
+
+    document = "results\n"
+    suffix = sha256_text(document)[:16]
+    destination = service._workspace.root / "paired_comparisons" / f"{suffix}.md"
+    destination.parent.mkdir()
+    reference = f"paired-comparison:{suffix}"
+    kwargs: dict[str, Any] = {
+        "document": document,
+        "prefix": "paired-comparison",
+        "suffix": ".md",
+        "artifact_type": ARTIFACT_TYPE,
+        "media_type": "text/markdown",
+        "payload": {"mode": "descriptive", "claim_scope": "x", "status": "available"},
+    }
+    exists = Path.exists
+
+    def publish_after_probe(path: Path) -> bool:
+        found = exists(path)
+        if path == destination and not found:
+            destination.write_bytes(b"results\r\n")
+        return found
+
+    with monkeypatch.context() as race:
+        race.setattr(Path, "exists", publish_after_probe)
+        with pytest.raises(ValueError, match="existing comparison artifact differs"):
+            service._publish_text({}, **kwargs)
+    assert destination.read_bytes() == b"results\r\n"
+    assert service._store.get_artifact(reference) is None
+    destination.unlink()
+
+    def fail_fsync(fd: int) -> None:
+        raise OSError("fsync failed")
+
+    monkeypatch.setattr("tradingdev.app.paired_comparison_service.os.fsync", fail_fsync)
+    with pytest.raises(OSError, match="fsync failed"):
+        service._publish_text({}, **kwargs)
+    assert list(destination.parent.iterdir()) == []
+    assert service._store.get_artifact(reference) is None

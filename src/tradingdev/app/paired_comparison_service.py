@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_text
+from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.paired_comparison import (
     MAX_EXCLUDED_IN_RESPONSE,
@@ -853,14 +853,13 @@ class PairedComparisonService:
     def _check_publication_target(
         self, document: str, prefix: str, suffix: str
     ) -> None:
-        digest = sha256_text(document)
+        content = document.encode("utf-8")
+        digest = hashlib.sha256(content).hexdigest()
         artifact_id = f"{prefix}:{digest[:16]}"
         path = self._workspace.root / "paired_comparisons" / f"{digest[:16]}{suffix}"
         if path.is_symlink() or not path.resolve().is_relative_to(self._workspace.root):
             raise ValueError("comparison artifact path leaves the workspace")
-        if path.exists() and (
-            not path.is_file() or path.read_text(encoding="utf-8") != document
-        ):
+        if path.exists() and (not path.is_file() or path.read_bytes() != content):
             raise ValueError("existing comparison artifact differs")
         existing = self._store.get_artifact(artifact_id)
         if existing is not None and (
@@ -879,31 +878,36 @@ class PairedComparisonService:
         media_type: Literal["text/markdown", "text/html"],
         payload: dict[str, Any],
     ) -> dict[str, Any]:
-        digest = sha256_text(document)
+        content = document.encode("utf-8")
+        digest = hashlib.sha256(content).hexdigest()
         artifact_id = f"{prefix}:{digest[:16]}"
         path = self._workspace.root / "paired_comparisons" / f"{digest[:16]}{suffix}"
         if path.is_symlink() or not path.resolve().is_relative_to(self._workspace.root):
             raise ValueError("comparison artifact path leaves the workspace")
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists() and (
-            not path.is_file() or path.read_text(encoding="utf-8") != document
-        ):
-            raise ValueError("existing comparison artifact differs")
-        if not path.exists():
-            with NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=path.parent, delete=False
-            ) as stream:
-                temporary = Path(stream.name)
-                stream.write(document)
-                stream.flush()
-                os.fsync(stream.fileno())
+        if path.exists():
+            if not path.is_file() or path.read_bytes() != content:
+                raise ValueError("existing comparison artifact differs")
+        else:
+            temporary: Path | None = None
             try:
-                os.link(temporary, path)
-            except FileExistsError:
-                if path.read_text(encoding="utf-8") != document:
-                    raise ValueError("existing comparison artifact differs") from None
+                with NamedTemporaryFile(
+                    mode="wb", dir=path.parent, delete=False
+                ) as stream:
+                    temporary = Path(stream.name)
+                    stream.write(content)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                try:
+                    os.link(temporary, path)
+                except FileExistsError:
+                    if path.is_symlink() or path.read_bytes() != content:
+                        raise ValueError(
+                            "existing comparison artifact differs"
+                        ) from None
             finally:
-                temporary.unlink(missing_ok=True)
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
         existing = self._store.get_artifact(artifact_id)
         if existing is not None and (
             existing.get("path") != str(path) or existing.get("sha256") != digest
