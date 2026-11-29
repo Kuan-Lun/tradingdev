@@ -782,6 +782,10 @@ substitute the evaluation dataset for a missing training one.
 
 #### Saved pointwise evaluation series
 
+Use `compare_signal_series` with two saved evaluation artifact IDs to compare the
+same IC or forward-return column under matching evaluation settings. See the
+[paired comparison contract](paired_comparison.md) for eligibility and audit delivery.
+
 A recorded evaluation also publishes a separate versioned artifact under
 `ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. `series.parquet`
 holds one row per scored dataset row with its zero-based `source_row`, UTC

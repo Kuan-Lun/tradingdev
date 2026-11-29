@@ -355,8 +355,8 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | `domain/statistics/plateau.py` | `trials_from_metrics` 將全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；獨立計算，不讀取 jobs／runs。`app/plateau_sources.py` 從完整保存集合核驗來源，`app/plateau_service.py` 共用計算與固定 artifact，MCP 提供分析及續讀；來源、缺值、容量與交付見[參數平臺契約](docs/parameter_plateau.md) |
 | `domain/statistics/comparison.py` | 對齊呼叫端提供的報酬序列，以 stationary bootstrap 提供配對統計量差值推論與各序列統計量的個別區間；公開入口為 `align_returns`、`difference_interval`、`difference_interval_outcome`、`interval_table` 與 `interval_table_outcome`。各入口的回傳契約、不可用結果、區塊長度、輸入邊界與解讀限制見 `domain/statistics/comparison.py` 的模組與函式 docstring。模組本身仍不讀取 runs；配對比較 service 負責接入保存序列 |
 | `domain/statistics/benchmark.py` | 由呼叫端提供的價格序列產生買進持有報酬並對其做策略迴歸比較；公開入口為 `buy_and_hold_returns` 與 `compare_to_benchmark`，結果欄位型別為 `BenchmarkComparison`。屬研究用序列分析，與 `domain/benchmark.py` 的產品基準分屬不同職責。欄位定義、與產品基準的數值差異及解讀限制見 `domain/statistics/benchmark.py` 的模組與函式 docstring。模組本身不讀取保存資料；零成本基準只有在 service 找到核驗過的原始價格 artifact 時才會呼叫 |
-| `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只有日頻／小時頻能取得推論資格，不規則 cadence 標為 unsupported。不填值，只提供 cadence／缺口證據；推論模式的拒絕由 paired_comparison_service 決定，描述模式保留缺口稽核 |
-| `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
+| `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只對宣告的日頻／小時頻稽核日曆，格點不完整仍保留該 cadence 並回報 `cadence_complete=false`，其他頻率的日曆標為 `unsupported`。服務另核對兩側頻率並決定描述與推論資格 |
+| `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式。結果可用且使用者要求保存時，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
 | `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 
@@ -476,7 +476,8 @@ StrictMCPServer 拒絕未知頂層參數，application DTO 驗證回覆；動態
 明確 JSON 邊界。客戶端按 `tools/list` 的 `outputSchema` 讀取 `structuredContent`：
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 
-預期應用失敗有穩定 code／diagnostics；參數錯誤、未預期例外與無效回覆使用 MCP error。
+預期應用失敗有穩定 code／diagnostics。輸入 schema 驗證失敗、未預期例外與無效回覆使用 MCP error。
+例如[配對比較](docs/paired_comparison.md)會區分選擇器輸入錯誤、應用層拒絕的比較選項或出版失敗，以及資料不足的正常回覆。
 `isError` 不能單獨判斷應用是否成功；未預期內部原因留在 server 日誌。
 可成長的探索清單以 Page 回傳摘要，詳細內容另查；分頁不提供跨寫入的一致快照。
 欄位與排序見[探索分頁](docs/run_artifacts.md#discovery-pages)。

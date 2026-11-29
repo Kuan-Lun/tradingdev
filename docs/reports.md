@@ -71,8 +71,9 @@ scope-mismatched artifact raises an error so the report is not published, even
 when leaderboard metrics remain readable. Protection is not
 rolled back if a later artifact check or publication fails, so a failed request
 can leave some or all cited series protected without a published report.
-Generating a report does protect the artifacts it cites; MCP tools otherwise
-expose only discovery, row paging and export. Default cleanup protection,
+Generating a standard report protects the evaluation artifacts it cites. MCP also offers
+discovery, row paging and export. A [paired comparison](paired_comparison.md) reads
+saved series and can publish its own analysis without adding protection to its sources. Default cleanup protection,
 explicit protected sets, partial cleanup and lock behavior are in the
 [series lifecycle](ml_research.md#saved-pointwise-evaluation-series).
 
