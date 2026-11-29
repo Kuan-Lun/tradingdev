@@ -20,6 +20,10 @@
 | `benchmark`，`benchmark_mode="zero_cost"` | `run_id`、`price_artifact_id`（`scope` 被忽略） | 服務先成功載入該 run 並影響其適用的保存完整性檢查，再讀註冊且 SHA-256 核對通過的 `raw_price_series` artifact，用 `buy_and_hold_returns` 產生零成本報酬；比較整份已保存的原始價格序列，不依 run 的期間裁切。selector 仍要求 `run_id` 以確認保存 snapshot 存在，但回傳的來源身分只標明價格 artifact，不含 `run_id` 與 `scope`。此來源固定以日頻 （`frequency="daily"`、`cadence="1d"`）處理，與其他 cadence 的序列配對會被拒絕。若無此 artifact 則回報 `zero_cost_prices_unavailable`，不下載也不新增保存流程。比較不會下載或建立價格資料；使用前須已有已註冊並核驗過的 artifact，檔案 JSON 需有嚴格遞增的 `timestamps`、有限且為正數的 `closes` 與非空 `source`，本文定義其讀取契約 |
 | `signal` | `artifact_id`、`column` | 先用 `get_evaluation_series_page` 探索已保存序列；發現與驗證限制見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。此來源是已保存的 pointwise evaluation series；`pearson_ic`／`spearman_ic` 是資訊係數，`realized_return` 是保存的 forward return，二者不得互換或與成交報酬混檢 |
 
+零成本價格基準依 UTC 日收盤價計算，第一天的期初價格取自第一筆保存價格。
+只有一筆有效收盤價時，該日的報酬為零。即使另一側有共同觀察，單一配對仍回報
+`insufficient_observations`。
+
 兩側必須使用**相容定義與同頻率**；設定檢查依來源類型而定。成本相對的成交報酬可與已保存的
 產品基準相比，也可與核驗過的原始價格零成本報酬相比。每側來源的 `cost_basis` 區分
 已含成交成本的 run、產品基準、零成本價格、保存的前瞻報酬及不適用成本的 IC。

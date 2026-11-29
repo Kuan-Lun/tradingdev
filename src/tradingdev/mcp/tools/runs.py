@@ -247,21 +247,22 @@ def register(
         confidence: float = 0.95,
         save_artifact: bool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved mean returns or IC (A minus B) on shared UTC timestamps.
+        """Compare saved mean returns or IC, A minus B. No reruns or downloads.
 
-        Select run_id and optional scope for a run or product benchmark. Set
-        benchmark_mode explicitly; zero_cost requires a verified raw price
-        artifact. Signals require artifact_id, column and matching evaluation
-        settings. Require equal known frequencies and 20 jointly valid pairs.
-        Descriptive p is non-inferential. Inference requires a complete daily
-        or hourly calendar and recorded producers. Read qualification and
-        limitations before interpreting results. Only two test run scopes with saved
-        research evidence qualify as verified_out_of_sample. Signals and benchmarks
-        never qualify. Instruments and fees may differ. No reruns or downloads.
-        Use reps 100..10000, seed >= 0, block_size >= 1 (omit for automatic),
-        and 0 < confidence < 1. On request, save_artifact publishes Markdown
-        and offline HTML with the full audit. Read each via get_artifact using
-        its artifact_id and expected_sha256.
+        Runs/product benchmarks: run_id, optional scope; match init_cash,
+        periods_per_year and risk_free_rate. Instruments and fees may differ.
+        Set benchmark_mode explicitly; zero_cost requires a verified raw price
+        artifact and is exempt from capital-setting checks. For signals see
+        compare_signal_series. Require equal known frequencies and 20 valid
+        UTC pairs. No filling: report one-sided dates, leading warm-up and
+        interior gaps. Descriptive p has no significance interpretation.
+        Inference needs a complete exact UTC daily/hourly grid, no interior
+        invalid pairs and two known producers. Only two saved test run scopes
+        with research evidence qualify as verified_out_of_sample.
+        reps 100..10000, seed >= 0, block_size >= 1 (omit for automatic),
+        0 < confidence < 1. On request save_artifact publishes Markdown and
+        offline HTML with full audit; get_artifact takes artifact_id and
+        expected_sha256. Read qualification and limitations with the result.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 

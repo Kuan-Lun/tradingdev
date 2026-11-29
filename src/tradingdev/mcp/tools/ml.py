@@ -407,16 +407,16 @@ def register(
         confidence: float = 0.95,
         save_artifact: bool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved pointwise series using the compare_saved_series contract.
+        """Compare two saved signal artifacts under the compare_saved_series rules.
 
-        Match the IC or realized_return column, frequency and evaluation
-        settings. Candidates may differ.
-        realized_return is a forward return without trading costs. Warm-up
-        stays at its timestamps; 20 jointly valid pairs are required. Different
-        dataset IDs do not establish holdout. Signal pairs always have
-        claim_scope=in_sample_or_unknown. Read qualification and limitations.
-        save_artifact publishes Markdown and offline HTML with the full audit
-        for available comparisons. Read each with get_artifact by ID and hash.
+        Select the same Pearson IC, Spearman IC or realized_return column.
+        Match verified frequency and all saved evaluation settings except
+        candidate (model, method, parameters). Require integer horizon >= 1
+        and window >= 2 on both sides. realized_return
+        is the forward market return without trading costs. Sample timestamps
+        stay fixed during warm-up. Signal pairs are in_sample_or_unknown,
+        including across datasets. save_artifact delivers Markdown and offline
+        HTML; retrieve both via get_artifact using the returned IDs and hashes.
         """
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (
