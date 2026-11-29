@@ -21,6 +21,8 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from tradingdev.domain.statistics._validation import real_array
+
 _X: Literal["a"] = "a"
 _Y: Literal["b"] = "b"
 _SUPPORTED_CADENCES = frozenset({"1d", "1h"})
@@ -66,6 +68,8 @@ def _utc_index(values: object, label: str) -> pd.DatetimeIndex:
         raise ValueError(f"series {label} requires a DatetimeIndex")
     if not isinstance(values, pd.DatetimeIndex):
         raise ValueError(f"series {label} requires datetime timestamps")
+    if values.hasnans:
+        raise ValueError(f"series {label} has a missing timestamp")
     if values.tz is None:
         raise ValueError(
             f"series {label} has timezone-naive timestamps; "
@@ -75,13 +79,11 @@ def _utc_index(values: object, label: str) -> pd.DatetimeIndex:
 
 
 def _numeric(values: pd.Series, label: str) -> pd.Series:
-    if pd.api.types.is_bool_dtype(values.dtype):
-        raise ValueError(f"series {label} must contain real numbers")
     try:
-        converted = pd.to_numeric(values, errors="raise")
+        numeric = real_array(values.to_numpy(na_value=np.nan), f"series {label}")
     except (TypeError, ValueError) as exc:
         raise ValueError(f"series {label} must contain real numbers") from exc
-    return converted.astype("float64")
+    return pd.Series(numeric, index=values.index, name=values.name)
 
 
 def _reason_map(series: pd.Series) -> dict[pd.Timestamp, ExclusionReason]:

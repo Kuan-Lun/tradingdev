@@ -152,6 +152,7 @@ def _publish_series(
     timestamps: list[str] | None = None,
     settings: dict[str, Any] | None = None,
     holdout: bool = False,
+    boolean_returns: bool = False,
 ) -> str:
     length = len(ic)
     frame = build_signal_series(
@@ -163,6 +164,8 @@ def _publish_series(
         pearson_ic=ic,  # type: ignore[arg-type]
         spearman_ic=ic,  # type: ignore[arg-type]
     )
+    if boolean_returns:
+        frame["realized_return"] = True
     bundle = build_bundle(
         frame,
         kind="signal_evaluation",
@@ -613,6 +616,17 @@ def test_missing_signal_evaluation_settings_do_not_establish_comparability(
         side = {"kind": "signal", "artifact_id": ident, "column": "pearson_ic"}
         result = comparison.compare(side, side)
         assert result["unavailable"]["reason"] == "incompatible_definitions"
+
+
+def test_saved_boolean_returns_cannot_become_market_returns(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, _, comparison = service
+    ident = _publish_series(workspace, "boolean", ic=[0.1] * 30, boolean_returns=True)
+    side = {"kind": "signal", "artifact_id": ident, "column": "realized_return"}
+    rejected = comparison.compare(side, side)
+    assert rejected["unavailable"]["reason"] == "series_unavailable"
+    assert rejected["result"] is None
 
 
 def test_realized_return_settings_must_match(

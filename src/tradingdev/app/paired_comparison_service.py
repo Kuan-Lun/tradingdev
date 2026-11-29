@@ -632,11 +632,16 @@ class PairedComparisonService:
             )
         column = selection.column
         raw = bundle.frame[column]
-        if not pd.api.types.is_numeric_dtype(raw.dtype):
-            return _LoadFailure("series_unavailable", f"column {column} is not numeric")
+        if not (
+            pd.api.types.is_integer_dtype(raw.dtype)
+            or pd.api.types.is_float_dtype(raw.dtype)
+        ):
+            return _LoadFailure(
+                "series_unavailable", f"column {column} has no real numeric dtype"
+            )
         timestamps = bundle.frame["timestamp"]
         series = pd.Series(
-            pd.to_numeric(raw, errors="coerce").astype("float64").to_numpy(),
+            raw.to_numpy(dtype="float64", na_value=np.nan),
             index=pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True)),
             name=column,
         )

@@ -133,3 +133,22 @@ def test_non_finite_values_stay_excluded_without_imputation() -> None:
     assert result.valid_count == 2
     assert np.isnan(result.common.loc[a.index[1], "a"])
     assert result.paired.loc[a.index[2], "a"] == 0.03
+
+
+def test_missing_time_is_never_a_shared_observation() -> None:
+    coordinates = pd.DatetimeIndex([pd.Timestamp("2024-01-01", tz="UTC"), pd.NaT])
+    values = pd.Series([0.4, 0.6], index=coordinates)
+    with pytest.raises(ValueError, match="missing timestamp"):
+        align_masked_pair(values, values, cadence="unsupported")
+
+
+@pytest.mark.parametrize("invalid", [["0.01", "0.02"], [1 + 2j, 3 + 4j], [0.1, True]])
+def test_alignment_preserves_real_measurements_only(invalid: list[object]) -> None:
+    index = pd.date_range("2024-01-01", periods=2, tz="UTC")
+    with pytest.raises(ValueError, match="real numbers"):
+        align_masked_pair(
+            pd.Series(invalid, index=index, dtype=object),
+            pd.Series([0.1, 0.2], index=index),
+        )
+    nullable = pd.Series([pd.NA, 0.1], index=index, dtype="Float64")
+    assert align_masked_pair(nullable, nullable).valid_mask == (False, True)
