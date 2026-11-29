@@ -19,11 +19,13 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 | `kind="run"`、`run_id`、可選 `scope` | 使用指定或預設的 signal 模式 scalar backtest scope。volume 的累計損益回報 `not_applicable`，fold summary 沒有原始 observations。優先使用已保存的 `returns`，它須與權益曲線等長並有對應時間戳。只有缺少 `returns` 時，才用保存的權益及有限正數 `init_cash` 推導每期報酬。成交成本已反映在保存績效。 |
 | `kind="benchmark"`、`benchmark_mode="product"`、`run_id`、可選 `scope` | 指定或預設的 run scope 須有 observations 及附屬的可用 `BenchmarkScope`。即使已有 `returns` 也須有基準時間戳與權益曲線。優先使用保存的報酬；缺席時才用基準自己的正本金和權益曲線推導。採用的報酬與基準時間戳須等長。回覆保留基準定義、手續費與滑價。 |
 | `kind="benchmark"`、`benchmark_mode="zero_cost"`、`run_id`、`price_artifact_id` | 須能載入該 run。忽略 `scope`，使用整份已登錄且通過核驗的原始價格。來源標示價格 artifact，不含 run/scope；使用零手續費及零滑價。 |
-| `kind="signal"`、`artifact_id`、`column` | 用 `get_evaluation_series_page` 尋找已保存的逐點評估。每側可選 `pearson_ic`、`spearman_ic` 或 `realized_return`。前兩者是各自的資訊係數，後者是未扣成交成本的標的前瞻報酬。一般 fold-validation 序列的 `forward_return`、預測與 target 沒有這三種可選欄位；缺少指定欄位會回報 `series_unavailable`。 |
+| `kind="signal"`、`artifact_id`、`column` | 用 `get_evaluation_series_page` 尋找已保存的逐點評估。每側可選 `pearson_ic`、`spearman_ic` 或 `realized_return`。前兩者是各自的資訊係數，後者是未扣成交成本的標的前瞻報酬。一般 fold-validation 序列的 `forward_return`、預測與 target 沒有這三種可選欄位；缺少指定欄位、或欄位沒有實數型別時回報 `series_unavailable`。 |
 
 **從權益推導報酬。** 第一期以本金為期初值，後續以相鄰保存列計算。某列權益為空或非有限時，
 該期與下一期均缺值；淨值從正數降為零時該期為 −100%，下一期無法以零為分母。如果某時間戳
-根本沒有保存列，相鄰列推導的報酬可能跨過缺少的時間。兩側存有 `returns` 時各自直接採用保存值。
+根本沒有保存列，相鄰列推導的報酬可能跨過缺少的時間。有 `returns` 的來源直接採用其保存值。
+同一次比較對同一 run 的選擇共用一次歷史載入。[服務的 _run_identity](../src/tradingdev/app/paired_comparison_service.py)
+綁定所選 scope 的績效、觀察、參數及 run 識別資訊，不涵蓋整個工作區或所有研究證據。
 
 **零成本原始價格。** `list_artifacts(artifact_type="raw_price_series")` 可查已登錄的價格檔。
 檔案解析後的路徑須在 workspace 內。服務核對同一份檔案位元組的 SHA-256 後解析 JSON；
@@ -32,8 +34,9 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 [buy_and_hold_returns](../src/tradingdev/domain/statistics/benchmark.py) 使用
 [period_returns](../src/tradingdev/domain/statistics/periods.py) 按 UTC 日取最後價格，標記在 UTC 午夜。
 第一天從檔案第一筆價格算到該日最後一筆；整份只有一筆價格時得到一個零報酬，
-即使有共同時間戳仍是 `insufficient_observations`。後續相對上一個有觀察的日收盤，報酬可能跨日曆缺口。
-缺少可核驗價格時回報 `zero_cost_prices_unavailable`，不從產品基準淨值反推價格。
+若來源相容且得到一筆共同有效觀察，回報 `insufficient_observations`。後續相對上一個有觀察的日收盤，報酬可能跨日曆缺口。
+服務先載入 run，該步失敗會保留歷史來源錯誤。登錄、檔案或價格內容不符時回報 `zero_cost_prices_unavailable`。
+價格時間戳接受全有時區或全無時區（按 UTC），拒絕混用及純數字時間。目前 MCP 使用預先登錄的價格檔，沒有從行情快取建立或登錄這種檔案的工具。
 
 **可配對的定義。** run 可與 run、產品基準或零成本基準配對。兩個產品基準可互比，
 兩個零成本基準也可互比；產品基準與零成本基準不能直接配對。run 與產品基準的組合
@@ -43,11 +46,12 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 
 訊號只能配對同一欄位。雙方預測期 `horizon` 須為至少 1 的整數，評估視窗 `window` 須為至少
 2 的整數。除 `candidate` 外，保存的所有評估設定均須一致，包括已保存的分位數量及 IC 方法。
+`realized_return` 依原評估列的時間戳配對。同資料集同一批列的候選可能得到完全相同的標的報酬，零差額不能判定訊號效果相同。
 候選模型、方法或參數可以不同；兩側回覆保留完整設定、entry、指紋及訓練／評估關係。
 每個訊號選擇器獨立載入保存的 bundle，兩次讀取不共用 store 快取。`source_hash` 識別序列內容，
 artifact ID 綁定 manifest 與序列。這條路徑不重驗目前的排行榜、模型、資料集或行情；
 資料保存、清理與核驗範圍見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。
-有可用 fold 範圍時只呈現首列的起訖資訊。產品基準的來源雜湊涵蓋選取的整份基準及其成本。
+產品基準的來源雜湊涵蓋選取的整份基準及其成本。
 
 **頻率。** 載入兩側並確認類型可配對後，服務才核對頻率。run 與產品基準使用所屬 scope 的保存設定，
 來源身分保留原值。固定長度按時距核對，`1d` 與 `24h` 相容；`MS` 與 `1MS` 同為每月月初，
@@ -67,11 +71,12 @@ artifact ID 綁定 manifest 與序列。這條路徑不重驗目前的排行榜�
 `excluded_sample` 最多列出 20 筆排除座標及原因。`missing_timestamps_count` 是日曆稽核找到的
 缺少座標總數，`missing_timestamps_sample` 最多列出其中 20 筆。
 
-日曆稽核只對日頻或小時頻、至少兩個共同時間戳建立預期格點。`cadence_complete`
+日曆稽核只在至少兩個共同時間戳時，從第一個共同時間戳到最後一個建立日頻或小時頻格點。
+例如每日 16:00 UTC 也可符合日頻；兩端單邊的觀察仍計為排除，不延長稽核範圍。`cadence_complete`
 同時檢查缺少格點與實際步長。缺少座標計數為零，仍可能是未檢查或存在偏離格點的觀察。
 其他**已核實且相同**的間隔可做描述比較，對齊的 `cadence` 標為 `unsupported`。
 無交集回報 `no_common_timestamps`，交集無任何有效配對回報 `no_valid_observations`，
-不足 20 筆共同有效觀察回報 `insufficient_observations`。若已通過來源核驗、
+不足 20 筆共同有效觀察回報 `insufficient_observations`。對齊與資格通過後，非有限估計回報 `undefined_statistic`，沒有可用重抽樣回報 `no_valid_resample`，計算因無效輸入失敗則回報 `comparison_error`。若已通過來源核驗、
 但對齊時發現重複時間戳等輸入問題，則回報 `comparison_error`；原始價格或訊號
 在來源核驗階段遭拒時使用各自的來源錯誤。
 
@@ -85,7 +90,7 @@ paired stationary bootstrap，省略區塊長度時以差額的 jackknife 估計
 - **描述比較**預設按共同有效觀察的位置重抽樣，會將缺口兩側的有效值視為相鄰。
   p 值標為 `descriptive_only`，不能作為顯著性結論。
 - **推論比較**在筆數足夠後要求完整 UTC 日／小時格點以及暖身期後沒有無效配對，
-  否則回報 `cadence_gap_unsupported`。兩側亦須有可辨識的 producer，否則回報
+  否則回報 `cadence_gap_unsupported`。兩側均須有保存的 producer 標記（空值、空字串及 `unknown` 不合格）。它可來自呼叫者，不能驗證生產者身分。缺乏標記會回報
   `source_qualification_unknown`。p 值由線性插值的百分位區間邊界反解。
   這些條件無法保證任意報酬過程的名目涵蓋率或消除多重搜尋偏誤。
 - **樣本外資格**由整對來源的 `claim_scope` 表示。只有兩側選取的 run scope 都是 test
@@ -100,7 +105,8 @@ paired stationary bootstrap，省略區塊長度時以差額的 jackknife 估計
 兩側身分都用選擇器的占位資訊。載入後拒絕則可保留來源身分與已取得的對齊稽核。
 不可用回覆的 `qualification.both_snapshots_verified=false`，不能單憑此值診斷來源毀損。
 
-MCP 選擇器不完整或違反輸入 schema 時會在工具邊界遭拒。Python 直接傳入無效選擇器
+MCP 的 `compare_saved_series` 會在解析巢狀選擇器時拒絕缺少必要值的輸入。
+`compare_signal_series` 用平面參數在工具內建構選擇器，空 ID 也會成為工具錯誤。Python 直接傳入無效選擇器
 字典會在 `SeriesSelection.model_validate` 拋出 Pydantic `ValidationError`。
 服務拒絕比較選項或出現出版失敗會拋出 `PairedComparisonError`，MCP 回傳結構化的
 `success=false`，分別帶 `invalid_comparison_request` 或 `artifact_publication_failed`。
@@ -115,14 +121,14 @@ MCP 選擇器不完整或違反輸入 schema 時會在工具邊界遭拒。Pytho
 
 服務先檢查兩個目標是否衝突，再依序寫入、登錄 Markdown 與 HTML。每個檔案的寫入和登錄
 是兩個步驟：若登錄失敗，磁碟可能留有尚未登錄的 Markdown 或 HTML；若 HTML 失敗，
-已登錄的 Markdown 仍可由 `list_artifacts` 找到。整體出版失敗會回報操作錯誤。
+用 `list_artifacts` 按 `artifact_type="paired_comparison"` 或 `"paired_comparison_html"` 找已登錄的檔案，勿傳來源 `run_id`（兩類皆獨立登錄）。整體出版失敗會回報操作錯誤。
 
 `artifact` 與 `html_artifact` 各含 ID 與內容雜湊。同機可開啟已登錄檔案；遠端客戶端
 用 `get_artifact` 依[文字成果分頁契約](run_artifacts.md#reading-artifact-text)逐頁取得。
 每頁傳同一 `artifact_id`、`include_content=true` 及出版的 `expected_sha256`，
 以 `content_page.next_offset` 續讀到 `null`，按序重組原文，以 UTF-8 保存並核對最終位元組的 SHA-256。
 兩種配對檔案均不在[簽署 HTTP 下載](run_artifacts.md#reading-artifact-delivery)的允許類型內。
-完整績效報告與研究筆記需另有要求。
+完整績效報告與研究筆記需另有要求。筆記可摘要配對分析；兩種配對檔案不屬於[研究筆記](reports.md#research-notebooks-and-archives)可附加的報告類型。
 
 ## 驗證入口
 

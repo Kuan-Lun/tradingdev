@@ -1095,10 +1095,6 @@ See [Reports](reports.md) for section selection, detail navigation, complete exp
 and immutable HTML publication. Report delivery includes the link and instructions
 for opening the selected results; tool success alone does not establish delivery.
 
-When a paired analysis is available and publication was requested, the service stores Markdown and self-contained HTML under
-`paired_comparisons/`. They are derived files. See [Paired Comparison](paired_comparison.md)
-for publication, hashes, paging and interpretation rules.
-
 ## JSON Values
 
 Before writing `result.json` or SQLite `runs.metrics`, metric values are
