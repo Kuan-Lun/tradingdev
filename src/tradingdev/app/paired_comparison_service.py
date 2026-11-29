@@ -52,6 +52,7 @@ if TYPE_CHECKING:
         LoadedHistoryRun,
         LoadedHistoryScope,
     )
+    from tradingdev.domain.performance.artifacts import BenchmarkScope
 
 ALGORITHM_VERSION = "paired-comparison-v1"
 SCHEMA_VERSION = 1
@@ -528,7 +529,7 @@ class PairedComparisonService:
             name="benchmark_return",
         )
         settings = _run_settings(scope)
-        identity = _run_identity(loaded, scope, settings)
+        identity = _run_identity(loaded, scope, settings, benchmark)
         identity.update(
             {
                 "kind": "benchmark",
@@ -1153,6 +1154,7 @@ def _run_identity(
     loaded: LoadedHistoryRun,
     scope: LoadedHistoryScope,
     settings: dict[str, JsonValue],
+    benchmark: BenchmarkScope | None = None,
 ) -> dict[str, Any]:
     payload = {
         "run": {
@@ -1176,6 +1178,8 @@ def _run_identity(
         "observations": scope.observations.model_dump(mode="json"),
         "parameters": scope.parameters,
     }
+    if benchmark is not None:
+        payload["benchmark"] = benchmark.model_dump(mode="json")
     digest = hashlib.sha256(
         json.dumps(
             payload, sort_keys=True, ensure_ascii=False, allow_nan=False

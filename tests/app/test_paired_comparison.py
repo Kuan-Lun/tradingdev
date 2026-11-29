@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path  # noqa: TC003
 from typing import TYPE_CHECKING, Any
 
@@ -375,8 +376,9 @@ def test_volume_mode_and_zero_cost_benchmark_are_explicitly_unavailable(
     assert zero["unavailable"]["reason"] == "zero_cost_prices_unavailable"
 
 
-def test_saved_product_benchmark_keeps_its_cost_identity(
+def test_saved_product_benchmark_binds_its_costs_and_observations(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace, store, comparison = service
     benchmark = BenchmarkScope(
@@ -401,19 +403,29 @@ def test_saved_product_benchmark_keeps_its_cost_identity(
         returns=[0.02 + (0.001 if index % 2 else -0.001) for index in range(30)],
     )
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30, benchmark=benchmark)
-    payload = comparison.compare(
-        {"kind": "run", "run_id": "run-a"},
-        {
-            "kind": "benchmark",
-            "run_id": "run-a",
-            "scope": "full",
-            "benchmark_mode": "product",
-        },
-    )
+    run = {"kind": "run", "run_id": "run-a"}
+    product = {"kind": "benchmark", "run_id": "run-a", "benchmark_mode": "product"}
+    payload = comparison.compare(run, product)
     assert payload["status"] == "available"
     assert payload["sources"][1]["benchmark_definition"] == "saved-product"
     assert "0.0006" in payload["sources"][1]["benchmark_costs"]
     assert payload["result"]["estimate"] == pytest.approx(-0.01, abs=1e-12)
+
+    # Keep the run and all other verified data identical across both reads.
+    loaded = comparison._history.load_run("run-a")
+    changed_benchmark = benchmark.model_copy(update={"returns": [0.03] * 30})
+    changed_performance = loaded.performance.model_copy(
+        update={"benchmarks": {"full": changed_benchmark}}
+    )
+    monkeypatch.setattr(
+        comparison._history,
+        "load_run",
+        lambda _: replace(loaded, performance=changed_performance),
+    )
+    updated = comparison.compare(run, product)
+    assert updated["result"]["estimate"] == pytest.approx(-0.02)
+    assert updated["sources"][0]["source_hash"] == payload["sources"][0]["source_hash"]
+    assert updated["sources"][1]["source_hash"] != payload["sources"][1]["source_hash"]
 
 
 def test_signal_warm_up_keeps_coordinates_and_records_provenance(
