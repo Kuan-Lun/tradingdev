@@ -62,6 +62,14 @@ class RunService:
         self._optimization = OptimizationResults(self._workspace, self._store)
         self._selection = PublishedSelectionEvidence(self._workspace, self._store)
 
+    @property
+    def workspace(self) -> WorkspacePaths:
+        return self._workspace
+
+    @property
+    def store(self) -> SQLiteStore:
+        return self._store
+
     def list_runs(self) -> list[dict[str, Any]]:
         """List compact default-scope values with explicit detail discovery."""
         return [self._summarize_run(run) for run in self._store.list_runs()]

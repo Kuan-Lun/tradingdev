@@ -422,7 +422,7 @@ def register(
             PairedComparisonService,
         )
 
-        paired_service = paired or PairedComparisonService()
+        paired_service = paired or PairedComparisonService(workspace=service.workspace)
         try:
             payload = paired_service.compare(
                 SeriesSelection(

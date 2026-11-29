@@ -10,7 +10,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from tests.app.test_paired_comparison import _publish_run
+from tests.app.test_paired_comparison import _publish_run, _publish_series
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -117,3 +117,36 @@ def test_compare_saved_series_through_real_dispatch(
             )
 
     asyncio.run(check())
+
+
+def test_direct_tool_registration_reads_only_the_injected_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    default = tmp_path / "unused-default"
+    monkeypatch.setenv("TRADINGDEV_WORKSPACE", str(default))
+    workspace = WorkspacePaths(tmp_path / "study")
+    store = SQLiteStore(workspace)
+    _publish_run(workspace, store, "saved-run", returns=[0.01] * 30)
+    artifact = _publish_series(workspace, "saved-signal", ic=[0.1] * 30)
+    instance = StrictMCPServer("injected-workspace")
+    runs.register(instance, RunService(workspace=workspace, store=store))
+    ml.register(instance, MLService(workspace=workspace))
+
+    async def check() -> None:
+        run = {"kind": "run", "run_id": "saved-run"}
+        pair = await _call(instance, "compare_saved_series", {"a": run, "b": run})
+        assert pair["status"] == "available"
+        signal = await _call(
+            instance,
+            "compare_signal_series",
+            {
+                "artifact_id_a": artifact,
+                "column_a": "pearson_ic",
+                "artifact_id_b": artifact,
+                "column_b": "pearson_ic",
+            },
+        )
+        assert signal["status"] == "available"
+
+    asyncio.run(check())
+    assert not default.exists()

@@ -268,7 +268,9 @@ def register(
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 
-        paired_service = paired or PairedComparisonService()
+        paired_service = paired or PairedComparisonService(
+            workspace=service.workspace, store=service.store
+        )
         try:
             payload = paired_service.compare(
                 a,
