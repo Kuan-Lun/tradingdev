@@ -32,6 +32,7 @@ _READ_ONLY_TOOLS = {
     "list_runs",
     "get_run",
     "get_metric_catalog",
+    "get_parameter_plateau",
     "get_run_metrics",
     "get_optimization_trials",
     "get_selection_evidence",
@@ -42,6 +43,7 @@ _READ_ONLY_TOOLS = {
     "get_run_account_history",
     "get_report_sections",
     "get_research_notes",
+    "get_strategy_representatives",
     "get_research_archive",
     "get_run_diagnostics",
     "compare_runs",
@@ -52,7 +54,7 @@ _READ_ONLY_TOOLS = {
     "get_evaluation_series_page",
     "export_evaluation_series",
     "predict",
-    "leaderboard",
+    "rank_candidates",
 }
 
 # Both comparison tools can publish a derived Markdown artifact, so they are
@@ -65,6 +67,7 @@ _PAIR_COMPARISON_HINTS = {
 # readOnly, destructive, idempotent, openWorld: expected public behavior,
 # intentionally independent of the server's annotation helper.
 _MUTATING_HINTS = {
+    "analyze_parameter_plateau": (False, False, True, False),
     "save_strategy": (False, True, False, False),
     "save_research_evidence": (False, False, False, False),
     "validate_strategy": (False, True, False, True),
@@ -82,7 +85,11 @@ _MUTATING_HINTS = {
     "cancel_job": (False, True, True, False),
     "record_feature_request": (False, False, False, False),
     "generate_report": (False, False, True, False),
+    # Optional derived artifact write; identical input reuses one artifact.
+    "analyze_run_statistics": (False, False, True, False),
     "save_research_note": (False, True, False, False),
+    "create_strategy_representative": (False, False, False, False),
+    "revise_strategy_representative": (False, True, False, False),
     "export_research_note": (False, False, True, False),
     # Recording can replace an evaluation; dataset/panel builds can evict
     # feature caches, and training rewrites stored model artifacts. Stable

@@ -30,33 +30,13 @@ from tradingdev.app.contracts.paired_comparison import (  # noqa: TC001
 # tool, so a type-checking-only import would fail to resolve `runs` at registration.
 from tradingdev.app.contracts.research import RunScopeSelection  # noqa: TC001
 from tradingdev.app.ranking_service import RankingService
+from tradingdev.domain.representatives import RepresentativeSelections  # noqa: TC001
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
 
     from tradingdev.app.ml_service import MLService
     from tradingdev.app.paired_comparison_service import PairedComparisonService
-
-_SIGNAL_PREFIX = "signal."
-_RUN_PREFIX = "run."
-
-
-def _qualify_metric(metric: str) -> str:
-    """Name the source a metric belongs to; a bare name means a signal.
-
-    ``signal.`` and ``run.`` pass through. Anything else without a dot is read
-    as a recorded signal metric, which is the only source the leaderboard had
-    before runs joined it. A dotted id with an unknown prefix is refused here
-    rather than prefixed into a name that does not exist, because the error
-    would then name a metric the caller never asked for.
-    """
-    if metric.startswith((_SIGNAL_PREFIX, _RUN_PREFIX)):
-        return metric
-    if "." in metric:
-        raise ValueError(
-            f"metric id needs a 'signal.' or 'run.' prefix, not {metric!r}"
-        )
-    return f"{_SIGNAL_PREFIX}{metric}"
 
 
 def register(
@@ -299,9 +279,10 @@ def register(
         return PredictionResponse.model_validate(result)
 
     @mcp.tool(annotations=read_only)
-    def leaderboard(
+    def rank_candidates(
         metric: str,
         runs: list[RunScopeSelection] | None = None,
+        representatives: RepresentativeSelections | None = None,
         dataset_id: str | None = None,
         symbol: str | None = None,
         timeframe: str | None = None,
@@ -314,23 +295,24 @@ def register(
         allow_parameter_axes: bool = False,
         require_verified_baseline: bool = False,
     ) -> LeaderboardPageResponse | ErrorResponse:
-        """Rank saved signal evaluations or run scopes on one metric.
+        """Rank one source of saved candidates on a directed metric.
 
-        Use bare/signal. metrics and signal options from get_ml_contract, or run.
-        metrics from get_metric_catalog with runs (null scope selects default).
-        Signal-only require_verified_baseline requires matching raw inputs.
-        Omit family for all methods. Follow next_offset; read caveats.
-        Read optimization trials via selection_evidence.reference with
-        get_selection_evidence.
+        For saved representatives use 'run.<name>' and pass only their exact
+        {representative_id, version} pairs in representatives, even when newer or
+        higher-scoring runs exist. Resolve choices with get_strategy_representatives.
+        Use runs for a separate, explicit run/scope comparison (null scope = default).
+        Use 'signal.<name>' with signal filters. See get_ml_contract.ranking.sources
+        and get_metric_catalog for metric IDs. Follow next_offset and keep caveats.
         """
         try:
             result = ranking.rank_candidates(
-                _qualify_metric(metric),
+                metric,
                 runs=(
                     None
                     if runs is None
                     else [(item.run_id, item.scope) for item in runs]
                 ),
+                representatives=representatives,
                 dataset_id=dataset_id,
                 symbol=symbol,
                 timeframe=timeframe,
@@ -345,7 +327,7 @@ def register(
             )
         except (ValueError, TypeError) as exc:
             return ErrorResponse(
-                success=False, error=str(exc), code="invalid_leaderboard_request"
+                success=False, error=str(exc), code="invalid_rank_request"
             )
         if result.get("success") is False:
             return ErrorResponse.model_validate(result)
@@ -357,7 +339,11 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Page artifact summaries, or one artifact's rows by artifact_id."""
+        """Page saved pointwise-series artifacts, or their rows by artifact_id.
+
+        For candidate IDs use rank_candidates with a signal metric, even without
+        saved series. Analyze selected IDs with analyze_parameter_plateau.
+        """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
             "max_export_rows": EvaluationSeriesStore.MAX_EXPORT_ROWS,
@@ -421,28 +407,15 @@ def register(
         confidence: float = 0.95,
         save_artifact: bool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare two already saved pointwise signal or IC series.
+        """Compare saved pointwise series using the compare_saved_series contract.
 
-        This is the same shared service as compare_saved_series; it never
-        predicts again or drops warm-up rows before pairing. Different dataset
-        or model IDs do not establish holdout status. IC is never mixed with
-        returns, and saved forward returns are never trade performance.
-        IC and realized_return pairs require full saved manifest settings to
-        match, including candidate model_id, method_name and parameters.
-        Fewer than 20 jointly valid observations return insufficient_observations.
-        The response records a bounded alignment summary; the full valid mask
-        and excluded coordinates are in the optional artifact. save_artifact
-        defaults to false; available results may publish Markdown and HTML.
-        Read them with get_artifact using the returned artifact_id and sha256.
-        Inference needs
-        an exact UTC daily/hourly calendar and a recorded producer; it does not
-        provide nominal bootstrap coverage or a multiple-comparison correction.
-        Different dataset or model IDs alone never prove out-of-sample validity.
-        Descriptive pairs may share unsupported cadence labels; resampling
-        treats jointly valid observations as adjacent.
-        Any fold_range comes from the first saved fold row only. Service-enforced
-        bounds apply here too: reps 100..10000, seed nonnegative, block_size
-        positive and confidence a float strictly between 0 and 1.
+        Choose the same IC or realized_return column on both sides. Both
+        require matching saved evaluation settings (including candidate).
+        realized_return is a forward return without trading costs. Warm-up
+        stays at its timestamps; 20 jointly valid pairs are required. Different
+        dataset IDs do not establish holdout. Read qualification and limitations.
+        save_artifact publishes Markdown and offline HTML with the full audit
+        for available comparisons. Read each with get_artifact by ID and hash.
         """
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (

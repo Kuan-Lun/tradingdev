@@ -18,6 +18,8 @@ MCP 是主要產品介面；CLI 與 dashboard 共用 application services 的執
 | [執行計畫](docs/execution_plans.md) | 確認文件、使用者決策與提交狀態 |
 | [績效產物](docs/performance_artifacts.md)、[報告](docs/reports.md) | 指標與觀察值、離線呈現及匯出契約 |
 | [配對比較](docs/paired_comparison.md) | 保存序列的來源選擇、對齊／cadence、推論資格與 Markdown／HTML 成果契約 |
+| [單一結果統計分析](docs/statistics_analysis.md) | 已保存 run/scope 的摘要、推論限制與衍生分析檔契約 |
+| [參數平臺分析](docs/parameter_plateau.md) | 讀取已保存最佳化或訊號候選的來源條件、網格解讀與分析產物查詢 |
 | [開發指南](docs/development.md) | 開發環境、品質檢查、測試及 Git／PR 流程 |
 | [代理開發政策](AGENTS.md) | 代理修改 repository 時遵循的政策 |
 
@@ -55,8 +57,9 @@ flowchart LR
 | `domain/presentation/`、`adapters/presentation/` | 固定文件內容與章節、白話欄位投影，以及共用文字／HTML 呈現 |
 | `domain/backtest/`、`domain/validation/`、`domain/optimization/` | 回測引擎、walk-forward、參數搜尋與績效計算整合 |
 | `domain/performance/` | 指標定義、適用條件、最佳化方向與具型別的績效產物模型 |
+| `domain/representatives.py`、`app/representative_service.py` | 明確選定的策略代表及歷史版本；service 從保存的 manifest、scope 與來源解析完整有效參數，儲存及來源讀取由 `adapters/storage/representatives.py` 負責；研究群組與策略各保留一個現行版本，修訂使用預期版本控制。完整語意見[保存結果排名](docs/run_artifacts.md#ranking-saved-run-scopes) |
 | `domain/statistics/` | 由呼叫端提供觀察值或試驗資料的獨立統計計算與推論；入口見「績效計算與對話摘要」 |
-| `domain/ranking.py` | 候選無關的排序核心：依指標宣告方向排序、同分名次、缺值原因與比較群組。兩個呼叫端共用同一套規則而不共用資料模型：`domain/ml/leaderboard.py` 的訊號排名，以及 `app/ranking_service.py` 的 `RankingService.rank_candidates`（依 metric 前綴分派：`signal.` 讀已記錄評估、`run.` 讀已保存 scope 的 run 記錄與 manifest）。MCP 的 `leaderboard` 工具經由 `RankingService` 提供這個共用入口，兩種來源共用同一頁面形狀；CLI 仍未接上 |
+| `domain/ranking.py` | 候選無關的排序核心：依指標宣告方向排序、同分名次、缺值原因與比較群組。兩個呼叫端共用同一套規則而不共用資料模型：`domain/ml/leaderboard.py` 的訊號排名，以及 `app/ranking_service.py` 的 `RankingService.rank_candidates`（依 metric 前綴分派：`signal.` 讀已記錄評估、`run.` 依明示 run/scope 或代表版本讀取保存結果與 manifest，代表版本須重新核對原始來源）。MCP 的 `rank_candidates` 工具經由 `RankingService` 提供這個共用入口，兩種來源共用同一頁面形狀；CLI 仍未接上 |
 | `domain/benchmark.py`、`app/benchmark_service.py` | 依資產類別固定的基準定義、買進持有計算與基準行情取得 |
 | `domain/data/`、`domain/indicators/`、`domain/ml/` | 行情與特徵資料處理、技術指標、模型及訓練邏輯 |
 | `adapters/storage/`、`adapters/execution/` | SQLite、revision／manifest／績效檔案保存，以及程序啟動與監督 |
@@ -93,7 +96,7 @@ Bundled 策略隨 Git／套件發佈；生成策略、行情與執行結果存�
 | `tooling/git/` | 候選 snapshot／合併 tree 的建立與驗證，以及 hook、本機 full、PR 檢查與分支清理流程 |
 | `tooling/review_evidence.py` | 擷取固定 Git 版本的完整來源、diff 與內容身分 |
 | `tooling/review_scope.py`、`tooling/review_plan.py` | 固定責任範圍、文件原文章節、完整變更涵蓋與有容量上限的審查規劃 |
-| `tooling/review_docs.py`、`tooling/review_options.py` | 共用操作參數，協調模型批次、共同期限、清理與判定 |
+| `tooling/review_docs.py`、`tooling/review_options.py`、`tooling/review_batches.py` | 共用操作參數，協調模型批次、期限、清理與判定，按 reviewer 指紋核對可沿用的批次通過紀錄 |
 | `tooling/process_guard.py`、`tooling/codex_binary.py` | 開發工具與測試共用的程序觀測／清理及 Codex 執行檔定位 |
 | `tooling/sharpe_calibration.py` | 固定 Sharpe 推論校準矩陣的離線入口；產生 JSON，不讀取 run、artifact 或 workspace |
 | `tests/` | 測試案例、fixtures、MCP 與模型測試情境 |
@@ -262,8 +265,9 @@ RunService 查詢 run 與指標，ArtifactService 探索與讀取檔案。Dashbo
 PipelineResult；最佳化沒有此 pickle。讀取依保存路徑，不用目前 YAML 重建查找鍵，
 也不自動重用以前的回測。格式與查詢入口見[執行產物契約](docs/run_artifacts.md)。
 
-`ArtifactService.read_download` 透過 storage adapter 核對已登錄確認單、報告與
-研究 ZIP 的固定路徑、雜湊及實際回傳 bytes；研究封存附件也共用此讀取驗證。
+`ArtifactService.read_download` 透過 storage adapter 核對已登錄確認單、報告、
+研究 ZIP 與 `PlateauStore` 登錄之參數平臺 JSON 的固定路徑、雜湊及實際回傳 bytes；
+研究封存附件也共用此讀取驗證。
 MCP 的 `ArtifactDownloads` 負責短效網址、公開路徑設定與 HTTP 回應，簽發與下載
 皆核對檔案，不把簽章或 HTTP 細節放進 domain。完整交付與失敗語意見
 [產物交付契約](docs/run_artifacts.md#reading-artifact-delivery)。
@@ -322,9 +326,12 @@ Leaderboard 保存候選參數、訊號指紋與評估條件，依 domain 指標
 特徵快取可淘汰，資料版本與模型有自己的保存規則。輸入、驗證解讀、身分、鎖與保存限制
 集中於[ML 研究契約](docs/ml_research.md)，避免在此重列欄位與演算法。
 
-`app/report_ml.py` 依明示候選 ID 讀取當前排行榜，交 `domain/ml/report.py` 投影並計算
-完整排名；保留缺值、評估座標及警語，不重新預測或訓練。`ReportService` 將選取內容固定
-於獨立 ML 報告，或附加到 run／固定比較報告；MCP 與 report CLI 共用此路徑。
+`app/report_ml.py` 依明示候選 ID 呼叫 `RankingService.rank_signal_entries`，後者委派
+`MLService.rank_signal_entries` 一次讀取所選候選並組裝完整排名；MCP 篩選後的候選也走
+同一 application 組裝。`domain/ml/report.py` 只投影該結果，不再自行排序；報告使用完整
+選定集合，不以 MCP 分頁取代。缺值、評估座標及警語一併保留，不重新預測或訓練。
+`ReportService` 將選取內容固定於獨立 ML 報告，或附加到 run／固定比較報告；MCP 與
+report CLI 共用此路徑。
 HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源關聯。排行榜後續替換不改變
 已發布報告；未選取 ML 時不加入 ML 區塊。新產生報告採用包含研究解讀與診斷的
 模板 24，報告身分會隨內容與模板更新；已保存報告不改寫。
@@ -341,17 +348,17 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | 元件 | 責任 |
 | ---- | ---- |
 | `domain/backtest/metrics.py` | 對齊引擎觀察值、整合統計套件、記錄不可用原因 |
-| `domain/statistics/breakeven.py` | `summarize_breakeven` 從呼叫端提供的交易、評估起訖及可選本金計算損益兩平勝率與周轉成本；欄位、未平倉處理及不可用條件見模組與函式 docstring。獨立計算，不讀取 runs，尚未接入績效發布或 MCP 查詢 |
+| `domain/statistics/breakeven.py` | `summarize_breakeven` 從呼叫端提供的交易、評估起訖及可選本金計算損益兩平勝率與周轉成本。單一結果統計分析透過 `StatisticsService` 呼叫此函式。 |
 | `domain/performance/catalog.py`、`sampling.py` | 指標定義、單位、最佳化方向與取樣適用性 |
 | `domain/performance/artifacts.py`、`adapters/storage/performance.py` | 具型別的結果範圍、定義快照與觀察值保存／核驗 |
 | `domain/benchmark.py`、`app/benchmark_service.py` | 資產類別對應的固定基準、買進持有計算與基準行情取得；報告只讀已保存基準 |
-| `domain/statistics/plateau.py` | `trials_from_metrics` 將呼叫端提供的全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；輸入、失敗列及缺失網格語意見模組與函式 docstring。獨立計算，不讀取 jobs／runs，尚未接入績效發布或 MCP 查詢 |
+| `domain/statistics/plateau.py` | `trials_from_metrics` 將全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；獨立計算，不讀取 jobs／runs。`app/plateau_sources.py` 從完整保存集合核驗來源，`app/plateau_service.py` 共用計算與固定 artifact，MCP 提供分析及續讀；來源、缺值、容量與交付見[參數平臺契約](docs/parameter_plateau.md) |
 | `domain/statistics/comparison.py` | 對齊呼叫端提供的報酬序列，以 stationary bootstrap 提供配對統計量差值推論與各序列統計量的個別區間；公開入口為 `align_returns`、`difference_interval`、`difference_interval_outcome`、`interval_table` 與 `interval_table_outcome`。各入口的回傳契約、不可用結果、區塊長度、輸入邊界與解讀限制見 `domain/statistics/comparison.py` 的模組與函式 docstring。模組本身仍不讀取 runs；配對比較 service 負責接入保存序列 |
 | `domain/statistics/benchmark.py` | 由呼叫端提供的價格序列產生買進持有報酬並對其做策略迴歸比較；公開入口為 `buy_and_hold_returns` 與 `compare_to_benchmark`，結果欄位型別為 `BenchmarkComparison`。屬研究用序列分析，與 `domain/benchmark.py` 的產品基準分屬不同職責。欄位定義、與產品基準的數值差異及解讀限制見 `domain/statistics/benchmark.py` 的模組與函式 docstring。模組本身不讀取保存資料；零成本基準只有在 service 找到核驗過的原始價格 artifact 時才會呼叫 |
-| `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只有日頻／小時頻能取得推論資格，不規則
-cadence 標為 unsupported。不填值，只提供 cadence／缺口證據；推論模式的拒絕由 paired_comparison_service 決定，描述模式保留缺口稽核 |
+| `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只有日頻／小時頻能取得推論資格，不規則 cadence 標為 unsupported。不填值，只提供 cadence／缺口證據；推論模式的拒絕由 paired_comparison_service 決定，描述模式保留缺口稽核 |
 | `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
+| `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 
 QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，專案負責成本記帳與資料轉換。
 不可用值保留原因，不能以零代替。解讀使用當次保存的定義、單位與設定；詳細查詢不重跑策略
@@ -374,10 +381,8 @@ QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，
 `return_information_ratio` 欄位另保留未扣無風險報酬的比率；底層
 `sharpe.sharpe_ratio` 只計算傳入的報酬序列，不自行扣除無風險報酬。
 已平倉與包含未平倉市值的交易統計分組提供，不將未發生成交的出場費假設為已扣除。
-這些純函式不讀取 run／artifact，也不能自行證明呼叫端提供的原始資料完整或來自
-同次執行；儲存與查詢責任在 `app/paired_comparison_service.py` 等服務層。配對比較
-經由該服務接入保存序列與 MCP，但其餘獨立計算未因此成為績效發布入口。保存結果
-仍由上述績效產物流程負責。
+純統計函式依賴呼叫端提供輸入。績效產物流程負責保存原始觀察值與引擎指標，
+衍生統計分析的結果與排名指標分開。
 
 ### 診斷擴充與替換
 

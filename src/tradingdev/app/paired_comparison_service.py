@@ -66,9 +66,9 @@ _LIMITATIONS = (
     "Only one pair is analyzed; this is not a multiple-comparison correction "
     "and does not repair a previously searched family.",
     "Bootstrap intervals are paired descriptive resamples, not nominal "
-    "coverage guarantees; signficance is conditional on the selected pair.",
-    "Missing timestamps are never filled, and gaps are never compressed into "
-    "a contiguous calendar before resampling.",
+    "coverage guarantees; significance is conditional on the selected pair.",
+    "The audit preserves original UTC timestamps and gaps. Descriptive bootstrap "
+    "resamples jointly valid observations as adjacent, including across gaps.",
     "A descriptive comparison reports p as a percentile label only; it does "
     "not support a significance claim.",
     "A different dataset or model ID alone does not establish holdout status "
