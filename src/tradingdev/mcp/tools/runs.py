@@ -247,22 +247,22 @@ def register(
         confidence: float = 0.95,
         save_artifact: bool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved mean returns or IC, A minus B. No reruns or downloads.
+        """Compare saved mean returns or IC (A minus B), without reruns/downloads.
 
-        Runs/product benchmarks: run_id, optional scope; match init_cash,
-        periods_per_year and risk_free_rate. Instruments and fees may differ.
-        Set benchmark_mode explicitly; zero_cost requires a verified raw price
-        artifact and is exempt from capital-setting checks. For signals see
-        compare_signal_series. Require equal known frequencies and 20 valid
-        UTC pairs. No filling: report one-sided dates, leading warm-up and
-        interior gaps. Descriptive p has no significance interpretation.
-        Inference needs a complete exact UTC daily/hourly grid, no interior
-        invalid pairs and two known producers. Only two saved test run scopes
-        with research evidence qualify as verified_out_of_sample.
-        reps 100..10000, seed >= 0, block_size >= 1 (omit for automatic),
+        Run/benchmark: run_id. Run/product: optional scope; match init_cash,
+        periods_per_year, risk_free_rate. Instruments and fees may differ.
+        Set benchmark_mode. zero_cost skips capital checks: price_artifact_id
+        selects registered raw_price_series JSON (strictly increasing timestamps,
+        finite positive closes, nonempty source). Signals: compare_signal_series.
+        Equal known frequencies, 20 valid UTC pairs; no filling. Report
+        one-sided dates, leading warm-up and interior gaps. Descriptive p is
+        non-inferential. Inference needs a complete exact UTC daily/hourly
+        grid, no interior invalid pairs and two known producers. Only two
+        test run scopes with saved research evidence qualify as verified_out_of_sample.
+        reps 100..10000, seed >= 0, block_size >= 1 (omit for auto),
         0 < confidence < 1. On request save_artifact publishes Markdown and
-        offline HTML with full audit; get_artifact takes artifact_id and
-        expected_sha256. Read qualification and limitations with the result.
+        offline HTML. Read both via get_artifact: artifact_id, expected_sha256,
+        include_content=true. Read qualification and limitations.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 

@@ -16,7 +16,7 @@
 | `kind` | 需要的欄位 | 序列與成本 |
 | ---- | ---- | ---- |
 | `run` | `run_id`、`scope`（省略用預設） | 只接受有 observations 的 signal 模式 scalar backtest scope：優先用保存的 `returns`，但須與 `equity_curve` 等長且與時間戳對齊，否則回報不可用；缺席時才由帳戶權益與固定本金推導每期報酬，成本已在成交中；volume 模式回報 `not_applicable`，彙總 fold summary 沒有觀察值而回報不可用 |
-| `benchmark`，`benchmark_mode="product"` | `run_id`、`scope`（`benchmark_mode` 必須明示 `product`） | 先選取要求的（或預設的）run scope，該 scope 必須有保存觀察值且回報基準掛在同一 scope 下；只讀保存的 `BenchmarkScope` 淨值／報酬與其成本欄位；即使保存了 `returns`，也必須同時有 `timestamps` 與 `equity_curve`，否則回報 `benchmark_unavailable`；`returns` 缺席時只有在 `init_cash` 為正數下才由淨值推導；保存淨值為 `null` 時 該期與下一期不可用，前一期為正數而當期為零時當期為 −100%、下一期不可用。不逆推原始 closes |
+| `benchmark`，`benchmark_mode="product"` | `run_id`、`scope`（省略用預設） | 選定的 run scope 須有保存觀察值及同一 scope 的可用產品基準。基準須有 `timestamps` 與 `equity_curve`。若有已保存的 `returns`，直接使用其中的值。僅在缺少 `returns` 時，以正的 `init_cash` 及淨值推導報酬；此推導遇到空淨值時，該期及下一期均不可用，淨值自正數降至零時，當期為 −100%、下一期不可用。成本取自保存的 `BenchmarkScope` |
 | `benchmark`，`benchmark_mode="zero_cost"` | `run_id`、`price_artifact_id`（`scope` 被忽略） | 服務先成功載入該 run 並影響其適用的保存完整性檢查，再讀註冊且 SHA-256 核對通過的 `raw_price_series` artifact，用 `buy_and_hold_returns` 產生零成本報酬；比較整份已保存的原始價格序列，不依 run 的期間裁切。selector 仍要求 `run_id` 以確認保存 snapshot 存在，但回傳的來源身分只標明價格 artifact，不含 `run_id` 與 `scope`。此來源固定以日頻 （`frequency="daily"`、`cadence="1d"`）處理，與其他 cadence 的序列配對會被拒絕。若無此 artifact 則回報 `zero_cost_prices_unavailable`，不下載也不新增保存流程。比較不會下載或建立價格資料；使用前須已有已註冊並核驗過的 artifact，檔案 JSON 需有嚴格遞增的 `timestamps`、有限且為正數的 `closes` 與非空 `source`，本文定義其讀取契約 |
 | `signal` | `artifact_id`、`column` | 先用 `get_evaluation_series_page` 探索已保存序列；發現與驗證限制見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。此來源是已保存的 pointwise evaluation series；`pearson_ic`／`spearman_ic` 是資訊係數，`realized_return` 是保存的 forward return，二者不得互換或與成交報酬混檢 |
 
@@ -63,8 +63,8 @@ UTC 再對齊。交集之前不做 dropna、補零或
 名稱對齊；warm-up 的 `NaN` 留在原座標，先依每側自己的 UTC 時間順序（不是傳入的 row 順序）
 判斷是前段
 warm-up 還是中途缺值，再以雙方同位置有效的觀察配對。回報原始長度、共同
-時間戳數、共同有效樣本數與各類排除計數。回覆的 `excluded_sample` 與
-`missing_timestamps_sample` 分別提供前 20 筆排除座標與缺少的日曆座標。
+時間戳數、共同有效樣本數與各類排除計數。`excluded_sample` 最多列出 20 筆排除座標與原因。
+`missing_timestamps_count` 是缺少的日曆座標總數，`missing_timestamps_sample` 最多列出其中 20 筆。
 完整有效遮罩、全部排除座標與缺少的日曆座標可從明確要求出版的成果取得。
 
 共同期間缺少預期日曆點時，`cadence_complete` 為 false；它只描述時間戳方格。
