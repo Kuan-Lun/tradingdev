@@ -147,6 +147,7 @@ def _publish_series(
     artifact_id_name: str,
     *,
     ic: list[float | None],
+    timestamps: list[str] | None = None,
     settings: dict[str, Any] | None = None,
     holdout: bool = False,
 ) -> str:
@@ -154,7 +155,7 @@ def _publish_series(
     frame = build_signal_series(
         [float(index % 5) for index in range(length)],
         [0.01 * (index % 3 + 1) for index in range(length)],
-        _timestamps(length),
+        _timestamps(length) if timestamps is None else timestamps,
         window=3,
         # The builder accepts null IC values at runtime; its annotation is too narrow.
         pearson_ic=ic,  # type: ignore[arg-type]
@@ -437,6 +438,39 @@ def test_signal_warm_up_keeps_coordinates_and_records_provenance(
     assert response.sources[0].holdout_relationship == "not_applicable"
     assert response.sources[1].holdout_relationship == "different_dataset"
     assert response.claim_scope == "in_sample_or_unknown"
+
+
+@pytest.mark.parametrize(
+    ("interval_a", "interval_b", "expected_status"),
+    [(15, 30, "unavailable"), (15, 15, "available")],
+)
+def test_regular_intraday_signal_cadences(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    interval_a: int,
+    interval_b: int,
+    expected_status: str,
+) -> None:
+    import pandas as pd
+
+    workspace, _, comparison = service
+
+    def signal(name: str, minutes: int) -> dict[str, str]:
+        index = pd.date_range("2024-01-01", periods=60, freq=f"{minutes}min", tz="UTC")
+        artifact = _publish_series(
+            workspace,
+            name,
+            ic=[0.2] * len(index),
+            timestamps=[stamp.isoformat() for stamp in index],
+        )
+        return {"kind": "signal", "artifact_id": artifact, "column": "pearson_ic"}
+
+    result = comparison.compare(signal("a", interval_a), signal("b", interval_b))
+    assert result["status"] == expected_status
+    if expected_status == "unavailable":
+        assert result["unavailable"]["reason"] == "frequency_mismatch"
+    else:
+        assert result["alignment"]["valid_observations"] == 58  # two warm-up rows
+        assert result["alignment"]["cadence_complete"] is False
 
 
 def test_realized_return_settings_must_match(

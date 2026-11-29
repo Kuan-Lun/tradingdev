@@ -30,9 +30,9 @@ artifact，不含 `run_id` 與 `scope`。此來源固定以日頻
 `cost_basis`，產品基準則以 `benchmark_costs` 記錄保存的手續費與滑價，兩者不能
 混淆，也不能把保存的 forward return 冒充成交績效。IC 只能與同類 IC 相比。
 
-服務實際檢查的是宣告／推斷的 cadence 標籤相同而非原始間隔完全相等（run 與產品
-基準用保存設定宣告的頻率，訊號序列由時間戳推斷；非日／小時都標為 `unsupported`，
-因此不同間隔的訊號仍可能在描述模式下通過）；Pearson／Spearman IC 配對的整個 `manifest.settings` 相同（含 horizon、window、
+run 與產品基準依保存設定比對頻率。規則取樣的訊號依保存時間戳核對實際間隔，
+例如 15 分鐘與 30 分鐘序列會回報 `frequency_mismatch`。不規則或不足兩點的
+訊號無法推斷頻率；目前兩側頻率都未知時僅能進行描述性比較。Pearson／Spearman IC 配對的整個 `manifest.settings` 相同（含 horizon、window、
 n_quantiles、ic_methods 與 `candidate` 的 model_id、method_name、parameters；候選
 不同會被拒絕），`realized_return`
 配對也要求整個 `manifest.settings` 相同；run 之間、run 與產品基準之間、產品基準彼此之間的 `init_cash`、

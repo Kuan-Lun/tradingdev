@@ -935,7 +935,7 @@ class PairedComparisonService:
 
 
 def _infer_cadence(index: pd.DatetimeIndex) -> str:
-    """Derive a supported cadence from saved timestamps, never assume daily."""
+    """Retain the actual regular UTC interval for frequency compatibility."""
     if len(index) < 2:
         return "unsupported"
     deltas = index[1:] - index[:-1]
@@ -946,7 +946,7 @@ def _infer_cadence(index: pd.DatetimeIndex) -> str:
         return "1d"
     if step == pd.Timedelta(hours=1):
         return "1h"
-    return "unsupported"
+    return step.isoformat() if step > pd.Timedelta(0) else "unsupported"
 
 
 def _unavailable_identity(selection: SeriesSelection) -> dict[str, Any]:
