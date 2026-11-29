@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from typing import TYPE_CHECKING, Any, cast
 
@@ -14,11 +15,12 @@ from tests.app.test_paired_comparison import _publish_run, _publish_series
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.ml_service import MLService
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.app.run_service import RunService
 from tradingdev.mcp.strict_server import StrictMCPServer
-from tradingdev.mcp.tools import ml, runs
+from tradingdev.mcp.tools import artifacts, ml, runs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -150,3 +152,53 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
 
     asyncio.run(check())
     assert not default.exists()
+
+
+def test_copy_both_published_artifacts_through_hash_checked_mcp_pages(
+    server: tuple[MCPServer, WorkspacePaths], tmp_path: Path
+) -> None:
+    instance, workspace = server
+    artifacts.register(instance, ArtifactService(workspace=workspace))
+
+    async def copy() -> None:
+        response = await _call(
+            instance,
+            "compare_saved_series",
+            {
+                "a": {"kind": "run", "run_id": "run-a"},
+                "b": {"kind": "run", "run_id": "run-b"},
+                "save_artifact": True,
+            },
+        )
+        for key, ext in (("artifact", "md"), ("html_artifact", "html")):
+            ref = response[key]
+            parts: list[str] = []
+            offset = 0
+            while True:
+                page = await _call(
+                    instance,
+                    "get_artifact",
+                    {
+                        "artifact_id": ref["artifact_id"],
+                        "expected_sha256": ref["sha256"],
+                        "offset": offset,
+                        "limit": 1024,
+                        "include_content": True,
+                    },
+                )
+                assert (
+                    page["success"]
+                    and page["content_page"]["content_sha256"] == ref["sha256"]
+                )
+                parts.append(page["content"])
+                next_offset = page["content_page"]["next_offset"]
+                if next_offset is None:
+                    break
+                assert next_offset > offset
+                offset = next_offset
+            assert len(parts) > 1
+            target = tmp_path / f"client-copy.{ext}"
+            target.write_bytes("".join(parts).encode("utf-8"))
+            assert hashlib.sha256(target.read_bytes()).hexdigest() == ref["sha256"]
+
+    asyncio.run(copy())

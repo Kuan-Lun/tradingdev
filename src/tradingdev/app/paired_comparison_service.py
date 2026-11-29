@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,6 +58,8 @@ if TYPE_CHECKING:
         LoadedHistoryScope,
     )
     from tradingdev.domain.performance.artifacts import BenchmarkScope
+
+_LOG = logging.getLogger(__name__)
 
 ALGORITHM_VERSION = "paired-comparison-v1"
 SCHEMA_VERSION = 1
@@ -413,8 +416,11 @@ class PairedComparisonService:
                 payload["artifact"] = markdown
                 payload["html_artifact"] = html
             except Exception as exc:  # noqa: BLE001 - publication is an operation boundary
+                _LOG.exception("Paired comparison artifact publication failed")
                 raise PairedComparisonError(
-                    "artifact_publication_failed", f"artifact failed: {exc}"
+                    "artifact_publication_failed",
+                    "Could not publish both reports. Check registered paired artifacts "
+                    "and the server log.",
                 ) from exc
         return payload
 
@@ -572,7 +578,12 @@ class PairedComparisonService:
             return _LoadFailure(
                 "zero_cost_prices_unavailable", "price artifact file is unavailable"
             )
-        raw_bytes = path.read_bytes()
+        try:
+            raw_bytes = path.read_bytes()
+        except OSError:
+            return _LoadFailure(
+                "zero_cost_prices_unavailable", "registered price file cannot be read"
+            )
         sha = hashlib.sha256(raw_bytes).hexdigest()
         if sha != record.get("sha256"):
             return _LoadFailure(

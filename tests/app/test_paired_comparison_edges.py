@@ -211,7 +211,9 @@ def test_constant_mean_interval_and_nonfinite_estimate_guidance(
 
 
 def test_artifact_publication_failure_is_explicit(
-    service: PairedComparisonService, monkeypatch: pytest.MonkeyPatch
+    service: PairedComparisonService,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setattr(service, "_load", lambda *_: _loaded())
 
@@ -219,8 +221,9 @@ def test_artifact_publication_failure_is_explicit(
         raise OSError("disk full")
 
     monkeypatch.setattr(service, "_publish_text", broken)
-    with pytest.raises(PairedComparisonError, match="artifact failed: disk full"):
+    with pytest.raises(PairedComparisonError, match="Could not publish") as failure:
         service.compare(_SELECTION, _SELECTION, save_artifact=True)
+    assert "disk full" not in str(failure.value) and "disk full" in caplog.text
 
 
 def test_signal_settings_must_match(
@@ -360,6 +363,14 @@ def test_zero_cost_artifact_refusal_branches(
         encoding="utf-8",
     )
     record["sha256"] = hashlib.sha256(inside.read_bytes()).hexdigest()
+    assert (
+        _reason(service._zero_cost_source(selected)) == "zero_cost_prices_unavailable"
+    )
+
+    def unreadable(_: Path) -> bytes:
+        raise OSError("price file became unreadable")
+
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
     assert (
         _reason(service._zero_cost_source(selected)) == "zero_cost_prices_unavailable"
     )
@@ -605,12 +616,21 @@ def test_registry_failure_is_a_publication_error(
 ) -> None:
     monkeypatch.setattr(service, "_load", lambda *_: _loaded())
 
-    def registry_error(*_: Any, **__: Any) -> None:
-        raise RuntimeError("registry offline")
+    register = service._store.create_artifact
+
+    def registry_error(**kwargs: Any) -> Any:
+        if kwargs["artifact_type"] == "paired_comparison_html":
+            raise RuntimeError("registry offline")
+        return register(**kwargs)
 
     monkeypatch.setattr(service._store, "create_artifact", registry_error)
-    with pytest.raises(PairedComparisonError, match="registry offline"):
+    with pytest.raises(PairedComparisonError, match="Could not publish") as failure:
         service.compare(_SELECTION, _SELECTION, save_artifact=True)
+    assert failure.value.code == "artifact_publication_failed"
+    assert "registry offline" not in str(failure.value)
+    assert len(list(service._workspace.root.glob("paired_comparisons/*.html"))) == 1
+    records = service._store.list_artifacts()
+    assert [row["artifact_type"] for row in records] == ["paired_comparison"]
 
 
 def test_artifact_conflict_paths(

@@ -257,14 +257,16 @@ def register(
         positive finite closes, nonempty source). Entire file, UTC daily;
         pair with run or zero_cost only. Signals: see compare_signal_series.
         Require known equal frequencies and >=20 valid pairs. Exclude
-        one-sided rows, warm-up, gaps. Descriptive p implies no significance.
+        one-sided rows, warm-up, gaps. Descriptive p cannot establish significance.
         Inference: exact complete daily/hourly grid, no interior invalids,
         known producers. verified_out_of_sample: two test run scopes with saved
         research evidence. reps 100..10000, seed >=0, block_size >=1 or
         automatic, 0<confidence<1. Unavailable: read reason/next_step;
-        operation error: success=false. On request save_artifact publishes
-        available Markdown/HTML. get_artifact: artifact_id, expected_sha256,
-        include_content=true. Read qualification/limitations.
+        schema errors are tool errors; service errors: success=false.
+        On request publish available Markdown/HTML. No signed download; see
+        get_artifact for verified local or host copies. Recover registered
+        files via list_artifacts: artifact_type paired_comparison or
+        paired_comparison_html, no run_id. Read qualification/limitations.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 
