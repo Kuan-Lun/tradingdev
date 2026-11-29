@@ -490,6 +490,65 @@ def test_regular_intraday_signal_cadences(
         assert result["alignment"]["cadence_complete"] is False
 
 
+def test_frequency_evidence_is_required_even_for_descriptive_comparisons(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+    irregular = _timestamps(32, skip=9)
+    artifact = _publish_series(
+        workspace, "irregular", ic=[0.2] * len(irregular), timestamps=irregular
+    )
+    signal = {"kind": "signal", "artifact_id": artifact, "column": "pearson_ic"}
+    _publish_run(workspace, store, "unknown", settings={"frequency": 17})
+    run = {"kind": "run", "run_id": "unknown"}
+    for source in (signal, run):
+        result = comparison.compare(source, source, save_artifact=True)
+        PairedComparisonResponse.model_validate(result)
+        assert result["status"] == "unavailable"
+        assert result["unavailable"]["reason"] == "frequency_unknown"
+        assert result["artifact"] is None and result["html_artifact"] is None
+
+
+def test_equivalent_declared_frequencies_keep_daily_inference(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+    for name, frequency in (("daily", "1d"), ("hours", "24h")):
+        _publish_run(workspace, store, name, settings=_settings(frequency=frequency))
+    result = comparison.compare(
+        {"kind": "run", "run_id": "daily"},
+        {"kind": "run", "run_id": "hours"},
+        mode="inferential",
+    )
+    assert result["status"] == "available"
+    assert result["alignment"]["cadence"] == "1d"
+    assert result["sources"][1]["frequency"] == "24h"
+
+
+def test_monthly_comparisons_preserve_the_calendar_convention(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    import pandas as pd
+
+    workspace, store, comparison = service
+    for name, frequency in (("a", "MS"), ("b", "01MS"), ("c", "ME")):
+        stamps = pd.date_range(
+            "2020-01-01", periods=30, freq="ME" if name == "c" else "MS", tz="UTC"
+        )
+        _publish_run(
+            workspace,
+            store,
+            name,
+            timestamps=[v.isoformat() for v in stamps],
+            settings=_settings(frequency=frequency),
+        )
+    left = {"kind": "run", "run_id": "a"}
+    equal = comparison.compare(left, {"kind": "run", "run_id": "b"})
+    assert equal["status"] == "available"
+    different = comparison.compare(left, {"kind": "run", "run_id": "c"})
+    assert different["unavailable"]["reason"] == "frequency_mismatch"
+
+
 def test_realized_return_settings_must_match(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:

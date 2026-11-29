@@ -27,7 +27,8 @@
 
 run 與產品基準依保存設定比對頻率。規則取樣的訊號依保存時間戳核對實際間隔，
 例如 15 分鐘與 30 分鐘序列會回報 `frequency_mismatch`。不規則或不足兩點的
-訊號無法推斷頻率；目前兩側頻率都未知時僅能進行描述性比較。Pearson／Spearman IC 配對的整個 `manifest.settings` 相同（含 horizon、window、
+訊號無法推斷頻率。任一側的訊號頻率無法推斷，或 run／產品基準缺少可辨識的保存頻率時，
+描述與推論模式都回報 `frequency_unknown`。Pearson／Spearman IC 配對的整個 `manifest.settings` 相同（含 horizon、window、
 n_quantiles、ic_methods 與 `candidate` 的 model_id、method_name、parameters；候選
 不同會被拒絕），`realized_return`
 配對也要求整個 `manifest.settings` 相同；run 之間、run 與產品基準之間、產品基準彼此之間的 `init_cash`、

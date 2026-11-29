@@ -33,6 +33,10 @@ from tradingdev.app.contracts.paired_comparison import (
     SeriesSelection,
 )
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
+from tradingdev.domain.performance.sampling import (
+    bar_duration_ns,
+    calendar_month_frequency,
+)
 from tradingdev.domain.statistics.alignment import (
     MaskedPairAlignment,
     align_masked_pair,
@@ -93,6 +97,7 @@ _NEXT = {
         "Choose series whose shared dates have jointly valid observations; "
         "warm-up values are kept at their original coordinates but are not paired."
     ),
+    "frequency_unknown": "Choose sources with verifiable sampling frequencies.",
     "frequency_mismatch": (
         "Choose two sources with the same declared frequency and return definition."
     ),
@@ -235,14 +240,9 @@ class PairedComparisonService:
                 [],
             )
 
-        cadence = (
-            left_loaded.cadence
-            if left_loaded.cadence == right_loaded.cadence
-            else "unsupported"
-        )
         try:
             aligned = align_masked_pair(
-                left_loaded.series, right_loaded.series, cadence=cadence
+                left_loaded.series, right_loaded.series, cadence=left_loaded.cadence
             )
         except ValueError as exc:
             return self._unavailable_payload(
@@ -484,7 +484,7 @@ class PairedComparisonService:
             label=identity["label"],
             identity=identity,
             settings=settings,
-            cadence=str(settings.get("frequency", "unsupported")),
+            cadence=_declared_cadence(settings.get("frequency")),
             definition="cost_bearing_trade_return",
             claim_scope=_run_claim_scope(scope),
         )
@@ -546,7 +546,7 @@ class PairedComparisonService:
             label=identity["label"],
             identity=identity,
             settings=settings,
-            cadence=str(settings.get("frequency", "unsupported")),
+            cadence=_declared_cadence(settings.get("frequency")),
             definition="cost_bearing_benchmark_return",
             claim_scope="in_sample_or_unknown",
         )
@@ -702,6 +702,11 @@ class PairedComparisonService:
             return (
                 "incompatible_definitions",
                 f"{a.definition} cannot be compared with {b.definition}",
+            )
+        if "unsupported" in (a.cadence, b.cadence):
+            return (
+                "frequency_unknown",
+                "a saved source has no verifiable sampling frequency",
             )
         if a.cadence != b.cadence:
             return (
@@ -934,6 +939,23 @@ class PairedComparisonService:
         }
 
 
+def _declared_cadence(frequency: JsonValue | None) -> str:
+    if not isinstance(frequency, str):
+        return "unsupported"
+    duration = bar_duration_ns(frequency)
+    if duration is not None:
+        return _fixed_cadence(duration)
+    return calendar_month_frequency(frequency) or "unsupported"
+
+
+def _fixed_cadence(nanoseconds: int) -> str:
+    if nanoseconds == pd.Timedelta(days=1).value:
+        return "1d"
+    if nanoseconds == pd.Timedelta(hours=1).value:
+        return "1h"
+    return f"{nanoseconds}ns"
+
+
 def _infer_cadence(index: pd.DatetimeIndex) -> str:
     """Retain the actual regular UTC interval for frequency compatibility."""
     if len(index) < 2:
@@ -942,11 +964,7 @@ def _infer_cadence(index: pd.DatetimeIndex) -> str:
     if deltas.nunique() != 1:
         return "unsupported"
     step = deltas[0]
-    if step == pd.Timedelta(days=1):
-        return "1d"
-    if step == pd.Timedelta(hours=1):
-        return "1h"
-    return step.isoformat() if step > pd.Timedelta(0) else "unsupported"
+    return _fixed_cadence(step.value) if step > pd.Timedelta(0) else "unsupported"
 
 
 def _unavailable_identity(selection: SeriesSelection) -> dict[str, Any]:
@@ -1193,7 +1211,9 @@ def _run_identity(
         "manifest_hash": loaded.performance.manifest_hash,
         "dataset_id": loaded.run.get("dataset_id"),
         "mode": scope.performance.mode,
-        "frequency": settings.get("frequency"),
+        "frequency": settings["frequency"]
+        if isinstance(settings.get("frequency"), str)
+        else None,
         "capital_basis": "account_equity",
         "cost_basis": (
             "saved_execution_with_costs"

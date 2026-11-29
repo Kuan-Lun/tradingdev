@@ -252,7 +252,7 @@ def register(
         Select run_id and optional scope for a run or product benchmark. Set
         benchmark_mode explicitly; zero_cost requires a verified raw price
         artifact. Signals require artifact_id, column and matching evaluation
-        settings. Only jointly valid observations count (minimum 20).
+        settings. Require equal known frequencies and 20 jointly valid pairs.
         Descriptive p is non-inferential. Inference requires a complete daily
         or hourly calendar and recorded producers. Read qualification and
         limitations before interpreting results. Only two test run scopes with saved
