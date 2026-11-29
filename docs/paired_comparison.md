@@ -25,7 +25,9 @@
 已含成交成本的 run、產品基準、零成本價格、保存的前瞻報酬及不適用成本的 IC。
 產品基準另以 `benchmark_costs` 記錄保存的手續費與滑價。IC 只能與同類 IC 相比。
 
-run 與產品基準依保存設定比對頻率。規則取樣的訊號依保存時間戳核對實際間隔，
+run 與產品基準依保存設定比對頻率，來源身分保留原始設定。固定長度的頻率以時距比對，
+例如 `1d` 與 `24h` 相容。月頻保留日曆慣例，`MS` 與 `1MS` 同為每月月初，
+與月末 `ME` 配對時回報 `frequency_mismatch`。規則取樣的訊號依保存時間戳核對實際間隔，
 例如 15 分鐘與 30 分鐘序列會回報 `frequency_mismatch`。不規則或不足兩點的
 訊號無法推斷頻率。任一側的訊號頻率無法推斷，或 run／產品基準缺少可辨識的保存頻率時，
 描述與推論模式都回報 `frequency_unknown`。同一種 IC 或 `realized_return` 可比較不同候選訊號。
@@ -50,16 +52,16 @@ signal fingerprint 與可用的 fold 範圍（只有首列範圍，不是完整 
 ## 對齊與缺口政策
 
 推論模式只接受**精確 UTC 日頻與小時頻**的共同時間戳；其他相同頻率的序列仍可做
-描述性比較，但 cadence 標為 `unsupported`，不能進入推論。訊號序列的頻率由保存
-時間戳推斷，不規則或不足兩個時間點標為 `unsupported`，不能冒充日頻。run 與產品
-基準則使用其保存設定宣告的頻率。純 `align_masked_pair` 要求兩側都是 timezone-aware
+描述性比較，此時對齊結果的 `cadence` 為 `unsupported`。只要有一側頻率無法核實，
+服務會在對齊之前回報 `frequency_unknown`。純 `align_masked_pair` 要求兩側都是 timezone-aware
 的 `DatetimeIndex`，任一侧 naive 都會被拒絕；公開服務會先把保存來源的時間戳正規化為
 UTC 再對齊。交集之前不做 dropna、補零或
 名稱對齊；warm-up 的 `NaN` 留在原座標，先依每側自己的 UTC 時間順序（不是傳入的 row 順序）
 判斷是前段
 warm-up 還是中途缺值，再以雙方同位置有效的觀察配對。回報原始長度、共同
-時間戳數、共同有效樣本數、各類排除原因與排除計數；回覆只有
-`valid_mask_count`，完整有效遮罩與全部座標需明確出版成果才會提供。
+時間戳數、共同有效樣本數與各類排除計數。回覆的 `excluded_sample` 與
+`missing_timestamps_sample` 分別提供前 20 筆排除座標與缺少的日曆座標。
+完整有效遮罩、全部排除座標與缺少的日曆座標可從明確要求出版的成果取得。
 
 共同期間缺少預期日曆點時，`cadence_complete` 為 false；它只描述時間戳方格。
 共同時間戳上存在任一侧中途無效值時另計為 `interior_gap`，推論會獨立拒絕。描述性比較仍可計算；回覆只保留有上限的缺口摘要，完整稽核只在成果出版時提供。bootstrap 會按有效觀察的
@@ -102,9 +104,7 @@ bootstrap。完全沒有共同日期回報
 `artifact_publication_failed`）；MCP 工具捕捉後回傳 `success=false` 與對應的
 `code`。若 selector 在 MCP 輸入 schema 驗證時就
 不完整（例如 signal 缺少 `column`），則是工具輸入錯誤（`ToolError`），不會
-進入 service。明細回傳的排除樣本與
-缺日樣本各有上限；**回覆本身只帶摘要**。完整有效遮罩、全部排除座標與缺日座標
-只寫入出版的 artifact，不在 MCP 回覆中展開。
+進入 service。
 
 ## 可離線的成果
 
