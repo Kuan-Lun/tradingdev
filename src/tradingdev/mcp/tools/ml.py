@@ -413,7 +413,8 @@ def register(
         require matching saved evaluation settings (including candidate).
         realized_return is a forward return without trading costs. Warm-up
         stays at its timestamps; 20 jointly valid pairs are required. Different
-        dataset IDs do not establish holdout. Read qualification and limitations.
+        dataset IDs do not establish holdout. Signal pairs always have
+        claim_scope=in_sample_or_unknown. Read qualification and limitations.
         save_artifact publishes Markdown and offline HTML with the full audit
         for available comparisons. Read each with get_artifact by ID and hash.
         """

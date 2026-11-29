@@ -255,8 +255,9 @@ def register(
         settings. Only jointly valid observations count (minimum 20).
         Descriptive p is non-inferential. Inference requires a complete daily
         or hourly calendar and recorded producers. Read qualification and
-        limitations before interpreting results. Source instruments and fees
-        may differ. No reruns, training, predictions or downloads.
+        limitations before interpreting results. Only two test run scopes with saved
+        research evidence qualify as verified_out_of_sample. Signals and benchmarks
+        never qualify. Instruments and fees may differ. No reruns or downloads.
         Use reps 100..10000, seed >= 0, block_size >= 1 (omit for automatic),
         and 0 < confidence < 1. On request, save_artifact publishes Markdown
         and offline HTML with the full audit. Read each via get_artifact using
