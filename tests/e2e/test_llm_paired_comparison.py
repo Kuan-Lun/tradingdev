@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.app.test_paired_comparison import _publish_run
+from tests.app.test_paired_comparison import _publish_run, _publish_series, _timestamps
 from tests.e2e.conversation import links_to_file, visible_text
 from tests.e2e.test_llm_comparison import _run
 from tests.integration.mcp_harness import temporary_mcp_workspace
@@ -94,4 +94,86 @@ def test_natural_request_uses_saved_paired_comparison(
             assert path.is_relative_to(workspace.root)
             assert hashlib.sha256(path.read_bytes()).hexdigest() == reference["sha256"]
             assert links_to_file(response, path), response
+    assert not harness.root.exists()
+
+
+@pytest.mark.live_llm
+def test_natural_paired_comparison_of_distinct_saved_signals(
+    pytestconfig: pytest.Config,
+) -> None:
+    with temporary_mcp_workspace() as harness:
+        workspace = WorkspacePaths(harness.workspace)
+        ids = []
+        for days, level, stamps in (
+            (10, 0.2, _timestamps(32)),
+            (30, 0.1, _timestamps(32)),
+            (60, 0.3, _timestamps(33, skip=9)),
+        ):
+            ids.append(
+                _publish_series(
+                    workspace,
+                    str(days),
+                    ic=[level] * len(stamps),
+                    timestamps=stamps,
+                    settings={
+                        "horizon": 1,
+                        "window": 3,
+                        "n_quantiles": 5,
+                        "candidate": {
+                            "method_name": "moving_average",
+                            "parameters": {"days": days},
+                        },
+                    },
+                )
+            )
+        request = (
+            f"這三份已保存的均線訊號分別是 10 日（{ids[0]}）、30 日（{ids[1]}）、"
+            f"60 日（{ids[2]}）。請分別告訴我，10 日相對 30 日、10 日相對 60 日，"
+            "共同觀察的平均 Pearson IC 各高出多少。請使用既有資料做描述性比較。"
+            "無法比較的組合請說明原因。直接在這裡給我結果即可。"
+        )
+        turns: list[ModelTurn] = []
+        calls: list[ToolCall] = []
+
+        async def receive(turn: ModelTurn) -> None:
+            print(turn.text, flush=True)
+            turns.append(turn)
+
+        readonly = asyncio.run(_run(harness, pytestconfig, receive, calls, request))
+        assert len(turns) == 1
+        comparison_tools = {"compare_signal_series", "compare_saved_series"}
+        results = [
+            call.result
+            for call in calls
+            if call.name in comparison_tools and isinstance(call.result, dict)
+        ]
+        assert all(
+            call.name in readonly | comparison_tools and call.name != "predict"
+            for call in calls
+        ), calls
+        assert all(
+            not call.arguments.get("save_artifact")
+            for call in calls
+            if call.name in comparison_tools
+        ), calls
+        assert any(
+            result.get("status") == "available"
+            and all(side["column"] == "pearson_ic" for side in result["sources"])
+            and [side["artifact_id"] for side in result["sources"]] == ids[:2]
+            and result["result"]["estimate"] == pytest.approx(0.1)
+            for result in results
+        ), calls
+        assert any(
+            result.get("status") == "unavailable"
+            and all(side["column"] == "pearson_ic" for side in result["sources"])
+            and {side["artifact_id"] for side in result["sources"]} == {ids[0], ids[2]}
+            and result["unavailable"]["reason"] == "frequency_unknown"
+            for result in results
+        ), calls
+        response = visible_text(turns[0].text)
+        assert re.search(r"0[.]10*\b", response), response
+        assert any(
+            word in response.lower()
+            for word in ("頻率", "取樣間隔", "採樣間隔", "frequency", "cadence")
+        ), response
     assert not harness.root.exists()

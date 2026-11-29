@@ -409,8 +409,8 @@ def register(
     ) -> PairedComparisonResponse | ErrorResponse:
         """Compare saved pointwise series using the compare_saved_series contract.
 
-        Choose the same IC or realized_return column on both sides. Both
-        require matching saved evaluation settings (including candidate).
+        Match the IC or realized_return column, frequency and evaluation
+        settings. Candidates may differ.
         realized_return is a forward return without trading costs. Warm-up
         stays at its timestamps; 20 jointly valid pairs are required. Different
         dataset IDs do not establish holdout. Signal pairs always have

@@ -549,6 +549,72 @@ def test_monthly_comparisons_preserve_the_calendar_convention(
     assert different["unavailable"]["reason"] == "frequency_mismatch"
 
 
+def test_different_candidates_share_an_evaluation_definition(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, _, comparison = service
+    evaluation = {"horizon": 1, "window": 3, "n_quantiles": 5}
+    candidates = [
+        {"model_id": "a", "method_name": "fast", "parameters": {"days": 10}},
+        {"model_id": "b", "method_name": "slow", "parameters": {"days": 30}},
+    ]
+    ids = [
+        _publish_series(
+            workspace,
+            str(i),
+            ic=[0.1 * i] * 30,
+            settings={**evaluation, "candidate": candidate},
+        )
+        for i, candidate in enumerate(candidates)
+    ]
+    for column, delta in (
+        ("pearson_ic", -0.1),
+        ("spearman_ic", -0.1),
+        ("realized_return", 0.0),
+    ):
+        result = comparison.compare(
+            *[
+                {"kind": "signal", "artifact_id": ident, "column": column}
+                for ident in ids
+            ]
+        )
+        assert result["status"] == "available"
+        assert result["result"]["estimate"] == pytest.approx(delta)
+        assert [
+            side["settings"]["candidate"] for side in result["sources"]
+        ] == candidates
+
+    for changes in (
+        {"window": 5},
+        {"return_basis": "logarithmic"},
+        {"horizon": True},
+        {"window": 3.0},
+    ):
+        other = _publish_series(
+            workspace, "other", ic=[0.1] * 30, settings={**evaluation, **changes}
+        )
+        sides = [
+            {"kind": "signal", "artifact_id": ident, "column": "pearson_ic"}
+            for ident in (ids[0], other)
+        ]
+        for first, second in (sides, sides[::-1]):
+            result = comparison.compare(first, second)
+            assert result["unavailable"]["reason"] == "incompatible_definitions"
+
+
+def test_missing_signal_evaluation_settings_do_not_establish_comparability(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, _, comparison = service
+    for settings in ({"window": 3}, {"horizon": 1}):
+        ident = _publish_series(
+            workspace, "incomplete", ic=[0.2] * 30, settings=settings
+        )
+        side = {"kind": "signal", "artifact_id": ident, "column": "pearson_ic"}
+        result = comparison.compare(side, side)
+        assert result["unavailable"]["reason"] == "incompatible_definitions"
+
+
 def test_realized_return_settings_must_match(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:

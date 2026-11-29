@@ -640,8 +640,6 @@ class PairedComparisonService:
             index=pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True)),
             name=column,
         )
-        # Comparability settings are the evaluation contract only. The
-        # fingerprint and entry identity are what distinguish the two sides.
         settings = dict(manifest.settings)
         fold_range = _fold_range(manifest, bundle.frame)
         identity = {
@@ -674,7 +672,9 @@ class PairedComparisonService:
             series=series,
             label=str(identity["label"]),
             identity=identity,
-            settings=settings,
+            settings={
+                key: value for key, value in settings.items() if key != "candidate"
+            },
             cadence=_infer_cadence(pd.DatetimeIndex(series.index)),
             definition=definition,
             claim_scope=claim_scope,
@@ -716,11 +716,27 @@ class PairedComparisonService:
         settings_paired = (
             pair[0].startswith("signal_") or "zero_cost_signal_simulation" in pair
         )
-        if settings_paired and a.settings != b.settings:
-            return (
-                "incompatible_definitions",
-                "saved signal evaluation settings differ",
-            )
+        if settings_paired:
+            # JSON also distinguishes booleans from numbers in saved definitions.
+            if json.dumps(a.settings, sort_keys=True) != json.dumps(
+                b.settings, sort_keys=True
+            ):
+                return (
+                    "incompatible_definitions",
+                    "saved signal evaluation settings differ",
+                )
+            horizon = a.settings.get("horizon")
+            window = a.settings.get("window")
+            if (
+                type(horizon) is not int
+                or horizon < 1
+                or type(window) is not int
+                or window < 2
+            ):
+                return (
+                    "incompatible_definitions",
+                    "saved signal evaluation horizon or window is missing or invalid",
+                )
         # A verified zero-cost price benchmark has no capital basis of its own;
         # it inherits the evaluation period from its timestamps, not a run's
         # initial cash or annualisation setting.
