@@ -17,7 +17,7 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 | 選擇 | 保存內容、成本與限制 |
 | --- | --- |
 | `kind="run"`、`run_id`、可選 `scope` | 使用指定或預設的 signal 模式 scalar backtest scope。volume 的累計損益回報 `not_applicable`，fold summary 沒有原始 observations。優先使用已保存的 `returns`，它須與權益曲線等長並有對應時間戳。只有缺少 `returns` 時，才用保存的權益及有限正數 `init_cash` 推導每期報酬。成交成本已反映在保存績效。 |
-| `kind="benchmark"`、`benchmark_mode="product"`、`run_id`、可選 `scope` | 指定或預設的 run scope 須有 observations 及附屬的可用 `BenchmarkScope`。即使已有 `returns` 也須有基準時間戳與權益曲線。優先使用保存的報酬；缺席時才用基準自己的正本金和權益曲線推導。採用的報酬與基準時間戳須等長。回覆保留基準定義、手續費與滑價。 |
+| `kind="benchmark"`、`benchmark_mode="product"`、`run_id`、可選 `scope` | 指定或預設的 run scope 須有 observations 及可用的產品基準。即使已有 `returns` 也須有基準時間戳與權益曲線。優先使用保存的報酬；缺席時才用基準自己的正本金和權益曲線推導。採用的報酬與基準時間戳須等長。回覆列出基準定義 ID、手續費、滑價及實際本金口徑。完整定義保存在該 scope 的 [BenchmarkScope](performance_artifacts.md#benchmarks)。 |
 | `kind="benchmark"`、`benchmark_mode="zero_cost"`、`run_id`、`price_artifact_id` | 須能載入該 run。忽略 `scope`，使用整份已登錄且通過核驗的原始價格。來源標示價格 artifact，不含 run/scope；使用零手續費及零滑價。 |
 | `kind="signal"`、`artifact_id`、`column` | 用 `get_evaluation_series_page` 尋找已保存的逐點評估。每側可選 `pearson_ic`、`spearman_ic` 或 `realized_return`。前兩者是各自的資訊係數，後者是未扣成交成本的標的前瞻報酬。一般 fold-validation 序列的 `forward_return`、預測與 target 沒有這三種可選欄位；缺少指定欄位、或欄位沒有實數型別時回報 `series_unavailable`。 |
 
@@ -41,6 +41,8 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 **可配對的定義。** run 可與 run、產品基準或零成本基準配對。兩個產品基準可互比，
 兩個零成本基準也可互比；產品基準與零成本基準不能直接配對。run 與產品基準的組合
 （包含同類互比）按各自所屬 run scope 比對 `init_cash`、`periods_per_year` 與 `risk_free_rate`。
+產品基準的 `capital_basis` 沿用基準自己的設定。有初始本金時為 `run_init_cash`，
+沒有本金的 volume scope 則使用單位本金 1（`normalized_unit`）；仍可在相容的基準間比較報酬。
 含零成本價格的組合不比本金設定。配對不要求標的、成交成本、完整涵蓋期間相同，
 計算的共同樣本平均差，與標準報告要求完整基準涵蓋的超額報酬有不同用途。
 

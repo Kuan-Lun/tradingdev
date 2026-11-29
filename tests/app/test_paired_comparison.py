@@ -383,12 +383,9 @@ def test_volume_mode_and_zero_cost_benchmark_are_explicitly_unavailable(
     assert zero["unavailable"]["reason"] == "zero_cost_prices_unavailable"
 
 
-def test_saved_product_benchmark_binds_its_costs_and_observations(
-    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    workspace, store, comparison = service
-    benchmark = BenchmarkScope(
+@pytest.fixture
+def saved_product_benchmark() -> BenchmarkScope:
+    return BenchmarkScope(
         status="available",
         definition=BenchmarkDefinitionSnapshot(
             id="saved-product",
@@ -409,11 +406,48 @@ def test_saved_product_benchmark_binds_its_costs_and_observations(
         equity_curve=[1000.0 + index for index in range(30)],
         returns=[0.02 + (0.001 if index % 2 else -0.001) for index in range(30)],
     )
+
+
+def test_volume_product_benchmark_keeps_its_normalized_capital_basis(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    saved_product_benchmark: BenchmarkScope,
+) -> None:
+    workspace, store, comparison = service
+    benchmark = saved_product_benchmark.model_copy(
+        update={
+            "capital_basis": "normalized_unit",
+            "init_cash": 1.0,
+            "equity_curve": [1.0 + index / 1000 for index in range(30)],
+            "returns": None,
+        }
+    )
+    for run_id in ("volume-a", "volume-b"):
+        _publish_run(workspace, store, run_id, mode="volume", benchmark=benchmark)
+    payload = comparison.compare(
+        {"kind": "benchmark", "run_id": "volume-a", "benchmark_mode": "product"},
+        {"kind": "benchmark", "run_id": "volume-b", "benchmark_mode": "product"},
+    )
+    assert payload["status"] == "available"
+    assert [side["capital_basis"] for side in payload["sources"]] == [
+        "normalized_unit",
+        "normalized_unit",
+    ]
+
+
+def test_saved_product_benchmark_binds_its_costs_and_observations(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
+    saved_product_benchmark: BenchmarkScope,
+) -> None:
+    workspace, store, comparison = service
+    benchmark = saved_product_benchmark
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30, benchmark=benchmark)
     run = {"kind": "run", "run_id": "run-a"}
     product = {"kind": "benchmark", "run_id": "run-a", "benchmark_mode": "product"}
     payload = comparison.compare(run, product)
     assert payload["status"] == "available"
+    assert payload["sources"][0]["capital_basis"] == "account_equity"
+    assert payload["sources"][1]["capital_basis"] == "run_init_cash"
     assert payload["sources"][1]["cost_basis"] == "saved_product_benchmark_with_costs"
     assert payload["sources"][1]["benchmark_definition"] == "saved-product"
     assert "0.0006" in payload["sources"][1]["benchmark_costs"]

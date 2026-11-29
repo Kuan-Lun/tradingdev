@@ -1246,7 +1246,7 @@ def _run_identity(
         "frequency": settings["frequency"]
         if isinstance(settings.get("frequency"), str)
         else None,
-        "capital_basis": "account_equity",
+        "capital_basis": benchmark.capital_basis if benchmark else "account_equity",
         "cost_basis": (
             "saved_execution_with_costs"
             if benchmark is None
