@@ -74,8 +74,8 @@ _LIMITATIONS = (
     "not support a significance claim.",
     "A different dataset or model ID alone does not establish holdout status "
     "or the absence of tuning.",
-    "Signal-simulation returns carry no execution costs and are never "
-    "treated as cost-bearing trade performance.",
+    "Interpret each source using its cost_basis. Saved run returns include "
+    "execution costs; pointwise realized_return is the saved forward return.",
     "A zero-cost price benchmark is unavailable unless a verified raw price "
     "artifact is present; a saved net benchmark cannot be reversed into closes.",
     "Historical open positions keep their saved mark; no exit fill is invented.",
@@ -131,7 +131,6 @@ class _LoadedSource:
     settings: dict[str, JsonValue]
     cadence: str
     definition: str
-    cost_basis: str
     claim_scope: str
 
 
@@ -487,7 +486,6 @@ class PairedComparisonService:
             settings=settings,
             cadence=str(settings.get("frequency", "unsupported")),
             definition="cost_bearing_trade_return",
-            cost_basis="saved_execution_with_costs",
             claim_scope=_run_claim_scope(scope),
         )
 
@@ -550,7 +548,6 @@ class PairedComparisonService:
             settings=settings,
             cadence=str(settings.get("frequency", "unsupported")),
             definition="cost_bearing_benchmark_return",
-            cost_basis="saved_product_benchmark_with_costs",
             claim_scope="in_sample_or_unknown",
         )
 
@@ -614,7 +611,6 @@ class PairedComparisonService:
             settings={"start": series.index[0].isoformat(), "costs": 0},
             cadence=cadence,
             definition="zero_cost_price_return",
-            cost_basis="zero_cost_price",
             claim_scope="in_sample_or_unknown",
         )
 
@@ -667,10 +663,10 @@ class PairedComparisonService:
         }
         if column == "realized_return":
             definition = "zero_cost_signal_simulation"
-            cost_basis = "zero_cost_signal_simulation"
+            identity["cost_basis"] = "saved_forward_return_without_execution_costs"
         else:
             definition = f"signal_{column}"
-            cost_basis = "not_applicable_information_coefficient"
+            identity["cost_basis"] = "not_applicable_information_coefficient"
         # A saved pointwise series records a relationship, not an OOS warrant:
         # different dataset IDs and training flags never prove a true holdout.
         claim_scope = "in_sample_or_unknown"
@@ -681,7 +677,6 @@ class PairedComparisonService:
             settings=settings,
             cadence=_infer_cadence(pd.DatetimeIndex(series.index)),
             definition=definition,
-            cost_basis=cost_basis,
             claim_scope=claim_scope,
         )
 
@@ -1196,6 +1191,11 @@ def _run_identity(
         "mode": scope.performance.mode,
         "frequency": settings.get("frequency"),
         "capital_basis": "account_equity",
+        "cost_basis": (
+            "saved_execution_with_costs"
+            if benchmark is None
+            else "saved_product_benchmark_with_costs"
+        ),
         "producer_source": "saved_backtest_observations",
         "settings": settings,
     }

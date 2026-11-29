@@ -225,6 +225,9 @@ def test_two_runs_use_one_shared_index_and_reported_direction(
     assert response.alignment.valid_observations == 29
     assert response.alignment.excluded_counts["not_in_a:a"] == 1
     assert response.alignment.excluded_counts["not_in_b:b"] == 1
+    assert {source.cost_basis for source in response.sources} == {
+        "saved_execution_with_costs"
+    }
     assert response.sources[0].source_hash != response.sources[1].source_hash
 
 
@@ -407,6 +410,7 @@ def test_saved_product_benchmark_binds_its_costs_and_observations(
     product = {"kind": "benchmark", "run_id": "run-a", "benchmark_mode": "product"}
     payload = comparison.compare(run, product)
     assert payload["status"] == "available"
+    assert payload["sources"][1]["cost_basis"] == "saved_product_benchmark_with_costs"
     assert payload["sources"][1]["benchmark_definition"] == "saved-product"
     assert "0.0006" in payload["sources"][1]["benchmark_costs"]
     assert payload["result"]["estimate"] == pytest.approx(-0.01, abs=1e-12)

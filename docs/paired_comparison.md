@@ -16,19 +16,14 @@
 | `kind` | 需要的欄位 | 序列與成本 |
 | ---- | ---- | ---- |
 | `run` | `run_id`、`scope`（省略用預設） | 只接受有 observations 的 signal 模式 scalar backtest scope：優先用保存的 `returns`，但須與 `equity_curve` 等長且與時間戳對齊，否則回報不可用；缺席時才由帳戶權益與固定本金推導每期報酬，成本已在成交中；volume 模式回報 `not_applicable`，彙總 fold summary 沒有觀察值而回報不可用 |
-| `benchmark`，`benchmark_mode="product"` | `run_id`、`scope`（`benchmark_mode` 必須明示 `product`） | 先選取要求的（或預設的）run scope，該 scope 必須有保存觀察值且回報基準掛在同一
-scope 下；只讀保存的 `BenchmarkScope` 淨值／報酬與其成本欄位；即使保存了 `returns`，也必須同時有 `timestamps` 與 `equity_curve`，否則回報 `benchmark_unavailable`；`returns` 缺席時只有在 `init_cash` 為正數下才由淨值推導；保存淨值為 `null` 時
-該期與下一期不可用，前一期為正數而當期為零時當期為 −100%、下一期不可用。不逆推原始 closes |
-| `benchmark`，`benchmark_mode="zero_cost"` | `run_id`、`price_artifact_id`（`scope` 被忽略） | 服務先成功載入該 run 並影響其適用的保存完整性檢查，再讀註冊且 SHA-256 核對通過的
-`raw_price_series` artifact，用 `buy_and_hold_returns` 產生零成本報酬；比較整份已保存的原始價格序列，不依 run 的期間裁切。selector 仍要求 `run_id` 以確認保存 snapshot 存在，但回傳的來源身分只標明價格
-artifact，不含 `run_id` 與 `scope`。此來源固定以日頻
-（`frequency="daily"`、`cadence="1d"`）處理，與其他 cadence 的序列配對會被拒絕。若無此 artifact 則回報 `zero_cost_prices_unavailable`，不下載也不新增保存流程。比較不會下載或建立價格資料；使用前須已有已註冊並核驗過的 artifact，檔案 JSON 需有嚴格遞增的 `timestamps`、有限且為正數的 `closes` 與非空 `source`，本文定義其讀取契約 |
+| `benchmark`，`benchmark_mode="product"` | `run_id`、`scope`（`benchmark_mode` 必須明示 `product`） | 先選取要求的（或預設的）run scope，該 scope 必須有保存觀察值且回報基準掛在同一 scope 下；只讀保存的 `BenchmarkScope` 淨值／報酬與其成本欄位；即使保存了 `returns`，也必須同時有 `timestamps` 與 `equity_curve`，否則回報 `benchmark_unavailable`；`returns` 缺席時只有在 `init_cash` 為正數下才由淨值推導；保存淨值為 `null` 時 該期與下一期不可用，前一期為正數而當期為零時當期為 −100%、下一期不可用。不逆推原始 closes |
+| `benchmark`，`benchmark_mode="zero_cost"` | `run_id`、`price_artifact_id`（`scope` 被忽略） | 服務先成功載入該 run 並影響其適用的保存完整性檢查，再讀註冊且 SHA-256 核對通過的 `raw_price_series` artifact，用 `buy_and_hold_returns` 產生零成本報酬；比較整份已保存的原始價格序列，不依 run 的期間裁切。selector 仍要求 `run_id` 以確認保存 snapshot 存在，但回傳的來源身分只標明價格 artifact，不含 `run_id` 與 `scope`。此來源固定以日頻 （`frequency="daily"`、`cadence="1d"`）處理，與其他 cadence 的序列配對會被拒絕。若無此 artifact 則回報 `zero_cost_prices_unavailable`，不下載也不新增保存流程。比較不會下載或建立價格資料；使用前須已有已註冊並核驗過的 artifact，檔案 JSON 需有嚴格遞增的 `timestamps`、有限且為正數的 `closes` 與非空 `source`，本文定義其讀取契約 |
 | `signal` | `artifact_id`、`column` | 先用 `get_evaluation_series_page` 探索已保存序列；發現與驗證限制見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。此來源是已保存的 pointwise evaluation series；`pearson_ic`／`spearman_ic` 是資訊係數，`realized_return` 是保存的 forward return，二者不得互換或與成交報酬混檢 |
 
 兩側必須使用**相容定義與同頻率**；設定檢查依來源類型而定。成本相對的成交報酬可與已保存的
-產品基準相比，也可與核驗過的原始價格零成本報酬相比；零成本來源的身分會標明
-`cost_basis`，產品基準則以 `benchmark_costs` 記錄保存的手續費與滑價，兩者不能
-混淆，也不能把保存的 forward return 冒充成交績效。IC 只能與同類 IC 相比。
+產品基準相比，也可與核驗過的原始價格零成本報酬相比。每側來源的 `cost_basis` 區分
+已含成交成本的 run、產品基準、零成本價格、保存的前瞻報酬及不適用成本的 IC。
+產品基準另以 `benchmark_costs` 記錄保存的手續費與滑價。IC 只能與同類 IC 相比。
 
 run 與產品基準依保存設定比對頻率。規則取樣的訊號依保存時間戳核對實際間隔，
 例如 15 分鐘與 30 分鐘序列會回報 `frequency_mismatch`。不規則或不足兩點的
@@ -116,7 +111,8 @@ bootstrap。完全沒有共同日期回報
 `paired_comparisons/<前16碼>.md`（Markdown）與
 `paired_comparisons/<前16碼>.html`（自含 HTML，樣式內嵌、無外部資源）。
 兩份各自以本身的內容計算 digest、檔名與 artifact ID，分開註冊到 artifact
-registry，分別回傳在 `artifact` 與 `html_artifact`。
+registry，分別回傳在 `artifact` 與 `html_artifact`。交付這次比較時，以這兩個引用
+取得同一份分析的 Markdown 與 HTML；可存取同一工作區的使用者可直接開啟註冊的檔案。
 內容包含方法版本、模式與資格、限制、分析 JSON、兩側來源，以及完整對齊
 Audit（有效遮罩、全部排除座標；缺日日曆只在 cadence 支援時計算）；HTML 另有可離線閱讀的對齊證據章節；其捷徑標籤使用該次要求的 confidence，
 完整 JSON 仍保留精確設定值。重複相同比較會重用同一份內容；輸出內容不同才會產生不同 ID，內容相同則重用，

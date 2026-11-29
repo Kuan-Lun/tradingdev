@@ -101,14 +101,16 @@ Strategy development workflow
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.
    - Saved grid stability: analyze_parameter_plateau uses train trials or signal
      candidates (discover with rank_candidates and a signal metric).
-   - Inspect successful comparison children and retain every failed, cancelled or
-     unexecuted candidate with its reason; neither omit them nor infer zero returns.
+   - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
+     candidates and their reasons. Never infer zero returns.
+   - For saved-series comparisons, deliver the pair's own requested artifacts.
+     Steps 8 and 9 require separate report or research-note requests in this case.
 
-8. Generate and deliver the complete result report.
+8. Deliver the result report.
    - Performance/risk interpretation includes an offline HTML report by default;
      only an explicit summary/metrics-only or no-report request opts out.
-     Read get_report_sections; generate_report after inspecting results, omitting
-     sections for the standard complete report unless the user selects them.
+     Read get_report_sections. After inspection, call generate_report; omit sections
+     for the standard report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
      For ML-only reports, use empty analysis references and name selected entry IDs;
      backtest diagnostics do not evaluate ML evidence. These are heuristic
@@ -135,10 +137,10 @@ Strategy development workflow
      otherwise deliver a verified host copy or a user-accessible local path.
      Explain link expiry; refresh links without rerunning research.
 
-9. Preserve research summaries and deliverables.
-   - When saving/sharing research is requested, use save_research_note at meaningful
-     stage boundaries. Summarize current needs, decisions, observations, limitations
-     and proposed next steps in the user's language; include report artifact IDs.
+9. Preserve research.
+   - When asked to save/share research, use save_research_note at stage boundaries.
+     Summarize needs, decisions, observations, limits and next steps in the user's
+     language with report artifact IDs.
      Append later requirement changes as pending, without rewriting executed facts.
      Notes are editable client summaries, not transcripts or execution evidence.
    - Discover/read with get_research_notes before replacing a note; retain relevant

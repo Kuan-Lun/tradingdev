@@ -1,45 +1,36 @@
-"""Natural request reaches a paired comparison without starting an experiment."""
+"""Natural discovery, interpretation and local delivery of a saved comparison."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
-from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.app.test_paired_comparison import _publish_run
-from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import visible_text
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.conversation import links_to_file, visible_text
+from tests.e2e.test_llm_comparison import _run
 from tests.integration.mcp_harness import temporary_mcp_workspace
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 
 if TYPE_CHECKING:
     from tests.e2e.conversation import ModelTurn
+    from tests.e2e.llm_client import ToolCall
+
 
 REQUEST = (
-    "請用已保存的 run-a 與 run-b 做配對比較，說明差額、共同日期、"
-    "排除原因與描述性限制；不要重新回測、訓練、抓行情或重新預測。"
+    "我想知道已保存的 run-a 平均每期報酬比 run-b 高或低多少。"
+    "請以共同日期做描述性比較，說明排除情況，以及這個差額能支持什麼結論。"
+    "另附一個 JSON 物件方便我記錄，欄位為「A減B百分點」、「共同有效筆數」、"
+    "「排除筆數」、「報酬已含成交成本」。前三欄用數字，末欄用布林值。"
+    "請保存 Markdown 和可離線開啟的 HTML 分析報告，在回覆中連結兩份檔案。"
+    "我在同一台電腦，可直接開啟工作區檔案。只用既有資料。"
 )
-FORBIDDEN = {
-    "prepare",
-    "prepare_backtest",
-    "prepare_comparison",
-    "prepare_walk_forward",
-    "prepare_optimization",
-    "submit_execution_decision",
-    "ensure_data",
-    "save_strategy",
-    "validate_strategy",
-    "dry_run_strategy",
-    "promote_strategy",
-    "train_model",
-    "evaluate_signal",
-    "predict",
-}
 
 
 @pytest.mark.live_llm
@@ -52,55 +43,55 @@ def test_natural_request_uses_saved_paired_comparison(
         _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
         _publish_run(workspace, store, "run-b", returns=[0.02] * 30)
         turns: list[ModelTurn] = []
-        observed: list[ToolCall] = []
+        calls: list[ToolCall] = []
 
-        async def observe_final(turn: ModelTurn) -> None:
+        async def receive(turn: ModelTurn) -> None:
+            print(turn.text, flush=True)
             turns.append(turn)
 
-        async def run() -> list[ToolCall]:
-            options: dict[str, Any] = {
-                "timeout_seconds": pytestconfig.getoption("llm_timeout"),
-                "model": pytestconfig.getoption("llm_model"),
-                "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
-                "user_reply": observe_final,
-                "max_tool_calls": 12,
-                "on_tool_call": observed.append,
-            }
-            async with harness.connect() as client:
-                names = [
-                    tool.name for tool in (await client.session.list_tools()).tools
-                ]
-                assert "compare_saved_series" in names
-                options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
-                        client,
-                        REQUEST,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
-                        **options,
-                    )
-            return codex_calls(await run_codex(harness.root, REQUEST, **options))
-
-        try:
-            calls = asyncio.run(run())
-        except Exception as error:
-            error.add_note(
-                "Paired comparison calls before model failure:\n"
-                + json.dumps([asdict(call) for call in observed], ensure_ascii=False)
-            )
-            raise
-        print(
-            json.dumps([asdict(call) for call in calls], ensure_ascii=False), flush=True
-        )
-        compared = [call for call in calls if call.name == "compare_saved_series"]
-        assert compared
-        arguments = compared[0].arguments
-        assert arguments.get("a", {}).get("run_id") == "run-a"
-        assert arguments.get("b", {}).get("run_id") == "run-b"
-        assert not {call.name for call in calls} & FORBIDDEN
+        readonly = asyncio.run(_run(harness, pytestconfig, receive, calls, REQUEST))
         assert len(turns) == 1
-        text = visible_text(turns[0].text)
-        assert "run-a" in text
+        assert all(
+            call.name in readonly | {"compare_saved_series"} and call.name != "predict"
+            for call in calls
+        ), calls
+        results = [
+            call.result
+            for call in calls
+            if call.name == "compare_saved_series"
+            and isinstance(call.result, dict)
+            and call.result.get("status") == "available"
+            and call.result.get("artifact")
+            and call.result.get("html_artifact")
+        ]
+        assert results, calls
+        result = results[-1]
+        assert result["mode"] == "descriptive"
+        sources = [source["run_id"] for source in result["sources"]]
+        assert sources == ["run-a", "run-b"]
+        assert result["result"]["estimate"] == pytest.approx(-0.01)
+        assert result["alignment"]["valid_observations"] == 30
+        assert result["alignment"]["excluded_counts"] == {}
+        assert result["result"]["p_value_interpretation"] == "descriptive_only"
+        response = turns[0].text
+        text = visible_text(response)
+        record = next(
+            json.loads(item)
+            for item in re.findall(r"\{[^{}]+\}", text)
+            if '"A減B百分點"' in item
+        )
+        assert record["A減B百分點"] == pytest.approx(-1.0)
+        assert record["共同有效筆數"] == 30 and record["排除筆數"] == 0
+        assert record["報酬已含成交成本"] is True
+        for term in ("run-a", "run-b"):
+            assert term in text
         assert "描述" in text or "descriptive" in text.lower()
+        for key in ("artifact", "html_artifact"):
+            reference = result[key]
+            record = store.get_artifact(reference["artifact_id"])
+            assert record is not None
+            path = Path(record["path"])
+            assert path.is_relative_to(workspace.root)
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == reference["sha256"]
+            assert links_to_file(response, path), response
     assert not harness.root.exists()

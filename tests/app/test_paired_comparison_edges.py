@@ -62,7 +62,6 @@ def _loaded(
         settings=settings or {},
         cadence="1d",
         definition=definition,
-        cost_basis="saved_execution_with_costs",
         claim_scope="in_sample_or_unknown",
     )
 
