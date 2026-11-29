@@ -69,9 +69,6 @@ def _loaded(
 _SELECTION = {"kind": "run", "run_id": "r"}
 
 
-_SELECTION = {"kind": "run", "run_id": "r"}
-
-
 def _reason(value: Any) -> str:
     assert isinstance(value, _LoadFailure)
     return value.reason
@@ -197,6 +194,20 @@ def test_bootstrap_errors_and_unavailable_intervals_are_separate(
     )
     payload = service.compare(_SELECTION, _SELECTION)
     assert payload["unavailable"]["reason"] == "no_valid_resample"
+
+
+def test_constant_mean_interval_and_nonfinite_estimate_guidance(
+    service: PairedComparisonService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "_load", lambda *_: _loaded(values=[0.01] * 30))
+    fixed = service.compare(_SELECTION, _SELECTION)
+    assert fixed["result"]["lower"] == fixed["result"]["upper"] == 0.0
+
+    monkeypatch.setattr(service, "_load", lambda *_: _loaded(values=[1e308] * 30))
+    with np.errstate(over="ignore"):
+        unavailable = service.compare(_SELECTION, _SELECTION)["unavailable"]
+    assert unavailable["reason"] == "undefined_statistic"
+    assert "nonfinite" in unavailable["next_step"]
 
 
 def test_artifact_publication_failure_is_explicit(

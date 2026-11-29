@@ -87,14 +87,14 @@ _LIMITATIONS = (
 
 _NEXT = {
     "no_common_timestamps": (
-        "Choose two sources with at least one shared UTC observation date."
+        "Choose two sources with at least one shared UTC timestamp."
     ),
     "insufficient_observations": (
         f"Use longer saved series; the paired interval needs at least "
         f"{MIN_BOOTSTRAP_OBSERVATIONS} jointly valid observations."
     ),
     "no_valid_observations": (
-        "Choose series whose shared dates have jointly valid observations; "
+        "Choose series with jointly valid observations at shared timestamps; "
         "warm-up values are kept at their original coordinates but are not paired."
     ),
     "frequency_unknown": "Choose sources with verifiable sampling frequencies.",
@@ -102,8 +102,8 @@ _NEXT = {
         "Choose two sources with the same declared frequency and return definition."
     ),
     "incompatible_definitions": (
-        "Do not mix IC with returns, cost-free signal simulation with trade "
-        "performance, or different frozen settings in one comparison."
+        "Choose the same IC or saved forward-return definition, or compatible "
+        "run and benchmark returns. Check the frozen evaluation settings."
     ),
     "cadence_gap_unsupported": (
         "Use a complete exact UTC daily or hourly pair for inference; a "
@@ -117,8 +117,8 @@ _NEXT = {
         "saved product benchmark instead. No price is downloaded or invented."
     ),
     "undefined_statistic": (
-        "Inspect the paired values; a zero-dispersion sample has no defined mean "
-        "difference interval."
+        "Inspect the paired sample: its estimated statistic or difference is "
+        "undefined or nonfinite."
     ),
     "no_valid_resample": (
         "Inspect the series or set an explicit block size; no bootstrap draw "
@@ -254,7 +254,7 @@ class PairedComparisonService:
         if aligned.overlap == 0:
             return self._unavailable_payload(
                 _LoadFailure(
-                    "no_common_timestamps", "the two series share no UTC date"
+                    "no_common_timestamps", "the two series share no UTC timestamp"
                 ),
                 mode,
                 [left_loaded.identity, right_loaded.identity],

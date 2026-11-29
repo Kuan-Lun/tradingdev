@@ -108,7 +108,8 @@ def align_masked_pair(
     """Align two series on their exact shared UTC timestamps.
 
     Raises ``ValueError`` for malformed input (non-series, duplicate
-    timestamps, timezone mixing, non-numeric values). Missing values are not
+    timestamps, timezone-naive indices, non-numeric values). Aware indices
+    may use different timezones and are converted to UTC. Missing values are not
     malformed: they are preserved and reported as exclusions.
     """
     if not isinstance(a, pd.Series) or not isinstance(b, pd.Series):

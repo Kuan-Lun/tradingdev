@@ -247,22 +247,24 @@ def register(
         confidence: float = 0.95,
         save_artifact: bool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved mean returns or IC (A minus B), without reruns/downloads.
+        """Paired mean A minus B on saved UTC observations. No fill or reruns.
 
-        Run/benchmark: run_id. Run/product: optional scope; match init_cash,
-        periods_per_year, risk_free_rate. Instruments and fees may differ.
-        Set benchmark_mode. zero_cost skips capital checks: price_artifact_id
-        selects registered raw_price_series JSON (strictly increasing timestamps,
-        finite positive closes, nonempty source). Signals: compare_signal_series.
-        Equal known frequencies, 20 valid UTC pairs; no filling. Report
-        one-sided dates, leading warm-up and interior gaps. Descriptive p is
-        non-inferential. Inference needs a complete exact UTC daily/hourly
-        grid, no interior invalid pairs and two known producers. Only two
-        test run scopes with saved research evidence qualify as verified_out_of_sample.
-        reps 100..10000, seed >= 0, block_size >= 1 (omit for auto),
-        0 < confidence < 1. On request save_artifact publishes Markdown and
-        offline HTML. Read both via get_artifact: artifact_id, expected_sha256,
-        include_content=true. Read qualification and limitations.
+        Run: scalar signal backtest. Run/product: run_id, optional scope;
+        match saved frequency, init_cash, periods_per_year, risk_free_rate.
+        Instruments/fees may differ. Set benchmark_mode. zero_cost needs a
+        saved run_id; ignores scope. list_artifacts(artifact_type="raw_price_series"):
+        select price_artifact_id (JSON with increasing unique timestamps,
+        positive finite closes, nonempty source). Entire file, UTC daily;
+        pair with run or zero_cost only. Signals: see compare_signal_series.
+        Require known equal frequencies and >=20 valid pairs. Exclude
+        one-sided rows, warm-up, gaps. Descriptive p implies no significance.
+        Inference: exact complete daily/hourly grid, no interior invalids,
+        known producers. verified_out_of_sample: two test run scopes with saved
+        research evidence. reps 100..10000, seed >=0, block_size >=1 or
+        automatic, 0<confidence<1. Unavailable: read reason/next_step;
+        operation error: success=false. On request save_artifact publishes
+        available Markdown/HTML. get_artifact: artifact_id, expected_sha256,
+        include_content=true. Read qualification/limitations.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 
