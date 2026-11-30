@@ -32,7 +32,7 @@ Python 與 MCP 回覆來源、資格、統計、對齊計數與有限範例；�
 
 run 可與 run 或產品基準比較，產品基準也可互比。這些組合須比對所屬策略 scope 的 `init_cash`、`periods_per_year` 與 `risk_free_rate`。每項設定若兩側都缺少或為 `null`，會通過該項比對，但無法核實當時採用的值；只有一側有值則不相容。推導基準報酬的本金另取自該基準，volume 基準可使用單位本金。標的、成本、涵蓋期間與期末平倉政策可不同。配對只計共同有效觀察的未年化平均差，因此即使產品基準涵蓋不完整也可能可用；[完整報告](reports.md#composable-offline-reports)的全期總報酬差另須基準完整涵蓋，Python 的 [compare_to_benchmark](../src/tradingdev/domain/statistics/benchmark.py) 另提供年化主動報酬。
 
-run／產品側的 `sources[].settings` 列出本金、頻率等配對用設定。要核對策略成交的手續費率與滑價率，請查該 run 的 `execution_manifest`，以 `get_artifact` 核驗並讀取其中的 `config.backtest.fees` 與 `config.backtest.slippage`。產品基準的成本另見該側 `benchmark_costs`。[執行設定快照](run_artifacts.md#execution-manifest)
+run／產品側的 `sources[].settings` 列出本金、頻率等配對用設定。要核對策略成交的手續費率與滑價率，請讀取該次執行 manifest 的 `config.backtest.fees` 與 `config.backtest.slippage`。已登錄的 manifest 可用 `get_artifact` 和登錄的檔案 SHA-256 核驗。缺少登錄時，請工作區管理者依 run 的 `manifest_hash` 核對原始 manifest；缺少可核驗的快照時，須說明無法確認這兩項費率。產品基準的成本另見該側 `benchmark_costs`。[執行設定快照](run_artifacts.md#execution-manifest)
 
 同一次比較內，重複的 run ID 共用第一次成功載入的快照。run／產品的 `source_hash` 識別所選績效、觀察與相關設定，不能當作績效檔的 SHA-256，也未涵蓋另存的核准研究證據。要在日後獨立核對當次樣本外標記，需另存該次 `claim_scope` 與當時已核驗的研究證據及其雜湊。指紋定義見 [_run_identity](../src/tradingdev/app/paired_comparison_service.py)。
 

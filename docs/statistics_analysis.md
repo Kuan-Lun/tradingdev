@@ -56,7 +56,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。精確的查詢身分見頂層 `run_id` 與 `scope`。`unavailable.source` 供錯誤診斷，省略 scope 與選擇名稱 `default` 會顯示同一個標籤。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。只有 CLI 時請確認 `--workspace`，並向工作區管理者取得保存的 run ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。未知或彙總 scope 回傳的清單只列有觀察值的範圍，每個選擇仍須核驗參數。所選 scope 的參數若無法與 manifest 核對，整項查詢回傳 `parameters_unavailable`；清單可為空，即使同一 run 還有其他範圍。核對原始證據，或改選同一 run 已知且可核驗的範圍或其他 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
+無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。精確的查詢身分見頂層 `run_id` 與 `scope`。`unavailable.source` 供錯誤診斷，省略 scope 與選擇名稱 `default` 會顯示同一個標籤。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。只有 CLI 時請確認 `--workspace`，並向工作區管理者取得保存的 run ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。未知或彙總 scope 回傳的清單只列有觀察值的範圍，每個選擇仍須核驗參數。已宣告且通過核驗的 manifest 若與所選 scope 的參數無法合併，整項查詢回傳 `parameters_unavailable`，即使同一 run 還有其他範圍，清單也可能為空。舊 run 未宣告 manifest 時，分析沿用 scope 快照中的參數，可核對的內容限於該快照。核對原始證據，或改選同一 run 已知且可核驗的範圍或其他 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，
