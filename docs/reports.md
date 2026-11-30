@@ -137,7 +137,9 @@ the selected parameter's test result distinct. A report is generated explicitly
 after completed or historical result inspection, not automatically by execution.
 MCP instructions request a standard report when completing an execution with
 performance/risk interpretation, unless the user asks for summary/metrics only
-or opts out. This is a client workflow requirement, not an automatic worker step.
+or opts out. When asked only for a [saved-series comparison](paired_comparison.md),
+return the comparison directly. Publish its two files on request; generate a standard
+performance report only on a separate request. Execution itself does not generate these reports.
 The final user-facing response must deliver the returned report link, identify
 the selected runs/scopes or ML candidates and explain the selected views.
 `generate_report` returns

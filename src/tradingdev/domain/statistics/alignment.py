@@ -200,7 +200,7 @@ def align_masked_pair(
 
 
 def finite_series(values: pd.Series) -> bool:
-    """True when a series carries only finite numeric observations."""
+    """Check finiteness after float64 conversion; unconvertible values raise."""
     return bool(np.all(np.isfinite(values.to_numpy(dtype="float64"))))
 
 
