@@ -12,6 +12,8 @@ import pytest
 from pydantic import ValidationError
 
 from tradingdev.adapters.reporting.paired import render_paired_comparison_html
+from tradingdev.adapters.storage.filesystem import sha256_file
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.contracts.paired_comparison import (
     PairedComparisonResponse,
     SeriesSelection,
@@ -630,14 +632,39 @@ def test_registry_failure_is_a_publication_error(
             raise RuntimeError("registry offline")
         return register(**kwargs)
 
-    monkeypatch.setattr(service._store, "create_artifact", registry_error)
-    with pytest.raises(PairedComparisonError, match="Could not publish") as failure:
-        service.compare(_SELECTION, _SELECTION, save_artifact=True)
+    with monkeypatch.context() as outage:
+        outage.setattr(service._store, "create_artifact", registry_error)
+        with pytest.raises(PairedComparisonError, match="Could not publish") as failure:
+            service.compare(_SELECTION, _SELECTION, save_artifact=True)
     assert failure.value.code == "artifact_publication_failed"
     assert "registry offline" not in str(failure.value)
-    assert len(list(service._workspace.root.glob("paired_comparisons/*.html"))) == 1
-    records = service._store.list_artifacts()
-    assert [row["artifact_type"] for row in records] == ["paired_comparison"]
+
+    artifacts = ArtifactService(workspace=service._workspace, store=service._store)
+    (markdown,) = artifacts.list_artifacts_page(artifact_type=ARTIFACT_TYPE).items
+    assert markdown.sha256 is not None
+    verified = artifacts.get_artifact(
+        markdown.artifact_id, include_content=True, expected_sha256=markdown.sha256
+    )
+    assert verified["success"] and verified["content"].startswith("# TradingDev")
+    assert verified["content_page"]["content_sha256"] == markdown.sha256
+    assert artifacts.list_artifacts_page(artifact_type=HTML_ARTIFACT_TYPE).total == 0
+    (html_path,) = service._workspace.root.glob("paired_comparisons/*.html")
+    html_digest = sha256_file(html_path)
+
+    retry = service.compare(_SELECTION, _SELECTION, save_artifact=True)
+    assert retry["artifact"]["artifact_id"] == markdown.artifact_id
+    assert retry["artifact"]["sha256"] == markdown.sha256
+    (html,) = artifacts.list_artifacts_page(artifact_type=HTML_ARTIFACT_TYPE).items
+    assert retry["html_artifact"]["artifact_id"] == html.artifact_id
+    assert retry["html_artifact"]["sha256"] == html.sha256 == html_digest
+    for artifact_id, digest in (
+        (markdown.artifact_id, markdown.sha256),
+        (html.artifact_id, html_digest),
+    ):
+        saved = artifacts.get_artifact(
+            artifact_id, include_content=True, limit=1, expected_sha256=digest
+        )
+        assert saved["success"] and saved["content_page"]["content_sha256"] == digest
 
 
 @pytest.mark.parametrize("same_digest", [False, True])
