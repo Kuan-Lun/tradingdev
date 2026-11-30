@@ -434,6 +434,30 @@ def test_volume_product_benchmark_keeps_its_normalized_capital_basis(
     ]
 
 
+def test_saved_run_and_benchmark_accept_mixed_iso_dates(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    saved_product_benchmark: BenchmarkScope,
+) -> None:
+    workspace, store, comparison = service
+    times = _timestamps(30)
+    times[0] = "2024-01-01"
+    times[1] = "2024-01-02T08:00:00+08:00"
+    _publish_run(
+        workspace,
+        store,
+        "mixed-dates",
+        timestamps=times,
+        benchmark=saved_product_benchmark.model_copy(update={"timestamps": times}),
+    )
+    payload = comparison.compare(
+        {"kind": "run", "run_id": "mixed-dates"},
+        {"kind": "benchmark", "run_id": "mixed-dates", "benchmark_mode": "product"},
+    )
+    assert payload["status"] == "available"
+    assert payload["alignment"]["valid_observations"] == 30
+    assert payload["result"]["estimate"] == pytest.approx(-0.01)
+
+
 def test_saved_product_benchmark_binds_its_costs_and_observations(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
     monkeypatch: pytest.MonkeyPatch,

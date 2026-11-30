@@ -480,7 +480,7 @@ class PairedComparisonService:
             )
         series = pd.Series(
             values,
-            index=pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True)),
+            index=pd.to_datetime(timestamps, utc=True, format="ISO8601"),
             name="run_return",
         )
         settings = _run_settings(scope)
@@ -529,7 +529,7 @@ class PairedComparisonService:
             )
         series = pd.Series(
             values,
-            index=pd.DatetimeIndex(pd.to_datetime(benchmark.timestamps, utc=True)),
+            index=pd.to_datetime(benchmark.timestamps, utc=True, format="ISO8601"),
             name="benchmark_return",
         )
         settings = _run_settings(scope)
