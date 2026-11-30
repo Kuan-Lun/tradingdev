@@ -552,8 +552,8 @@ def _reject_unsupported_sample_claims(text: str) -> None:
     # such as "門檻調整紀錄尚未確認", is already complete.
     uncertainty_lead_in = re.compile(
         r"(?:我們|我|目前|仍|尚|還|也)*"
-        r"(?:(?:無法|不能|未能|尚未|不足以)(?:判定|確認|認定|斷言|證明)|"
-        r"(?:沒有|缺乏)(?:足夠)?證據(?:顯示|證明|支持))"
+        r"(?:(?:無法|不能|未能|尚未|不足以)(?:判[定斷]|確認|認定|斷言|證明)|"
+        r"(?:沒有|缺乏)(?:足夠)?證據(?:顯示|證明|支持)|這不代表)"
     )
     # Keep the negation attached to the selection or result it qualifies. A
     # later claim in the same sentence must be assessed on its own.
