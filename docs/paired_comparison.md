@@ -4,11 +4,11 @@
 
 ## 呼叫與結果
 
-MCP 客戶端從 `tools/list` 取得可用工具及其輸入、輸出 schema。完整產品的 `compare_saved_series(a, b, ...)` 說明 run、基準與訊號選擇器、推論資格及重抽樣選項。`compare_signal_series` 接受兩側各自的 `artifact_id` 與 `column`，使用相同比較服務。只註冊 ML 時，訊號工具自行提供完整操作規則。自訂主機只可使用已列出的探索工具，否則須提供已知來源 ID 與範圍，或改用完整主機。[工具組裝](../ARCHITECTURE.md#mcp-回覆契約)
+MCP 客戶端從 `tools/list` 取得可用工具及其輸入、輸出 schema。`compare_saved_series(a, b, ...)` 接受 run、基準與訊號選擇器。`compare_signal_series(artifact_id_a, column_a, artifact_id_b, column_b, ...)` 專供兩組訊號，使用相同的配對服務。自訂主機只可使用已列出的探索工具，否則須提供已知來源 ID 與範圍，或改用完整主機。[工具組裝](../ARCHITECTURE.md#mcp-回覆契約)
 
 Python 使用 [PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py)。來源或資格不足時，Python 與 MCP 都正常回傳不可用結果。Python 選擇器字典不合法會拋出 Pydantic `ValidationError`；選項無效或出版失敗則拋出 `PairedComparisonError`，以 `exc.code` 辨別原因。MCP 會把後者轉為結構化錯誤。選擇器與回覆欄位見 [SeriesSelection 與 PairedComparisonResponse](../src/tradingdev/app/contracts/paired_comparison.py)。
 
-Python 與 MCP 回覆來源、資格、統計、對齊計數與有限範例；即使要求保存，完整稽核與逐筆配對也只在兩個檔案內。請求交付配對檔時指定 `save_artifact=true`。完整績效報告與研究筆記另依請求處理。
+Python 與 MCP 回覆來源、資格、統計、對齊計數與有限範例；即使要求保存，完整稽核與逐筆配對也只在兩個檔案內。請求交付配對檔時，MCP 設定 JSON 欄位 `"save_artifact": true`，Python 傳入 `save_artifact=True`。完整績效報告與研究筆記另依請求處理。
 
 ## 來源與資格
 
@@ -25,14 +25,14 @@ Python 與 MCP 回覆來源、資格、統計、對齊計數與有限範例；�
 
 兩種來源均依原本 K 棒時間配對，不按日重算。ISO 日期、無時區時間（按 UTC）及帶偏移的時間可以混用，同側 UTC 座標須唯一。兩者取得報酬的方式稍有不同。
 
-- **策略**的時間戳須已按 UTC 嚴格遞增。時間亂序，或已存的時間戳、報酬陣列與權益長度不符時，即使檔案雜湊相符，整份 run 仍在歷史核驗時回報 `performance_artifact_invalid`。策略觀察的 `returns` 欄位必須存在。已有報酬即按原值使用，個別空值留給對齊排除；整條為 `null` 才由權益與有限正初始本金推導。無法取得或推導整條報酬時回報 `not_applicable`，其餘資料通過歷史核驗且已有報酬，但整條時間戳為 `null` 時回報 `timestamps_unavailable`。
+- **策略**的時間戳須已按 UTC 嚴格遞增。時間亂序，或已存的時間戳、報酬陣列與權益長度不符時，即使檔案雜湊相符，整份 run 仍在歷史核驗時回報 `performance_artifact_invalid`。策略觀察的 `returns` 欄位必須存在。已有報酬即按原值使用，個別空值留給對齊排除；整條為 `null` 才由權益與有限正初始本金推導。無法取得或推導整條報酬時回報 `not_applicable`，已讀到或已推導出報酬，而整條時間戳為 `null` 時，回報 `timestamps_unavailable`。
 - **產品基準**須有可用的基準項目、相符的時間戳與權益曲線，才可使用已保存的報酬；使用已存報酬不要求基準本金。整條報酬省略或為 `null` 時，先按 UTC 時序排列基準權益，再用基準自己的正本金推導。缺基準或必要資料時回報 `benchmark_unavailable`，記錄為不可用的基準沿用其原原因。結構損壞（如可用基準缺少時間陣列）也可能先使整份績效檔核驗失敗。保存條件見[績效與觀察](performance_artifacts.md#performance-scopes-and-provenance)及[基準](performance_artifacts.md#benchmarks)。
 
 從權益回推時，第一筆以初始本金作分母，之後使用相鄰保存列的權益。任一端缺值或分母為零，該期就缺值；有限負權益仍可得到報酬比率。這讓配對能比較部分標準回測未產生整條報酬的路徑。若整個時間點缺席，推導的報酬可能跨越數期。即使成功推導一條序列，缺值或溢位也可能使它沒有共同有限觀察。
 
 run 可與 run 或產品基準比較，產品基準也可互比。這些組合須比對所屬策略 scope 的 `init_cash`、`periods_per_year` 與 `risk_free_rate`。每項設定若兩側都缺少或為 `null`，會通過該項比對，但無法核實當時採用的值；只有一側有值則不相容。推導基準報酬的本金另取自該基準，volume 基準可使用單位本金。標的、成本、涵蓋期間與期末平倉政策可不同。配對只計共同有效觀察的未年化平均差，因此即使產品基準涵蓋不完整也可能可用；[完整報告](reports.md#composable-offline-reports)的全期總報酬差另須基準完整涵蓋，Python 的 [compare_to_benchmark](../src/tradingdev/domain/statistics/benchmark.py) 另提供年化主動報酬。
 
-同一次比較內，重複的 run ID 共用第一次成功載入的快照。run／產品的 `source_hash` 識別所選績效、觀察與相關設定，不能當作績效檔的 SHA-256，也未涵蓋另存的核准研究證據。要追溯樣本外資格，還須保留該次比較的 `claim_scope` 與可核對的研究證據。指紋定義見 [_run_identity](../src/tradingdev/app/paired_comparison_service.py)。
+同一次比較內，重複的 run ID 共用第一次成功載入的快照。run／產品的 `source_hash` 識別所選績效、觀察與相關設定，不能當作績效檔的 SHA-256，也未涵蓋另存的核准研究證據。要在日後獨立核對當次樣本外標記，需另存該次 `claim_scope` 與當時已核驗的研究證據及其雜湊。指紋定義見 [_run_identity](../src/tradingdev/app/paired_comparison_service.py)。
 
 **零成本價格。** 零成本基準可與 run 或另一零成本基準比較，頻率須相同，不比對上述三項策略設定。用 `list_artifacts(artifact_type="raw_price_series")` 尋找價格檔。MCP 沒有從行情快取建立此檔的工具；整合程式可用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 登錄工作區內的檔案與 SHA-256。服務讀取整檔核驗雜湊後才解析，文字分頁上限不限制這次讀取。
 
@@ -46,7 +46,7 @@ run 可與 run 或產品基準比較，產品基準也可互比。這些組合�
 
 每側獨立載入並核驗整份逐點資料；分頁及匯出上限不限制比較讀取，未初始化的儲存區可能需要建立目錄。請保留訊號 artifact ID 與選定欄位。其 `source_hash` 是保存的 Parquet 位元組雜湊，artifact ID 另外綁定 manifest（含資料集、候選與訓練宣告）。只有內容雜湊無法驗證生產者或訓練宣告。缺欄或未存為整數／浮點型別回報 `series_unavailable`，可載入的數值欄若沒有共同有限值則由對齊階段回報。
 
-標準 fold 預測可分頁或匯出，保存的 `forward_return` 不是可選欄位，分折設定也沒有配對所需的 `horizon`、`window`。自訂 fold bundle 若有合格欄位及設定，`fold_range` 只取首列，整對實際交集見 `alignment.common_period`。配對核驗與 MCP 逐列讀取的型別條件各有用途，通過其中一項不保證另一項成功。序列探索、核驗及保留方式見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。
+標準 fold 預測可分頁或匯出，保存的 `forward_return` 不是可選欄位，分折設定也沒有配對所需的 `horizon`、`window`。自訂 fold bundle 若有合格欄位及設定，`fold_range` 只取首列，`alignment.common_period` 只給出交集首末時間。核對期間內實際納入的座標須查配對分析檔的逐筆明細。配對核驗與 MCP 逐列讀取的型別條件各有用途，通過其中一項不保證另一項成功。序列探索、核驗及保留方式見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。
 
 **頻率。** 兩種模式都要求已核實且相同的頻率。run 與產品基準只看所選 scope 的保存設定，缺少時不從 manifest 或時間戳推測。固定長度的等價表示如 `1d` 與 `24h` 相符；月頻須有相同倍數與月曆慣例，`MS` 與 `01MS` 相符，與 `ME` 不符。解析入口為 [bar_duration_ns 與 calendar_month_frequency](../src/tradingdev/domain/performance/sampling.py)。零成本價格使用日頻，訊號依保存列順序的 UTC 時間戳推斷規則間隔；後續對齊排序不會補救亂序或不規則的訊號。15 與 30 分鐘回報 `frequency_mismatch`。無法核實頻率時回報 `frequency_unknown`，包括訊號少於兩個時間戳；須改選可核實且相同的頻率才可重試。已知頻率的 run 或基準即使只有一筆，仍依交集及有效筆數判定。
 
@@ -77,21 +77,21 @@ run 可與 run 或產品基準比較，產品基準也可互比。這些組合�
 
 ## 可離線的成果
 
-比較可用且要求 `save_artifact=true` 時才會出版 Markdown 與自含 HTML。成功回覆含各檔獨立的 ID 與 SHA-256（`artifact`、`html_artifact`）。兩檔都保留方法、來源、設定、資格、統計與限制，及完整有效遮罩、排除座標與原因、格點稽核。新檔的 `audit.paired_observations` 按 UTC 時序保留所有有效配對的 `timestamp`、`a`、`b`、`difference`，數值採計算用精度。有限的 A、B 相減若超出表示範圍，仍保留該列與兩側數值，差額記為 `null`。完整原始序列或遭排除的原值須回查來源。出版不會替原始訊號增加清理保護；舊檔若未內嵌逐筆資料，仍可閱讀當時保存的分析，但沒有逐筆表格或逐筆 JSON 可匯出，啟用 JavaScript 也無法補回。
+比較可用且要求保存時才會出版 Markdown 與自含 HTML。成功回覆含各檔獨立的 ID 與 SHA-256（`artifact`、`html_artifact`）。兩檔都保留方法、來源、設定、資格、統計與限制，及完整有效遮罩、排除座標與原因、格點稽核。新檔的 `audit.paired_observations` 按 UTC 時序保留所有有效配對的 `timestamp`、`a`、`b`、`difference`，數值採計算用精度。有限的 A、B 相減若超出表示範圍，仍保留該列與兩側數值，差額記為 `null`。完整原始序列或遭排除的原值須回查來源。出版不會替原始訊號增加清理保護；舊檔若未內嵌逐筆資料，仍可閱讀當時保存的分析，但沒有逐筆表格或逐筆 JSON 可匯出，啟用 JavaScript 也無法補回。
 
 有逐筆資料的 HTML 啟用 JavaScript 時可依 UTC 日期篩選，按時間或 A、B、差額欄切換升降序，並分頁查看。差額溢位時顯示原因。按差額排序時該列在兩個方向都置底；按 A 或 B 排序時仍依該側數值排列。匯出的 JSON 含原時間順序與原精度的全部有效列，不受畫面篩選、排序或分頁影響。停用 JavaScript 時仍能展開完整分析 JSON 或閱讀 Markdown。分享任一完整檔都會分享所有列，顯示分頁不會縮小檔案或限制收件者能讀到的資料。
 
-**出版與復原。** 配對檔存於 `paired_comparisons/`，每個檔名取該格式內容 SHA-256 的前 16 碼，核驗用完整雜湊。首次建立須支援硬連結。服務在寫任一檔前先檢查兩個目的檔及其登錄，任一已知衝突即停止本次寫入。會拒絕檢查當下為符號連結的目的檔或解析至工作區外的路徑；出版期間目的檔及祖先路徑須保持穩定。
+**出版與復原。** 配對檔存於 `paired_comparisons/`，每個檔名取該格式內容 SHA-256 的前 16 碼，核驗用完整雜湊。每次需要建立缺少的檔案時，該工作區的檔案系統都須支援硬連結。服務在寫任一檔前先檢查兩個目的檔及其登錄，任一已知衝突即停止本次寫入。會拒絕檢查當下為符號連結的目的檔或解析至工作區外的路徑；出版期間目的檔及祖先路徑須保持穩定。
 
-通過預檢後依序出版 Markdown、HTML。檔案與資料庫沒有跨資源交易，後續失敗可能留下未登錄的檔案，或只有 Markdown 完成登錄。整次失敗的代碼為 `artifact_publication_failed`，沒有統計或雙檔引用。只需統計時可用 `save_artifact=false` 重算；需要兩份檔案時，排除故障後重新要求保存。重試會重讀來源。若重新產生相同內容，可為位元組相同的未登錄檔補登錄，亦可為身分相符的既有登錄補建遺失檔案。內容或登錄身分衝突時不覆寫。
+通過預檢後依序出版 Markdown、HTML。檔案與資料庫沒有跨資源交易，後續失敗可能留下未登錄的檔案，或只有 Markdown 完成登錄。整次失敗的代碼為 `artifact_publication_failed`，沒有統計或雙檔引用。只需統計時可省略保存選項重算；需要兩份檔案時，排除故障後重新要求保存。重試會重讀來源。若重新產生相同內容，可為位元組相同的未登錄檔補登錄，亦可為身分相符的既有登錄補建遺失檔案。內容或登錄身分衝突時不覆寫。
 
 以原回覆的兩個引用找回檔案。若無引用，分別用 `list_artifacts(artifact_type="paired_comparison")` 與 `"paired_comparison_html"` 查當前登錄，省略 `run_id`，有續頁才往後讀。逐檔以該登錄的 `sha256` 核驗內容，再查 A、B 的順序、來源身分、有效設定及 run／產品基準的解析後 scope。零成本側只保留價格 ID 與當時雜湊，選擇器的 run 不在該側身分中，scope 也不參與比較。
 
-要將兩檔一起交付，另須核對完整分析與稽核，包括資格、統計及每一筆觀察。這能辨認內容相符的成果。檔案沒有呼叫 ID 或另一檔的引用，不同呼叫也可得到相同內容，例如自動與指定相同區塊長度。要確認來自某一次呼叫，須有該次出版回覆或其他可建立關聯的紀錄。價格 ID 曾重新登錄、當次沒有來源雜湊時，僅知道引數也無法核對當時的價格版本。無法辨認應明說；沒有登錄或缺乏查找工具時請工作區管理者核查。
+要將兩檔一起交付，另須核對完整分析與稽核，包括資格、統計及每一筆觀察。這能辨認內容相符的成果。檔案沒有呼叫 ID 或另一檔的引用，不同呼叫也可得到相同內容，例如自動與指定相同區塊長度。要確認來自某一次呼叫，須有該次出版回覆或其他可建立關聯的紀錄。價格 ID 曾重新登錄、當次沒有來源雜湊時，僅知道引數也無法核對當時的價格版本。無法辨認應明說；沒有登錄或缺乏查找工具時，請工作區管理者定位原檔。若已知該次出版雜湊且有原檔存取權，可直接核驗。
 
 **逐檔交付。** 配對檔沒有[簽署下載網址](run_artifacts.md#reading-artifact-delivery)。逐份取得該檔出版的 SHA-256（復原時用已辨識登錄的雜湊）。出版引用沒有檔案路徑，可用 `get_artifact(artifact_id)` 找到登錄路徑；這一步只查 metadata，沒有核驗原檔。
 
-- 讀者可開啟原檔時，同機客戶端可直接計算該檔的位元組 SHA-256 並與出版雜湊比對，或呼叫 `get_artifact(include_content=true, offset=0, limit=1, expected_sha256=該檔雜湊)` 核驗整檔。兩種方式均須確認讀者能開啟最後提供的路徑。
+- 讀者可開啟原檔時，同機客戶端可直接計算該檔的位元組 SHA-256 並與出版雜湊比對，或用該檔 ID 呼叫 `get_artifact(include_content=true, offset=0, limit=1, expected_sha256=該檔雜湊)` 核驗整檔。兩種方式均須確認讀者能開啟最後提供的路徑。
 - 讀者需要副本時，從第 0 個字元起，每次帶入該檔的可信雜湊，依 `content_page.next_offset` 續讀直到為 `null`。首個回覆即可是最後一頁。客戶端須能依序重組全文、保存 UTF-8 位元組、核對保存後的雜湊，並分享讀者可開啟的檔案。參數及續讀方式見[文字成果分頁契約](run_artifacts.md#reading-artifact-text)。
 - 最終回覆提供每份可開啟且已核驗檔案的連結。若只能交付其中一檔，仍提供該檔並說明另一檔失敗的步驟。兩份皆無法交付時，分別說明限制。
 

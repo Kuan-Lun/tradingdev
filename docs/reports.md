@@ -24,7 +24,7 @@ successful candidates link to readable run details when detail sections are sele
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. A failed or
+ledger, verified snapshot/receipt and successful child artifacts. Each successful child needs a registered execution manifest matching its approved candidate, as checked by [`load_report_comparison`](../src/tradingdev/app/report_comparison.py). A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
@@ -62,8 +62,7 @@ field; the store reads it as an empty string and the series stays unavailable
 rather than being reconstructed. A report snapshot copies the reference only
 when one exists and records an empty reference otherwise. Report generation
 protects each cited series before publication.
-[`EvaluationSeriesStore.load`](../src/tradingdev/adapters/storage/evaluation_series.py) can reuse verified
-bytes when file signatures match. The [series lifecycle](ml_research.md#saved-pointwise-evaluation-series)
+Within one report generation, [`EvaluationSeriesStore.load`](../src/tradingdev/adapters/storage/evaluation_series.py) can reuse a verified, decoded bundle while its file signatures match. The [series lifecycle](ml_research.md#saved-pointwise-evaluation-series)
 explains the limits of detecting rewrites with unchanged signatures. Its manifest must match the
 cited scope's entry, dataset, training dataset, fingerprint, producer source,
 row count, candidate identity
@@ -90,7 +89,7 @@ row paging and export report unavailability or fail; they never reconstruct seri
 For the manifest fields bound to a report scope, see
 [`_validate_report_series_scope`](../src/tradingdev/app/report_service.py). To inspect the original rows, see
 [series paging and export](ml_research.md#saved-pointwise-evaluation-series)
-and [paired signal selection](paired_comparison.md#來源與資格).
+in the original series artifact.
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -142,16 +141,14 @@ MCP instructions request a standard report unless the user asks for metrics or
 a summary only, or declines the report. When asked only for a [saved-series comparison](paired_comparison.md),
 return the comparison directly. Publish its two files on request; generate a standard
 performance report only on a separate request. Execution itself does not generate these reports.
-The final user-facing response must deliver the returned report link, identify
+The final user-facing response must link to the verified HTML the reader can open, identify
 the selected runs/scopes or ML candidates and explain the selected views.
 `generate_report` returns
 `navigation_instructions` from the same section-aware definition used by the HTML
 introduction. To recover an existing report, use its returned `manifest_artifact_id`
 (or the `research_report_manifest` registration for that report) with
 [`get_artifact` text paging](run_artifacts.md#reading-artifact-text). Read the
-manifest from the first page with its registered `expected_sha256` and confirm its
-`report_id`. Read the saved scopes, sections and navigation, then verify the HTML with its
-`html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
+whole manifest, passing its registered `expected_sha256` on every page. Confirm the requested `report_id` and read its saved scopes, sections and navigation. Verify the HTML bytes against the manifest’s separate `html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.

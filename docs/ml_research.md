@@ -783,9 +783,7 @@ substitute the evaluation dataset for a missing training one.
 #### Saved pointwise evaluation series
 
 Use `compare_signal_series` with two saved evaluation artifact IDs to compare the
-same IC column or `realized_return` under matching evaluation settings. A fold
-artifact can appear in the same inventory. Its `forward_return` column is not
-a paired evaluation column. Each selector loads and verifies its own bundle. See the
+same IC column or the underlying asset’s forward return (`realized_return`) under matching evaluation settings. Standard fold predictions also appear in the inventory, but their `forward_return` column and fold settings do not qualify for a paired comparison. Each selector loads and verifies its own bundle. See the
 [paired comparison contract](paired_comparison.md) for eligibility and audit delivery.
 
 A recorded evaluation also publishes a separate versioned artifact under
