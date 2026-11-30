@@ -103,6 +103,7 @@ def test_tools_advertise_constrained_schemas(
                 for rule in (
                     "run: run_id",
                     "signal: artifact_id + column",
+                    "only with a same-column signal",
                     "benchmark: run_id + benchmark_mode",
                     "price_artifact_id for zero_cost",
                 ):
@@ -320,6 +321,7 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
         )
         assert failure["code"] == "artifact_publication_failed"
         assert "save_artifact=false" in failure["error"]
+        assert "hard-link" in failure["error"]
         assert "operator" in failure["error"]
         signal = await _call(ml_server, "compare_signal_series", selection)
         assert signal["status"] == "available"

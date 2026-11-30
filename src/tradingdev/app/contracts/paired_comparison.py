@@ -23,7 +23,7 @@ type ComparisonColumn = Annotated[
             "Known IDs or get_evaluation_series_page. Match column/settings except "
             "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
             "forward market return. Standard fold forward_return: page/export only. "
-            "Each signal needs regular UTC spacing and a string producer tag. "
+            "Signals need regular UTC spacing and string producer tags. "
             "Empty/'unknown' blocks inference; caller_array can qualify."
         )
     ),
@@ -32,9 +32,9 @@ type ComparisonMode = Literal["descriptive", "inferential"]
 
 
 class SeriesSelection(ContractModel):
-    """Required (readable, nonempty IDs):
+    """Required nonempty IDs (unreadable source: unavailable):
     run: run_id (signal mode)
-    signal: artifact_id + column
+    signal: artifact_id + column; pair only with a same-column signal
     benchmark: run_id + benchmark_mode (+ price_artifact_id for zero_cost).
     Unused fields must validate.
     """
@@ -125,7 +125,7 @@ class SourceIdentity(ContractModel):
         default=None,
         description=(
             "Run returns include saved execution costs. get_run_equity reads saved "
-            "returns. Only pairing derives an absent whole return series from that "
+            "returns. Pairing derives an absent whole return series from that "
             "side's equity and positive starting capital; null entries remain gaps. "
             "Run and product fees, instruments and spans may differ; volume products "
             "can qualify. Inspect performance_json via list_artifacts (run_id and "

@@ -459,13 +459,14 @@ class PairedComparisonService:
                     "with save_artifact=false. To recover registered files, use "
                     "list_artifacts without run_id for each artifact_type "
                     "(paired_comparison, paired_comparison_html). Check each "
-                    "file via get_artifact with include_content=true and its "
-                    "registered expected_sha256. Match the requested sources "
+                    "file via get_artifact with include_content=true, passing its "
+                    "registered sha256 as expected_sha256. Match the requested sources "
                     "and settings, then compare both full results and audits. "
                     "Matching content does not establish the same publication call. "
                     "Unregistered files require workspace operator inspection. "
                     "If these tools are absent, ask the operator for help. Check "
-                    "the server log and resolve publication errors before retrying.",
+                    "the server log. Creating files requires hard-link support. "
+                    "Resolve the publication error before retrying.",
                 ) from exc
         return payload
 
