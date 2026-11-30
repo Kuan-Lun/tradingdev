@@ -13,7 +13,15 @@ class ReportResponse(ContractModel):
     success: Literal[True]
     report_id: str
     artifact_id: str
-    manifest_artifact_id: str
+    manifest_artifact_id: str = Field(
+        description=(
+            "report:<report_id>:manifest. Resolve its registered sha256 using "
+            "get_artifact, then read the complete manifest with include_content=true "
+            "and that expected_sha256 from offset zero through the last page. "
+            "It records sections, available_scopes, "
+            "navigation_instructions and html_sha256 for report:<report_id>:html."
+        )
+    )
     path: str
     sha256: str
     run_ids: list[str]

@@ -444,7 +444,15 @@ def test_report_catalogue_and_composition_are_real_reusable_artifacts(
         assert "href='#result-0-0'" in path.read_text()
         assert "href='#overview'" in path.read_text()
         assert store.get_artifact(report.artifact_id) is not None
-        assert store.get_artifact(report.manifest_artifact_id) is not None
+        assert report.manifest_artifact_id == f"report:{report.report_id}:manifest"
+        manifest_record = store.get_artifact(report.manifest_artifact_id)
+        assert manifest_record is not None
+        manifest_path = Path(manifest_record["path"])
+        assert sha256_file(manifest_path) == manifest_record["sha256"]
+        manifest = json.loads(manifest_path.read_bytes())
+        assert manifest["sections"] == args["sections"]
+        assert manifest["navigation_instructions"] == report.navigation_instructions
+        assert manifest["html_sha256"] == report.sha256
         again = ReportResponse.model_validate(
             await _call(server, "generate_report", args)
         )

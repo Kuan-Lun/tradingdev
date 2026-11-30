@@ -243,7 +243,8 @@ def register(
         Discover section IDs with get_report_sections. Omit sections for the complete
         standard report plus selected ML evidence (ML alone defaults to ['ml']),
         select detail order, or use [] to omit optional sections.
-        overview is first when selected. Result switching requires a detail section.
+        Fixed candidates precede overview; switching needs a loaded result
+        and a scoped detail section.
         Every report embeds all loaded scopes/config/trades/equity even with []; section
         selection does not redact data. Supply analysis with summary, evidence-based
         observations, hypotheses_and_limits, next_steps and exact backtest run/scope
