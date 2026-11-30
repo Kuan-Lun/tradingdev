@@ -15,9 +15,10 @@ class ReportResponse(ContractModel):
     artifact_id: str
     manifest_artifact_id: str = Field(
         description=(
-            "report:<report_id>:manifest. Resolve its registered sha256 using "
-            "get_artifact, then read the complete manifest with include_content=true "
-            "and that expected_sha256 from offset zero through the last page. "
+            "For existing-report recovery or selection details absent from this "
+            "response, read report:<report_id>:manifest. Resolve its registered sha256 "
+            "using get_artifact. Read every page from offset zero with "
+            "include_content=true and that expected_sha256. "
             "It records sections, available_scopes, "
             "navigation_instructions and html_sha256 for report:<report_id>:html."
         )

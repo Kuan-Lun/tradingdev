@@ -251,12 +251,12 @@ def register(
         references. ML-only: empty references; name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Commentary is labelled separately (max 20 entries, 20,000 characters total).
+        Same workspace: match the original file against sha256 locally or once via
+        get_artifact: artifact_id, include_content=true, expected_sha256=sha256,
+        limit=1. Link the verified readable path with selected IDs/scopes and
+        navigation_instructions in the final reply.
+        Preserve reports and sources after shutdown. No execution or download of prices.
         """
         result = reports.generate_report(
             run_ids,
