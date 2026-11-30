@@ -9,10 +9,10 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 ## 輸入與來源綁定
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
-  提供同一份已核驗快照的績效與完整觀察值。省略 `scope` 時使用 run 的預設範圍。
+  提供同一份已核驗快照的績效與完整觀察值。省略 `scope` 時使用 run 的預設範圍，空字串會按具名範圍查找。只有部分試驗帳本時可查已保存的指標；本分析需要完整 run。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
-  以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
+  以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。另存的研究證據與產品基準不在這個雜湊的範圍內。讀取時會核對檔案雜湊與
   run、manifest、scope 的關聯；從備份還原時，請先完成檔案與資料庫的還原再查詢。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
@@ -30,7 +30,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   後續期間減上一個有觀測值的收盤權益，缺期不填零。損益標準差使用 `ddof=0`。
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。
 - 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
-  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。推論的序列入口是
+  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。權益含空值時，依賴完整權益的摘要與推論區塊不可用，成交資料仍可獨立用於損益兩平分析。推論的序列入口是
   [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
 - 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式
@@ -48,14 +48,14 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於有已保存選擇紀錄的選定訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-整項分析不可用時，`unavailable` 提供原因、下一步與來源。個別指標為 `null` 時，從所在結果或交易群組的
+無法載入 run 或選取 scope 時，`success=false` 回傳原因、所請求的身分及可供重試的範圍。成功載入後的分項結果才使用核驗過的來源指紋。個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，

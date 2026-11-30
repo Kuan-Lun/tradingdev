@@ -464,8 +464,8 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 ### MCP 回覆契約
 
 `mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付；詳細契約由標準 MCP tools
-按需提供。MCP 客戶端可由 `tools/list` 讀取 `compare_saved_series` 的取樣、推論資格與
-成果讀取規則，以及 `compare_signal_series` 的訊號設定比對規則。實際比較的來源、排除明細樣本、
+按需提供。[create_server](src/tradingdev/mcp/server.py) 組裝完整產品工具。客戶端可由 `tools/list` 讀取 `compare_saved_series` 的取樣、推論資格與
+成果讀取規則，以及 `compare_signal_series` 的訊號設定比對規則。自訂 server 若個別註冊工具，須同時註冊 runs 與 ml 才有兩個比較入口及逐點序列查詢，並註冊 artifacts 以提供成果查找及讀取。實際比較的來源、排除明細樣本、
 資格與限制隨工具回覆提供。Schema、模擬政策、指標及靜態規則取自正式定義，不整份載入 Markdown，
 也不假設客戶端可讀 server 檔案或自動載入 resources。量測與機械檢查入口見
 [開發指南](docs/development.md#量測模型上下文)。
