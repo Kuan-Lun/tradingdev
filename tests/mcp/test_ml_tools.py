@@ -125,6 +125,9 @@ def test_get_ml_contract_lists_the_enumerable_vocabulary(tmp_path: Path) -> None
     assert contract.n_quantiles_range == [2, 10]
     assert contract.schema_version == 1
     assert ML_SAMPLE_PROVENANCE_NOTE in contract.guidance["reports"]
+    recovery = contract.guidance["evaluation_series_recovery"]
+    assert "MLService.protect_evaluation_series" in recovery
+    assert "validation or publication failure keeps earlier marks" in recovery
 
 
 def test_evaluate_signal_runs_the_signal_suite(tmp_path: Path) -> None:
