@@ -731,6 +731,7 @@ def test_statistics_output_schema_documents_result_semantics(tmp_path: Path) -> 
         "observed_equity_change",
         "closed_trades",
         "marked_trades",
+        "return_information_ratio uses daily returns without a risk-free deduction",
         "365.25",
         "slippage",
         "interval result keys",
