@@ -495,6 +495,30 @@ def test_saved_product_benchmark_binds_its_costs_and_observations(
     assert updated["sources"][1]["source_hash"] != payload["sources"][1]["source_hash"]
 
 
+def test_product_benchmark_uses_chronological_equity_to_recover_returns(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    saved_product_benchmark: BenchmarkScope,
+) -> None:
+    workspace, store, comparison = service
+    timestamps = _timestamps(30)
+    # The account doubles on the second date, then stays flat.
+    benchmark = saved_product_benchmark.model_copy(
+        update={
+            "returns": None,
+            "timestamps": [timestamps[1], timestamps[0], *timestamps[2:]],
+            "equity_curve": [2000.0, 1000.0, *([2000.0] * 28)],
+        }
+    )
+    _publish_run(workspace, store, "run-a", returns=[0.0] * 30, benchmark=benchmark)
+    payload = comparison.compare(
+        {"kind": "benchmark", "run_id": "run-a", "benchmark_mode": "product"},
+        {"kind": "run", "run_id": "run-a"},
+    )
+    assert payload["status"] == "available"
+    assert payload["alignment"]["valid_observations"] == 30
+    assert payload["result"]["estimate"] == pytest.approx(1.0 / 30)
+
+
 def test_signal_warm_up_keeps_coordinates_and_records_provenance(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:

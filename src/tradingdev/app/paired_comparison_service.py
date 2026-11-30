@@ -53,6 +53,8 @@ from tradingdev.domain.statistics.sharpe import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from pydantic import JsonValue
 
     from tradingdev.app.trade_history_service import (
@@ -545,24 +547,36 @@ class PairedComparisonService:
             return _LoadFailure(
                 "benchmark_unavailable", "saved product benchmark has no series"
             )
-        if benchmark.returns is not None:
-            values = [float(v) if v is not None else np.nan for v in benchmark.returns]
-        else:
-            if not benchmark.init_cash or benchmark.init_cash <= 0:
-                return _LoadFailure(
-                    "benchmark_unavailable",
-                    "benchmark has no capital basis for returns",
-                )
-            values = _returns_from_equity(benchmark.equity_curve, benchmark.init_cash)
-        if len(values) != len(benchmark.timestamps):
+        starting_capital = benchmark.init_cash if benchmark.returns is None else None
+        if benchmark.returns is None and (
+            not starting_capital or starting_capital <= 0
+        ):
+            return _LoadFailure(
+                "benchmark_unavailable",
+                "benchmark has no capital basis for returns",
+            )
+        observations = (
+            benchmark.returns
+            if benchmark.returns is not None
+            else benchmark.equity_curve
+        )
+        if len(observations) != len(benchmark.timestamps):
             return _LoadFailure(
                 "benchmark_unavailable", "benchmark series lengths differ"
             )
-        series = pd.Series(
-            values,
+        series: pd.Series[float] = pd.Series(
+            observations,
             index=pd.to_datetime(benchmark.timestamps, utc=True, format="ISO8601"),
+            dtype="float64",
             name="benchmark_return",
         )
+        if starting_capital is not None:
+            equity = series.sort_index()
+            series = pd.Series(
+                _returns_from_equity(equity.tolist(), starting_capital),
+                index=equity.index,
+                name="benchmark_return",
+            )
         settings = _run_settings(scope)
         identity = _run_identity(loaded, scope, settings, benchmark)
         identity.update(
@@ -1154,7 +1168,7 @@ def _run_returns(scope: LoadedHistoryScope) -> list[float] | None:
     return _returns_from_equity(observations.equity_curve, float(capital))
 
 
-def _returns_from_equity(equity: list[float | None], capital: float) -> list[float]:
+def _returns_from_equity(equity: Iterable[float | None], capital: float) -> list[float]:
     result: list[float] = []
     previous: float | None = capital
     for value in equity:

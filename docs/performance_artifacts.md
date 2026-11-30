@@ -170,8 +170,9 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. In signal mode, standard backtests compute per-bar returns when every
-opening equity is positive and every closing equity is nonnegative. Volume returns
+records. In signal mode, standard backtests compute per-bar returns for a nonempty
+series when every opening equity is positive and every closing equity is nonnegative.
+Otherwise the series is absent. A nonfinite derived return fails the calculation. Volume returns
 and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -316,8 +317,9 @@ current run records the definition snapshot, the aligned `timestamps`,
 `equity_curve`, `returns`, `capital_basis` and the acquisition evidence it
 used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
 `fees`/`slippage`, `coverage`). Historical entries can omit returns or initial
-capital. For a paired comparison that lacks the whole return series, equity
-can supply it only with the benchmark's own verified positive starting capital.
+capital. When a paired comparison lacks the whole return series, it orders
+the timestamped equity by UTC and derives consecutive returns starting with
+the benchmark's own verified positive capital.
 The run's capital is used to check compatibility between sources.
 `unavailable` and `undefined` entries always
 carry a `reason` and may omit `fees`, `slippage`, `capital_basis` and
@@ -355,9 +357,10 @@ each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline
 after acquisition completes.
 
-Incomplete coverage retains the observed baseline values but prevents report
-differences and excess returns against the full strategy period. The overview
-also reports aligned/total bar counts.
+The report overview subtracts the benchmark's saved total return from the
+strategy's saved total return when both exist and coverage is complete. With
+partial coverage it shows the observed benchmark and aligned/total bar counts
+and leaves the full-period difference unavailable.
 
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization

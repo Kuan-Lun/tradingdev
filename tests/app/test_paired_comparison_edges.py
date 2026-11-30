@@ -995,7 +995,7 @@ def test_benchmark_source_degenerate_snapshots(
 
     no_capital = BenchmarkScope.model_construct(
         status="available",
-        timestamps=["2024-01-01T00:00:00+00:00"],
+        timestamps=["unparseable-date"],
         equity_curve=[1000.0],
         returns=None,
         definition=None,
@@ -1006,7 +1006,9 @@ def test_benchmark_source_degenerate_snapshots(
         reason=None,
         detail=None,
     )
-    assert _reason(with_benchmark(no_capital)) == "benchmark_unavailable"
+    failure = with_benchmark(no_capital)
+    assert _reason(failure) == "benchmark_unavailable"
+    assert "capital basis" in failure.detail
 
     bad_length = BenchmarkScope.model_construct(
         status="available",
