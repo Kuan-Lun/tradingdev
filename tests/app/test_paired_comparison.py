@@ -886,17 +886,27 @@ def test_artifact_is_reusable_and_does_not_change_old_content(
         )
 
 
-@pytest.mark.parametrize("first_stamp", ["2024-01-01", 2024], ids=["date", "number"])
-def test_zero_cost_benchmark_requires_registered_price_dates(
+@pytest.mark.parametrize(
+    ("first_stamp", "first_close", "error"),
+    [
+        ("2024-01-01", 100, None),
+        (2024, 100, "date strings"),
+        ("2024-01-01", 10**400, "numeric range"),
+    ],
+    ids=["valid-prices", "numeric-timestamp", "unrepresentable-close"],
+)
+def test_zero_cost_benchmark_checks_registered_price_inputs(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
     first_stamp: str | int,
+    first_close: int,
+    error: str | None,
 ) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
     document = json.dumps(
         {
             "timestamps": [first_stamp, *(s[:10] for s in _timestamps(30)[1:])],
-            "closes": [100.0 + index for index in range(30)],
+            "closes": [first_close, *range(101, 130)],
             "source": "verified-fixture",
         },
         sort_keys=True,
@@ -921,14 +931,14 @@ def test_zero_cost_benchmark_requires_registered_price_dates(
             "price_artifact_id": "price-artifact",
         },
     )
-    if isinstance(first_stamp, int):
+    if error is not None:
         assert payload["status"] == "unavailable"
         assert payload["unavailable"]["reason"] == "zero_cost_prices_unavailable"
         assert [side["artifact_id"] for side in payload["sources"]] == [
             None,
             "price-artifact",
         ]
-        assert "date strings" in payload["unavailable"]["detail"]
+        assert error in payload["unavailable"]["detail"]
         assert "list_artifacts" in payload["unavailable"]["next_step"]
         return
     assert payload["status"] == "available"

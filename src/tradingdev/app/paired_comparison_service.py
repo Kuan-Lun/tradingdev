@@ -609,6 +609,11 @@ class PairedComparisonService:
             series = buy_and_hold_returns(
                 prices, timestamps=timestamps, frequency="daily"
             )
+        except OverflowError:
+            return _LoadFailure(
+                "zero_cost_prices_unavailable",
+                "a price or timestamp is outside the supported numeric range",
+            )
         except (ValueError, TypeError, KeyError, OSError) as exc:
             return _LoadFailure(
                 "zero_cost_prices_unavailable", f"unverifiable price series: {exc}"
