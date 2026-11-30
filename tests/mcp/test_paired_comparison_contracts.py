@@ -108,6 +108,10 @@ def test_tools_advertise_constrained_schemas(
                     "price_artifact_id for zero_cost",
                 ):
                     assert rule in required
+            else:
+                flat_help = tool.description or ""
+                assert "rolling IC" in flat_help
+                assert "forward market returns" in flat_help
             artifact = tool.output_schema["$defs"]["ComparisonArtifact"]
             for clue in ("expected_sha256", "next_offset", "UTF-8", "lookup"):
                 assert clue in artifact["description"]
@@ -299,6 +303,8 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
             source = tool.output_schema["$defs"]["SourceIdentity"]["properties"]
             assert "Parquet" in source["source_hash"]["description"]
             assert "artifact_id" in source["source_hash"]["description"]
+            assert "expected_sha256" in source["source_hash"]["description"]
+            assert "execution_manifest" in source["cost_basis"]["description"]
             alignment = tool.output_schema["$defs"]["AlignmentRecord"]["properties"]
             assert "unsupported" in alignment["cadence"]["description"]
         run = {"kind": "run", "run_id": "saved-run", "scope": "full"}

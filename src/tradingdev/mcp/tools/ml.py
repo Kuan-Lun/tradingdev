@@ -412,7 +412,7 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: PublishPairedFiles = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved signal means (A minus B) on shared UTC observations."""
+        """Mean A minus mean B for rolling IC or forward market returns on UTC pairs."""
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (
             PairedComparisonError,

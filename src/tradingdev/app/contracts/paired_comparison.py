@@ -85,7 +85,10 @@ class SourceIdentity(ContractModel):
     label: str
     source_hash: str = Field(
         description=(
-            "For zero-cost prices this is the raw file's SHA-256. For a signal it "
+            "For zero-cost prices, use the raw artifact_id with get_artifact, pin "
+            "this hash as expected_sha256 on every content page, and read to the end "
+            "to check source and period. If unavailable, ask the workspace operator "
+            "for the matching file. For a signal this hash "
             "identifies the Parquet bytes; retain artifact_id for the manifest "
             "(including producer/training declarations) and column for the chosen "
             "values. A run/product hash covers the selected snapshot, excluding "
@@ -128,8 +131,11 @@ class SourceIdentity(ContractModel):
             "returns. Pairing derives an absent whole return series from that "
             "side's equity and positive starting capital; null entries remain gaps. "
             "Run and product fees, instruments and spans may differ; volume products "
-            "can qualify. Inspect performance_json via list_artifacts (run_id and "
-            "artifact_type) and get_artifact when available."
+            "can qualify. For strategy fee and slippage rates, list_artifacts by "
+            "run_id and artifact_type=execution_manifest. Read config.backtest.fees "
+            "and config.backtest.slippage via get_artifact with the registered hash. "
+            "Product costs are in benchmark_costs; performance_json holds the scope "
+            "results. If the tools are unavailable, ask the workspace operator."
         ),
     )
     producer_source: str | None = Field(
