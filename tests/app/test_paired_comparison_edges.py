@@ -92,6 +92,7 @@ def service(tmp_path: Path) -> PairedComparisonService:
         ({"confidence": 1}, "confidence must be"),
         ({"save_artifact": "false"}, "save_artifact must be"),
         ({"mode": "unknown"}, "unknown comparison mode"),
+        ({"mode": []}, "unknown comparison mode"),
         ({"reps": 20_000}, "reps must be"),
     ],
 )

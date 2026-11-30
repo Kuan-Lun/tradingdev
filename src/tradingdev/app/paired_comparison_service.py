@@ -199,7 +199,7 @@ class PairedComparisonService:
         right = (
             b if isinstance(b, SeriesSelection) else SeriesSelection.model_validate(b)
         )
-        if mode not in {"descriptive", "inferential"}:
+        if not isinstance(mode, str) or mode not in ("descriptive", "inferential"):
             raise PairedComparisonError(
                 "invalid_comparison_request", f"unknown comparison mode: {mode}"
             )
