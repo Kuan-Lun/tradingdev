@@ -32,6 +32,7 @@ from tradingdev.app.contracts.paired_comparison import (  # noqa: TC001
 from tradingdev.app.contracts.research import RunScopeSelection  # noqa: TC001
 from tradingdev.app.ranking_service import RankingService
 from tradingdev.domain.representatives import RepresentativeSelections  # noqa: TC001
+from tradingdev.mcp.tools.paired_guidance import signal_series_description
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -44,6 +45,8 @@ def register(
     mcp: MCPServer,
     service: MLService,
     paired: PairedComparisonService | None = None,
+    *,
+    has_saved_series_tool: bool = False,
 ) -> None:
     """Register ML tools. Use create_server() for shared run and delivery tools."""
 
@@ -389,12 +392,15 @@ def register(
         )
 
     @mcp.tool(
+        description=signal_series_description(
+            has_saved_series_tool=has_saved_series_tool
+        ),
         annotations=ToolAnnotations(
             read_only_hint=False,
             destructive_hint=False,
             idempotent_hint=True,
             open_world_hint=False,
-        )
+        ),
     )
     def compare_signal_series(
         artifact_id_a: str,
@@ -408,20 +414,6 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Mean A−B, >=20 finite pairs. Find pointwise IDs via
-        get_evaluation_series_page; empty ID: tool error. Like ICs or
-        realized_return (pre-cost forward market return). Page/export folds;
-        forward_return is ineligible, absent eligible columns unavailable. Both
-        modes reject irregular/unequal UTC spacing. Match settings except candidate;
-        integer horizon>=1, window>=2. Descriptive: value gaps OK, p descriptive
-        only. Inference: complete shared UTC day/hour grid, finite values after
-        each side's warm-up, producer tags. Missing/non-string tags fail loading;
-        empty/unknown blocks inference. caller_array can pass; origin unverified,
-        always in_sample_or_unknown. reps 100..10000, seed>=0, block_size>=1 or
-        null (auto), 0<confidence<1. Optional Markdown/HTML; no signed URLs.
-        Errors guide recovery. Custom hosts need separate
-        list_artifacts/get_artifact to find/copy.
-        """
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (
             PairedComparisonError,

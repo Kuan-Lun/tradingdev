@@ -170,9 +170,39 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
     ml.register(ml_server, MLService(workspace=workspace))
 
     async def check() -> None:
-        run = {"kind": "run", "run_id": "saved-run"}
+        for host, name in (
+            (run_server, "compare_saved_series"),
+            (ml_server, "compare_signal_series"),
+        ):
+            tools = {tool.name: tool for tool in await host.list_tools()}
+            tool = tools[name]
+            guidance = tool.description or ""
+            if host is run_server:
+                assert {
+                    "get_evaluation_series_page",
+                    "find_runs",
+                    "get_run_equity",
+                }.isdisjoint(tools)
+                assert "known IDs/scopes" in guidance and "full server" in guidance
+            for term in (
+                "get_evaluation_series_page",
+                "horizon",
+                "window",
+                "block_size",
+            ):
+                assert term in guidance, (name, term)
+            assert tool.output_schema is not None
+            result = tool.output_schema["$defs"]["ComparisonResult"]["properties"]
+            assert "unannualized" in result["estimate"]["description"]
+            assert "constant" in result["correlation"]["description"]
+        run = {"kind": "run", "run_id": "saved-run", "scope": "full"}
         pair = await _call(run_server, "compare_saved_series", {"a": run, "b": run})
         assert pair["status"] == "available"
+        pointwise = {"kind": "signal", "artifact_id": artifact, "column": "pearson_ic"}
+        signal_pair = await _call(
+            run_server, "compare_saved_series", {"a": pointwise, "b": pointwise}
+        )
+        assert signal_pair["status"] == "available"
         selection: dict[str, object] = {
             "artifact_id_a": artifact,
             "column_a": "pearson_ic",

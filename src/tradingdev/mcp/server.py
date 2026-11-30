@@ -162,6 +162,7 @@ def create_server(
         mcp,
         MLService(workspace=workspace, data_service=data_service),
         paired_service,
+        has_saved_series_tool=True,
     )
     plateau.register(mcp, PlateauService(workspace=workspace, store=store))
     return mcp

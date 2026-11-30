@@ -13,7 +13,9 @@ type ComparisonMode = Literal["descriptive", "inferential"]
 
 
 class SeriesSelection(ContractModel):
-    """Select saved content to verify and read for this comparison."""
+    """Required IDs must be nonempty. Unknown keys fail. Other kinds' fields
+    must validate but do not select sources.
+    """
 
     kind: Literal["run", "signal", "benchmark"]
     run_id: str | None = None
@@ -50,13 +52,22 @@ class ComparisonUnavailable(ContractModel):
 
 
 class SourceIdentity(ContractModel):
-    """Verified source identity, or the selected reference when loading fails."""
+    """Loaded source, or a placeholder that can echo unused selector fields.
+
+    Either source failing to load replaces both identities with placeholders.
+    """
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     kind: str
     label: str
-    source_hash: str
+    source_hash: str = Field(
+        description=(
+            "A loaded zero-cost price source uses the registered file's SHA-256. "
+            "Run/product hashes identify the selected snapshot, not the whole "
+            "performance_json file. The placeholder 'unavailable' is not a digest."
+        )
+    )
     run_id: str | None = None
     scope: str | None = None
     manifest_hash: str | None = None
@@ -98,9 +109,15 @@ class AlignmentRecord(ContractModel):
 
 
 class ComparisonResult(ContractModel):
-    """Paired mean difference on one shared index, with resampling evidence."""
+    """Means and interval endpoints use the selected observation's units."""
 
-    estimate: float
+    estimate: float = Field(
+        description=(
+            "Mean(A) minus mean(B) over jointly finite observations. Return "
+            "differences are unannualized ratios (0.01 is one percentage point). "
+            "IC differences are in coefficient units."
+        )
+    )
     estimate_a: float
     estimate_b: float
     lower: float
@@ -112,7 +129,11 @@ class ComparisonResult(ContractModel):
     valid_reps: int
     seed: int
     block_size: int
-    correlation: float | None
+    correlation: float | None = Field(
+        description=(
+            "Pearson correlation over paired values; null if either side is constant."
+        )
+    )
 
 
 class ComparisonArtifact(ContractModel):
@@ -130,7 +151,13 @@ class PairedComparisonResponse(ContractModel):
     mode: ComparisonMode
     statistic: Literal["mean"]
     difference_direction: Literal["a_minus_b"]
-    claim_scope: Literal["verified_out_of_sample", "in_sample_or_unknown"]
+    claim_scope: Literal["verified_out_of_sample", "in_sample_or_unknown"] = Field(
+        description=(
+            "Only two research-verified run test scopes can be verified_out_of_sample. "
+            "All signal pairs remain in_sample_or_unknown, even with different "
+            "instruments, datasets or actual label periods."
+        )
+    )
     qualification: dict[str, JsonValue]
     status: Literal["available", "unavailable"]
     result: ComparisonResult | None = None

@@ -37,6 +37,7 @@ from tradingdev.app.contracts.statistics import (
     StatisticsQueryError,
 )
 from tradingdev.app.paired_comparison_service import PairedComparisonService
+from tradingdev.mcp.tools.paired_guidance import SAVED_SERIES_DESCRIPTION
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -224,12 +225,13 @@ def register(
         return RunMetricsResponse.model_validate(payload)
 
     @mcp.tool(
+        description=SAVED_SERIES_DESCRIPTION,
         annotations=ToolAnnotations(
             read_only_hint=False,
             destructive_hint=False,
             idempotent_hint=True,
             open_world_hint=False,
-        )
+        ),
     )
     def compare_saved_series(
         a: SeriesSelection,
@@ -241,33 +243,6 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Mean(A)−mean(B), shared UTC times, no fill/rerun. IDs must be nonempty.
-        Unknown keys fail; valid fields for other kinds are ignored. Run/benchmark
-        need readable run_id; benchmark needs benchmark_mode. Run/product default
-        scope on omitted/null/empty; history and analyze_run_statistics on
-        omitted/null only. find_runs lists folds; test_summary has no rows. Run
-        needs signal mode. get_run_equity shows saved returns; pairing derives
-        from equity only if the entire series is absent. Run/run, run/product and
-        product/product match init_cash, periods_per_year, risk_free_rate; fees,
-        instruments and spans may differ. Volume product can qualify. Inspect via
-        list_artifacts(run_id, artifact_type="performance_json") and get_artifact.
-        Each zero_cost needs price_artifact_id too; ignores scope. Find
-        raw_price_series via list_artifacts or ask the operator to register
-        prices. No cache import. UTC-midnight daily returns pair only with
-        run/zero_cost. Hash checks bytes only. Signal needs artifact_id and
-        column; see compare_signal_series.
-
-        Match known frequencies, >=20 finite pairs. Descriptive permits gaps/other
-        grids; no significance claim. Inference: complete shared UTC day/hour
-        grid, valid values after each side's warm-up, producer tags;
-        stationarity/coverage unverified. verified_out_of_sample needs two
-        research-verified kind=run test scopes; reuse unknown. reps 100..10000,
-        seed>=0, block_size>=1 or null (auto), 0<confidence<1. Unavailable:
-        reason/next_step; pre-alignment counts are placeholders. Bad schema: tool
-        error. invalid_comparison_request: fix options. Optional Markdown +
-        offline HTML (date filter/sort/full export); no signed
-        URLs. Errors guide recovery.
-        """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 
         paired_service = paired or PairedComparisonService(

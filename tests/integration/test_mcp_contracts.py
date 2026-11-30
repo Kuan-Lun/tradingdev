@@ -352,16 +352,28 @@ async def test_paired_result_and_error_boundaries_over_stdio(
         )
         assert malformed.is_error and malformed.structured_content is None
 
-        rejected = await client.call(
-            "compare_signal_series",
-            artifact_id_a="a",
-            column_a="pearson_ic",
-            artifact_id_b="b",
-            column_b="pearson_ic",
-            reps=1,
-        )
-        assert rejected["success"] is False
-        assert rejected["code"] == "invalid_comparison_request"
+        signal = {
+            "artifact_id_a": "a",
+            "column_a": "pearson_ic",
+            "artifact_id_b": "b",
+            "column_b": "pearson_ic",
+        }
+        for invalid in (
+            {"artifact_id_a": ""},
+            {"confidence": "0.95"},
+            {"confidence": True},
+        ):
+            response = await client.session.call_tool(
+                "compare_signal_series", {**signal, **invalid}
+            )
+            assert response.is_error and response.structured_content is None
+
+        for out_of_range in ({"reps": 1}, {"confidence": 1}):
+            rejected = await client.call(
+                "compare_signal_series", **signal, **out_of_range
+            )
+            assert rejected["success"] is False
+            assert rejected["code"] == "invalid_comparison_request"
 
         unavailable = await client.call("compare_saved_series", a=saved, b=missing)
         assert unavailable["success"] is True and unavailable["status"] == "unavailable"

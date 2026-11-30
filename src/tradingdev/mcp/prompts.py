@@ -103,9 +103,9 @@ Strategy development workflow
      candidates (discover with rank_candidates and a signal metric).
    - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
      candidates and their reasons. Never infer zero returns.
-   - Saved pairs: compare_saved_series or compare_signal_series. Verify requested files
-     with get_artifact and each published hash (one character checks a local original).
-     In the final answer link each readable verified file; name any file and failed
+   - Saved pairs: compare_saved_series or compare_signal_series. save_artifact=true
+     only for requested files; else false. Verify each published hash via get_artifact.
+     Final answer: link each readable verified file; name any file and failed
      verify/save/share step. Steps 8–9 need separate requests.
 
 8. Deliver the result report.
@@ -138,10 +138,10 @@ Strategy development workflow
      Explain link expiry; refresh links without rerunning research.
 
 9. Preserve research.
-   - When asked to save/share research, use save_research_note at stage boundaries.
-     In the user's language record needs, decisions, findings, limits, next steps
-     and attach report HTML by artifact_id. Cite paired IDs in note text; share
-     their files separately.
+   - At requested save/share stages use save_research_note. Record needs, decisions,
+     findings, limits and next steps in the user's language. Attach report HTML by
+     artifact_id. Cite existing paired IDs in text. A note alone does not publish
+     paired files; share them separately.
      Append later requirement changes as pending, without rewriting executed facts.
      Notes are editable client summaries, not transcripts or execution evidence.
    - Discover/read with get_research_notes before replacing a note; retain relevant
