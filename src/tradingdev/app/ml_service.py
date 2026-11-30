@@ -342,16 +342,17 @@ _ML_GUIDANCE = {
         "draft cleanup protects generated revisions referenced by every version."
     ),
     "reports": (
-        "Choose entry IDs with rank_candidates and sections with get_report_sections. "
-        "Use the bare ml_ranking_metric (signal.rank_ic_mean becomes rank_ic_mean). "
-        "Reports freeze candidate metadata and any saved series ID, without "
-        "pointwise rows, retraining or prediction. Read the series manifest and rows "
-        "via get_evaluation_series_page(artifact_id=...). For "
-        "requested paired files use compare_signal_series. "
-        "Keep unavailable candidates and caveats; including runs does not prove a "
-        "model/run relationship. generate_report applies "
-        "ml_allow_parameter_axes, ml_allow_mixed and ml_require_verified_baseline, "
-        "and freezes market_comparison in the report. "
+        "To verify market/dates omitted from ranks, see report manifest "
+        "ml.scopes[].metadata (siblings: values for metrics, parameters). "
+        "generate_report takes ml_ranking_metric (signal.rank_ic_mean becomes "
+        "rank_ic_mean). Its "
+        "ml_allow_parameter_axes, ml_allow_mixed, ml_require_verified_baseline are "
+        "unprefixed in rank_candidates. Selected series IDs must verify, even "
+        "skipped candidates/hidden ML. Missing/corrupt/scope-mismatched refs block "
+        "reports despite readable ranks. Legacy entries need no ref. Reports freeze "
+        "metadata/IDs/market_comparison. No rows rebuilt. Rows: "
+        "get_evaluation_series_page. Paired files on request: compare_signal_series. "
+        "Runs imply no model link. "
         f"{ML_SAMPLE_PROVENANCE_NOTE}"
     ),
 }
