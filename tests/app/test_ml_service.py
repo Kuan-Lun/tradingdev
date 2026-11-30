@@ -81,13 +81,17 @@ def test_ranking_guidance_preserves_baseline_verification_semantics(
 def test_report_guidance_describes_metric_and_sample_interpretation(
     service: MLService,
 ) -> None:
-    guidance = service.get_contract()["guidance"]["reports"]
+    contract = service.get_contract()["guidance"]
+    guidance = contract["reports"]
     assert "ml_ranking_metric (signal.rank_ic_mean becomes rank_ic_mean)" in guidance
     assert "market/dates omitted from ranks" in guidance
     assert "ml.scopes[].metadata" in guidance
     assert "generate_report takes ml_ranking_metric" in guidance
     assert "unprefixed in rank_candidates" in guidance
+    assert "each selected entry's series_artifact_id" in guidance
     assert "skipped candidates" in guidance and "hidden ML" in guidance
+    fold_help = contract["evaluation_series_rows"]
+    assert "each fold model predicts its test rows" in fold_help
     assert ML_SAMPLE_PROVENANCE_NOTE in guidance
     assert "若已記錄為後端模型產生，且模型訓練資料集與評估資料集相同" in guidance
     assert "只描述被命名的模型，不證明它產生了訊號" in guidance
