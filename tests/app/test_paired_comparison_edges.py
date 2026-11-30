@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
+from tradingdev.adapters.reporting.paired import render_paired_comparison_html
 from tradingdev.app.contracts.paired_comparison import (
     PairedComparisonResponse,
     SeriesSelection,
@@ -24,7 +25,6 @@ from tradingdev.app.paired_comparison_service import (
     _fold_range,
     _LoadedSource,
     _LoadFailure,
-    _render_html,
     _returns_from_equity,
     _run_claim_scope,
     _run_returns,
@@ -272,7 +272,7 @@ def test_html_without_a_result_still_renders(service: PairedComparisonService) -
     payload = service._unavailable_payload(
         _LoadFailure("x", "y"), "descriptive", [], []
     )
-    document = _render_html(payload)
+    document = render_paired_comparison_html(payload)
     assert "<!doctype html>" in document
     assert "x" in document
     assert "完整分析 JSON" in document
@@ -299,7 +299,7 @@ def test_html_interval_label_follows_confidence(
         "block_size": 2,
         "correlation": None,
     }
-    document = _render_html(payload)
+    document = render_paired_comparison_html(payload)
     assert "90% 區間" in document
     assert "95% 區間" not in document
 

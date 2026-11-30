@@ -71,8 +71,9 @@ scope-mismatched artifact raises an error so the report is not published, even
 when leaderboard metrics remain readable. Protection is not
 rolled back if a later artifact check or publication fails, so a failed request
 can leave some or all cited series protected without a published report.
-A [paired comparison](paired_comparison.md) reads saved series and can publish
-its own analysis without adding protection to its sources. Default cleanup protection,
+A [paired comparison](paired_comparison.md#可離線的成果) can publish the valid
+observation pairs in its own Markdown and interactive offline HTML. Publishing
+the pair adds no cleanup protection to the source series. Default cleanup protection,
 explicit protected sets, partial cleanup and lock behavior are in the
 [series lifecycle](ml_research.md#saved-pointwise-evaluation-series).
 

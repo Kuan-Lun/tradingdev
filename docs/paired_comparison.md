@@ -115,7 +115,7 @@ paired stationary bootstrap，省略區塊長度時以差額的 jackknife 估計
 正常完成資格判定但不可比較時，回覆 `success=true`、`status="unavailable"`、`result=null`，
 並以 `unavailable.reason`、`next_step` 與 `detail` 指引後續。載入任一來源失敗時，
 兩側身分都用選擇器的占位資訊。載入後拒絕則可保留來源身分與已取得的對齊稽核。
-不可用回覆的 `qualification.both_snapshots_verified=false`，不能單憑此值診斷來源毀損。
+不可用回覆的 `qualification.both_snapshots_verified=false`，不能單憑此值診斷來源毀損。若已完成對齊，不可用回覆僅含有數量限制的稽核範例，不會另存完整明細。
 
 MCP 的 `compare_saved_series` 會在解析巢狀選擇器時拒絕缺少必要值的輸入。
 `compare_signal_series` 用平面參數在工具內建構選擇器，空 ID 也會成為工具錯誤。Python 直接傳入無效選擇器
@@ -129,7 +129,13 @@ MCP 的 `compare_saved_series` 會在解析巢狀選擇器時拒絕缺少必要�
 都是 `null`。兩份成果以各自內容的 SHA-256 登錄，存於 `paired_comparisons/`，
 檔名使用雜湊前 16 碼。相同內容可重用，舊報告不被覆寫。兩份都保留方法版本、來源、統計設定、
 資格與限制，以及完整有效遮罩、全部排除座標與有進行日曆稽核時的缺少座標。
-檔案未內嵌完整共同時間戳索引與每對原始數值。要逐筆重建，須保留兩側原始資料；出版衍生比較不會替原始訊號資料增加清理保護。
+
+新出版的兩份成果另在 `audit.paired_observations` 保存每一筆納入計算的觀察，按 UTC 時序列出
+`timestamp`、`a`、`b` 與 `difference`（A 減 B）。兩側值採計算使用的精度。若有限的 A 與 B 相減超出浮點數可表示範圍，
+保留該列與兩側值，將差額記為 `null` 並在 HTML 說明原因。MCP 比較回覆提供統計摘要與有數量限制的稽核範例。
+
+HTML 可離線依 UTC 日期篩選逐筆明細，按數值排序並分頁查看。匯出的 JSON 保留全部有效配對與原始精度，不受目前畫面篩選、排序或分頁影響。
+遭排除的觀察另列於稽核。舊檔保留當時內容，若未內嵌逐筆資料，仍須回查兩側原始資料。出版衍生比較不會替原始訊號資料增加清理保護。
 
 首次出版需要工作區檔案系統支援硬連結；缺乏支援時可取得比較數值，但要求出版會回報操作錯誤。服務先檢查兩個目標是否衝突，再依序寫入、登錄 Markdown 與 HTML。每個檔案的寫入和登錄
 是兩個步驟：若登錄失敗，磁碟可能留有尚未登錄的 Markdown 或 HTML；若 HTML 失敗，
@@ -137,11 +143,12 @@ MCP 的 `compare_saved_series` 會在解析巢狀選擇器時拒絕缺少必要�
 
 `artifact` 與 `html_artifact` 各含 ID 與內容雜湊。同機可用 `get_artifact(artifact_id)` 取得登錄路徑後開啟。能保存並分享檔案的遠端客戶端依[文字成果分頁契約](run_artifacts.md#reading-artifact-text)取得經核對的副本，使用者無法取得檔案時須明示。
 兩種配對檔案均不在[簽署 HTTP 下載](run_artifacts.md#reading-artifact-delivery)的允許類型內。
-完整績效報告與研究筆記需另有要求。筆記可摘要配對分析；兩種配對檔案不屬於[研究筆記](reports.md#research-notebooks-and-archives)可附加的報告類型。
+完整績效報告與研究筆記需另有要求。筆記可摘要配對分析或記下成果 ID。兩種配對檔案都須另行交付，[筆記封存](reports.md#research-notebooks-and-archives)匯出時不接受這兩種附件。
 
 ## 驗證入口
 
 - [純對齊測試](../tests/domain/statistics/test_statistics_alignment.py)
 - [服務測試](../tests/app/test_paired_comparison.py)
+- [離線 HTML 呈現](../tests/adapters/test_paired_comparison_html.py)
 - [MCP 契約](../tests/mcp/test_paired_comparison_contracts.py)
 - [自然需求測試](../tests/e2e/test_llm_paired_comparison.py)（`live_llm`）

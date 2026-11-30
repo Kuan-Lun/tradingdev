@@ -11,9 +11,9 @@ and content-addressed; source artifacts are not modified.
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import logging
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
+from tradingdev.adapters.reporting.paired import render_paired_comparison_html
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.paired_comparison import (
@@ -402,6 +403,7 @@ class PairedComparisonService:
             try:
                 audit = {
                     "valid_mask": list(aligned.valid_mask),
+                    "paired_observations": _paired_observations(aligned.paired),
                     "excluded": [
                         {
                             "timestamp": item.timestamp,
@@ -866,14 +868,13 @@ class PairedComparisonService:
         body["audit"] = audit
         # Preflight both targets before writing either one, so a known file or
         # registry conflict cannot leave a half-published pair.
-        for document, prefix, suffix in (
-            (_render_markdown(body), "paired-comparison", ".md"),
-            (_render_html(body), "paired-comparison-html", ".html"),
-        ):
-            self._check_publication_target(document, prefix, suffix)
+        markdown_text = _render_markdown(body)
+        html_text = render_paired_comparison_html(body)
+        self._check_publication_target(markdown_text, "paired-comparison", ".md")
+        self._check_publication_target(html_text, "paired-comparison-html", ".html")
         markdown = self._publish_text(
             body,
-            document=_render_markdown(body),
+            document=markdown_text,
             prefix="paired-comparison",
             suffix=".md",
             artifact_type=ARTIFACT_TYPE,
@@ -882,7 +883,7 @@ class PairedComparisonService:
         )
         html = self._publish_text(
             body,
-            document=_render_html(body),
+            document=html_text,
             prefix="paired-comparison-html",
             suffix=".html",
             artifact_type=HTML_ARTIFACT_TYPE,
@@ -1020,6 +1021,25 @@ def _unavailable_identity(selection: SeriesSelection) -> dict[str, Any]:
     }
 
 
+def _paired_observations(paired: pd.DataFrame) -> list[dict[str, str | float | None]]:
+    """Serialize the valid UTC rows supplied to the paired statistic."""
+    rows = []
+    for stamp, a, b in zip(
+        pd.DatetimeIndex(paired.index), paired["a"], paired["b"], strict=True
+    ):
+        difference = a - b
+        rows.append(
+            {
+                "timestamp": stamp.isoformat(),
+                "a": a,
+                "b": b,
+                # A difference can overflow even when both observations are finite.
+                "difference": difference if math.isfinite(difference) else None,
+            }
+        )
+    return rows
+
+
 def _render_markdown(payload: dict[str, Any]) -> str:
     encoded = json.dumps(
         payload, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True
@@ -1038,118 +1058,6 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         + "\n\n## Result\n\n```json\n"
         + encoded
         + "\n```\n"
-    )
-
-
-def _render_html(payload: dict[str, Any]) -> str:
-    """Render a self-contained offline HTML report from the same analysis."""
-
-    def text(value: object) -> str:
-        return html.escape("" if value is None else str(value), quote=True)
-
-    encoded_source = json.dumps(
-        payload, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True
-    )
-    encoded = html.escape(encoded_source, quote=False)
-    result = payload.get("result") or {}
-    alignment = payload["alignment"]
-    rows = [
-        ("演算法版本", payload["algorithm_version"]),
-        ("模式", payload["mode"]),
-        ("資格範圍", payload["claim_scope"]),
-        (
-            "統計量 / 方向",
-            f"{payload['statistic']} / {payload['difference_direction']}",
-        ),
-    ]
-    if result:
-        rows.extend(
-            [
-                ("估計差額 (a - b)", result["estimate"]),
-                (
-                    "{:.0%} 區間".format(result["confidence"]),
-                    f"{result['lower']} … {result['upper']}",
-                ),
-                ("p 值", f"{result['p_value']} ({result['p_value_interpretation']})"),
-                (
-                    "confidence / reps / valid_reps",
-                    "{confidence} / {reps} / {valid_reps}".format(**result),
-                ),
-                ("seed / block size", f"{result['seed']} / {result['block_size']}"),
-                ("相關性", result["correlation"]),
-            ]
-        )
-    summary = "\n".join(
-        f"<tr><th>{text(label)}</th><td>{text(value)}</td></tr>"
-        for label, value in rows
-    )
-    alignment_rows = [
-        ("原始長度", alignment["original_lengths"]),
-        (
-            "共同日期 / 有效觀察",
-            f"{alignment['overlap']} / {alignment['valid_observations']}",
-        ),
-        ("共同期間", alignment["common_period"]),
-        ("排除原因", alignment["excluded_counts"]),
-        ("日曆 / 缺口", f"{alignment['cadence']} / {alignment['cadence_complete']}"),
-    ]
-    audit = "\n".join(
-        f"<tr><th>{text(label)}</th><td>{text(value)}</td></tr>"
-        for label, value in alignment_rows
-    )
-    source_cards = "\n".join(
-        "<article><h3>{}</h3><dl>{}</dl></article>".format(
-            text(source.get("label")),
-            "\n".join(
-                f"<dt>{text(field)}</dt><dd>{text(source.get(field))}</dd>"
-                for field in (
-                    "kind",
-                    "source_hash",
-                    "run_id",
-                    "scope",
-                    "dataset_id",
-                    "entry_id",
-                    "signal_fingerprint",
-                    "training_status",
-                    "holdout_relationship",
-                    "fold_range",
-                    "benchmark_definition",
-                    "benchmark_costs",
-                )
-            ),
-        )
-        for source in payload["sources"]
-    )
-    limits = "\n".join(f"<li>{text(line)}</li>" for line in payload["limitations"])
-    evidence = payload.get("audit")
-    evidence_section = ""
-    if evidence:
-        evidence_json = html.escape(
-            json.dumps(evidence, ensure_ascii=False, allow_nan=False, indent=2),
-            quote=False,
-        )
-        evidence_section = f"<h2>完整對齊證據</h2><pre>{evidence_json}</pre>"
-    return (
-        '<!doctype html>\n<html lang="zh-Hant"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>TradingDev paired comparison</title><style>"
-        "body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;"
-        "padding:0 1rem;line-height:1.6;color:#222;background:#fff}"
-        "table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;"
-        "padding:.4rem .6rem;text-align:left;vertical-align:top}th{width:14rem;"
-        "background:#f6f6f6}article{border:1px solid #ddd;padding:.6rem 1rem;"
-        "margin:.6rem 0}dt{font-weight:bold}dd{margin:0 0 .3rem}pre{white-space:"
-        "pre-wrap;word-break:break-word;background:#f6f6f6;padding:1rem}"
-        "</style></head><body>"
-        "<h1>TradingDev 配對比較</h1>"
-        "<p>這是從兩側已保存序列產生的衍生分析，不會重新回測、訓練、下載或"
-        "改寫來源；HTML 與 Markdown 內容相同，可離線閱讀。</p>"
-        f"<h2>結果</h2><table>{summary}</table>"
-        f"<h2>對齊與排除</h2><table>{audit}</table>"
-        f"<h2>來源身分</h2>{source_cards}"
-        f"<h2>限制</h2><ul>{limits}</ul>"
-        f"<h2>完整分析 JSON</h2><pre>{encoded}</pre>{evidence_section}"
-        "</body></html>\n"
     )
 
 

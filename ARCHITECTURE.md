@@ -17,7 +17,7 @@ MCP 是主要產品介面；CLI 與 dashboard 共用 application services 的執
 | [ML 研究](docs/ml_research.md) | 資料、模型、驗證解讀與獨立保存契約 |
 | [執行計畫](docs/execution_plans.md) | 確認文件、使用者決策與提交狀態 |
 | [績效產物](docs/performance_artifacts.md)、[報告](docs/reports.md) | 指標與觀察值、離線呈現及匯出契約 |
-| [配對比較](docs/paired_comparison.md) | 保存序列的來源選擇、對齊／cadence、推論資格與 Markdown／HTML 成果契約 |
+| [配對比較](docs/paired_comparison.md) | 保存序列的來源選擇、對齊／cadence、推論資格與離線逐筆配對明細 |
 | [單一結果統計分析](docs/statistics_analysis.md) | 已保存 run/scope 的摘要、推論限制與衍生分析檔契約 |
 | [參數平臺分析](docs/parameter_plateau.md) | 讀取已保存最佳化或訊號候選的來源條件、網格解讀與分析產物查詢 |
 | [開發指南](docs/development.md) | 開發環境、品質檢查、測試及 Git／PR 流程 |
@@ -357,6 +357,7 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | `domain/statistics/benchmark.py` | 明選零成本基準且有已核驗原始價格時，配對比較服務呼叫 `buy_and_hold_returns` 產生日報酬。MCP 的產品基準讀取當次 run 保存的含成本基準。策略迴歸比較 `compare_to_benchmark` 另由 [Python 研究模組](src/tradingdev/domain/statistics/benchmark.py)提供。 |
 | `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只對宣告的日頻／小時頻稽核日曆，格點不完整仍保留該 cadence 並回報 `cadence_complete=false`，其他頻率的日曆標為 `unsupported`。服務另核對兩側頻率並決定描述與推論資格 |
 | `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式。結果可用且使用者要求保存時，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
+| `adapters/reporting/paired.py` | 將配對分析與同次計算的有效觀察呈現為自含 HTML，在瀏覽器中依日期篩選、排序與匯出逐筆值。 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
 | `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 

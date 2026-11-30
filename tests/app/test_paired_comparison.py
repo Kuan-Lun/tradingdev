@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path  # noqa: TC003
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 from tests.strategy_fixtures import GENERATED_PROGRAM
 
@@ -745,6 +746,74 @@ def test_inference_requires_complete_calendar_but_description_does_not(
     assert inferential["unavailable"]["reason"] == "cadence_gap_unsupported"
 
 
+def test_published_details_use_exactly_the_valid_pairs(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+    a: list[float | None] = [index / 128 for index in range(30)]
+    a[3] = None
+    b = [0.03125] * 30
+    _publish_run(workspace, store, "a", returns=a)
+    _publish_run(workspace, store, "b", returns=b, timestamps=_timestamps(30, start=2))
+    payload = comparison.compare(
+        {"kind": "run", "run_id": "a"},
+        {"kind": "run", "run_id": "b"},
+        save_artifact=True,
+    )
+    assert payload["status"] == "available"
+    assert "audit" not in payload
+    record = store.get_artifact(payload["artifact"]["artifact_id"])
+    assert record is not None
+    markdown = Path(record["path"]).read_text(encoding="utf-8")
+    saved = json.loads(markdown.split("```json\n", 1)[1].split("\n```", 1)[0])
+    rows = saved["audit"]["paired_observations"]
+    assert len(rows) == payload["alignment"]["valid_observations"] == 28
+    expected = [
+        {
+            "timestamp": stamp,
+            "a": index / 128,
+            "b": 0.03125,
+            "difference": (index - 4) / 128,
+        }
+        for index, stamp in enumerate(_timestamps(30))
+        if index not in (0, 3)
+    ]
+    assert rows == expected
+    assert sum(row["difference"] for row in rows) / len(rows) == pytest.approx(
+        payload["result"]["estimate"]
+    )
+
+
+def test_overflowing_row_difference_preserves_both_finite_observations(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+    for name, value in (("positive", 1e308), ("negative", -1e308)):
+        _publish_run(workspace, store, name, returns=[0.0] * 29 + [value])
+    with np.errstate(over="ignore", invalid="ignore"):
+        payload = comparison.compare(
+            {"kind": "run", "run_id": "positive"},
+            {"kind": "run", "run_id": "negative"},
+            block_size=1,
+            reps=100,
+            seed=11,
+            save_artifact=True,
+        )
+    assert payload["status"] == "available"
+    record = store.get_artifact(payload["artifact"]["artifact_id"])
+    assert record is not None
+    text = Path(record["path"]).read_text(encoding="utf-8")
+    report = json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
+    rows = report["audit"]["paired_observations"]
+    assert len(rows) == 30
+    assert rows[-1] == {
+        "timestamp": _timestamps(30)[-1],
+        "a": 1e308,
+        "b": -1e308,
+        "difference": None,
+    }
+
+
 def test_artifact_is_reusable_and_does_not_change_old_content(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
     monkeypatch: pytest.MonkeyPatch,
@@ -792,8 +861,7 @@ def test_artifact_is_reusable_and_does_not_change_old_content(
     assert html_record is not None
     document = Path(html_record["path"]).read_text(encoding="utf-8")
     assert document.lstrip().lower().startswith("<!doctype html>")
-    assert "<style>" in document and "<script" not in document.lower()
-    assert "src=" not in document.lower()
+    assert 'id="paired-observations"' in document
     assert "估計差额" in document or "估計差額" in document
     assert ALGORITHM_VERSION in document
     assert "演算法版本" in document
