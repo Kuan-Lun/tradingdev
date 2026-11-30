@@ -643,7 +643,14 @@ class StatisticsService:
         assert settings.risk_free_rate is not None
         trial_sharpes: list[float] = []
         for trial_id in trial_ids:
-            trial = self._history.select_scope(loaded, trial_id)
+            try:
+                trial = self._history.select_scope(loaded, trial_id)
+            except HistoryReadError as exc:
+                return _unavailable(
+                    "search_evidence_incomplete",
+                    source,
+                    f"{trial_id}: {exc.code}: {exc}",
+                ), None
             if _read_settings(trial) != settings:
                 return _unavailable("trial_basis_differs", source, trial_id), None
             observations = trial.observations

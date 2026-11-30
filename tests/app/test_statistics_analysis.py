@@ -102,6 +102,7 @@ def _publish(
     settings: dict[str, Any] | None = None,
     optimization: bool = False,
     trial_count: int = 3,
+    trial_parameters: dict[str, dict[str, int]] | None = None,
     trial_settings: dict[str, dict[str, Any]] | None = None,
     summary: bool = False,
     trial_skip_days: dict[str, int] | None = None,
@@ -208,7 +209,7 @@ def _publish(
             {
                 "mode": mode,
                 "values": {"total_pnl": 30.0, "sharpe_ratio": 2.0},
-                "parameters": {"fast": fast},
+                "parameters": (trial_parameters or {}).get(name, {"fast": fast}),
                 "split": "train" if name.startswith("trial") else "test",
                 "trial_index": trial_index,
                 "metadata": {
@@ -688,6 +689,32 @@ def test_single_trial_identifies_why_sharpe_dispersion_is_absent(
     assert code == "insufficient_trials"
     assert "two" in response.metric_guidance[code].next_step
     assert "trial/0/train" in response.metric_guidance[code].source
+
+
+def test_unverifiable_unselected_trial_only_blocks_dsr(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    trial = "trial/0/train"
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        trial_parameters={trial: {"unknown_parameter": 10}},
+    )
+    result = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    assert result.summary.status == result.breakeven.status == "available"
+    assert (
+        result.inference.interval.status == result.inference.psr.status == "available"
+    )
+    dsr = result.inference.dsr
+    assert dsr.result is None and dsr.unavailable is not None
+    assert dsr.unavailable.reason == "search_evidence_incomplete"
+    assert dsr.unavailable.detail is not None and trial in dsr.unavailable.detail
+    assert "parameters_unavailable" in dsr.unavailable.detail
+    assert "trial" in dsr.unavailable.next_step
 
 
 def test_non_selected_trial_without_timestamps_makes_dsr_unavailable(
