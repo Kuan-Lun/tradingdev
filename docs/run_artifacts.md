@@ -665,7 +665,9 @@ first page's `content_sha256` as `expected_sha256` on subsequent requests to
 reject changed content. Reading pages does not rewrite files or normalize JSON.
 
 For delivery of a published copy, use the producer's `sha256` as
-`expected_sha256` starting at offset zero and on every subsequent page.
+`expected_sha256` starting at offset zero and on every subsequent page. If a
+partial publication returned no file reference, use the surviving registration's
+`sha256` after identifying the intended artifact.
 Save the concatenated text as UTF-8 and check the resulting bytes against that
 published digest before sharing the file. If the host cannot save and share a
 verified copy, report that limitation.

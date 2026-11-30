@@ -170,7 +170,9 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. Volume returns and missing timestamps remain `null`. Available equity,
+records. In signal mode, standard backtests compute per-bar returns when every
+opening equity is positive and every closing equity is nonnegative. Volume returns
+and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.
@@ -309,11 +311,15 @@ the provider's effective market setting rather than excluding all futures.
 
 Each entry always records `status` (`available`, `unavailable`, `undefined`),
 `values` and `metadata`; `values` stays empty when the baseline is not
-available. Every other field is optional and follows the entry's status: an
-`available` entry records the definition snapshot, the aligned `timestamps`,
+available. Other fields follow the entry's status. An `available` entry from a
+current run records the definition snapshot, the aligned `timestamps`,
 `equity_curve`, `returns`, `capital_basis` and the acquisition evidence it
 used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
-`fees`/`slippage`, `coverage`). `unavailable` and `undefined` entries always
+`fees`/`slippage`, `coverage`). Historical entries can omit returns or initial
+capital. For a paired comparison that lacks the whole return series, equity
+can supply it only with the benchmark's own verified positive starting capital.
+The run's capital is used to check compatibility between sources.
+`unavailable` and `undefined` entries always
 carry a `reason` and may omit `fees`, `slippage`, `capital_basis` and
 `coverage`; an entry that fails before alignment also omits the aligned
 series. `capital_basis` is `run_init_cash` when the scope had initial capital,
