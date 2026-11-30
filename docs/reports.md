@@ -150,7 +150,9 @@ intermediate link do not establish delivery. Reports and their source runs remai
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 If report generation or delivery fails, the client should preserve those sources
 and retry reporting instead of running the strategy again.
-Without `overview`, a result chooser links to the selected detail sections.
+Without `overview`, ordinary reports link to selected detail sections through a
+result chooser. A fixed comparison always lists its candidates in the comparison
+table. Only successful, readable results can lead to a detail view.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
 The overview, if selected, stays first; other sections keep their requested order.

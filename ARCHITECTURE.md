@@ -464,8 +464,8 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 ### MCP 回覆契約
 
 `mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付；詳細契約由標準 MCP tools
-按需提供。[create_server](src/tradingdev/mcp/server.py) 組裝完整產品工具。客戶端可由 `tools/list` 讀取 `compare_saved_series` 的取樣、推論資格與成果讀取規則，以及 `compare_signal_series` 的訊號設定比對規則。
-自訂 server 可照 `create_server` 將同一個 `PairedComparisonService` 傳給 `runs.register`（一般配對）與 `ml.register`（訊號配對及序列探索），並讓 `history.register` 的歷史查詢與 `artifacts.register` 的成果查找、讀取共用相同 workspace 與 SQLite store。省略注入時，runs 使用 `RunService` 的工作區與 store，ml 則從 `MLService` 的工作區取得預設 store。實際比較的來源、排除明細樣本、
+按需提供。[create_server](src/tradingdev/mcp/server.py) 組裝完整產品工具。客戶端從 `tools/list` 查 `compare_saved_series` 的來源與推論資格、`compare_signal_series` 的訊號設定比對規則，以及 `get_artifact` 的出版雜湊核驗與文字續讀方式。出版失敗時，服務錯誤會說明如何用 `list_artifacts` 找回已登錄的檔案。
+自訂 server 可照 `create_server` 將同一個 `PairedComparisonService` 傳給 `runs.register`（一般配對，也接受訊號）與 `ml.register`（訊號配對及序列探索）。只註冊一組時，客戶端只能探索該組工具。提供歷史來源查詢或成果復原時，須分別註冊 `history.register` 與 `artifacts.register`，讓各服務共用相同 workspace 與 SQLite store。省略配對服務注入時，runs 使用 `RunService` 的工作區與 store，ml 則從 `MLService` 的工作區取得預設 store。實際比較的來源、排除明細樣本、
 資格與限制隨工具回覆提供。Schema、模擬政策、指標及靜態規則取自正式定義，不整份載入 Markdown，
 也不假設客戶端可讀 server 檔案或自動載入 resources。量測與機械檢查入口見
 [開發指南](docs/development.md#量測模型上下文)。

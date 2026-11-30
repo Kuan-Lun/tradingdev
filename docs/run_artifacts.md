@@ -22,6 +22,11 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
 
+Paired report writers use `SQLiteStore.create_artifact(require_match=True)`.
+Each file's registration checks and writes its identity in one transaction.
+An identical record can be reused and a conflict fails. Other writers may
+update an existing ID, including a re-registered raw price series.
+
 The following sections retain cross-file meaning and failure behavior; they are
 not a second field-by-field schema. A digest detects inconsistency only while its
 expected value remains trusted, not against a writer controlling both records
@@ -115,7 +120,10 @@ presentation, approval and code-check coverage.
 policy disclosure per distinct manifest. Submission and worker startup compare the
 saved policy with the simulator's current policy before acquiring data or running
 the strategy. Historical reads validate the saved content and identity without
-replacing its wording with today's policy.
+replacing its wording with today's policy. Scope verification compares
+observations with approved dates and walk-forward windows in UTC. It reads
+date-only and timezone-naive values as UTC and converts offset-bearing values
+to UTC, preserving the saved timestamps and manifest.
 
 Execution policy version and fixed simulator defaults are maintained in
 [execution_policy.py](../src/tradingdev/domain/backtest/execution_policy.py); their
@@ -667,7 +675,11 @@ reject changed content. Reading pages does not rewrite files or normalize JSON.
 For delivery of a published copy, use the producer's `sha256` as
 `expected_sha256` starting at offset zero and on every subsequent page. If a
 partial publication returned no file reference, use the surviving registration's
-`sha256` after identifying the intended artifact.
+`sha256` after identifying the intended artifact. To verify a reader-accessible
+original, one content request with that trusted digest and `limit=1` checks the
+entire file. Confirm the reader can open the returned path. Text reads use the
+registered path. Workspace path, type and size restrictions for a signed URL
+are described under [artifact delivery](#reading-artifact-delivery).
 Save the concatenated text as UTF-8 and check the resulting bytes against that
 published digest before sharing the file. If the host cannot save and share a
 verified copy, report that limitation.
