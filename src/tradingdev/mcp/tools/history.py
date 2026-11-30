@@ -255,7 +255,7 @@ def register(
         Same workspace: match the original file against sha256 locally or once via
         get_artifact: artifact_id, include_content=true, expected_sha256=sha256,
         limit=1. Link the verified readable path with selected IDs/scopes and
-        navigation_instructions in the final reply.
+        navigation_instructions in the final answer.
         Preserve reports and sources after shutdown. No execution or download of prices.
         """
         result = reports.generate_report(
