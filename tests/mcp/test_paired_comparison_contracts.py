@@ -197,7 +197,11 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
             assert "constant" in result["correlation"]["description"]
             p_value_help = result["p_value"]["description"]
             assert "0 < p < min(1, 2 / (valid_reps - 1))" in p_value_help
+            assert "p_value < 1 - confidence" in p_value_help
             assert "finite" in result["valid_reps"]["description"]
+            source = tool.output_schema["$defs"]["SourceIdentity"]["properties"]
+            assert "Parquet" in source["source_hash"]["description"]
+            assert "artifact_id" in source["source_hash"]["description"]
             alignment = tool.output_schema["$defs"]["AlignmentRecord"]["properties"]
             assert "unsupported" in alignment["cadence"]["description"]
         run = {"kind": "run", "run_id": "saved-run", "scope": "full"}

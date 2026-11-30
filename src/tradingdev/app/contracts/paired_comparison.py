@@ -63,9 +63,12 @@ class SourceIdentity(ContractModel):
     label: str
     source_hash: str = Field(
         description=(
-            "A loaded zero-cost price source uses the registered file's SHA-256. "
-            "Run/product hashes identify the selected snapshot, not the whole "
-            "performance_json file. The placeholder 'unavailable' is not a digest."
+            "For zero-cost prices this is the raw file's SHA-256. For a signal it "
+            "identifies the Parquet bytes; retain artifact_id for the manifest "
+            "(including producer/training declarations) and column for the chosen "
+            "values. A run/product hash covers the selected snapshot, excluding "
+            "the separate research evidence used to qualify test scopes. It is "
+            "not the performance_json digest. 'unavailable' is a placeholder."
         )
     )
     run_id: str | None = None
@@ -131,8 +134,11 @@ class ComparisonResult(ContractModel):
     p_value: float = Field(
         description=(
             "Two-sided value from inverting the paired percentile interval at zero. "
-            "It can be zero when all finite bootstrap differences are strictly on one "
-            "side of zero. With at least two valid draws, "
+            "In exact arithmetic the interval excludes zero iff "
+            "p_value < 1 - confidence. If all finite bootstrap differences are "
+            "zero, the interval is [0, 0] and p is 1. Draws strictly on one side "
+            "give p = 0 for this finite bootstrap distribution. With at least two "
+            "valid draws, "
             "0 < p < min(1, 2 / (valid_reps - 1)) uses only the two outermost "
             "draws in one tail for interpolation."
         )

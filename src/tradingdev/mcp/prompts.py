@@ -104,10 +104,10 @@ Strategy development workflow
    - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
      candidates and their reasons. Never infer zero returns.
    - Saved pairs: compare_saved_series or compare_signal_series. save_artifact=true
-     only on file requests (else false). Verify each published hash using all local
-     bytes or get_artifact (also for copies). Find IDs via list_artifacts. Final reply:
-     link each verified file the reader can open; name any file and failed
-     lookup/verify/save/share step. Steps 8–9 need separate requests.
+     only for requested paired files (else false). Verify each published hash using
+     all local bytes or get_artifact (also for copies). Find IDs via list_artifacts.
+     In the final reply link each verified file the reader can open; name failed files
+     and steps (lookup/verify/save/share). Steps 8–9 need separate requests.
 
 8. Deliver the result report.
    - Except for saved pairs, performance/risk interpretation includes offline HTML
@@ -128,9 +128,9 @@ Strategy development workflow
      optional. Recommendations do not authorize another run or parameter search.
    - Fixed comparisons require comparison_job_id even if all fail; never handpick runs.
    - In the FINAL answer link the readable report and copy navigation_instructions.
-     Give full run IDs and analyzed scopes, comparison_job_id for a whole fixed set,
-     or selected entry IDs for ML-only results. Interpret each candidate with readable
-     parameter names; keep internal labels/IDs in HTML.
+     Name analyzed scopes. Give full run IDs or comparison_job_id for the whole set;
+     for ML-only give selected entry IDs. Use readable parameters for each candidate;
+     keep internal labels/IDs in HTML.
      Include only delivered sections. A table, ID, tool result, intermediate link
      or delegated answer alone is insufficient.
      Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
