@@ -61,14 +61,16 @@ Historical leaderboard rows written before series publication may have no such
 field; the store reads it as an empty string and the series stays unavailable
 rather than being reconstructed. A report snapshot copies the reference only
 when one exists and records an empty reference otherwise. Report generation
-protects every cited series artifact before publication: the artifact must exist
-and pass the series read checks described below. Its manifest must match the
+protects each cited series before publication.
+[`EvaluationSeriesStore.load`](../src/tradingdev/adapters/storage/evaluation_series.py) can reuse verified
+bytes when file signatures match. The [series lifecycle](ml_research.md#saved-pointwise-evaluation-series)
+explains the limits of detecting rewrites with unchanged signatures. Its manifest must match the
 cited scope's entry, dataset, training dataset, fingerprint, producer source,
 row count, candidate identity
 (model ID, method family, method name and complete parameters), and scoring
 settings (horizon, window and quantile count, compared by value). This scope
-check uses the dataset ID and does not verify its hash or match IC methods. A missing, corrupt or
-scope-mismatched artifact raises an error so the report is not published, even
+check uses the dataset ID and does not verify its hash or match IC methods. A missing artifact, detected corruption or
+scope mismatch raises an error so the report is not published, even
 when leaderboard metrics remain readable. Protection is not
 rolled back if a later artifact check or publication fails, so a failed request
 can leave some or all cited series protected without a published report.
@@ -122,7 +124,7 @@ replace computed values or inject HTML. The client selects information and write
 interpretation; the server renders tables, charts and document structure.
 
 Report schema 3 / template 24 uses two navigation levels within one offline HTML
-file when at least one detail section (`settings`, `metrics`, `benchmark`,
+file when a run result is loaded and at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
 principal saved metrics, and the baseline symbol, its buy-and-hold return and the
@@ -146,8 +148,9 @@ the selected runs/scopes or ML candidates and explain the selected views.
 `navigation_instructions` from the same section-aware definition used by the HTML
 introduction. To recover an existing report, use its returned `manifest_artifact_id`
 (or the `research_report_manifest` registration for that report) with
-[`get_artifact` text paging](run_artifacts.md#reading-artifact-text). Read the saved
-scopes, sections and navigation, then verify the HTML bytes with the manifest’s
+[`get_artifact` text paging](run_artifacts.md#reading-artifact-text). Read the
+manifest from the first page with its registered `expected_sha256` and confirm its
+`report_id`. Read the saved scopes, sections and navigation, then verify the HTML with its
 `html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
@@ -159,8 +162,8 @@ result chooser. A fixed comparison always lists its candidates in the comparison
 table. A successful result has a detail link when at least one detail section is selected.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
-The fixed candidate table precedes the selected sections. The overview leads the
-main view when selected. Each view preserves the requested order of its remaining sections.
+The fixed candidate table precedes the selected sections, including any overview.
+Ordinary reports lead with the overview when selected. Each view preserves the requested order of its remaining sections.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
@@ -258,9 +261,10 @@ effective market setting, whether the run's own frame was reused, the costs
 applied, and how many of the scope's bars the baseline observed. A comparison
 table puts the strategy's saved values beside the baseline's under the same
 units, with a difference only where coverage is complete, both sides are finite
-and the units match. The overview shows aligned/total bar counts and subtracts
+and the units match. The overview can show aligned/total bar counts and subtracts
 the benchmark's saved total return from the strategy's when both exist and
-coverage is complete. Reused frames explicitly retain
+coverage is complete. Fixed candidate tables initially hide the optional benchmark
+columns; the text view and full export retain them. Reused frames explicitly retain
 the run's unverified cache provenance; they do not independently prove the provider.
 When the baseline was normalized to one quote currency unit because the run had
 no initial capital, its `amount` values are withheld instead of sitting beside

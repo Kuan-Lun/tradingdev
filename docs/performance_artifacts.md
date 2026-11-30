@@ -212,9 +212,10 @@ for the partial result contract.
 
 For published runs, `get_run_metrics` and `compare_runs` use the saved default
 scope for an omitted or null selector. An empty string is a named scope lookup.
-With `metric_ids` omitted, `get_run_metrics` reads the whole scope.
-`compare_runs` uses the union of applicable summary keys across the selected rows
-(including saved legacy summary keys when present) and shows missing values as null. Unknown scopes and metric IDs produce structured errors
+With `metric_ids` omitted, `get_run_metrics` reads the whole scope, while
+`compare_runs` takes the union of applicable summary keys and shows missing
+values as null. Explicitly requested metrics must exist in every selected row.
+Unknown scopes and metric IDs produce structured errors
 with discovery information. Summary omission never affects calculation or storage.
 `get_run`, `get_run_metrics`, and each `compare_runs` row also return
 `display_metrics` alongside unchanged raw `metrics`. Display values use each
@@ -235,7 +236,7 @@ can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` when they came from a run row that has no bundle. Comparability
+`legacy_summary` for a run row with no bundle when the scope is omitted or null. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored

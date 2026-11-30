@@ -28,14 +28,14 @@
 - **需求**：解讀新完成或已保存結果的績效或風險時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要指標、摘要。若只要求保存序列的配對比較，依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 回覆結果，只有另外要求才出版分析檔、完整績效報告或筆記。建議不自動授權下一次實驗。
 - **驗收**：最終回覆識別所選結果，轉交該份報告回傳的章節與明細導航，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可為已登錄的確認單 HTML、研究報告 HTML（含自選章節）、研究封存 ZIP 或參數平臺 JSON 提供短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 驗證檔案與連結。[固定比較交付](../../tests/integration/test_comparison_workflow.py) 的 `verify_comparison_delivery` 核對全數成功案例的導航文字；其他章節組合在目標客戶端依該份報告的回傳內容驗收。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
+- **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 驗證檔案與連結。[固定比較交付](../../tests/integration/test_comparison_workflow.py) 的 `verify_comparison_delivery` 核對全數成功案例的導航文字；普通報告、其他章節組合與零成功結果的導航依該份報告回傳內容在目標客戶端驗收。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
 
 ## FR-RES-005 研究筆記與封存
 
 - **需求**：可保存研究摘要、更新目前筆記，並將指定版本與支援的報告附件匯出為可獨立閱讀的封存；筆記不替代原始研究證據或執行授權。
 - **驗收**：更新需核對預期版本，衝突不覆寫；匯出核對附件身分、內容與容量，缺少、變更或類型不支援時拒絕。筆記可在內文引用配對分析 ID，配對檔案另行交付。後續筆記更新不改變舊封存；HTTP 下載期限及 stdio 本機路徑差異明示。封存不等同整個工作區、全部行情或重現環境。
 - **契約**：[研究筆記與封存](../reports.md#research-notebooks-and-archives)、[封存下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[筆記 service](../../tests/app/test_research_notes.py)、[MCP 筆記](../../tests/mcp/test_mcp_research_notes.py) 檢查版本、附件完整性、匯出及交付入口。
+- **驗證**：[筆記 service](../../tests/app/test_research_notes.py)、[MCP 筆記](../../tests/mcp/test_mcp_research_notes.py) 檢查版本、附件完整性、匯出及交付入口。配對案例在正文引用雙檔 ID 後匯出；將任一 ID 改列附件時應拒絕，已保存的封存仍可讀。
 
 ## FR-RES-006 可見對話保存與閱讀
 
@@ -100,6 +100,6 @@
 - **驗收**：在交付環境開啟實際報告 HTML，操作明細、篩選、排序及匯出，核對所選結果與原數值。MCP 確認文件須可離線閱讀，不能把未執行檢查呈現為已通過；確認文件的驗收不包含互動表格。未實測的瀏覽器與遠端客戶端交付能力須明示。
 - **契約**：[報告呈現](../reports.md#composable-offline-reports)、[配對逐筆明細](../paired_comparison.md#可離線的成果)、[確認文件](../execution_plans.md#execution-plans-and-confirmation-documents)。
 - **驗證**：人工驗收：在目標瀏覽器離線操作並記錄結果。
-  - 開啟 MCP 確認 HTML，核對檢查狀態。開啟單次及固定比較績效報告，依實際回傳的導航核對結果清單與可用明細；空章節、無成功結果時也應能辨識目前範圍。有明細的報告操作篩選、排序及匯出，核對所有紀錄與原始精度。
+  - 開啟 MCP 確認 HTML，核對檢查狀態。開啟單次及固定比較績效報告，依實際回傳的導航核對結果清單與可用明細；空章節、無成功結果時也應能辨識目前範圍。依章節檢查有無明細導航。對含互動表格的報告啟用 JavaScript 操作篩選、排序與匯出，核對所有紀錄與原始精度；停用後檢查文字版。
   - 選用跨頁、含不同差額的配對分析。翻頁、選有配對及無配對的 UTC 日期，再清除篩選；將所見 UTC 與 A、B 對照 Markdown。選有正負及不同位數的值，分別依 A、B 與差額升降序排列，核對各欄最小／最大有限值；僅在差額排序時，溢位列兩個方向都置底，仍顯示兩側值及原因。
   - 以含負零、同一毫秒內不同 UTC 時間及非預設信心水準的資料，核對表格的 `-0.0`、雙向時間排序與實際區間標籤（例如 99.9%）。在篩選、排序後匯出，核對全部日期與頁面的原始順序、數值精度及溢位列。停用 JavaScript 後展開完整分析 JSON，核對相同資料。

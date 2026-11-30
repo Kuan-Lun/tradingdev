@@ -145,6 +145,10 @@ requires the matching manifest; when a manifest artifact is registered, its
 identity and bytes must also match. Evidence is `not_recorded` only if the parent has no
 approval hash and neither the submitted copy, run copy nor registration exists.
 A surviving record without its required bindings fails verification.
+For paired runs and single-run statistics, [`TradeHistoryService.load_run`](../src/tradingdev/app/trade_history_service.py)
+checks these records. A metric lookup alone cannot verify an approved test scope.
+To inspect a recorded disclosure, list `research_evidence` for the run and read its
+registered ID with its SHA-256. Its hash is separate from the paired source hash.
 
 Historical scope reads verify parameter membership before attaching provenance.
 Optimization binds each training trial to its Cartesian search position, including
@@ -154,6 +158,8 @@ Walk-forward reads require the complete numbered train/test fold set and summary
 ordered disjoint test windows, and training observations before their test window.
 Active explicit windows are checked using inclusive UTC calendar days. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
+Consult the [fixed comparison report contract](reports.md#composable-offline-reports)
+for the required manifest registration of each successful child run.
 
 ## SQLite Tables
 
