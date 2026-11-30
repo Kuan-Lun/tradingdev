@@ -4,8 +4,8 @@
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢回覆結構與區塊用途。區塊可用時，`summary.result` 與 `breakeven.result` 是 JSON 物件，schema 只解釋部分指標。不可用的區塊回傳 `result=null`；
-開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
-已知 run ID 時可用 `tradingdev-statistics --workspace 路徑 --run-id ID`，按需加 `--scope` 或 `--save-artifact`。CLI 將 JSON 寫到標準輸出；服務回覆 `success=false` 時結束碼為 1。
+開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `StatisticsAnalysisResponse`、`StatisticsQueryError`，以及兩個結果型別 `PerformanceSummaryRecord`、`BreakevenSummaryRecord`。
+已知 run ID 時可用 `tradingdev-statistics --workspace 路徑 --run-id ID`，按需加 `--scope` 或 `--save-artifact`。下文的欄位以服務回覆為準。CLI 直接將該 JSON 寫到標準輸出，查詢失敗時結束碼為 1。正式 MCP 的結構化回覆位於 `structuredContent.result`。
 
 ## 輸入與來源綁定
 
@@ -31,7 +31,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   後續期間減上一個有觀測值的收盤權益，缺期不填零。損益標準差使用 `ddof=0`。
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。
 - 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
-  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。單一 run 的推論從日收盤權益計算；描述摘要的相對報酬另要求逐棒期初權益為正、期末權益非負。兩者皆從權益取值，[配對比較](paired_comparison.md#來源與資格)則優先讀已保存的逐棒報酬。歷史快照通過核驗且摘要所需的設定與時間戳齊備時，含空值或混用有、無時區時間的權益序列會使描述摘要回報 `invalid_equity`。Sharpe 推論先檢查模式、本金、年化、`return_std_ddof` 與 K 棒間隔，才按日收盤權益計算。請依各區塊實際回報的原因判讀。損益兩平另以成交、起訖時間及提供的本金判定資格。推論的序列入口是
+  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。`return_information_ratio` 則以未扣無風險利率的日報酬平均除以樣本標準差，再乘以凍結年化期數的平方根。單一 run 的推論從日收盤權益計算；描述摘要的相對報酬另要求逐棒期初權益為正、期末權益非負。兩者皆從權益取值，[配對比較](paired_comparison.md#來源與資格)則優先讀已保存的逐棒報酬。歷史快照通過核驗且摘要所需的設定與時間戳齊備時，含空值或混用有、無時區時間的權益序列會使描述摘要回報 `invalid_equity`。Sharpe 推論先檢查模式、本金、年化、`return_std_ddof` 與 K 棒間隔，才按日收盤權益計算。請依各區塊實際回報的原因判讀。損益兩平另以成交、起訖時間及提供的本金判定資格。推論的序列入口是
   [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
 - 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式
@@ -56,7 +56,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。精確的查詢身分見頂層 `run_id` 與 `scope`。`unavailable.source` 供錯誤診斷，省略 scope 與選擇名稱 `default` 會顯示同一個標籤。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。只有 CLI 時請確認 `--workspace`，並向工作區管理者取得保存的 run ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。scope 不存在時改選回傳的範圍，清單為空時改選有觀察資料的 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
+無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。精確的查詢身分見頂層 `run_id` 與 `scope`。`unavailable.source` 供錯誤診斷，省略 scope 與選擇名稱 `default` 會顯示同一個標籤。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。只有 CLI 時請確認 `--workspace`，並向工作區管理者取得保存的 run ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。未知或彙總 scope 回傳的清單只列有觀察值的範圍，每個選擇仍須核驗參數。所選 scope 的參數若無法與 manifest 核對，整項查詢回傳 `parameters_unavailable`；清單可為空，即使同一 run 還有其他範圍。核對原始證據，或改選同一 run 已知且可核驗的範圍或其他 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，

@@ -447,10 +447,7 @@ adapters/presentation 提供共用文件外殼，adapters/reporting 負責 HTML�
 MCP、report CLI 及 Dashboard 共用此服務。模型只供應評語與選擇，不替換計算值。
 QuantStats 原生報告是可追溯衍生分析，不能覆寫歷史指標。
 
-報告以總覽連到各結果明細，固定比較保留所有候選與失敗原因。可選章節只控制畫面，
-不裁減 HTML 內嵌資料；分享時須考慮完整設定、交易紀錄及選取的 ML 證據。最終回覆須交付報告連結、
-所選結果與明細操作方式，失敗時沿用保存結果重試報告。互動、完整精度、匯出、
-版本與發佈完整性集中於[報告契約](docs/reports.md)。
+報告依所選章節組裝導覽，有已載入的結果與單組明細章節時才提供結果切換。固定比較保留全部候選及失敗原因。章節選擇只控制畫面，HTML 仍內嵌已載入的設定、交易紀錄及所選 ML 證據。導覽、匯出及出版契約見[報告契約](docs/reports.md)。
 
 ### 設定與儲存一致性
 
@@ -463,10 +460,9 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 
 ### MCP 回覆契約
 
-`mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付；詳細契約由標準 MCP tools
-按需提供。[create_server](src/tradingdev/mcp/server.py) 組裝完整產品，兩個配對工具共用同一個服務與工作區。`compare_saved_series` 與訊號專用的 `compare_signal_series` 各自在工具說明與輸入 schema 提供所需的來源選擇、比較選項及交付方式。客戶端只列出其中一個時，仍可查到該工具的使用條件。出版成功可直接用回傳的檔案 ID 和雜湊呼叫 `get_artifact`；部分失敗時依錯誤回覆用 `list_artifacts` 找回已登錄的檔案。續頁與核驗方式在 `get_artifact` 的工具說明。
+`mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付，詳細契約由標準 MCP tools 按需提供。`create_server` 組裝完整產品，`compare_saved_series` 與訊號專用的 `compare_signal_series` 共用服務與工作區。兩個工具各自以說明與 `inputSchema` 提供來源選擇、比較條件及出版選項；`outputSchema` 說明來源身分、統計解讀與檔案交付。來源查證及出版復原由[配對比較契約](docs/paired_comparison.md)維護。
 
-自訂主機可用 [runs.register](src/tradingdev/mcp/tools/runs.py) 提供一般配對、run 與指標查詢，用 [ml.register](src/tradingdev/mcp/tools/ml.py) 提供訊號配對與逐點序列探索。需要 `find_runs` 與 `get_run_equity` 時加上 `history.register`，需要查找與讀取出版檔案時加上 `artifacts.register`。各服務須指向同一份資料。
+自訂主機用 `runs.register` 提供一般配對與 run 查詢，用 `ml.register` 提供訊號配對與逐點序列探索。歷史觀察查詢由 `history.register` 提供，檔案探索與讀取由 `artifacts.register` 提供；需要單一 run 統計的主機另加 `runs.register_statistics`。各服務須指向同一工作區，組裝範例見 [create_server](src/tradingdev/mcp/server.py)。
 
 比較回覆列出來源、資格、限制與數量受限的稽核範例。Schema、模擬政策、指標及靜態規則取自正式定義，不整份載入 Markdown，
 也不假設客戶端可讀 server 檔案或自動載入 resources。量測與機械檢查入口見

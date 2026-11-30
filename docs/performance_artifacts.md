@@ -214,8 +214,8 @@ For published runs, `get_run_metrics` and `compare_runs` use the saved default
 scope for an omitted or null selector. An empty string is a named scope lookup.
 With `metric_ids` omitted, `get_run_metrics` reads the whole scope, while
 `compare_runs` takes the union of the applicable summary keys from bundle rows and all stored metric keys accepted for rows marked `legacy_summary`. Missing values appear as null. Explicitly requested metrics must exist in every selected row.
-Unknown scopes and metric IDs produce structured errors
-with discovery information. Summary omission never affects calculation or storage.
+An unknown scope or metric in a readable bundle returns discovery information.
+A named scope on a run without a registered performance bundle returns the storage error. Summary omission never affects calculation or storage.
 `get_run`, `get_run_metrics`, and each `compare_runs` row also return
 `display_metrics` alongside unchanged raw `metrics`. Display values use each
 run's saved definition: fractions are percentages with two decimal places and a
@@ -235,7 +235,10 @@ can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` for a run row with no bundle when the scope is omitted or null. Comparability
+`legacy_summary` when the scope is omitted or null and no performance artifact is
+registered. Only then can `compare_runs` read the stored SQLite summary. An active
+publication, missing registered file or digest mismatch returns an error. A summary
+read does not verify the observations required for pairing or reporting. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
@@ -316,11 +319,11 @@ the provider's effective market setting rather than excluding all futures.
 Each entry always records `status` (`available`, `unavailable`, `undefined`),
 `values` and `metadata`; `values` stays empty when the baseline is not
 available. Other fields follow the entry's status. An `available` entry from a
-current run records the definition snapshot, the aligned `timestamps`,
-`equity_curve`, `returns`, `capital_basis` and the acquisition evidence it
-used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
-`fees`/`slippage`, `coverage`). Historical entries can omit returns or initial
-capital. Consumers comparing these series use the
+current run records the definition snapshot, aligned `timestamps` and `equity_curve`,
+`capital_basis`, and the acquisition evidence it used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
+`fees`/`slippage`, `coverage`). Even an available entry can have `returns=null` when the calculation
+produced no return series. Historical entries can also lack initial capital.
+Consumers comparing these series use the
 [paired source and capital rules](paired_comparison.md#來源與資格).
 `unavailable` and `undefined` entries always
 carry a `reason` and may omit `fees`, `slippage`, `capital_basis` and
@@ -345,7 +348,8 @@ and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
-with its reason. A baseline is captured when the run executes. When the benchmark symbol equals the traded
+with its reason. An ordinary backtest acquires its baseline after the strategy calculation.
+Walk-forward acquires it after the folds complete. When the benchmark symbol equals the traded
 symbol, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
@@ -358,7 +362,9 @@ each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline
 after acquisition completes.
 
-Incomplete coverage retains the observed baseline and both bar counts.
+Partial overlap can produce an available baseline with coverage counts for the
+missing bars. When the two series share no observations, the baseline is
+unavailable with `no_shared_observations`.
 See the [report contract](reports.md#composable-offline-reports) for how
 the report presents coverage and excess return.
 

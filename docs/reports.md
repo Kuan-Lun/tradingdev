@@ -19,14 +19,16 @@ version 24, so their identity differs from earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
-terminal with a complete ledger. This selector includes every approved candidate;
+`done`, `failed` or `cancelled` with a complete ledger. A `done` job can
+contain only succeeded or failed candidates. This selector includes every approved candidate;
 successful candidates link to readable run details when detail sections are selected. Failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
-successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. Each successful child needs a registered execution manifest matching its approved candidate, as checked by [`load_report_comparison`](../src/tradingdev/app/report_comparison.py). A failed or
-cancelled job with only `not_run` candidates may have no snapshot if loading failed
-before publication; missing evidence for any attempted candidate is an error.
+successful runs can still produce a report. The report identity includes the
+comparison evidence and successful child artifacts. Each successful child needs a
+registered execution manifest matching its approved candidate. The shared receipt
+and snapshot must verify together if either exists, the job claims data, or any
+candidate was attempted. See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py).
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -67,7 +69,8 @@ explains the limits of detecting rewrites with unchanged signatures. Its manifes
 cited scope's entry, dataset, training dataset, fingerprint, producer source,
 row count, candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count, compared by value). This scope
+settings (horizon, window and quantile count). Parameters and scoring settings
+are compared by value. This scope
 check uses the dataset ID and does not verify its hash or match IC methods. A missing artifact, detected corruption or
 scope mismatch raises an error so the report is not published, even
 when leaderboard metrics remain readable. Protection is not
@@ -131,10 +134,10 @@ strategy's excess return over it.
 Interactive and static overview tables show explicit `查看明細 →` links in the
 result-sequence column, with a separate navigation hint beside the table.
 The interactive table also supports plain row clicks; keyboard focus alone does
-not navigate. A result link opens
-the matching detail view (`#result-<run-index>-<scope-index>`); a return link brings
-the reader back to the overview. This keeps all optimization training trials and
-the selected parameter's test result distinct. A report is generated explicitly
+not navigate. With JavaScript enabled, a result link opens the matching detail view
+(`#result-<run-index>-<scope-index>`), and a return link brings the reader back
+to the overview. With JavaScript disabled, all result scopes are expanded on one
+page. Each training trial remains distinct from the selected parameter's test result. A report is generated explicitly
 after completed or historical result inspection, not automatically by execution.
 For performance or risk interpretation of newly completed or historical results,
 MCP instructions request a standard report unless the user asks for metrics or
@@ -143,13 +146,16 @@ return the comparison directly. Publish its two files on request; generate a sta
 performance report only on a separate request. Execution itself does not generate these reports.
 The final user-facing response must link to the verified HTML the reader can open, identify
 the selected runs/scopes or ML candidates and explain the selected views.
-`generate_report` returns
-`navigation_instructions` from the same section-aware definition used by the HTML
-introduction. To recover an existing report, use its returned `manifest_artifact_id`
-(or the `research_report_manifest` registration for that report) with
-[`get_artifact` text paging](run_artifacts.md#reading-artifact-text). Read the
-whole manifest from offset zero. Use the registration’s `sha256` as the `expected_sha256` argument on every page. Confirm the requested `report_id` and read its saved scopes, sections and navigation. Verify the HTML bytes against the manifest’s separate `html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
-trade links for a comparison with no successful results. Tool success and an
+For a new report, include the returned `navigation_instructions` with the final
+link. To list the actual sections or scopes, read its `manifest_artifact_id`.
+When recovering a saved report, look up `report:<report_id>:manifest` or its
+`research_report_manifest` registration. Start at offset zero with
+[`get_artifact` text paging](run_artifacts.md#reading-artifact-text), pin the
+registration’s SHA-256 with `expected_sha256` on every page and follow `content_page.next_offset` to
+`null`. Confirm the `report_id` and selected runs, comparison or ML entries in
+the manifest. It records `sections`, `available_scopes` and the publication’s
+`navigation_instructions`. Use those instructions with the final link and verify the
+HTML against its own `html_sha256`. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 If report generation or delivery fails, the client should preserve those sources
@@ -521,8 +527,9 @@ The canonical schema is in `domain/research_notes.py`. Draft example:
 Titles allow 120 characters, summary/brief/next-step text 2000 each, at most
 24 entries and 10 references per entry. The complete persisted record is capped
 at 16384 UTF-8 bytes, including backend ID/version/timestamps; condense long notes.
-References are registered `research_report_html` or `execution_confirmation`
-artifact IDs, verified on export. A note may be saved before reports exist, but
+Export accepts registered `research_report_html` or `execution_confirmation`
+artifact IDs and verifies them when building the archive. A note may be saved
+before reports exist, but
 unknown, missing, changed or unsupported referenced artifacts prevent export.
 A notebook may cite a paired analysis ID in its prose. Adding either paired file
 to `artifact_ids` makes export fail with `research_note_failed`. The saved note

@@ -12,7 +12,7 @@
 ## FR-RES-002 績效與基準解讀
 
 - **需求**：回測 run 的績效提供保存的定義、單位、適用性及不可用原因；依模式區分報酬、金額損益、交易統計與分折結果。可提供基準的結果依資產類別的正式政策計算及保存基準。
-- **驗收**：缺值不當作零，未平倉不冒充已平倉；粗於日頻資料不假造年化與日／月統計。回測與 walk-forward 的個別執行 scope 可保存基準，`test_summary` 因無單一路徑而沒有基準，最佳化目前不保存基準。不支援或資料覆蓋不足的基準明示原因，不借用其他市場基準；基準取得失敗不使已完成的回測失敗。回測 run 保存的歷史指標定義不被目前 catalog 替換。
+- **驗收**：缺值不當作零，未平倉不冒充已平倉；粗於日頻資料不假造年化與日／月統計。回測與 walk-forward 的個別執行 scope 可保存基準，`test_summary` 因無單一路徑而沒有基準，最佳化目前不保存基準。基準只有部分重疊但可計算時保留實際覆蓋數；不支援、沒有共同觀察或計算失敗時明示原因，不借用其他市場基準；基準取得失敗不使已完成的回測失敗。回測 run 保存的歷史指標定義不被目前 catalog 替換。
 - **契約**：[績效解讀與基準](../performance_artifacts.md)。
 - **驗證**：[歷史績效查詢](../../tests/app/test_run_metrics.py)、[績效數值](../../tests/domain/backtest/test_performance_metrics.py)、[基準 service](../../tests/app/test_benchmark_service.py) 核對定義、缺值與對齊。
 
@@ -21,21 +21,21 @@
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。只要求保存序列的配對分析時，依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 交付該次比較成果；另行要求完整績效報告時適用本節。
 - **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
-- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
+- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，引用缺失或可偵測的內容損壞時，另以各一個案例驗收拒絕出版。瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
 
 ## FR-RES-004 研究解讀與最終交付
 
 - **需求**：解讀新完成或已保存結果的績效或風險時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要指標、摘要。若只要求保存序列的配對比較，依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 回覆結果，只有另外要求才出版分析檔、完整績效報告或筆記。建議不自動授權下一次實驗。
-- **驗收**：最終回覆識別所選結果，轉交該份報告回傳的明細導航；需要列出所選章節與範圍時讀取該份報告的 manifest，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可為已登錄的確認單 HTML、研究報告 HTML（含自選章節）、研究封存 ZIP 或參數平臺 JSON 提供短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
+- **驗收**：最終回覆識別所選結果，交付讀者可開啟且內容符合該次出版的 HTML。新報告轉交產生回覆的導航，需要列出實際章節與範圍時查該份 manifest。找回既存報告時，從已核驗的 manifest 取得導航及 HTML 的 SHA-256，核對交付檔案。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可為已登錄的確認單 HTML、研究報告 HTML（含自選章節）、研究封存 ZIP 或參數平臺 JSON 提供短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 驗證檔案與連結。[固定比較交付](../../tests/integration/test_comparison_workflow.py) 的 `verify_comparison_delivery` 核對全數成功案例的導航文字；普通報告、其他章節組合與零成功結果的導航依該份報告回傳內容在目標客戶端驗收。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
+- **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 驗證檔案與連結。[固定比較交付](../../tests/integration/test_comparison_workflow.py) 的 `verify_comparison_delivery` 核對全數成功案例的導航文字；普通報告、自選章節、零成功結果及從既有 manifest 找回的導航，在目標客戶端依該份報告驗收。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
 
 ## FR-RES-005 研究筆記與封存
 
 - **需求**：可保存研究摘要、更新目前筆記，並將指定版本與支援的報告附件匯出為可獨立閱讀的封存；筆記不替代原始研究證據或執行授權。
 - **驗收**：更新需核對預期版本，衝突不覆寫；匯出核對附件身分、內容與容量，缺少、變更或類型不支援時拒絕。筆記可在內文引用配對分析 ID，配對檔案另行交付。後續筆記更新不改變舊封存；HTTP 下載期限及 stdio 本機路徑差異明示。封存不等同整個工作區、全部行情或重現環境。
 - **契約**：[研究筆記與封存](../reports.md#research-notebooks-and-archives)、[封存下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[筆記 service](../../tests/app/test_research_notes.py)、[MCP 筆記](../../tests/mcp/test_mcp_research_notes.py) 檢查版本、附件完整性、匯出及交付入口。另以手動案例驗收：正文引用兩個配對檔 ID 時應可匯出。將任一 ID 改列附件時應拒絕，已保存的封存仍可讀。
+- **驗證**：[筆記 service](../../tests/app/test_research_notes.py)、[MCP 筆記](../../tests/mcp/test_mcp_research_notes.py) 檢查版本、附件完整性、匯出及交付入口。另以手動案例驗收：正文引用兩個配對檔 ID 時應可匯出。把任一 ID 改列附件後，筆記應能保存，匯出該版本時應拒絕且不建立新封存；核對筆記仍是匯出前的版本，既有封存仍可讀。
 
 ## FR-RES-006 可見對話保存與閱讀
 
@@ -61,7 +61,7 @@
 ## FR-RES-009 單一 run/scope 統計分析
 
 - **需求**：使用者可從已保存且完整性已核驗的單一 run/scope 取得描述摘要、可用的推論及其限制；MCP 與 CLI 都可取得這份分析，並可交付衍生且不可變的可讀分析檔。
-- **驗收**：分析預設或指定 scope 的原始觀察值與凍結設定，保留原始報告與指標，無須重跑或下載行情。缺期保留為缺期，volume 不計算報酬型 Sharpe，DSR 須有選定訓練範圍的完整試驗母體。整項查詢若因 run 不存在、核驗失敗或 scope 不適用而失敗，須回報所請求的身分、原因、下一步與可提供的重試範圍；即使沒有可選範圍，也須指明下一步。取得已核驗快照後，分析須識別來源，計算值須有限；個別統計不可用時保留缺值、原因及下一步。同一來源與設定在相同演算法及執行環境（含套件版本）可重現。衍生檔記錄版本、設定、結果、限制與來源。
+- **驗收**：分析預設或指定 scope 的原始觀察值與凍結設定，保留原始報告與指標，無須重跑或下載行情。缺期保留為缺期，volume 不計算報酬型 Sharpe，DSR 須有選定訓練範圍的完整試驗母體。整項查詢若因 run 不存在、核驗失敗或 scope 不適用而失敗，須回報所請求的身分、原因、下一步與可提供的重試範圍；即使沒有可選範圍，也須指明下一步。所選範圍的參數無法核驗時整項查詢失敗；若只在重建試驗母體時遇到其他 trial 的參數無法核驗，僅 DSR 不可用，保留其餘可計算的結果。成功分析須識別來源，計算值須有限；個別統計不可用時保留缺值、原因及下一步。同一來源與設定在相同演算法及執行環境（含套件版本）可重現。衍生檔記錄版本、設定、結果、限制與來源。
 - **契約**：[統計分析契約](../statistics_analysis.md)。
 - **驗證**：[服務](../../tests/app/test_statistics_analysis.py)核對不可用原因與改選範圍，[MCP](../../tests/mcp/test_history_contracts.py) 與 [CLI](../../tests/adapters/test_statistics_cli.py) 核對各自的錯誤與輸出。若測試出版中或損壞後的復原，須在同一工作區重試並核對實際結果。
 
@@ -82,7 +82,7 @@
   - 評估方式相同時可比較不同候選訊號的同類資訊係數或保存的前瞻報酬。資訊係數不與報酬混檢；前瞻報酬不冒充成交績效。一般分折預測可另查逐筆資料；直接選其 `forward_return` 屬無效工具引數，選合法欄位而保存的分折無該欄位時，回報資料不可用。零成本基準須有可載入的 run 與可核驗的原始價格；成果以價格檔身分和雜湊追溯，原請求的 run 須查呼叫紀錄。
   - 兩份分析須保存納入統計的全部逐筆值。有限的 A 與 B 相減若超出數值範圍，兩份均保留該列與兩側值，差額記為 null，HTML 明細顯示原因。使用者可在 HTML 依 UTC 日期查兩側數值、按差額排序並匯出完整精度的全部有效配對。篩選、排序或翻頁不影響匯出範圍；排除原因另可查閱。
   - 交付本機原檔或遠端副本時，均須逐份以出版 SHA-256 核對 Markdown 與 HTML 的完整位元組，並在最終回覆提供讀者能開啟的兩個連結。兩檔均無簽署下載網址；不能直接開啟的檔案，由具備能力的客戶端取得完整副本，其中一份無法核驗、保存或分享時，須指出該檔與失敗步驟，仍交付另一份已核驗且可開啟的檔案。不符配對資格、沒有有限估計或所有重抽樣均無效時，均回報不可用及其原因，且不出版。無效工具引數產生工具錯誤；未通過服務檢查的選項與出版失敗依契約回報不同操作錯誤。部分出版後可查已登錄檔案，先寫入但登錄失敗的檔案可能只留在工作區。
-- **契約**：[保存序列配對比較](../paired_comparison.md) 說明 `compare_saved_series`、`compare_signal_series` 的選擇器、來源核驗、推論資格、操作錯誤、回覆界線與成果。[逐點評估序列](../ml_research.md#saved-pointwise-evaluation-series)與[產物註冊](../run_artifacts.md#artifact-references)維護兩側序列及登錄的保存契約。run 來源及其樣本外標記須能從[歷史觀察](../run_artifacts.md#historical-observation-queries)與[研究證據](../run_artifacts.md#research-evidence-records)核對。
+- **契約**：[保存序列配對比較](../paired_comparison.md) 說明 `compare_saved_series`、`compare_signal_series` 的選擇器、來源核驗、推論資格、操作錯誤、回覆界線與成果。[逐點評估序列](../ml_research.md#saved-pointwise-evaluation-series)與[產物註冊](../run_artifacts.md#artifact-references)維護兩側序列及登錄的保存契約。樣本外標記記錄該次讀取的核驗結果；日後獨立重驗須保留當時的[歷史觀察](../run_artifacts.md#historical-observation-queries)及其與[核准研究證據](../run_artifacts.md#research-evidence-records)的綁定。
 - **驗證**：[純對齊](../../tests/domain/statistics/test_statistics_alignment.py)、[配對區間與 p 值](../../tests/domain/statistics/test_statistics_comparison.py)、[服務](../../tests/app/test_paired_comparison.py)、[出版失敗邊界](../../tests/app/test_paired_comparison_edges.py)、[MCP 直接註冊與雙檔分頁重組](../../tests/mcp/test_paired_comparison_contracts.py)。[正式 stdio 呼叫](../../tests/integration/test_mcp_contracts.py)以代表案例區分無效引數的工具錯誤、服務回覆的 `invalid_comparison_request` 或 `artifact_publication_failed`，以及成功回覆中的不可用狀態。[真實模型情境](../../tests/e2e/test_llm_paired_comparison.py)分開驗證同機雙檔交付與保存訊號比較。訊號案例使用指定的保存 ID，核對工具回傳的配對、差額及未知頻率原因。最終文字的自動斷言只比對 `0.1` 與頻率關鍵字；另須核對說明是否歸屬正確的訊號組合。同機案例從最終回覆前的 MCP 呼叫核對兩檔各自以出版雜湊成功讀取內容，並由測試程式另行讀檔核驗及比對最終連結。部分出版的服務驗證從 HTML 登錄失敗開始，查出並核驗已登錄的 Markdown，再以相同內容重新出版並核對兩檔。分頁測試在測試客戶端重組及核驗雙檔。瀏覽器操作見 [NFR-UX-001](#nfr-ux-001-報告可閱讀與操作)。[保存的 walk-forward 範圍](../../tests/app/test_saved_walk_forward.py)核對兩個具研究證據的 test scope 才取得樣本外標記，並涵蓋單側缺少證據與 train scope。
   - 另用目標客戶端實測交付。記錄 Markdown 與 HTML 各自的出版 ID、SHA-256 與最終回覆前的核驗操作。同機情境逐檔比對本機位元組或以該檔出版雜湊呼叫 `get_artifact(include_content=true, expected_sha256=...)` 核驗整檔，從讀者端開啟最終兩個連結。
   - 在無法讀取伺服器路徑、但能保存與分享副本的客戶端，記錄兩檔各自從第零頁讀到結尾、以出版雜湊核驗保存後完整位元組的結果，再從讀者端開啟最終兩份副本。另使其中一份無法核驗、保存或分享，核對最終回覆指出該檔及失敗步驟，並能開啟另一份已核驗檔案。若客戶端兩檔皆無法保存或分享，核對最終回覆明示兩檔各自的交付限制。

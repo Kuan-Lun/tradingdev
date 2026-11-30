@@ -32,9 +32,11 @@ Python 與 MCP 回覆來源、資格、統計、對齊計數與有限範例；�
 
 run 可與 run 或產品基準比較，產品基準也可互比。這些組合須比對所屬策略 scope 的 `init_cash`、`periods_per_year` 與 `risk_free_rate`。每項設定若兩側都缺少或為 `null`，會通過該項比對，但無法核實當時採用的值；只有一側有值則不相容。推導基準報酬的本金另取自該基準，volume 基準可使用單位本金。標的、成本、涵蓋期間與期末平倉政策可不同。配對只計共同有效觀察的未年化平均差，因此即使產品基準涵蓋不完整也可能可用；[完整報告](reports.md#composable-offline-reports)的全期總報酬差另須基準完整涵蓋，Python 的 [compare_to_benchmark](../src/tradingdev/domain/statistics/benchmark.py) 另提供年化主動報酬。
 
+run／產品側的 `sources[].settings` 列出本金、頻率等配對用設定。要核對策略成交的手續費率與滑價率，請查該 run 的 `execution_manifest`，以 `get_artifact` 核驗並讀取其中的 `config.backtest.fees` 與 `config.backtest.slippage`。產品基準的成本另見該側 `benchmark_costs`。[執行設定快照](run_artifacts.md#execution-manifest)
+
 同一次比較內，重複的 run ID 共用第一次成功載入的快照。run／產品的 `source_hash` 識別所選績效、觀察與相關設定，不能當作績效檔的 SHA-256，也未涵蓋另存的核准研究證據。要在日後獨立核對當次樣本外標記，需另存該次 `claim_scope` 與當時已核驗的研究證據及其雜湊。指紋定義見 [_run_identity](../src/tradingdev/app/paired_comparison_service.py)。
 
-**零成本價格。** 零成本基準可與 run 或另一零成本基準比較，頻率須相同，不比對上述三項策略設定。用 `list_artifacts(artifact_type="raw_price_series")` 尋找價格檔。MCP 沒有從行情快取建立此檔的工具；整合程式可用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 登錄工作區內的檔案與 SHA-256。服務讀取整檔核驗雜湊後才解析，文字分頁上限不限制這次讀取。
+**零成本價格。** 零成本基準可與 run 或另一零成本基準比較，頻率須相同，不比對上述三項策略設定。用 `list_artifacts(artifact_type="raw_price_series")` 尋找價格檔。若尚未登錄，整合程式可在同一工作區用 `SQLiteStore.create_artifact` 指定 `artifact_id`、`run_id=None`、`artifact_type="raw_price_series"`、指向工作區內可讀檔案的絕對 `path` 與原始位元組的 `sha256`。配對時以該 ID 作為 `price_artifact_id`，選擇器另須提供可載入的 `run_id`。服務核驗整份檔案後才解析，MCP 沒有從行情快取建立此登錄的工具。[SQLite 登錄介面](../src/tradingdev/adapters/storage/sqlite.py)
 
 價格檔須為 UTF-8 JSON，含非空來源字串 `source`、非空且等長的 `timestamps` 與 `closes`。時間須為日期或時間字串，全部帶時區或全部不帶（按 UTC），轉成 UTC 後唯一且嚴格遞增。收盤價須為能轉成有限正浮點數的 JSON 數字，布林或數字字串無效。價格無法表示時該來源不可用；兩個有限價格相除若溢位，排除該期報酬。檔案沒有必填的標的欄位，來源標籤也無法核實行情出處或與 run 的關聯。
 
@@ -48,7 +50,9 @@ run 可與 run 或產品基準比較，產品基準也可互比。這些組合�
 
 標準 fold 預測可分頁或匯出，保存的 `forward_return` 不是可選欄位，分折設定也沒有配對所需的 `horizon`、`window`。自訂 fold bundle 若有合格欄位及設定，`fold_range` 只取首列，`alignment.common_period` 只給出交集首末時間。核對期間內實際納入的座標須查配對分析檔的逐筆明細。配對核驗與 MCP 逐列讀取的型別條件各有用途，通過其中一項不保證另一項成功。序列探索、核驗及保留方式見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。
 
-**頻率。** 兩種模式都要求已核實且相同的頻率。run 與產品基準只看所選 scope 的保存設定，缺少時不從 manifest 或時間戳推測。固定長度的等價表示如 `1d` 與 `24h` 相符；月頻須有相同倍數與單位代號。`MS` 與 `01MS` 相符，`M` 與 `ME` 不符。解析入口為 [bar_duration_ns 與 calendar_month_frequency](../src/tradingdev/domain/performance/sampling.py)。零成本價格使用日頻，訊號依保存列順序的 UTC 時間戳推斷規則間隔；後續對齊排序不會補救亂序或不規則的訊號。15 與 30 分鐘回報 `frequency_mismatch`。無法核實頻率時回報 `frequency_unknown`，包括訊號少於兩個時間戳；須改選可核實且相同的頻率才可重試。已知頻率的 run 或基準即使只有一筆，仍依交集及有效筆數判定。
+**頻率。** 兩種模式都要求已核實且相同的頻率。run 與產品基準只看所選 scope 的保存設定，缺少時不從 manifest 或時間戳推測。固定長度的等價表示如 `1d` 與 `24h` 相符；月頻須有相同倍數與單位代號。`MS` 與 `01MS` 相符，`M` 與 `ME` 不符。解析入口為 [bar_duration_ns 與 calendar_month_frequency](../src/tradingdev/domain/performance/sampling.py)。
+
+零成本價格使用日頻。訊號則從各自保存列的 UTC 時間戳推斷間隔。例如原始 15 分鐘資料若固定隔一列保存，服務只看得到 30 分鐘的間隔。須回查原始資料才能判斷是否漏列。兩側間隔分別為 15 與 30 分鐘時回報 `frequency_mismatch`；間隔不規則或不足兩個時間戳時回報 `frequency_unknown`。已知頻率的 run 或基準即使只有一筆，仍依交集及有效筆數判定。
 
 ## 對齊、推論與統計量
 
