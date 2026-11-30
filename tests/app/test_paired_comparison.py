@@ -495,6 +495,33 @@ def test_saved_product_benchmark_binds_its_costs_and_observations(
     assert updated["sources"][1]["source_hash"] != payload["sources"][1]["source_hash"]
 
 
+def test_run_rejects_unordered_equity_even_with_a_matching_file_hash(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+    _publish_run(workspace, store, "run-a")
+    path = workspace.runs / "run-a" / "observations.json"
+    bundle = json.loads(path.read_bytes())
+    scope = bundle["scopes"]["full"]
+    scope["returns"] = None
+    scope["timestamps"].reverse()
+    scope["equity_curve"].reverse()
+    content = json.dumps(bundle).encode("utf-8")
+    path.write_bytes(content)
+    with store.connection() as connection:
+        updated = connection.execute(
+            "update artifacts set sha256 = ? where artifact_id = ?",
+            (hashlib.sha256(content).hexdigest(), "run-a:observations_json"),
+        )
+        assert updated.rowcount == 1
+
+    run = {"kind": "run", "run_id": "run-a"}
+    payload = comparison.compare(run, run)
+    assert payload["status"] == "unavailable"
+    assert payload["unavailable"]["reason"] == "performance_artifact_invalid"
+    assert payload["result"] is None
+
+
 def test_product_benchmark_uses_chronological_equity_to_recover_returns(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
     saved_product_benchmark: BenchmarkScope,
