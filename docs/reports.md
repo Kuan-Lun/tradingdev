@@ -20,7 +20,7 @@ Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
 terminal with a complete ledger. This selector includes every approved candidate;
-successes link to existing run detail views, while failures, cancellations and
+successful candidates link to readable run details when detail sections are selected. Failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
@@ -85,8 +85,8 @@ recompute metrics. The separate artifact lets a reader later
 inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
-Each report opens a fresh store for its cited series and may reuse a snapshot
-verified during that publication when protecting it. For other readers, see
+For the manifest fields bound to a report scope, see
+[`_validate_report_series_scope`](../src/tradingdev/app/report_service.py). To inspect the original rows, see
 [series paging and export](ml_research.md#saved-pointwise-evaluation-series)
 and [paired signal selection](paired_comparison.md#來源與資格).
 The selected candidates must satisfy the
@@ -144,8 +144,11 @@ The final user-facing response must deliver the returned report link, identify
 the selected runs/scopes or ML candidates and explain the selected views.
 `generate_report` returns
 `navigation_instructions` from the same section-aware definition used by the HTML
-introduction; this text is also saved in the payload and manifest. The client must
-include it with the final link. It does not advertise unselected detail sections or
+introduction. To recover an existing report, use its returned `manifest_artifact_id`
+(or the `research_report_manifest` registration for that report) with
+[`get_artifact` text paging](run_artifacts.md#reading-artifact-text). Read the saved
+scopes, sections and navigation, then verify the HTML bytes with the manifest’s
+`html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
@@ -156,8 +159,8 @@ result chooser. A fixed comparison always lists its candidates in the comparison
 table. A successful result has a detail link when at least one detail section is selected.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
-The fixed candidate table precedes the selected sections. Within those sections,
-the overview, if selected, stays first; the others keep their requested order.
+The fixed candidate table precedes the selected sections. The overview leads the
+main view when selected. Each view preserves the requested order of its remaining sections.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
@@ -521,7 +524,9 @@ References are registered `research_report_html` or `execution_confirmation`
 artifact IDs, verified on export. A note may be saved before reports exist, but
 unknown, missing, changed or unsupported referenced artifacts prevent export.
 A notebook may cite a paired analysis ID in its prose. Adding either paired file
-to `artifact_ids` prevents ZIP export; share those [analysis files](paired_comparison.md#可離線的成果) separately.
+to `artifact_ids` makes export fail with `research_note_failed`. The saved note
+and earlier archives remain available. To export a new ZIP, revise its attachments
+and share the [analysis files](paired_comparison.md#可離線的成果) separately.
 
 `research_notes` in SQLite stores current note ID, version, title, update time and
 JSON document. This additive table does not change existing runs. Export storage:

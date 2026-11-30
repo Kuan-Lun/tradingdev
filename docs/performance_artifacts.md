@@ -212,7 +212,9 @@ for the partial result contract.
 
 For published runs, `get_run_metrics` and `compare_runs` use the saved default
 scope for an omitted or null selector. An empty string is a named scope lookup.
-Omit `metric_ids` to read all metrics in the scope. Unknown scopes and metric IDs produce structured errors
+With `metric_ids` omitted, `get_run_metrics` reads the whole scope.
+`compare_runs` uses the union of applicable summary keys across the selected rows
+(including saved legacy summary keys when present) and shows missing values as null. Unknown scopes and metric IDs produce structured errors
 with discovery information. Summary omission never affects calculation or storage.
 `get_run`, `get_run_metrics`, and each `compare_runs` row also return
 `display_metrics` alongside unchanged raw `metrics`. Display values use each

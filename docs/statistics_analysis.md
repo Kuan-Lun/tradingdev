@@ -5,6 +5,7 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
+已知 run ID 時可用 `tradingdev-statistics --workspace 路徑 --run-id ID`，按需加 `--scope` 或 `--save-artifact`。CLI 將 JSON 寫到標準輸出；服務回覆 `success=false` 時結束碼為 1。
 
 ## 輸入與來源綁定
 
@@ -12,7 +13,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   提供同一份已核驗快照的績效與完整觀察值。省略 `scope` 時使用 run 的預設範圍，空字串會按具名範圍查找。只有部分試驗帳本時可查已保存的指標；本分析需要完整 run。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
-  以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。另存的研究證據與產品基準不在這個雜湊的範圍內。若已有研究證據的紀錄但核驗或範圍綁定失敗，歷史載入仍會在計算指紋前回報 `research_evidence_invalid`，處理方式見[研究證據紀錄](run_artifacts.md#research-evidence-records)。讀取時會核對檔案雜湊與
+  以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。另存的研究證據與產品基準不在這個雜湊的範圍內。歷史載入在計算前核驗 run 已宣告的執行 manifest 及已記錄的研究證據；前者失敗回報 `execution_manifest_invalid`，研究證據或其核准範圍失敗則為 `research_evidence_invalid`。核對方式見[研究證據紀錄](run_artifacts.md#research-evidence-records)。讀取時會核對檔案雜湊與
   run、manifest、scope 的關聯；從備份還原時，請先完成檔案與資料庫的還原再查詢。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
@@ -30,7 +31,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   後續期間減上一個有觀測值的收盤權益，缺期不填零。損益標準差使用 `ddof=0`。
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。
 - 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
-  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。歷史快照通過核驗且摘要所需的設定與時間戳齊備時，含空值或混用有、無時區時間的權益序列會使描述摘要回報 `invalid_equity`。Sharpe 推論先檢查模式、本金、年化、`return_std_ddof` 與 K 棒間隔，才按日收盤權益計算。請依各區塊實際回報的原因判讀。成交與起訖時間有效時，仍可獨立計算損益兩平。推論的序列入口是
+  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。單一 run 的推論從日收盤權益計算；描述摘要的相對報酬另要求逐棒期初權益為正、期末權益非負。兩者皆從權益取值，[配對比較](paired_comparison.md#來源與資格)則優先讀已保存的逐棒報酬。歷史快照通過核驗且摘要所需的設定與時間戳齊備時，含空值或混用有、無時區時間的權益序列會使描述摘要回報 `invalid_equity`。Sharpe 推論先檢查模式、本金、年化、`return_std_ddof` 與 K 棒間隔，才按日收盤權益計算。請依各區塊實際回報的原因判讀。成交與起訖時間有效時，仍可獨立計算損益兩平。推論的序列入口是
   [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
 - 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式

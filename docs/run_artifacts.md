@@ -50,7 +50,7 @@ result exists. Standard roots are resolved by
 | `research_evidence/`, `submitted_research/` | Draft explanations and approved job snapshots, described below. |
 | `execution_plans/<plan_id>/` | Saved confirmation text/HTML and approval lock; see [Execution Plans](execution_plans.md). |
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
-| `paired_comparisons/` | Requested Markdown and offline HTML. Use `list_artifacts` by type (`paired_comparison` or `paired_comparison_html`), omitting `run_id`. See [Paired Comparison](paired_comparison.md). |
+| `paired_comparisons/` | Requested Markdown and offline HTML. Use the returned file IDs with `get_artifact`. To recover a missing ID, list each type (`paired_comparison`, `paired_comparison_html`) without a run filter. Both registrations have `run_id=null`. See [Paired Comparison](paired_comparison.md). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
@@ -142,9 +142,9 @@ Removing the original draft, confirmation HTML or submitted copy does not invali
 a completed run's registered copy. Verification still uses the parent job's
 approved-research hash and target manifest identity. A declared manifest hash
 requires the matching manifest; when a manifest artifact is registered, its
-identity and bytes must also match. Missing or changed declared evidence is an error;
-legacy runs and direct callers that never supplied evidence remain explicitly
-`not_recorded`, rather than receiving reconstructed explanations.
+identity and bytes must also match. Evidence is `not_recorded` only if the parent has no
+approval hash and neither the submitted copy, run copy nor registration exists.
+A surviving record without its required bindings fails verification.
 
 Historical scope reads verify parameter membership before attaching provenance.
 Optimization binds each training trial to its Cartesian search position, including
@@ -680,8 +680,8 @@ For delivery of a published copy, use the producer's `sha256` as
 partial publication returned no file reference, use the surviving registration's
 `sha256` after identifying the intended artifact. To verify a reader-accessible
 original, one content request with that trusted digest and `limit=1` checks the
-entire file. Confirm the reader can open the returned path. Text reads use the
-registered path. Workspace path, type and size restrictions for a signed URL
+entire file against the supplied digest. Metadata alone reads no bytes. Confirm
+the reader can open the returned path. Text reads use the registered path. Workspace path, type and size restrictions for a signed URL
 are described under [artifact delivery](#reading-artifact-delivery).
 Save the concatenated text as UTF-8 and check the resulting bytes against that
 published digest before sharing the file. If the host cannot save and share a
@@ -873,7 +873,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
-Omitting scope chooses the saved default; an aggregate fold scope returns an error
+An omitted or null scope chooses the saved default. An empty string requests that
+named scope. To inspect strategy observations for a paired run, pass its resolved scope. An aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
@@ -882,7 +883,10 @@ unknown entry time (for example, a legacy record without `entry_idx`) do not pas
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
 empty filtered page. Without time bounds, both queries can return observations
-with unknown timestamps.
+with unknown timestamps. `get_run_equity` returns each stored `bar_return`; it will
+show null for a missing series or a missing item. To distinguish them, read the
+run’s registered `observations_json` with its digest using [text paging](#reading-artifact-text).
+See [paired source eligibility](paired_comparison.md#來源與資格) for equity reconstruction.
 
 Trades retain an unmodified `record` and stable source-order `trade_id`, along with
 normalized timestamps, prices, sizes, costs and PnL. An open position's mark is
