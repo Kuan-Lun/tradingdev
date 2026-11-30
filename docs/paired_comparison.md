@@ -11,6 +11,8 @@ MCP 客戶端從 `tools/list` 取得輸入與輸出 schema。`compare_saved_seri
 Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py)；
 可用參數、預設值及選項驗證以該方法為準。選擇器、回覆形狀與數量界線見
 [SeriesSelection、PairedComparisonResponse 及常數](../src/tradingdev/app/contracts/paired_comparison.py)。
+run 與基準選擇器需要可讀的歷史績效及觀察檔。若要比較 walk-forward 的策略或產品基準，
+須選個別 fold 的原始 scope（例如 `fold/0/test`），預設 `test_summary` 沒有逐筆觀察。僅有舊版摘要或最佳化的部分結果時，請先用歷史查詢查看可用證據。
 
 ## 來源與資格
 
@@ -41,15 +43,18 @@ Python 可呼叫 [PairedComparisonService.compare](../src/tradingdev/app/paired_
 **可配對的定義。** run 可與 run、產品基準或零成本基準配對。兩個產品基準可互比，
 兩個零成本基準也可互比；產品基準與零成本基準不能直接配對。run 與產品基準的組合
 （包含同類互比）按各自所屬 run scope 比對 `init_cash`、`periods_per_year` 與 `risk_free_rate`。
+兩側都缺少同一設定也會相等；要核實原本採用的值，須查各自保存的結果。
 產品基準的 `capital_basis` 沿用基準自己的設定。有初始本金時為 `run_init_cash`，
 沒有本金的 volume scope 則使用單位本金 1（`normalized_unit`）；仍可在相容的基準間比較報酬。
 含零成本價格的組合不比對上述三項設定。配對不要求標的、成交成本、完整涵蓋期間相同，
 計算的共同樣本平均差，與標準報告要求完整基準涵蓋的超額報酬有不同用途。
 對齊只核對報酬的時間戳。例如基準缺少週二價格，週三的報酬可能從週一收盤算起，而同一列策略報酬只涵蓋週二到週三。解讀差額時，應一併查看原始價格涵蓋期間。
+兩側可選同一來源與欄位。此時差額為零，不能用來評估第二個候選。
 
 訊號只能配對同一欄位。雙方預測期 `horizon` 須為至少 1 的整數，評估視窗 `window` 須為至少
 2 的整數。除 `candidate` 外，保存的所有評估設定均須一致，包括已保存的分位數量及 IC 方法。
-`realized_return` 依原評估列的時間戳配對。同資料集同一批列的候選可能得到完全相同的標的報酬，零差額不能判定訊號效果相同。
+`realized_return` 依每個有效評估列的決策時間戳配對；預測期超過一根 K 棒時，相鄰列的前瞻期間可能重疊。
+同資料集同一批列的候選可能得到完全相同的標的報酬，零差額不能判定訊號效果相同。
 候選模型、方法或參數可以不同；兩側回覆保留完整設定、entry、指紋及訓練／評估關係。
 每個訊號選擇器獨立載入保存的 bundle，兩次讀取不共用 store 快取。`source_hash` 識別序列內容，
 artifact ID 綁定 manifest 與序列。這條路徑不重驗目前的排行榜、模型、資料集或行情；
@@ -60,13 +65,13 @@ artifact ID 綁定 manifest 與序列。這條路徑不重驗目前的排行榜�
 來源身分保留原值。固定長度按時距核對，`1d` 與 `24h` 相容；`MS` 與 `1MS` 同為每月月初，
 與月末 `ME` 不相容。零成本價格一律為日頻。訊號用保存 UTC 時間戳推斷規則間隔，
 15 與 30 分鐘回報 `frequency_mismatch`。任一側頻率無法核實（例如訊號不規則或不足兩點），
-描述與推論皆回報 `frequency_unknown`。
+描述與推論皆回報 `frequency_unknown`。相同的保存頻率不代表實際時間格點完整。日頻回測如標在 UTC 16:00，也不會與標在午夜的零成本日報酬配對。
 
 ## 對齊、推論與統計量
 
 服務將保存時間戳轉為 UTC，以雙方**完全相同的時間戳**互配，不補值。純
 [align_masked_pair](../src/tradingdev/domain/statistics/alignment.py) 接受各自有時區的
-`DatetimeIndex`，會將不同時區轉成 UTC；任一側沒有時區即拒絕。
+`DatetimeIndex`，會將不同時區轉成 UTC；任一側沒有時區、缺失時間戳或同側座標重複即拒絕。
 `common_period` 與有效遮罩對應依時間排序的交集，含後來被排除的共同座標。
 每側依自己第一筆有限觀察區分前段 `warmup` 與後續 `interior_gap`（包括尾端缺值）；
 若整側都無有限觀察，該側在共同座標上記為 `empty_series`。同一時間戳可各有一筆排除原因。
@@ -85,6 +90,7 @@ artifact ID 綁定 manifest 與序列。這條路徑不重驗目前的排行榜�
 
 可用結果回覆平均值、A 減 B 的估計與區間、p 值解讀、實際重抽樣設定與有效次數，
 以及對齊後兩側資料的 Pearson 相關（任一側為常數時為 `null`）。
+報酬採原始比例，報酬差 0.01 表示一個百分點。IC 差額使用係數本身的單位。
 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py) 使用
 paired stationary bootstrap，省略區塊長度時以差額的 jackknife 估計。樣本下限由
 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py) 定義。
@@ -93,9 +99,9 @@ paired stationary bootstrap，省略區塊長度時以差額的 jackknife 估計
 - **描述比較**預設按共同有效觀察的位置重抽樣，會將缺口兩側的有效值視為相鄰。
   p 值標為 `descriptive_only`，不能作為顯著性結論。
 - **推論比較**在筆數足夠後要求完整 UTC 日／小時格點以及暖身期後沒有無效配對，
-  否則回報 `cadence_gap_unsupported`。兩側均須有保存的 producer 標記（空值、空字串及 `unknown` 不合格）。它可來自呼叫者，不能驗證生產者身分。缺乏標記會回報
+  否則回報 `cadence_gap_unsupported`。服務為成功載入的 run、產品基準及原始價格指定來源標記，訊號則沿用 manifest 的 producer 標記，可來自呼叫者。缺乏可用標記（空值、空字串或 `unknown`）會回報
   `source_qualification_unknown`。p 值由線性插值的百分位區間邊界反解。
-  這些條件無法保證任意報酬過程的名目涵蓋率或消除多重搜尋偏誤。
+  這些條件無法驗證生產者身分、保證任意報酬過程的名目涵蓋率或消除多重搜尋偏誤。
 - **樣本外資格**由整對來源的 `claim_scope` 表示。只有兩側選取的 run scope 都是 test
   且具保存研究證據，才標示 `verified_out_of_sample`。此標記核對的是已保存的測試範圍與證據，無法確認研究者曾否用同一期間選參或進行其他研究。訊號、基準及不可用結果皆為
   `in_sample_or_unknown`。通過推論的來源檢查不會自行取得樣本外資格。不同 dataset 或

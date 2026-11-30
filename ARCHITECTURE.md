@@ -353,8 +353,8 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | `domain/performance/artifacts.py`、`adapters/storage/performance.py` | 具型別的結果範圍、定義快照與觀察值保存／核驗 |
 | `domain/benchmark.py`、`app/benchmark_service.py` | 資產類別對應的固定基準、買進持有計算與基準行情取得；報告只讀已保存基準 |
 | `domain/statistics/plateau.py` | `trials_from_metrics` 將全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；獨立計算，不讀取 jobs／runs。`app/plateau_sources.py` 從完整保存集合核驗來源，`app/plateau_service.py` 共用計算與固定 artifact，MCP 提供分析及續讀；來源、缺值、容量與交付見[參數平臺契約](docs/parameter_plateau.md) |
-| `domain/statistics/comparison.py` | 對齊呼叫端提供的報酬序列，以 stationary bootstrap 提供配對統計量差值推論與各序列統計量的個別區間；公開入口為 `align_returns`、`difference_interval`、`difference_interval_outcome`、`interval_table` 與 `interval_table_outcome`。各入口的回傳契約、不可用結果、區塊長度、輸入邊界與解讀限制見 `domain/statistics/comparison.py` 的模組與函式 docstring。模組本身仍不讀取 runs；配對比較 service 負責接入保存序列 |
-| `domain/statistics/benchmark.py` | 由呼叫端提供的價格序列產生買進持有報酬並對其做策略迴歸比較；公開入口為 `buy_and_hold_returns` 與 `compare_to_benchmark`，結果欄位型別為 `BenchmarkComparison`。屬研究用序列分析，與 `domain/benchmark.py` 的產品基準分屬不同職責。欄位定義、與產品基準的數值差異及解讀限制見 `domain/statistics/benchmark.py` 的模組與函式 docstring。模組本身不讀取保存資料；零成本基準只有在 service 找到核驗過的原始價格 artifact 時才會呼叫 |
+| `domain/statistics/comparison.py` | `difference_interval_outcome` 接收已對齊的兩組觀察值，配對比較服務指定平均值作為統計量，以 stationary bootstrap 估計 A 減 B 的區間。Python 呼叫端可另選統計量，也可透過 `interval_table_outcome` 取得個別區間。回傳、數值邊界與解讀限制見[統計比較模組](src/tradingdev/domain/statistics/comparison.py)。 |
+| `domain/statistics/benchmark.py` | 明選零成本基準且有已核驗原始價格時，配對比較服務呼叫 `buy_and_hold_returns` 產生日報酬。MCP 的產品基準讀取當次 run 保存的含成本基準。策略迴歸比較 `compare_to_benchmark` 另由 [Python 研究模組](src/tradingdev/domain/statistics/benchmark.py)提供。 |
 | `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只對宣告的日頻／小時頻稽核日曆，格點不完整仍保留該 cadence 並回報 `cadence_complete=false`，其他頻率的日曆標為 `unsupported`。服務另核對兩側頻率並決定描述與推論資格 |
 | `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式。結果可用且使用者要求保存時，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
@@ -371,10 +371,7 @@ QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，
 `sharpe.py` 的 `sharpe_ratio` 計算比率，`sharpe_interval_outcome` 提供 bootstrap
 區間或不可用原因；`probabilistic_sharpe_ratio` 與 `deflated_sharpe_ratio` 分別計算
 相對指定門檻及搜尋調整門檻的機率。各函式的 docstring 維護報酬輸入、年化設定、
-不可用條件與推論假設。`comparison.py` 提供配對差值推論與各序列的個別區間，
-`benchmark.py` 提供研究用的買進持有報酬與策略迴歸比較，後者與前述產品基準的
-保存值不是同一種測量；兩者的公開入口、回傳契約與解讀限制見各模組與函式 docstring
-（`domain/statistics/comparison.py`、`domain/statistics/benchmark.py`）。
+不可用條件與推論假設。
 摘要保留金額與比例回撤；帳戶權益的整段淨損益以原始本金為基準，累積 P&L
 （`init_cash=None`，例如 Volume 模式）以零為基準，首筆觀測後的權益變化另行命名。
 `summarize_performance` 依當次無風險利率計算摘要的 `sharpe_ratio` 欄位，
