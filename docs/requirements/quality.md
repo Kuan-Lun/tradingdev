@@ -27,7 +27,7 @@
 
 - **需求**：可成長的清單及輸出使用分頁、明確容量或 artifact。
 - **驗收**：超量明確失敗或提供續讀，不默默截斷成果；不能以單頁內容宣稱已取得完整清單或產物。
-- **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[產物文字續讀](../run_artifacts.md#reading-artifact-text)。
+- **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[產物文字續讀](../run_artifacts.md#reading-artifact-text)、[大型訊號身分與原文查閱](../paired_comparison.md#來源與資格)。
 - **驗證**：[分頁](../../tests/app/test_pagination.py)、[產物文字查詢](../../tests/app/test_artifact_text_pages.py) 核對容量、續讀及失敗路徑。[配對服務](../../tests/app/test_paired_comparison.py)及 [MCP 讀回](../../tests/mcp/test_paired_comparison_contracts.py) 核對大型訊號來源的回覆界線、原文核驗及要求保存時的完整成果。
 
 ## NFR-REPRO-001 有界的重現性承諾
