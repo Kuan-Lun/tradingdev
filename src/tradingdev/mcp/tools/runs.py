@@ -214,10 +214,10 @@ def register(
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
-        Omit scope for a run's default. For partial trials, pass job ID and scope
-        from get_optimization_trials. Unknown IDs/scopes return choices. Fold
-        summaries span folds. Use display_metrics; follow rolling trace
-        artifact_id/json_pointer via get_artifact.
+        Omit scope for a run's default. Partial trials: job ID and scope from
+        get_optimization_trials. Unknown IDs/scopes return choices. Fold summaries
+        span folds. Use display_metrics. Only published rolling traces have
+        artifact_id/json_pointer for get_artifact.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

@@ -77,13 +77,15 @@ RAW_PRICE_ARTIFACT_TYPE = "raw_price_series"
 _LIMITATIONS = (
     "Only one pair is analyzed; this is not a multiple-comparison correction "
     "and does not repair a previously searched family.",
-    "Bootstrap intervals are paired descriptive resamples, not nominal "
-    "coverage guarantees; significance is conditional on the selected pair.",
+    "The stationary bootstrap uses the same blocks for A and B. A complete "
+    "grid does not prove stationarity or nominal coverage; significance is "
+    "conditional on the selected pair.",
     "The audit preserves original UTC timestamps and gaps. Descriptive bootstrap "
     "resamples jointly valid observations as adjacent, including across gaps.",
     "A descriptive comparison reports p as a percentile label only; it does "
     "not support a significance claim.",
-    "A different dataset or model ID alone does not establish holdout status "
+    "Matching signal settings do not verify the instrument, dataset or actual "
+    "label periods. Different dataset/model IDs do not establish a holdout "
     "or the absence of tuning.",
     "Interpret each source using its cost_basis. Saved run returns include "
     "execution costs; pointwise realized_return is the saved forward return.",
@@ -869,6 +871,7 @@ class PairedComparisonService:
         aligned: MaskedPairAlignment | None = None,
     ) -> dict[str, Any]:
         if aligned is None:
+            detail = f"{failure.detail} (before alignment; counts are placeholders)"
             empty_alignment: dict[str, Any] = {
                 "calendar_policy": "exact_utc_intersection_no_fill",
                 "cadence": "unsupported",
@@ -884,6 +887,7 @@ class PairedComparisonService:
                 "valid_mask_count": 0,
             }
         else:
+            detail = failure.detail
             empty_alignment = self._alignment(aligned)
         return {
             "success": True,
@@ -902,7 +906,7 @@ class PairedComparisonService:
                     failure.reason, "Inspect the saved sources and settings."
                 ),
                 "source": "saved_sources",
-                "detail": failure.detail,
+                "detail": detail,
             },
             "alignment": empty_alignment,
             "sources": sources,

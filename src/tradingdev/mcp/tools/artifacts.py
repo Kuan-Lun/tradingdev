@@ -74,9 +74,11 @@ def register(
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[ArtifactIdentity]:
-        """Discover registered IDs and hashes. Exact filters precede paging by
-        created_at descending, artifact_id ascending. total counts matches. Follow
-        next_offset; restart at 0 on changes. get_artifact reads metadata/text.
+        """Exact filters; created_at desc, artifact_id asc. total counts matches.
+        Follow next_offset; restart at 0 on changes. Lost paired files: omit run_id;
+        query paired_comparison and paired_comparison_html separately. Verify each
+        registry hash via get_artifact. Check requested sources/settings and compare
+        both full results/audits. Equal content cannot identify a call.
         """
         return service.list_artifacts_page(
             run_id=run_id, artifact_type=artifact_type, offset=offset, limit=limit

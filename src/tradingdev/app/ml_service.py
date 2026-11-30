@@ -345,8 +345,9 @@ _ML_GUIDANCE = {
     "reports": (
         "Choose entry IDs with rank_candidates and sections with get_report_sections. "
         "For ml_ranking_metric drop the signal. prefix (e.g. rank_ic_mean). Reports "
-        "retain candidate evidence and series references/metadata, without pointwise "
-        "rows, retraining or prediction. Read rows via get_evaluation_series_page. For "
+        "freeze candidate metadata and any saved series ID, without pointwise rows, "
+        "retraining or prediction. Read the series manifest and rows via "
+        "get_evaluation_series_page(artifact_id=...). For "
         "requested paired files use compare_signal_series. "
         "Keep unavailable candidates and caveats; including runs does not prove a "
         "model/run relationship. generate_report applies "

@@ -39,6 +39,7 @@ def server(
         instance,
         MLService(workspace=workspace),
         paired,
+        has_saved_series_tool=True,
     )
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
     _publish_run(workspace, store, "run-b", returns=[0.02] * 30)
@@ -69,6 +70,10 @@ def test_tools_advertise_constrained_schemas(
 
     async def check() -> None:
         tools = {tool.name: tool for tool in await instance.list_tools()}
+        # A client can expose only the flat tool from this combined registration.
+        flat_help = tools["compare_signal_series"].description or ""
+        for clue in ("candidate", "regular UTC", "unavailable.next_step", "operator"):
+            assert clue in flat_help
         for name in ("compare_saved_series", "compare_signal_series"):
             assert name in tools
             tool = tools[name]
@@ -239,6 +244,11 @@ def test_copy_both_published_artifacts_through_hash_checked_mcp_pages(
     artifacts.register(instance, ArtifactService(workspace=workspace))
 
     async def copy() -> None:
+        descriptions = {
+            tool.name: tool.description for tool in await instance.list_tools()
+        }
+        lookup_help = descriptions["list_artifacts"] or ""
+        assert "omit run_id" in lookup_help
         response = await _call(
             instance,
             "compare_saved_series",
@@ -248,8 +258,22 @@ def test_copy_both_published_artifacts_through_hash_checked_mcp_pages(
                 "save_artifact": True,
             },
         )
-        for key, ext in (("artifact", "md"), ("html_artifact", "html")):
+        for key, ext, artifact_type in (
+            ("artifact", "md", "paired_comparison"),
+            ("html_artifact", "html", "paired_comparison_html"),
+        ):
             ref = response[key]
+            assert artifact_type in lookup_help
+            discovery = await _call(
+                instance, "list_artifacts", {"artifact_type": artifact_type}
+            )
+            assert discovery["total"] == 1
+            record = discovery["items"][0]
+            assert record["run_id"] is None
+            assert (record["artifact_id"], record["sha256"]) == (
+                ref["artifact_id"],
+                ref["sha256"],
+            )
             parts: list[str] = []
             offset = 0
             while True:
