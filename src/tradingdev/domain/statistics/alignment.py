@@ -111,10 +111,10 @@ def align_masked_pair(
 ) -> MaskedPairAlignment:
     """Align two series on their exact shared UTC timestamps.
 
-    Raises ``ValueError`` for malformed input (non-series, duplicate
-    timestamps, timezone-naive indices, non-numeric values). Aware indices
-    may use different timezones and are converted to UTC. Missing values are not
-    malformed: they are preserved and reported as exclusions.
+    Each coordinate must have a unique, timezone-aware timestamp. At shared
+    coordinates, missing or nonfinite observations are recorded as exclusions.
+    Malformed input raises ``ValueError``. Converting an oversized integer to
+    float64 can raise ``OverflowError``.
     """
     if not isinstance(a, pd.Series) or not isinstance(b, pd.Series):
         raise ValueError("both inputs must be pandas Series")

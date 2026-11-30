@@ -210,8 +210,9 @@ For an incomplete optimization, use the trial ledger to discover explicitly
 queryable scopes. See [optimization trial results](run_artifacts.md#optimization-trial-results)
 for the partial result contract.
 
-`get_run_metrics` defaults to the run's saved default scope; omit `metric_ids` to
-read that scope in full. Unknown scopes and metric IDs produce structured errors
+For published runs, `get_run_metrics` and `compare_runs` use the saved default
+scope for an omitted or null selector. An empty string is a named scope lookup.
+Omit `metric_ids` to read all metrics in the scope. Unknown scopes and metric IDs produce structured errors
 with discovery information. Summary omission never affects calculation or storage.
 `get_run`, `get_run_metrics`, and each `compare_runs` row also return
 `display_metrics` alongside unchanged raw `metrics`. Display values use each
@@ -317,10 +318,8 @@ current run records the definition snapshot, the aligned `timestamps`,
 `equity_curve`, `returns`, `capital_basis` and the acquisition evidence it
 used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
 `fees`/`slippage`, `coverage`). Historical entries can omit returns or initial
-capital. When a paired comparison lacks the whole return series, it orders
-the timestamped equity by UTC and derives consecutive returns starting with
-the benchmark's own verified positive capital.
-The run's capital is used to check compatibility between sources.
+capital. Consumers comparing these series use the
+[paired source and capital rules](paired_comparison.md#來源與資格).
 `unavailable` and `undefined` entries always
 carry a `reason` and may omit `fees`, `slippage`, `capital_basis` and
 `coverage`; an entry that fails before alignment also omits the aligned
@@ -357,10 +356,9 @@ each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline
 after acquisition completes.
 
-The report overview subtracts the benchmark's saved total return from the
-strategy's saved total return when both exist and coverage is complete. With
-partial coverage it shows the observed benchmark and aligned/total bar counts
-and leaves the full-period difference unavailable.
+Incomplete coverage retains the observed baseline and both bar counts.
+See the [report contract](reports.md#composable-offline-reports) for how
+the report presents coverage and excess return.
 
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization

@@ -50,7 +50,7 @@ result exists. Standard roots are resolved by
 | `research_evidence/`, `submitted_research/` | Draft explanations and approved job snapshots, described below. |
 | `execution_plans/<plan_id>/` | Saved confirmation text/HTML and approval lock; see [Execution Plans](execution_plans.md). |
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
-| `paired_comparisons/` | Content-addressed Markdown and self-contained HTML from available paired analyses explicitly requested for publication; see [Paired Comparison](paired_comparison.md). |
+| `paired_comparisons/` | Requested Markdown and offline HTML. Use `list_artifacts` by type (`paired_comparison` or `paired_comparison_html`), omitting `run_id`. See [Paired Comparison](paired_comparison.md). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
@@ -139,7 +139,10 @@ as artifact type `research_evidence` with its byte hash, parent job ID and appro
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
 Removing the original draft, confirmation HTML or submitted copy does not invalidate
-a completed run's registered copy. Missing or changed declared evidence is an error;
+a completed run's registered copy. Verification still uses the parent job's
+approved-research hash and target manifest identity. A declared manifest hash
+requires the matching manifest; when a manifest artifact is registered, its
+identity and bytes must also match. Missing or changed declared evidence is an error;
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
@@ -697,8 +700,9 @@ URL for registered execution confirmation HTML, research report HTML, research
 archive ZIP and parameter plateau JSON. Obtain the identity/hash from the producer response or `get_artifact`
 metadata. The [response schema](../src/tradingdev/app/contracts/research.py)
 defines `ArtifactDownload`; [the tool](../src/tradingdev/mcp/tools/artifacts.py)
-provides the client-visible contract. Other artifacts, including conversation
-exports, arbitrary files and manifests, are not served by this endpoint.
+provides the client-visible contract. Paired Markdown and HTML use
+[text artifact delivery](#reading-artifact-text). The signed endpoint also
+excludes conversation exports, arbitrary files and manifests.
 
 `ArtifactService.read_download` delegates to
 [read_delivery_artifact](../src/tradingdev/adapters/storage/artifact_delivery.py),

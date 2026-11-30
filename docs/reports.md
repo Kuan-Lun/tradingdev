@@ -66,7 +66,8 @@ and pass the series read checks described below. Its manifest must match the
 cited scope's entry, dataset, training dataset, fingerprint, producer source,
 row count, candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). A missing, corrupt or
+settings (horizon, window and quantile count, compared by value). This scope
+check uses the dataset ID and does not verify its hash or match IC methods. A missing, corrupt or
 scope-mismatched artifact raises an error so the report is not published, even
 when leaderboard metrics remain readable. Protection is not
 rolled back if a later artifact check or publication fails, so a failed request
@@ -152,10 +153,11 @@ If report generation or delivery fails, the client should preserve those sources
 and retry reporting instead of running the strategy again.
 Without `overview`, ordinary reports link to selected detail sections through a
 result chooser. A fixed comparison always lists its candidates in the comparison
-table. Only successful, readable results can lead to a detail view.
+table. A successful result has a detail link when at least one detail section is selected.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
-The overview, if selected, stays first; other sections keep their requested order.
+The fixed candidate table precedes the selected sections. Within those sections,
+the overview, if selected, stays first; the others keep their requested order.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
@@ -253,8 +255,9 @@ effective market setting, whether the run's own frame was reused, the costs
 applied, and how many of the scope's bars the baseline observed. A comparison
 table puts the strategy's saved values beside the baseline's under the same
 units, with a difference only where coverage is complete, both sides are finite
-and the units match. The overview includes aligned/total bar counts and withholds
-excess returns for incomplete or unknown coverage. Reused frames explicitly retain
+and the units match. The overview shows aligned/total bar counts and subtracts
+the benchmark's saved total return from the strategy's when both exist and
+coverage is complete. Reused frames explicitly retain
 the run's unverified cache provenance; they do not independently prove the provider.
 When the baseline was normalized to one quote currency unit because the run had
 no initial capital, its `amount` values are withheld instead of sitting beside

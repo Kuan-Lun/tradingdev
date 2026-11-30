@@ -26,9 +26,9 @@
 ## FR-RES-004 研究解讀與最終交付
 
 - **需求**：解讀新完成或已保存結果的績效或風險時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要指標、摘要。若只要求保存序列的配對比較，依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 回覆結果，只有另外要求才出版分析檔、完整績效報告或筆記。建議不自動授權下一次實驗。
-- **驗收**：最終回覆識別所選結果，轉交該份報告回傳的章節與明細導航，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可提供綁定已登錄的確認單 HTML、完整研究報告 HTML、研究封存 ZIP 或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
+- **驗收**：最終回覆識別所選結果，轉交該份報告回傳的章節與明細導航，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可為已登錄的確認單 HTML、研究報告 HTML（含自選章節）、研究封存 ZIP 或參數平臺 JSON 提供短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 為離線驗證器測試；[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
+- **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 驗證檔案與連結。[固定比較交付](../../tests/integration/test_comparison_workflow.py) 的 `verify_comparison_delivery` 另比對最終回覆與報告回傳的導航文字。其他章節組合可在目標客戶端依同一份回傳內容驗收。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
 
 ## FR-RES-005 研究筆記與封存
 
@@ -83,7 +83,7 @@
   - 兩份分析須保存納入統計的全部逐筆值。有限的 A 與 B 相減若超出數值範圍，兩份均保留該列與兩側值，差額記為 null，HTML 明細顯示原因。使用者可在 HTML 依 UTC 日期查兩側數值、按差額排序並匯出完整精度的全部有效配對。篩選、排序或翻頁不影響匯出範圍；排除原因另可查閱。
   - 交付本機原檔或遠端副本時，均須逐份以出版 SHA-256 核對 Markdown 與 HTML 的完整位元組，並在最終回覆提供讀者能開啟的兩個連結。兩檔均無簽署下載網址；不能直接開啟的檔案，由具備能力的客戶端取得完整副本，其中一份無法核驗、保存或分享時，須指出該檔與失敗步驟，仍交付另一份已核驗且可開啟的檔案。不符配對資格、沒有有限估計或所有重抽樣均無效時，均回報不可用及其原因，且不出版。無效工具引數產生工具錯誤；未通過服務檢查的選項與出版失敗依契約回報不同操作錯誤。部分出版後可查已登錄檔案，先寫入但登錄失敗的檔案可能只留在工作區。
 - **契約**：[保存序列配對比較](../paired_comparison.md) 說明 `compare_saved_series`、`compare_signal_series` 的選擇器、來源核驗、推論資格、操作錯誤、回覆界線與成果。[逐點評估序列](../ml_research.md#saved-pointwise-evaluation-series)與[產物註冊](../run_artifacts.md#artifact-references)維護兩側序列及登錄的保存契約。
-- **驗證**：[純對齊](../../tests/domain/statistics/test_statistics_alignment.py)、[服務](../../tests/app/test_paired_comparison.py)、[出版失敗邊界](../../tests/app/test_paired_comparison_edges.py)、[MCP 直接註冊與雙檔分頁重組](../../tests/mcp/test_paired_comparison_contracts.py)。[正式 stdio 呼叫](../../tests/integration/test_mcp_contracts.py)以代表案例區分無效引數的工具錯誤、服務回覆的 `invalid_comparison_request` 或 `artifact_publication_failed`，以及成功回覆中的不可用狀態。[真實模型情境](../../tests/e2e/test_llm_paired_comparison.py)分開核對同機雙檔交付與訊號差額、頻率限制。同機案例從最終回覆前的 MCP 呼叫核對兩檔各自以出版雜湊成功讀取內容，並由測試程式另行讀檔核驗及比對最終連結。上述分頁測試則在測試客戶端重組及核驗雙檔。瀏覽器操作見 [NFR-UX-001](#nfr-ux-001-報告可閱讀與操作)。[保存的 walk-forward 範圍](../../tests/app/test_saved_walk_forward.py)核對兩個具研究證據的 test scope 才取得樣本外標記，並涵蓋單側缺少證據與 train scope。
+- **驗證**：[純對齊](../../tests/domain/statistics/test_statistics_alignment.py)、[服務](../../tests/app/test_paired_comparison.py)、[出版失敗邊界](../../tests/app/test_paired_comparison_edges.py)、[MCP 直接註冊與雙檔分頁重組](../../tests/mcp/test_paired_comparison_contracts.py)。[正式 stdio 呼叫](../../tests/integration/test_mcp_contracts.py)以代表案例區分無效引數的工具錯誤、服務回覆的 `invalid_comparison_request` 或 `artifact_publication_failed`，以及成功回覆中的不可用狀態。[真實模型情境](../../tests/e2e/test_llm_paired_comparison.py)分開驗證同機雙檔交付與保存訊號比較。訊號案例使用指定的保存 ID，核對工具回傳的配對、差額及未知頻率原因，並查最終文字的數值與頻率說明。同機案例從最終回覆前的 MCP 呼叫核對兩檔各自以出版雜湊成功讀取內容，並由測試程式另行讀檔核驗及比對最終連結。上述分頁測試則在測試客戶端重組及核驗雙檔。瀏覽器操作見 [NFR-UX-001](#nfr-ux-001-報告可閱讀與操作)。[保存的 walk-forward 範圍](../../tests/app/test_saved_walk_forward.py)核對兩個具研究證據的 test scope 才取得樣本外標記，並涵蓋單側缺少證據與 train scope。
   - 另用目標客戶端實測交付。記錄 Markdown 與 HTML 各自的出版 ID、SHA-256 與最終回覆前的核驗操作。同機情境逐檔比對本機位元組或以該檔出版雜湊呼叫 `get_artifact(include_content=true, expected_sha256=...)` 核驗整檔，從讀者端開啟最終兩個連結。
   - 在無法讀取伺服器路徑、但能保存與分享副本的客戶端，記錄兩檔各自從第零頁讀到結尾、以出版雜湊核驗保存後完整位元組的結果，再從讀者端開啟最終兩份副本。另使其中一份無法核驗、保存或分享，核對最終回覆指出該檔及失敗步驟，並能開啟另一份已核驗檔案。若客戶端兩檔皆無法保存或分享，核對最終回覆明示兩檔各自的交付限制。
 
@@ -99,4 +99,7 @@
 - **需求**：MCP 確認文件與研究成果提供可閱讀的白話說明；績效報告可離線從總覽前往明細；配對分析可在同頁閱讀摘要及逐筆值，兩者均可檢視計算精度並匯出資料。
 - **驗收**：在交付環境開啟實際報告 HTML，操作明細、篩選、排序及匯出，核對所選結果與原數值。MCP 確認文件須可離線閱讀，不能把未執行檢查呈現為已通過；確認文件的驗收不包含互動表格。未實測的瀏覽器與遠端客戶端交付能力須明示。
 - **契約**：[報告呈現](../reports.md#composable-offline-reports)、[配對逐筆明細](../paired_comparison.md#可離線的成果)、[確認文件](../execution_plans.md#execution-plans-and-confirmation-documents)。
-- **驗證**：人工驗收：在目標瀏覽器離線閱讀保存的 MCP 確認 HTML，核對檢查狀態；以單次及比較績效報告操作明細、篩選、排序及匯出，核對下載內容仍保留所有紀錄及原始精度。另開啟至少有兩頁、且含不同差額的配對分析。啟用 JavaScript 翻至下一頁，再選有配對的 UTC 日期，對照 Markdown 核對表格只列出該日的時間與 A／B 值。改選沒有配對的日期，確認空結果，再清除篩選，依次按差額遞增及遞減排序，在各次排序後的第一頁核對最小及最大有限差額。保持排序並再次依日期篩選後匯出，核對匯出仍包含所有日期與頁面的配對、原始時序與計算精度。若 A 與 B 的差額溢位，核對畫面保留兩值並說明原因、雙向排序均將該列排在最後，匯出仍依原序保留該列。停用 JavaScript 後，展開完整分析 JSON 閱讀相同資料。記錄當次瀏覽器與結果，本需求引用不表示已完成操作驗收。
+- **驗證**：人工驗收：在目標瀏覽器離線操作並記錄結果。
+  - 開啟 MCP 確認 HTML，核對檢查狀態。開啟單次及固定比較績效報告，依實際回傳的導航核對結果清單與可用明細；空章節、無成功結果時也應能辨識目前範圍。有明細的報告操作篩選、排序及匯出，核對所有紀錄與原始精度。
+  - 選用跨頁、含不同差額的配對分析。翻頁、選有配對及無配對的 UTC 日期，再清除篩選；將所見 UTC 與 A、B 對照 Markdown。按差額雙向排序，核對最小／最大有限差額；溢位列均置底，仍顯示兩側值及原因。
+  - 以含負零、同一毫秒內不同 UTC 時間及非預設信心水準的資料，核對表格的 `-0.0`、雙向時間排序與實際區間標籤（例如 99.9%）。在篩選、排序後匯出，核對全部日期與頁面的原始順序、數值精度及溢位列。停用 JavaScript 後展開完整分析 JSON，核對相同資料。
