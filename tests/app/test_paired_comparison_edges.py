@@ -279,8 +279,14 @@ def test_html_without_a_result_still_renders(service: PairedComparisonService) -
     assert "完整分析 JSON" in document
 
 
+@pytest.mark.parametrize(
+    ("confidence", "label"),
+    [(0.9, "90%"), (0.999, "99.9%"), (0.9999999999999999, "99.99999999999999%")],
+)
 def test_html_interval_label_follows_confidence(
     service: PairedComparisonService,
+    confidence: float,
+    label: str,
 ) -> None:
     payload = service._unavailable_payload(
         _LoadFailure("x", "y"), "descriptive", [], []
@@ -293,7 +299,7 @@ def test_html_interval_label_follows_confidence(
         "upper": 1.0,
         "p_value": 1.0,
         "p_value_interpretation": "descriptive_only",
-        "confidence": 0.9,
+        "confidence": confidence,
         "reps": 100,
         "valid_reps": 100,
         "seed": 1,
@@ -301,8 +307,7 @@ def test_html_interval_label_follows_confidence(
         "correlation": None,
     }
     document = render_paired_comparison_html(payload)
-    assert "90% 區間" in document
-    assert "95% 區間" not in document
+    assert f"<th>{label} 區間</th>" in document
 
 
 def test_zero_cost_artifact_refusal_branches(

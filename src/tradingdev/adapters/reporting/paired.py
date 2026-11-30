@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from decimal import Decimal
 from typing import Any
 
 from tradingdev.adapters.presentation.html import (
@@ -183,14 +184,13 @@ def render_paired_comparison_html(payload: dict[str, Any]) -> str:
         "統計量 / 方向": f"{payload['statistic']} / {payload['difference_direction']}",
     }
     if result := payload.get("result"):
+        confidence = Decimal(str(result["confidence"]))
         summary.update(
             {
                 "A 平均值": result["estimate_a"],
                 "B 平均值": result["estimate_b"],
                 "估計差額（A − B）": result["estimate"],
-                f"{result['confidence']:.0%} 區間": (
-                    f"{result['lower']} … {result['upper']}"
-                ),
+                f"{confidence:%} 區間": f"{result['lower']} … {result['upper']}",
                 "p 值": f"{result['p_value']} ({result['p_value_interpretation']})",
                 "confidence / reps / valid_reps": (
                     "{confidence} / {reps} / {valid_reps}".format(**result)
