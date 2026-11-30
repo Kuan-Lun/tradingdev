@@ -104,9 +104,10 @@ Strategy development workflow
    - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
      candidates and their reasons. Never infer zero returns.
    - Saved pairs: compare_saved_series or compare_signal_series. save_artifact=true
-     only for requested files; else false. Verify each published hash via get_artifact.
-     Final answer: link each readable verified file; name any file and failed
-     verify/save/share step. Steps 8–9 need separate requests.
+     only on file requests (else false). Verify each published hash using all local
+     bytes or get_artifact (also for copies). Find IDs via list_artifacts. Final reply:
+     link each verified file the reader can open; name any file and failed
+     lookup/verify/save/share step. Steps 8–9 need separate requests.
 
 8. Deliver the result report.
    - Except for saved pairs, performance/risk interpretation includes offline HTML
@@ -125,12 +126,11 @@ Strategy development workflow
      scopes not analysed. For a failed comparison explain failures without metrics.
      Retain these explanations in HTML, not just chat. Supplementary commentary is
      optional. Recommendations do not authorize another run or parameter search.
-   - Fixed comparisons require comparison_job_id, preserving the entire set even
-     when no run succeeds. Do not substitute a handpicked run_ids list.
-   - The FINAL answer must link the readable report and copy navigation_instructions
-     for selecting parameter/result rows and viewing details. Identify selected scopes
-     with full run IDs or comparison_job_id for the entire set. Interpret each
-     candidate with readable parameter names; keep internal labels/IDs in HTML.
+   - Fixed comparisons require comparison_job_id even if all fail; never handpick runs.
+   - In the FINAL answer link the readable report and copy navigation_instructions.
+     Give full run IDs and analyzed scopes, comparison_job_id for a whole fixed set,
+     or selected entry IDs for ML-only results. Interpret each candidate with readable
+     parameter names; keep internal labels/IDs in HTML.
      Include only delivered sections. A table, ID, tool result, intermediate link
      or delegated answer alone is insufficient.
      Use get_artifact_download with the report's artifact_id/sha256 for HTTP;

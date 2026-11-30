@@ -195,6 +195,11 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
             result = tool.output_schema["$defs"]["ComparisonResult"]["properties"]
             assert "unannualized" in result["estimate"]["description"]
             assert "constant" in result["correlation"]["description"]
+            p_value_help = result["p_value"]["description"]
+            assert "0 < p < min(1, 2 / (valid_reps - 1))" in p_value_help
+            assert "finite" in result["valid_reps"]["description"]
+            alignment = tool.output_schema["$defs"]["AlignmentRecord"]["properties"]
+            assert "unsupported" in alignment["cadence"]["description"]
         run = {"kind": "run", "run_id": "saved-run", "scope": "full"}
         pair = await _call(run_server, "compare_saved_series", {"a": run, "b": run})
         assert pair["status"] == "available"

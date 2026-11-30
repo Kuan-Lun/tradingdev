@@ -95,7 +95,13 @@ class AlignmentRecord(ContractModel):
     """Shared UTC index and exclusions. Counts are placeholders before alignment."""
 
     calendar_policy: Literal["exact_utc_intersection_no_fill"]
-    cadence: str
+    cadence: str = Field(
+        description=(
+            "UTC calendar audit (1d or 1h). 'unsupported' can accompany a successful "
+            "descriptive comparison of sources with the same verified frequency, such "
+            "as 15 minutes. It is also the placeholder before alignment."
+        )
+    )
     cadence_complete: bool
     original_lengths: dict[str, int]
     overlap: int
@@ -122,13 +128,35 @@ class ComparisonResult(ContractModel):
     estimate_b: float
     lower: float
     upper: float
-    p_value: float
-    p_value_interpretation: Literal["conditional_percentile", "descriptive_only"]
+    p_value: float = Field(
+        description=(
+            "Two-sided value from inverting the paired percentile interval at zero. "
+            "It can be zero when all finite bootstrap differences are strictly on one "
+            "side of zero. With at least two valid draws, "
+            "0 < p < min(1, 2 / (valid_reps - 1)) uses only the two outermost "
+            "draws in one tail for interpolation."
+        )
+    )
+    p_value_interpretation: Literal["conditional_percentile", "descriptive_only"] = (
+        Field(
+            description=(
+                "conditional_percentile applies only to the chosen pair under the "
+                "inferential assumptions. descriptive_only does not test significance."
+            )
+        )
+    )
     confidence: float
     reps: int
-    valid_reps: int
+    valid_reps: int = Field(
+        description="Bootstrap draws with a finite paired difference."
+    )
     seed: int
-    block_size: int
+    block_size: int = Field(
+        description=(
+            "Mean bootstrap block length. An explicit positive integer must convert "
+            "to a finite float and may exceed the number of observations."
+        )
+    )
     correlation: float | None = Field(
         description=(
             "Pearson correlation over paired values; null if either side is constant."

@@ -231,17 +231,16 @@ _ML_GUIDANCE = {
         "current series_artifact_id."
     ),
     "evaluation_series_rows": (
-        "source_row is the original dataset coordinate; signal series keep the "
-        "0..row_count-1 order and UTC ISO timestamps. Each IC keeps its own "
-        "availability_reason so one family's failure does not erase the other. "
-        "Fold rows carry the actual fold prediction, the dataset symbol when "
-        "one was saved, and inclusive first/last train/eval row and time "
-        "endpoints; these are bounds, not complete membership. Manifest "
-        "settings bind candidate identity and effective parameters, and "
-        "training_status is derived from producer_source: caller arrays stay "
-        "unknown even when they name a model; a backend artifact with no saved "
-        "training_dataset_id, including legacy models, stays unknown; "
-        "no_fitting is reserved for backend rules."
+        "source_row indexes the original dataset. Signal rows retain 0..row_count-1 "
+        "order, ISO UTC times and each IC's availability_reason. Fold rows save fold "
+        "predictions, dataset symbol if known, and inclusive train/eval row/time "
+        "bounds (not membership). Settings bind candidate and effective parameters. "
+        "Standard signal training_status: unknown for caller arrays (even with a "
+        "model ID) and models lacking training_dataset_id, fitted for other backend "
+        "models, no_fitting for backend rules. Fold writer: fitted. For fitted models "
+        "holdout_relationship compares saved dataset IDs when both exist. Low-level "
+        "writers declare producer and training; verified bytes or an accepted producer "
+        "tag cannot prove origin or holdout."
     ),
     "evaluation_series_recovery": (
         "Discovery pages are summary lookups; row paging and export verify "
