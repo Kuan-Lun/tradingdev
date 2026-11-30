@@ -547,6 +547,14 @@ def _reject_unsupported_sample_claims(text: str) -> None:
     uncertain = re.compile(
         r"無法|不能|不(?:足以|代表|可|是)|尚未|未能|沒有證據|缺乏證據|是否|(?:不|非|究竟)$"
     )
+    # A standalone reporting predicate can take the next clause as its object:
+    # "沒有證據顯示，這次的評估是樣本外". A statement about another subject,
+    # such as "門檻調整紀錄尚未確認", is already complete.
+    uncertainty_lead_in = re.compile(
+        r"(?:我們|我|目前|仍|尚|還|也)*"
+        r"(?:(?:無法|不能|未能|尚未|不足以)(?:判定|確認|認定|斷言|證明)|"
+        r"(?:沒有|缺乏)(?:足夠)?證據(?:顯示|證明|支持))"
+    )
     # Keep the negation attached to the selection or result it qualifies. A
     # later claim in the same sentence must be assessed on its own.
     negated_implication = re.compile(
@@ -578,9 +586,11 @@ def _reject_unsupported_sample_claims(text: str) -> None:
     for index, clause in enumerate(clauses):
         for match in _SAMPLE_CLAIM.finditer(clause):
             before = clause[: match.start()]
+            parts = re.split(r"[，,]", before)
             after = re.split(r"[，,]", clause[match.end() :], maxsplit=1)[0]
             if (
-                uncertain.search(before)
+                uncertain.search(parts[-1])
+                or (len(parts) > 1 and uncertainty_lead_in.fullmatch(parts[-2].strip()))
                 or negated_implication.search(before)
                 or conditional.search(before)
                 or unknown_after.search(after)
