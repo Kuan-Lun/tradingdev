@@ -464,9 +464,9 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 ### MCP 回覆契約
 
 `mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付；詳細契約由標準 MCP tools
-按需提供。[create_server](src/tradingdev/mcp/server.py) 組裝完整產品，兩個配對工具共用同一個服務與工作區。完整產品的 `tools/list` 在 `compare_saved_series` 說明來源、相容性與選項，訊號專用的 `compare_signal_series` 引導至該說明。出版成功可直接用回傳的檔案 ID 和雜湊呼叫 `get_artifact`；部分失敗時依錯誤回覆用 `list_artifacts` 找回已登錄的檔案。續頁與核驗方式在 `get_artifact` 的工具說明。
+按需提供。[create_server](src/tradingdev/mcp/server.py) 組裝完整產品，兩個配對工具共用同一個服務與工作區。`compare_saved_series` 與訊號專用的 `compare_signal_series` 各自在工具說明與輸入 schema 提供所需的來源選擇、比較選項及交付方式。客戶端只列出其中一個時，仍可查到該工具的使用條件。出版成功可直接用回傳的檔案 ID 和雜湊呼叫 `get_artifact`；部分失敗時依錯誤回覆用 `list_artifacts` 找回已登錄的檔案。續頁與核驗方式在 `get_artifact` 的工具說明。
 
-自訂主機可用 [runs.register](src/tradingdev/mcp/tools/runs.py) 提供一般配對、run 與指標查詢，用 [ml.register](src/tradingdev/mcp/tools/ml.py) 提供訊號配對與逐點序列探索。後者預設直接說明比較規則。只有客戶端也能探索 `compare_saved_series` 時，才像完整產品一樣設定 `has_saved_series_tool=True`，讓訊號工具引用共用說明。若主機篩選工具，須保留該入口或沿用獨立註冊的預設。需要 `find_runs` 與 `get_run_equity` 時加上 `history.register`，需要查找與讀取出版檔案時加上 `artifacts.register`。各服務須指向同一份資料。
+自訂主機可用 [runs.register](src/tradingdev/mcp/tools/runs.py) 提供一般配對、run 與指標查詢，用 [ml.register](src/tradingdev/mcp/tools/ml.py) 提供訊號配對與逐點序列探索。需要 `find_runs` 與 `get_run_equity` 時加上 `history.register`，需要查找與讀取出版檔案時加上 `artifacts.register`。各服務須指向同一份資料。
 
 比較回覆列出來源、資格、限制與數量受限的稽核範例。Schema、模擬政策、指標及靜態規則取自正式定義，不整份載入 Markdown，
 也不假設客戶端可讀 server 檔案或自動載入 resources。量測與機械檢查入口見

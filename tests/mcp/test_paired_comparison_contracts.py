@@ -39,7 +39,6 @@ def server(
         instance,
         MLService(workspace=workspace),
         paired,
-        has_saved_series_tool=True,
     )
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
     _publish_run(workspace, store, "run-b", returns=[0.02] * 30)
@@ -70,16 +69,47 @@ def test_tools_advertise_constrained_schemas(
 
     async def check() -> None:
         tools = {tool.name: tool for tool in await instance.list_tools()}
-        # A client can expose only the flat tool from this combined registration.
-        flat_help = tools["compare_signal_series"].description or ""
-        for clue in ("candidate", "regular UTC", "unavailable.next_step", "operator"):
-            assert clue in flat_help
         for name in ("compare_saved_series", "compare_signal_series"):
             assert name in tools
             tool = tools[name]
             assert tool.output_schema is not None
             Draft202012Validator.check_schema(tool.input_schema)
             Draft202012Validator.check_schema(tool.output_schema)
+            # An input-only chat client may expose just this one tool.
+            inputs = json.dumps(tool.input_schema)
+            for clue in (
+                "candidate",
+                "get_evaluation_series_page",
+                "horizon",
+                "window",
+                "forward market return",
+                "forward_return",
+                "regular UTC",
+                "caller_array",
+                "10000",
+                "signed URL",
+                "saved copy",
+                "get_artifact",
+                "operator",
+            ):
+                assert clue in inputs, (name, clue)
+            if name == "compare_saved_series":
+                help_text = " ".join((tool.description or "").split())
+                assert "run or another zero_cost" in help_text
+                assert "Intraday closes" in help_text
+                assert "daily returns labeled at UTC midnight" in help_text
+                selector = tool.input_schema["$defs"]["SeriesSelection"]
+                required = " ".join(selector["description"].split())
+                for rule in (
+                    "run: run_id",
+                    "signal: artifact_id + column",
+                    "benchmark: run_id + benchmark_mode",
+                    "price_artifact_id for zero_cost",
+                ):
+                    assert rule in required
+            artifact = tool.output_schema["$defs"]["ComparisonArtifact"]
+            for clue in ("expected_sha256", "next_offset", "UTF-8", "lookup"):
+                assert clue in artifact["description"]
             hints = tools[name].annotations
             assert hints is not None
             assert (
@@ -189,13 +219,6 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
                     "get_run_equity",
                 }.isdisjoint(tools)
                 assert "known IDs/scopes" in guidance and "full server" in guidance
-            for term in (
-                "get_evaluation_series_page",
-                "horizon",
-                "window",
-                "block_size",
-            ):
-                assert term in guidance, (name, term)
             assert tool.output_schema is not None
             result = tool.output_schema["$defs"]["ComparisonResult"]["properties"]
             assert "unannualized" in result["estimate"]["description"]

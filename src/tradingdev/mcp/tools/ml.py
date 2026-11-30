@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from mcp_types import ToolAnnotations
-from pydantic import StrictBool, StrictFloat, StrictInt  # noqa: TC002
+from pydantic import StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.app.contracts.common import ErrorResponse
@@ -32,7 +32,10 @@ from tradingdev.app.contracts.paired_comparison import (  # noqa: TC001
 from tradingdev.app.contracts.research import RunScopeSelection  # noqa: TC001
 from tradingdev.app.ranking_service import RankingService
 from tradingdev.domain.representatives import RepresentativeSelections  # noqa: TC001
-from tradingdev.mcp.tools.paired_guidance import signal_series_description
+from tradingdev.mcp.tools.paired_guidance import (  # noqa: TC001
+    PairedMode,
+    PublishPairedFiles,
+)
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -45,8 +48,6 @@ def register(
     mcp: MCPServer,
     service: MLService,
     paired: PairedComparisonService | None = None,
-    *,
-    has_saved_series_tool: bool = False,
 ) -> None:
     """Register ML tools. Use create_server() for shared run and delivery tools."""
 
@@ -392,9 +393,6 @@ def register(
         )
 
     @mcp.tool(
-        description=signal_series_description(
-            has_saved_series_tool=has_saved_series_tool
-        ),
         annotations=ToolAnnotations(
             read_only_hint=False,
             destructive_hint=False,
@@ -407,13 +405,14 @@ def register(
         column_a: ComparisonColumn,
         artifact_id_b: str,
         column_b: ComparisonColumn,
-        mode: Literal["descriptive", "inferential"] = "descriptive",
+        mode: PairedMode = "descriptive",
         reps: StrictInt = 1000,
         seed: StrictInt = 20261127,
         block_size: StrictInt | None = None,
         confidence: StrictFloat = 0.95,
-        save_artifact: StrictBool = False,
+        save_artifact: PublishPairedFiles = False,
     ) -> PairedComparisonResponse | ErrorResponse:
+        """Compare saved signal means (A minus B) on shared UTC observations."""
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (
             PairedComparisonError,

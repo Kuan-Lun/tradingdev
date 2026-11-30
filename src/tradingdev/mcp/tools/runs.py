@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from mcp_types import ToolAnnotations
-from pydantic import StrictBool, StrictFloat, StrictInt  # noqa: TC002
+from pydantic import StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.performance import PerformanceArtifactError
 from tradingdev.app.contracts.common import (
@@ -37,7 +37,11 @@ from tradingdev.app.contracts.statistics import (
     StatisticsQueryError,
 )
 from tradingdev.app.paired_comparison_service import PairedComparisonService
-from tradingdev.mcp.tools.paired_guidance import SAVED_SERIES_DESCRIPTION
+from tradingdev.mcp.tools.paired_guidance import (
+    SAVED_SERIES_DESCRIPTION,
+    PairedMode,
+    PublishPairedFiles,
+)
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -236,12 +240,12 @@ def register(
     def compare_saved_series(
         a: SeriesSelection,
         b: SeriesSelection,
-        mode: Literal["descriptive", "inferential"] = "descriptive",
+        mode: PairedMode = "descriptive",
         reps: StrictInt = 1000,
         seed: StrictInt = 20261127,
         block_size: StrictInt | None = None,
         confidence: StrictFloat = 0.95,
-        save_artifact: StrictBool = False,
+        save_artifact: PublishPairedFiles = False,
     ) -> PairedComparisonResponse | ErrorResponse:
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 

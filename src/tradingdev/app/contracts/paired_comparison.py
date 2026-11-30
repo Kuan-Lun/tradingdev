@@ -8,13 +8,27 @@ from pydantic import ConfigDict, Field, JsonValue, model_validator
 
 from tradingdev.app.contracts.common import ContractModel
 
-type ComparisonColumn = Literal["realized_return", "pearson_ic", "spearman_ic"]
+type ComparisonColumn = Annotated[
+    Literal["realized_return", "pearson_ic", "spearman_ic"],
+    Field(
+        description=(
+            "Known IDs or get_evaluation_series_page. Match column/settings except "
+            "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
+            "forward market return. Standard fold forward_return: page/export only. "
+            "Each signal needs regular UTC spacing and a string producer tag. "
+            "Empty/'unknown' blocks inference; caller_array can qualify."
+        )
+    ),
+]
 type ComparisonMode = Literal["descriptive", "inferential"]
 
 
 class SeriesSelection(ContractModel):
-    """Required IDs must be nonempty. Unknown keys fail. Other kinds' fields
-    must validate but do not select sources.
+    """Required (readable, nonempty IDs):
+    run: run_id (signal mode)
+    signal: artifact_id + column
+    benchmark: run_id + benchmark_mode (+ price_artifact_id for zero_cost).
+    Unused fields must validate.
     """
 
     kind: Literal["run", "signal", "benchmark"]
@@ -71,8 +85,18 @@ class SourceIdentity(ContractModel):
             "not the performance_json digest. 'unavailable' is a placeholder."
         )
     )
-    run_id: str | None = None
-    scope: str | None = None
+    run_id: str | None = Field(
+        default=None,
+        description="Loaded zero_cost identities omit the run ID; retain the selector.",
+    )
+    scope: str | None = Field(
+        default=None,
+        description=(
+            "Resolved run/product scope. When using history or analyze_run_statistics, "
+            "omit scope or pass null for the default. find_runs lists folds; "
+            "test_summary has no observation series."
+        ),
+    )
     manifest_hash: str | None = None
     dataset_id: str | None = None
     dataset_hash: str | None = None
@@ -80,10 +104,30 @@ class SourceIdentity(ContractModel):
     artifact_id: str | None = None
     column: ComparisonColumn | None = None
     mode: str | None = None
-    frequency: str | None = None
+    frequency: str | None = Field(
+        default=None,
+        description=(
+            "Runs and product benchmarks use their frozen frequency. Signals must "
+            "show regular spacing across each source's original UTC timestamps. "
+            "Zero-cost inputs can be intraday; daily returns carry UTC-midnight labels."
+        ),
+    )
     capital_basis: str | None = None
-    cost_basis: str | None = None
-    producer_source: str | None = None
+    cost_basis: str | None = Field(
+        default=None,
+        description=(
+            "Run returns include saved execution costs. get_run_equity reads saved "
+            "returns. Only pairing derives an absent whole return series from that "
+            "side's equity and positive starting capital; null entries remain gaps. "
+            "Run and product fees, instruments and spans may differ; volume products "
+            "can qualify. Inspect performance_json via list_artifacts (run_id and "
+            "artifact_type) and get_artifact when available."
+        ),
+    )
+    producer_source: str | None = Field(
+        default=None,
+        description="A saved signal producer tag declares, but does not prove, origin.",
+    )
     signal_fingerprint: str | None = None
     training_dataset_id: str | None = None
     training_status: str | None = None
@@ -171,6 +215,21 @@ class ComparisonResult(ContractModel):
 
 
 class ComparisonArtifact(ContractModel):
+    """One workspace file, identified by its own artifact_id and published sha256.
+
+    No signed URL. For each file, resolve the path with get_artifact or contact the
+    workspace operator. Hash all original bytes locally or call get_artifact with
+    include_content=true and expected_sha256 from publication; limit=1 checks the
+    whole original. To make a copy, start at offset 0 with the same expected_sha256
+    on every page, follow content_page.next_offset to null and join unchanged.
+    Hash the saved UTF-8 bytes before sharing. Link each verified, reader-accessible
+    original or copy. Identify which file and lookup, verification, save or share
+    step failed, including when neither can be delivered. For lost IDs, list each
+    artifact_type (paired_comparison, paired_comparison_html) without run_id. Check
+    each registered hash and requested source order/settings, and compare both full
+    results and audits; matching contents do not identify a publication call.
+    """
+
     artifact_id: str
     sha256: str
     media_type: Literal["text/markdown", "text/html"]
