@@ -247,27 +247,26 @@ def register(
         confidence: float = 0.95,
         save_artifact: bool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Mean A minus B at shared UTC times. No fill or reruns.
+        """Mean A minus B at shared UTC times; no fill/rerun.
 
-        Run: scalar signal backtest. Benchmark: benchmark_mode=product or zero_cost.
-        Run/product: run_id, optional scope; match init_cash, periods_per_year,
-        risk_free_rate. Instruments/fees may differ. zero_cost: run_id, ignore scope.
-        price_artifact_id: ID from list_artifacts(artifact_type="raw_price_series").
-        SHA-verified JSON: increasing unique timestamps,
-        finite positive closes, source label. Whole file at UTC midnights; only
-        pairs with run/zero_cost. No cache import. Signals: compare_signal_series.
-        Need known equal frequency, >=20 finite pairs. Paired returns can span
-        unequal intervals. Descriptive p cannot show significance.
-        Inference: complete UTC day/hour grid, valid after warm-up, producer
-        tags (signal tags may be caller-supplied). verified_out_of_sample: two test runs
-        with research evidence; test-period reuse unknown.
-        reps 100..10000, seed >=0, block_size >=1 or auto, 0<confidence<1.
-        Unavailable: reason/next_step. Invalid schema: tool error.
-        Bad options/publication failure: success=false.
-        If available, save pairs on request. Markdown and offline HTML; date
-        filter, sort, export all in HTML. get_artifact: verified copies, no signed URL.
-        Recover via list_artifacts by type paired_comparison
-        or paired_comparison_html, no run_id. Read qualification/limitations.
+        Run: signal backtest. benchmark_mode: product or zero_cost.
+        Run/product: run_id, optional scope. find_runs lists walk-forward folds;
+        test_summary has no rows. Match init_cash, periods_per_year, risk_free_rate.
+        Fees/instruments may differ. zero_cost: readable run_id, scope ignored.
+        price_artifact_id: list_artifacts(artifact_type="raw_price_series").
+        Verified JSON: unique increasing date strings (all aware or all naive),
+        finite positive closes, source label. UTC-midnight daily returns; pair with
+        run/zero_cost only. No cache import. Signal: artifact_id and column;
+        see compare_signal_series. Equal known frequency, >=20 finite pairs.
+        Return spans may differ. Descriptive p cannot establish significance.
+        Inference: complete UTC day/hour grid, valid after warm-up, producer tags
+        (may be caller-supplied). verified_out_of_sample: both run scopes tagged test
+        with saved research evidence; reuse unknown. reps 100..10000, seed>=0,
+        block_size >=1 (omit/null: auto), 0<confidence<1. Unavailable: reason/next_step.
+        Bad schema: tool error. Invalid options/publication: success=false.
+        If available, save on request: Markdown + offline HTML (filter/sort/export all).
+        get_artifact: verified copy, no signed URL. list_artifacts types:
+        paired_comparison, paired_comparison_html. Omit run_id. Read limits.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 

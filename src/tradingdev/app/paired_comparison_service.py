@@ -4,8 +4,9 @@ One call freezes both source snapshots, verifies their identities, aligns them
 on their exact shared UTC timestamps, and hands the paired values to the pure
 stationary-bootstrap function in ``domain.statistics.comparison``. The service
 never runs a strategy, trains a model, downloads data, reads a local pickle,
-or rebuilds an old series from a later model. Derived Markdown is immutable
-and content-addressed; source artifacts are not modified.
+or rebuilds an old series from a later model. Markdown and self-contained HTML
+have separate content hashes. See docs/paired_comparison.md for delivery and
+recovery if publication stops before both files are registered.
 """
 
 from __future__ import annotations
@@ -112,6 +113,9 @@ _NEXT = {
     "cadence_gap_unsupported": (
         "Use a complete exact UTC daily or hourly pair for inference; a "
         "gap-aware resampler is not part of this first version."
+    ),
+    "scope_has_no_observations": (
+        "Use find_runs to select an original walk-forward fold such as fold/0/test."
     ),
     "source_qualification_unknown": (
         "Use saved sources with an explicit producer and evaluation identity."

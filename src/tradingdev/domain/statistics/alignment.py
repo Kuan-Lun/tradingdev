@@ -4,7 +4,9 @@ This module prepares paired inputs; it does not resample, impute, or invent
 observations. Both series keep their original UTC coordinates. A value that
 is missing (NaN/inf) stays at its coordinate and is classified as warm-up
 when it precedes that series' first valid observation, or as an interior gap
-otherwise. Only coordinates valid on both sides become a pair.
+otherwise. An entirely nonfinite side is marked empty_series at shared
+timestamps. One-sided timestamps identify the missing side. Only coordinates
+valid on both sides become a pair.
 
 The first version supports exact UTC daily and hourly calendars. Any other
 declared cadence is reported as unsupported; callers must not compress an

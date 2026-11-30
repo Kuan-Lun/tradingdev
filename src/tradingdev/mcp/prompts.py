@@ -103,12 +103,12 @@ Strategy development workflow
      candidates (discover with rank_candidates and a signal metric).
    - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
      candidates and their reasons. Never infer zero returns.
-   - For saved-series comparisons, deliver the pair's own requested artifacts.
-     Steps 8 and 9 require separate report or research-note requests in this case.
+   - For saved pairs use compare_saved_series or compare_signal_series. Deliver
+     requested files via get_artifact. Steps 8–9 require separate requests.
 
 8. Deliver the result report.
-   - Performance/risk interpretation includes an offline HTML report by default;
-     only an explicit summary/metrics-only or no-report request opts out.
+   - Except for saved pairs, performance/risk interpretation includes offline HTML
+     unless the user asks for metrics/summary only or no report.
      Read get_report_sections. After inspection, call generate_report; omit sections
      for the standard report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
@@ -130,17 +130,16 @@ Strategy development workflow
      details. Use complete run IDs, or comparison_job_id for the whole comparison;
      never abbreviate. Interpret every candidate using readable parameter names;
      internal candidate labels/IDs stay in HTML. A metrics table, ID, tool result,
-     intermediate link or delegated answer alone is not delivery: the orchestrator
-     must include the link and guide in its own final answer. Do not claim omitted
-     sections are included.
+     intermediate link or delegated answer alone is insufficient. Include the link
+     and guide in your final answer; identify only included sections.
      Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
      otherwise deliver a verified host copy or a user-accessible local path.
      Explain link expiry; refresh links without rerunning research.
 
 9. Preserve research.
    - When asked to save/share research, use save_research_note at stage boundaries.
-     Summarize needs, decisions, observations, limits and next steps in the user's
-     language with report artifact IDs.
+     In the user's language record needs, decisions, findings, limits, next steps
+     and report IDs. Cite any saved paired files by ID; deliver them separately.
      Append later requirement changes as pending, without rewriting executed facts.
      Notes are editable client summaries, not transcripts or execution evidence.
    - Discover/read with get_research_notes before replacing a note; retain relevant
