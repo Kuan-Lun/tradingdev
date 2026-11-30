@@ -42,13 +42,13 @@ run 可與 run 或產品基準比較，產品基準也可互比。這些組合�
 
 同一呼叫重用相同價格 ID 的核驗結果。價格 ID 可以重新登錄，需保留多個版本時應保存各自的檔案與 ID。要查當時的來源標籤與完整價格期間，以該側 `artifact_id` 呼叫 `get_artifact(include_content=true, expected_sha256=該側 source_hash)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)從第 0 個字元讀完並查看 `source`、`timestamps`。`alignment.common_period` 只涵蓋兩側交集。若目前登錄的檔案已變更，須向管理者取得雜湊相符的原始副本；取不到時應說明無法核驗。
 
-**訊號定義。** 兩側可選不同候選模型、方法或參數，必須選同一欄位，且除頂層 `candidate` 外的完整保存評估設定相同。比較明確要求整數 `horizon`（至少 1）與 `window`（至少 2）。其他設定如 `ic_methods` 的有無與 JSON 值也須相同；雙方未保存的內容無法藉此核實。比較不重算 IC，也不以現時的模型、資料集或排行榜驗證宣告。要比較訊號預測能力，請選同一種 IC。`realized_return` 是按決策時間配對的標的前瞻報酬，不含訊號交易成本。公開評估中，同資料集相同觀察列的候選使用相同標的報酬。設定相符也可能跨標的、資料集或實際持有區間；要核對逐點列未保存的標籤起訖，須查原始評估設計。
+**訊號定義。** 兩側可選不同候選模型、方法或參數，必須選同一欄位，且除頂層 `candidate` 外的完整保存評估設定相同。比較明確要求整數 `horizon`（至少 1）與 `window`（至少 2）。其他設定如 `ic_methods` 的有無及鍵排序後的 JSON 表示也須相同（數字 `1` 與 `1.0` 可造成不相容）；雙方未保存的內容無法藉此核實。比較不重算 IC，也不以現時的模型、資料集或排行榜驗證宣告。要比較訊號預測能力，請選同一種 IC。`realized_return` 是按決策時間配對的標的前瞻報酬，不含訊號交易成本。公開評估中，同資料集相同觀察列的候選使用相同標的報酬。設定相符也可能跨標的、資料集或實際持有區間；要核對逐點列未保存的標籤起訖，須查原始評估設計。
 
 每側獨立載入並核驗整份逐點資料；分頁及匯出上限不限制比較讀取，未初始化的儲存區可能需要建立目錄。請保留訊號 artifact ID 與選定欄位。其 `source_hash` 是保存的 Parquet 位元組雜湊，artifact ID 另外綁定 manifest（含資料集、候選與訓練宣告）。只有內容雜湊無法驗證生產者或訓練宣告。缺欄或未存為整數／浮點型別回報 `series_unavailable`，可載入的數值欄若沒有共同有限值則由對齊階段回報。
 
 標準 fold 預測可分頁或匯出，保存的 `forward_return` 不是可選欄位，分折設定也沒有配對所需的 `horizon`、`window`。自訂 fold bundle 若有合格欄位及設定，`fold_range` 只取首列，`alignment.common_period` 只給出交集首末時間。核對期間內實際納入的座標須查配對分析檔的逐筆明細。配對核驗與 MCP 逐列讀取的型別條件各有用途，通過其中一項不保證另一項成功。序列探索、核驗及保留方式見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。
 
-**頻率。** 兩種模式都要求已核實且相同的頻率。run 與產品基準只看所選 scope 的保存設定，缺少時不從 manifest 或時間戳推測。固定長度的等價表示如 `1d` 與 `24h` 相符；月頻須有相同倍數與月曆慣例，`MS` 與 `01MS` 相符，與 `ME` 不符。解析入口為 [bar_duration_ns 與 calendar_month_frequency](../src/tradingdev/domain/performance/sampling.py)。零成本價格使用日頻，訊號依保存列順序的 UTC 時間戳推斷規則間隔；後續對齊排序不會補救亂序或不規則的訊號。15 與 30 分鐘回報 `frequency_mismatch`。無法核實頻率時回報 `frequency_unknown`，包括訊號少於兩個時間戳；須改選可核實且相同的頻率才可重試。已知頻率的 run 或基準即使只有一筆，仍依交集及有效筆數判定。
+**頻率。** 兩種模式都要求已核實且相同的頻率。run 與產品基準只看所選 scope 的保存設定，缺少時不從 manifest 或時間戳推測。固定長度的等價表示如 `1d` 與 `24h` 相符；月頻須有相同倍數與單位代號。`MS` 與 `01MS` 相符，`M` 與 `ME` 不符。解析入口為 [bar_duration_ns 與 calendar_month_frequency](../src/tradingdev/domain/performance/sampling.py)。零成本價格使用日頻，訊號依保存列順序的 UTC 時間戳推斷規則間隔；後續對齊排序不會補救亂序或不規則的訊號。15 與 30 分鐘回報 `frequency_mismatch`。無法核實頻率時回報 `frequency_unknown`，包括訊號少於兩個時間戳；須改選可核實且相同的頻率才可重試。已知頻率的 run 或基準即使只有一筆，仍依交集及有效筆數判定。
 
 ## 對齊、推論與統計量
 

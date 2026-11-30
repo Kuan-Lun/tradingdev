@@ -148,7 +148,7 @@ the selected runs/scopes or ML candidates and explain the selected views.
 introduction. To recover an existing report, use its returned `manifest_artifact_id`
 (or the `research_report_manifest` registration for that report) with
 [`get_artifact` text paging](run_artifacts.md#reading-artifact-text). Read the
-whole manifest, passing its registered `expected_sha256` on every page. Confirm the requested `report_id` and read its saved scopes, sections and navigation. Verify the HTML bytes against the manifest’s separate `html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
+whole manifest from offset zero. Use the registration’s `sha256` as the `expected_sha256` argument on every page. Confirm the requested `report_id` and read its saved scopes, sections and navigation. Verify the HTML bytes against the manifest’s separate `html_sha256`. Include the report’s `navigation_instructions` with the final link. It does not advertise unselected detail sections or
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.

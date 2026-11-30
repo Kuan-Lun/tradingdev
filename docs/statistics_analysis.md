@@ -3,7 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢回覆欄位與各區塊的用途；
+MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢回覆結構與區塊用途。區塊可用時，`summary.result` 與 `breakeven.result` 是 JSON 物件，schema 只解釋部分指標。不可用的區塊回傳 `result=null`；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
 已知 run ID 時可用 `tradingdev-statistics --workspace 路徑 --run-id ID`，按需加 `--scope` 或 `--save-artifact`。CLI 將 JSON 寫到標準輸出；服務回覆 `success=false` 時結束碼為 1。
 
@@ -56,7 +56,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。其中 `unavailable.source` 識別查詢要求（空字串 scope 與省略不同）。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。scope 不存在時改選回傳的範圍，清單為空時改選有觀察資料的 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
+無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。精確的查詢身分見頂層 `run_id` 與 `scope`。`unavailable.source` 供錯誤診斷，省略 scope 與選擇名稱 `default` 會顯示同一個標籤。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。只有 CLI 時請確認 `--workspace`，並向工作區管理者取得保存的 run ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。scope 不存在時改選回傳的範圍，清單為空時改選有觀察資料的 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，
