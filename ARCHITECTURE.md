@@ -353,9 +353,9 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | `domain/performance/artifacts.py`、`adapters/storage/performance.py` | 具型別的結果範圍、定義快照與觀察值保存／核驗 |
 | `domain/benchmark.py`、`app/benchmark_service.py` | 資產類別對應的固定基準、買進持有計算與基準行情取得；報告只讀已保存基準 |
 | `domain/statistics/plateau.py` | `trials_from_metrics` 將全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；獨立計算，不讀取 jobs／runs。`app/plateau_sources.py` 從完整保存集合核驗來源，`app/plateau_service.py` 共用計算與固定 artifact，MCP 提供分析及續讀；來源、缺值、容量與交付見[參數平臺契約](docs/parameter_plateau.md) |
-| `domain/statistics/comparison.py` | `difference_interval_outcome` 接收已對齊的兩組觀察值，配對比較服務指定平均值作為統計量，以 stationary bootstrap 估計 A 減 B 的區間。Python 呼叫端可另選統計量，也可透過 `interval_table_outcome` 取得個別區間。回傳、數值邊界與解讀限制見[統計比較模組](src/tradingdev/domain/statistics/comparison.py)。 |
-| `domain/statistics/benchmark.py` | 明選零成本基準且有已核驗原始價格時，配對比較服務呼叫 `buy_and_hold_returns` 產生日報酬。MCP 的產品基準讀取當次 run 保存的含成本基準。策略迴歸比較 `compare_to_benchmark` 另由 [Python 研究模組](src/tradingdev/domain/statistics/benchmark.py)提供。 |
-| `domain/statistics/alignment.py` | 保留兩側原始 UTC 座標，區分前段 warm-up 與中途缺值，產生共同有效遮罩與排除明細；描述性對齊接受任意精確 UTC 時間戳；只對宣告的日頻／小時頻稽核日曆，格點不完整仍保留該 cadence 並回報 `cadence_complete=false`，其他頻率的日曆標為 `unsupported`。服務另核對兩側頻率並決定描述與推論資格 |
+| `domain/statistics/comparison.py` | 配對服務將共同有效觀察送入 `difference_interval_outcome` 估計兩個平均值的差。Python 的 `align_returns` 依索引取交集；`difference_interval`、`difference_interval_outcome` 比較自選統計量，`interval_table`、`interval_table_outcome` 提供個別區間。回傳與解讀見[模組及函式 docstring](src/tradingdev/domain/statistics/comparison.py)。 |
+| `domain/statistics/benchmark.py` | 明選零成本基準時，配對服務呼叫 `buy_and_hold_returns` 從已核驗的原始價格產生日報酬。產品基準使用 run 保存的含成本基準。Python 研究另可使用 `compare_to_benchmark` 與 `BenchmarkComparison`；定義見[模組及函式 docstring](src/tradingdev/domain/statistics/benchmark.py)。 |
+| `domain/statistics/alignment.py` | `align_masked_pair` 依 UTC 時間戳對齊、標記有效配對與排除原因，並稽核支援的日曆格點。服務使用這些觀察及稽核判定[比較資格](docs/paired_comparison.md#對齊推論與統計量)。 |
 | `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式。結果可用且使用者要求保存時，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
 | `adapters/reporting/paired.py` | 將配對分析與同次計算的有效觀察呈現為自含 HTML，在瀏覽器中依日期篩選、排序與匯出逐筆值。 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |

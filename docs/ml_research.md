@@ -783,7 +783,8 @@ substitute the evaluation dataset for a missing training one.
 #### Saved pointwise evaluation series
 
 Use `compare_signal_series` with two saved evaluation artifact IDs to compare the
-same IC or forward-return column under matching evaluation settings. See the
+same IC or forward-return column under matching evaluation settings. Each selector
+loads and verifies its own bundle. See the
 [paired comparison contract](paired_comparison.md) for eligibility and audit delivery.
 
 A recorded evaluation also publishes a separate versioned artifact under
@@ -870,18 +871,19 @@ coordinates; chronological ordering is not imposed on fold rows. A failed
 publication leaves the previous artifact readable and attempts to remove its
 staging directory in `finally`; if that removal fails, the staging directory can
 remain for operator cleanup and never becomes a published artifact.
-`protect_evaluation_series` marks artifacts cited by saved reports; that marker
+The Python `MLService.protect_evaluation_series` method marks evaluation artifacts for retention; that marker
 is permanent through the documented API: neither the store nor `MLService`
 provides a removal operation, and pruning skips an artifact once the marker is
 visible. `protect()` takes the same lock as pruning and checks that the artifact
 still exists and verifies before writing the marker; a missing or corrupt
-artifact fails instead of reporting a false success. Report generation protects
+artifact fails instead of reporting a false success. Standard report generation (`generate_report`) protects
 the series IDs it cites before publication, and successful fold validation
 protects its fold series at publication. Report publication is not transactional
 with those markers: if a later artifact check or publication step fails, the
 markers already written remain even though no report was published, and default
 cleanup keeps those artifacts. A retry may protect additional cited artifacts.
-With the default cleanup call, `cleanup_evaluation_series`
+Publishing a paired analysis does not mark either original series for retention.
+With the default Python cleanup call, `MLService.cleanup_evaluation_series`
 removes only artifacts that are neither leaderboard-referenced nor protected.
 Passing an explicit `protected` set replaces the leaderboard-derived references,
 so callers must include every unmarked ID they want retained. Permanent protection

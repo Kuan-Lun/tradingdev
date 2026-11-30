@@ -514,6 +514,8 @@ at 16384 UTF-8 bytes, including backend ID/version/timestamps; condense long not
 References are registered `research_report_html` or `execution_confirmation`
 artifact IDs, verified on export. A note may be saved before reports exist, but
 unknown, missing, changed or unsupported referenced artifacts prevent export.
+A notebook may cite a paired analysis ID in its prose. Adding either paired file
+to `artifact_ids` prevents ZIP export; share those [analysis files](paired_comparison.md#可離線的成果) separately.
 
 `research_notes` in SQLite stores current note ID, version, title, update time and
 JSON document. This additive table does not change existing runs. Export storage:
