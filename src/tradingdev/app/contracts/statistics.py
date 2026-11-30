@@ -245,8 +245,8 @@ class StatisticsAnalysisResponse(ContractModel):
             "total_pnl. closed_trades are executed closed records; marked_trades "
             "include open positions at saved marks without invented exit costs. "
             "return_information_ratio uses daily returns without a risk-free "
-            "deduction. unavailable maps metric names to reason codes; null means "
-            "unavailable."
+            "deduction. It scales their mean / sample standard deviation by "
+            "sqrt(periods_per_year). unavailable maps null metrics to reason codes."
         )
     )
     breakeven: StatisticsOutcome[dict[str, JsonValue]] = Field(
