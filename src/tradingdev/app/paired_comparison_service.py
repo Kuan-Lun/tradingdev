@@ -892,8 +892,22 @@ class PairedComparisonService:
         # registry conflict cannot leave a half-published pair.
         markdown_text = _render_markdown(body)
         html_text = render_paired_comparison_html(body)
-        self._check_publication_target(markdown_text, "paired-comparison", ".md")
-        self._check_publication_target(html_text, "paired-comparison-html", ".html")
+        self._check_publication_target(
+            markdown_text,
+            "paired-comparison",
+            ".md",
+            ARTIFACT_TYPE,
+            "text/markdown",
+            payload,
+        )
+        self._check_publication_target(
+            html_text,
+            "paired-comparison-html",
+            ".html",
+            HTML_ARTIFACT_TYPE,
+            "text/html",
+            payload,
+        )
         markdown = self._publish_text(
             body,
             document=markdown_text,
@@ -915,7 +929,13 @@ class PairedComparisonService:
         return markdown, html
 
     def _check_publication_target(
-        self, document: str, prefix: str, suffix: str
+        self,
+        document: str,
+        prefix: str,
+        suffix: str,
+        artifact_type: str,
+        media_type: str,
+        payload: dict[str, Any],
     ) -> None:
         content = document.encode("utf-8")
         digest = hashlib.sha256(content).hexdigest()
@@ -927,7 +947,11 @@ class PairedComparisonService:
             raise ValueError("existing comparison artifact differs")
         existing = self._store.get_artifact(artifact_id)
         if existing is not None and (
-            existing.get("path") != str(path) or existing.get("sha256") != digest
+            existing["run_id"] is not None
+            or existing["artifact_type"] != artifact_type
+            or existing["path"] != str(path)
+            or existing["sha256"] != digest
+            or existing["metadata"] != _publication_metadata(payload, media_type)
         ):
             raise ValueError("registered comparison artifact identity differs")
 
@@ -972,30 +996,30 @@ class PairedComparisonService:
             finally:
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)
-        existing = self._store.get_artifact(artifact_id)
-        if existing is not None and (
-            existing.get("path") != str(path) or existing.get("sha256") != digest
-        ):
-            raise ValueError("registered comparison artifact identity differs")
         self._store.create_artifact(
             artifact_id=artifact_id,
             run_id=None,
             artifact_type=artifact_type,
             path=path,
             sha256=digest,
-            metadata={
-                "algorithm_version": ALGORITHM_VERSION,
-                "mode": payload["mode"],
-                "claim_scope": payload["claim_scope"],
-                "status": payload["status"],
-                "media_type": media_type,
-            },
+            require_match=True,
+            metadata=_publication_metadata(payload, media_type),
         )
         return {
             "artifact_id": artifact_id,
             "sha256": digest,
             "media_type": media_type,
         }
+
+
+def _publication_metadata(payload: dict[str, Any], media_type: str) -> dict[str, Any]:
+    return {
+        "algorithm_version": ALGORITHM_VERSION,
+        "mode": payload["mode"],
+        "claim_scope": payload["claim_scope"],
+        "status": payload["status"],
+        "media_type": media_type,
+    }
 
 
 def _declared_cadence(frequency: JsonValue | None) -> str:

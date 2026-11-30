@@ -640,8 +640,9 @@ def test_registry_failure_is_a_publication_error(
     assert [row["artifact_type"] for row in records] == ["paired_comparison"]
 
 
+@pytest.mark.parametrize("same_digest", [False, True])
 def test_artifact_conflict_paths(
-    service: PairedComparisonService, tmp_path: Path
+    service: PairedComparisonService, same_digest: bool
 ) -> None:
     from tradingdev.adapters.storage.filesystem import sha256_text
 
@@ -677,11 +678,81 @@ def test_artifact_conflict_paths(
         run_id=None,
         artifact_type=HTML_ARTIFACT_TYPE,
         path=service._workspace.root / "paired_comparisons" / f"{digest[:16]}.md",
-        sha256="0" * 64,
-        metadata={},
+        sha256=digest if same_digest else "0" * 64,
+        metadata={"owner": "existing registration"},
     )
+    previous = service._store.get_artifact(first["artifact_id"])
     with pytest.raises(ValueError, match="registered"):
         service._publish_text({}, **kwargs)
+    assert service._store.get_artifact(first["artifact_id"]) == previous
+
+
+def test_existing_html_registration_conflict_prevents_both_publications(
+    service: PairedComparisonService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "_load", lambda *_: _loaded())
+    published = service.compare(_SELECTION, _SELECTION, save_artifact=True)
+    markdown_id = published["artifact"]["artifact_id"]
+    html_id = published["html_artifact"]["artifact_id"]
+    store = service._store
+    html = store.get_artifact(html_id)
+    assert html is not None
+    for record in store.list_artifacts():
+        Path(record["path"]).unlink()
+    with store.connection() as conn:
+        conn.execute("delete from artifacts where artifact_id = ?", (markdown_id,))
+    store.create_artifact(
+        artifact_id=html_id,
+        run_id=None,
+        artifact_type=HTML_ARTIFACT_TYPE,
+        path=Path(html["path"]),
+        sha256=html["sha256"],
+        metadata={"owner": "another publisher"},
+    )
+    original = store.list_artifacts()
+    with pytest.raises(PairedComparisonError) as failure:
+        service.compare(_SELECTION, _SELECTION, save_artifact=True)
+    assert failure.value.code == "artifact_publication_failed"
+    assert store.list_artifacts() == original
+    assert list((service._workspace.root / "paired_comparisons").iterdir()) == []
+
+
+def test_concurrent_publications_preserve_the_winning_registration(
+    service: PairedComparisonService,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    ready = Barrier(2)
+
+    def publish(claim: str) -> dict[str, Any]:
+        ready.wait(timeout=10)
+        return service._publish_text(
+            {},
+            document="shared document",
+            prefix="paired-comparison",
+            suffix=".md",
+            artifact_type=ARTIFACT_TYPE,
+            media_type="text/markdown",
+            payload={
+                "mode": "descriptive",
+                "claim_scope": claim,
+                "status": "available",
+            },
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        publishers = {claim: pool.submit(publish, claim) for claim in ("one", "two")}
+    winners = [
+        claim for claim, result in publishers.items() if result.exception() is None
+    ]
+    assert len(winners) == 1
+    winner = winners[0]
+    (loser,) = (result for claim, result in publishers.items() if claim != winner)
+    with pytest.raises(ValueError, match="registered"):
+        loser.result()
+    registered = service._store.get_artifact(publishers[winner].result()["artifact_id"])
+    assert registered is not None and registered["metadata"]["claim_scope"] == winner
 
 
 def test_contract_status_and_source_count_branches() -> None:
