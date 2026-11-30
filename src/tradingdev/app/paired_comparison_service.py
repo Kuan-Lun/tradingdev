@@ -153,6 +153,9 @@ class _LoadFailure:
     detail: str
 
 
+type _PriceSnapshots = dict[str | None, _LoadedSource | _LoadFailure]
+
+
 class PairedComparisonError(ValueError):
     """An operation failed because of invalid options or incomplete publication."""
 
@@ -217,18 +220,16 @@ class PairedComparisonService:
             raise PairedComparisonError(
                 "invalid_comparison_request", "confidence must be between 0 and 1"
             )
-
         if not isinstance(save_artifact, bool):
             raise PairedComparisonError(
                 "invalid_comparison_request", "save_artifact must be a boolean"
             )
 
-        # Both selections are resolved from immutable snapshots held within
-        # this call. Two scopes of one run share one load, so no query can
-        # observe a different generation halfway through the analysis.
-        snapshots: dict[str, LoadedHistoryRun] = {}
-        left_loaded = self._load(left, snapshots)
-        right_loaded = self._load(right, snapshots)
+        # Resolve repeated run and price IDs against the same version in this call.
+        run_snapshots: dict[str, LoadedHistoryRun] = {}
+        price_snapshots: _PriceSnapshots = {}
+        left_loaded = self._load(left, run_snapshots, price_snapshots)
+        right_loaded = self._load(right, run_snapshots, price_snapshots)
         if isinstance(left_loaded, _LoadFailure):
             return self._unavailable_payload(
                 left_loaded,
@@ -448,12 +449,13 @@ class PairedComparisonService:
         self,
         selection: SeriesSelection,
         snapshots: dict[str, LoadedHistoryRun],
+        price_snapshots: _PriceSnapshots,
     ) -> _LoadedSource | _LoadFailure:
         try:
             if selection.kind == "run":
                 return self._run_source(selection, snapshots)
             if selection.kind == "benchmark":
-                return self._benchmark_source(selection, snapshots)
+                return self._benchmark_source(selection, snapshots, price_snapshots)
             return self._signal_source(selection)
         except HistoryReadError as exc:
             return _LoadFailure(exc.code, str(exc))
@@ -507,13 +509,19 @@ class PairedComparisonService:
         )
 
     def _benchmark_source(
-        self, selection: SeriesSelection, snapshots: dict[str, LoadedHistoryRun]
+        self,
+        selection: SeriesSelection,
+        snapshots: dict[str, LoadedHistoryRun],
+        price_snapshots: _PriceSnapshots,
     ) -> _LoadedSource | _LoadFailure:
         assert selection.run_id is not None
         loaded = self._run_snapshot(selection.run_id, snapshots)
-        scope_id = selection.scope or loaded.performance.default_scope
         if selection.benchmark_mode == "zero_cost":
-            return self._zero_cost_source(selection)
+            artifact_id = selection.price_artifact_id
+            if artifact_id not in price_snapshots:
+                price_snapshots[artifact_id] = self._zero_cost_source(selection)
+            return price_snapshots[artifact_id]
+        scope_id = selection.scope or loaded.performance.default_scope
         scope = self._history.select_scope(loaded, scope_id)
         benchmark = loaded.performance.benchmarks.get(scope_id)
         if benchmark is None or benchmark.status != "available":

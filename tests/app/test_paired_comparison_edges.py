@@ -239,7 +239,7 @@ def test_signal_settings_must_match(
     monkeypatch.setattr(
         service,
         "_load",
-        lambda selection, _: first if selection.artifact_id == "a" else second,
+        lambda selection, *_: first if selection.artifact_id == "a" else second,
     )
     payload = service.compare(
         {"kind": "signal", "artifact_id": "a", "column": "pearson_ic"},
@@ -260,7 +260,7 @@ def test_zero_cost_signal_settings_must_match(
     monkeypatch.setattr(
         service,
         "_load",
-        lambda selection, _: first if selection.artifact_id == "a" else second,
+        lambda selection, *_: first if selection.artifact_id == "a" else second,
     )
     payload = service.compare(
         {"kind": "signal", "artifact_id": "a", "column": "realized_return"},
@@ -896,7 +896,7 @@ def test_benchmark_source_degenerate_snapshots(
             )
         )
         monkeypatch.setattr(service, "_run_snapshot", lambda *_: loaded)
-        return service._benchmark_source(selection, {})
+        return service._benchmark_source(selection, {}, {})
 
     absent = BenchmarkScope(status="unavailable", reason="no_baseline")
     assert _reason(with_benchmark(absent)) == "no_baseline"

@@ -947,6 +947,70 @@ def test_zero_cost_benchmark_checks_registered_price_inputs(
     assert payload["alignment"]["valid_observations"] >= 20
 
 
+def test_price_registration_is_frozen_per_comparison_after_run_validation(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, store, comparison = service
+    for run_id in ("run-a", "run-b"):
+        _publish_run(workspace, store, run_id)
+
+    def register(filename: str, closes: list[int], artifact_id: str = "prices") -> str:
+        data = json.dumps(
+            {"timestamps": _timestamps(30), "closes": closes, "source": "fixture"}
+        ).encode()
+        path = workspace.root / filename
+        path.write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+        store.create_artifact(
+            artifact_id=artifact_id,
+            run_id=None,
+            artifact_type=RAW_PRICE_ARTIFACT_TYPE,
+            path=path,
+            sha256=digest,
+        )
+        return digest
+
+    first_hash = register("original.json", [100] * 30)
+    get_artifact = store.get_artifact
+
+    def replace_after_lookup(artifact_id: str) -> dict[str, Any] | None:
+        record = get_artifact(artifact_id)
+        if artifact_id == "prices" and record and record["sha256"] == first_hash:
+            register("replacement.json", list(range(100, 130)))
+        return record
+
+    left = {
+        "kind": "benchmark",
+        "benchmark_mode": "zero_cost",
+        "price_artifact_id": "prices",
+        "run_id": "run-a",
+    }
+    right = {**left, "run_id": "run-b"}
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "get_artifact", replace_after_lookup)
+        first = comparison.compare(left, right)
+    assert first["status"] == "available"
+    assert [s["source_hash"] for s in first["sources"]] == [first_hash, first_hash]
+    assert first["result"]["estimate"] == 0.0
+
+    record = get_artifact("prices")
+    assert record is not None and record["sha256"] != first_hash
+    second = comparison.compare(left, right)
+    assert [s["source_hash"] for s in second["sources"]] == [record["sha256"]] * 2
+    assert second["result"]["estimate_a"] > first["result"]["estimate_a"]
+
+    other_hash = register("other.json", [200] * 30, "other-prices")
+    different = comparison.compare(left, {**right, "price_artifact_id": "other-prices"})
+    assert [s["source_hash"] for s in different["sources"]] == [
+        record["sha256"],
+        other_hash,
+    ]
+
+    missing_run = comparison.compare(left, {**right, "run_id": "absent"})
+    assert missing_run["unavailable"]["reason"] == "run_not_found"
+
+
 def test_missing_product_benchmark_is_unavailable(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:
