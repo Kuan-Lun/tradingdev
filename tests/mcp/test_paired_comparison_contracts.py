@@ -122,6 +122,74 @@ def test_tools_advertise_constrained_schemas(
     asyncio.run(check())
 
 
+@pytest.mark.parametrize(
+    ("tool", "producer"),
+    [("compare_signal_series", "研究" * 1024), ("compare_saved_series", "unknown")],
+    ids=["flat-oversized-tag", "nested-unqualified"],
+)
+def test_referenced_signal_manifest_is_recoverable_without_publishing(
+    tmp_path: Path, tool: str, producer: str
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "study")
+    candidate = "x" * 65536 if producer == "unknown" else "small"
+    settings = {"horizon": 1, "window": 3, "candidate": candidate}
+    artifact = _publish_series(
+        workspace, "large", ic=[0.1] * 30, settings=settings, producer_source=producer
+    )
+    host = StrictMCPServer("references")
+    ml.register(host, MLService(workspace=workspace))
+    runs.register(host, RunService(workspace=workspace, store=SQLiteStore(workspace)))
+
+    async def check() -> None:
+        selection: dict[str, object]
+        if tool == "compare_signal_series":
+            selection = {
+                "artifact_id_a": artifact,
+                "artifact_id_b": artifact,
+                "column_a": "pearson_ic",
+                "column_b": "pearson_ic",
+            }
+        else:
+            side = {"kind": "signal", "artifact_id": artifact, "column": "pearson_ic"}
+            selection = {"a": side, "b": side}
+        response = await _call(
+            host,
+            tool,
+            selection | {"mode": "inferential", "save_artifact": producer == "unknown"},
+        )
+        if producer == "unknown":
+            assert response["unavailable"]["reason"] == "source_qualification_unknown"
+        else:
+            assert response["status"] == "available"
+        assert len(json.dumps(response, ensure_ascii=False).encode()) < 8192
+        ref = response["sources"][0]
+        assert ref == response["sources"][1]
+        assert ref["series_kind"] == "signal_evaluation"
+        assert ref["training_status"] == "no_fitting"
+        assert ref["producer_tag_allows_inference"] == (producer != "unknown")
+        assert ref["producer_source"] == ("unknown" if producer == "unknown" else None)
+        assert ref["artifact_id"] == artifact and ref["manifest_row_count"] == 30
+        assert "get_evaluation_series_page" in ref["next_step"]
+        page = await _call(
+            host,
+            "get_evaluation_series_page",
+            {
+                "artifact_id": ref["artifact_id"],
+                "offset": ref["manifest_row_count"],
+                "limit": 1,
+            },
+        )
+        assert page["rows"] == []
+        manifest = page["manifest"]
+        assert manifest["settings"] == settings
+        assert manifest["producer_source"] == producer
+        assert manifest["content_hash"] == ref["source_hash"]
+        assert manifest["artifact_id"] == artifact
+        assert not (workspace.root / "paired_comparisons").exists()
+
+    asyncio.run(check())
+
+
 def test_compare_saved_series_through_real_dispatch(
     server: tuple[MCPServer, WorkspacePaths],
 ) -> None:

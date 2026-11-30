@@ -29,11 +29,14 @@ from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.paired_comparison import (
     MAX_EXCLUDED_IN_RESPONSE,
+    MAX_INLINE_PRODUCER_TAG_BYTES,
+    MAX_INLINE_SIGNAL_SOURCE_BYTES,
     MAX_MISSING_IN_RESPONSE,
     MAX_REPS,
     MIN_REPS,
     ComparisonMode,
     SeriesSelection,
+    SignalSourceReference,
 )
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.performance.sampling import (
@@ -61,6 +64,7 @@ if TYPE_CHECKING:
         LoadedHistoryRun,
         LoadedHistoryScope,
     )
+    from tradingdev.domain.ml.evaluation.series import EvaluationSeriesManifest
     from tradingdev.domain.performance.artifacts import BenchmarkScope
 
 _LOG = logging.getLogger(__name__)
@@ -152,6 +156,7 @@ class _LoadedSource:
     cadence: str
     definition: str
     claim_scope: str
+    signal_reference: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -257,12 +262,16 @@ class PairedComparisonService:
                 [],
             )
 
+        sources = [left_loaded, right_loaded]
+        reply_sources = [
+            source.signal_reference or source.identity for source in sources
+        ]
         problem = self._incompatible(left_loaded, right_loaded)
         if problem is not None:
             return self._unavailable_payload(
                 _LoadFailure(*problem),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
             )
 
@@ -274,7 +283,7 @@ class PairedComparisonService:
             return self._unavailable_payload(
                 _LoadFailure("comparison_error", str(exc)),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
             )
         if aligned.overlap == 0:
@@ -283,7 +292,7 @@ class PairedComparisonService:
                     "no_common_timestamps", "the two series share no UTC timestamp"
                 ),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
@@ -293,7 +302,7 @@ class PairedComparisonService:
                     "no_valid_observations", "no paired value is jointly valid"
                 ),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
@@ -304,7 +313,7 @@ class PairedComparisonService:
                     f"{aligned.valid_count} jointly valid observations",
                 ),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
@@ -319,13 +328,13 @@ class PairedComparisonService:
                     f"{interior_gaps} interior invalid observations",
                 ),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
-        if mode == "inferential" and (
-            left_loaded.identity.get("producer_source") in {None, "", "unknown"}
-            or right_loaded.identity.get("producer_source") in {None, "", "unknown"}
+        if mode == "inferential" and any(
+            not _producer_tag_allows_inference(source.identity.get("producer_source"))
+            for source in sources
         ):
             return self._unavailable_payload(
                 _LoadFailure(
@@ -333,7 +342,7 @@ class PairedComparisonService:
                     "one side has no recorded producer",
                 ),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
@@ -354,7 +363,7 @@ class PairedComparisonService:
             return self._unavailable_payload(
                 _LoadFailure("comparison_error", str(exc)),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
@@ -363,7 +372,7 @@ class PairedComparisonService:
             return self._unavailable_payload(
                 _LoadFailure(reason, f"{outcome.observations} observations"),
                 mode,
-                [left_loaded.identity, right_loaded.identity],
+                reply_sources,
                 [],
                 aligned,
             )
@@ -416,7 +425,7 @@ class PairedComparisonService:
             },
             "unavailable": None,
             "alignment": self._alignment(aligned),
-            "sources": [left_loaded.identity, right_loaded.identity],
+            "sources": reply_sources,
             "limitations": list(_LIMITATIONS),
             "artifact": None,
             "html_artifact": None,
@@ -436,7 +445,10 @@ class PairedComparisonService:
                     ],
                     "missing_timestamps": list(aligned.missing_timestamps),
                 }
-                markdown, html = self._publish_artifacts(payload, audit)
+                complete = payload | {
+                    "sources": [source.identity for source in sources]
+                }
+                markdown, html = self._publish_artifacts(complete, audit)
                 payload["artifact"] = markdown
                 payload["html_artifact"] = html
             except Exception as exc:  # noqa: BLE001 - publication is an operation boundary
@@ -752,6 +764,7 @@ class PairedComparisonService:
             settings={
                 key: value for key, value in settings.items() if key != "candidate"
             },
+            signal_reference=_signal_reference(identity, manifest),
             cadence=_infer_cadence(pd.DatetimeIndex(series.index)),
             definition=definition,
             claim_scope=claim_scope,
@@ -1083,6 +1096,48 @@ def _infer_cadence(index: pd.DatetimeIndex) -> str:
         return "unsupported"
     step = deltas[0]
     return _fixed_cadence(step.value) if step > pd.Timedelta(0) else "unsupported"
+
+
+def _producer_tag_allows_inference(tag: str | None) -> bool:
+    return tag not in {None, "", "unknown"}
+
+
+def _signal_reference(
+    identity: dict[str, Any], manifest: EvaluationSeriesManifest
+) -> dict[str, Any] | None:
+    encoded = json.dumps(
+        identity, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    )
+    size = len(encoded.encode("utf-8"))
+    if size <= MAX_INLINE_SIGNAL_SOURCE_BYTES:
+        return None
+    producer = manifest.producer_source
+    return SignalSourceReference(
+        metadata_utf8_bytes=size,
+        label=identity["label"],
+        artifact_id=manifest.artifact_id,
+        column=identity["column"],
+        source_hash=manifest.content_hash,
+        cost_basis=identity["cost_basis"],
+        series_kind=manifest.kind,
+        training_status=manifest.training_status,
+        holdout_relationship=manifest.holdout_relationship,
+        producer_source=(
+            producer
+            if len(producer.encode("utf-8")) <= MAX_INLINE_PRODUCER_TAG_BYTES
+            else None
+        ),
+        producer_tag_allows_inference=_producer_tag_allows_inference(producer),
+        manifest_row_count=manifest.row_count,
+        next_step=(
+            "Read the verified manifest, including settings, with "
+            "get_evaluation_series_page(artifact_id, offset=manifest_row_count, "
+            "limit=1). It returns the whole manifest. For a fold range also read "
+            "its first row. Published analysis files contain the full source identity. "
+            "If the tool, row format or client capacity prevents reading, ask the "
+            "workspace operator to load the saved bundle by artifact_id."
+        ),
+    ).model_dump(mode="json")
 
 
 def _unavailable_identity(selection: SeriesSelection) -> dict[str, Any]:

@@ -154,6 +154,7 @@ def _publish_series(
     settings: dict[str, Any] | None = None,
     holdout: bool = False,
     boolean_returns: bool = False,
+    producer_source: str = "saved_evaluation",
 ) -> str:
     length = len(ic)
     frame = build_signal_series(
@@ -175,7 +176,7 @@ def _publish_series(
         dataset_hash="hash-a",
         settings=settings or {"horizon": 1, "window": 3, "n_quantiles": 5},
         method_family="rule",
-        producer_source="saved_evaluation",
+        producer_source=producer_source,
         signal_fingerprint=f"fingerprint-{artifact_id_name}",
         entry_id=f"entry-{artifact_id_name}",
         training_dataset_id="dataset-train" if holdout else "dataset-a",
@@ -713,6 +714,71 @@ def test_different_candidates_share_an_evaluation_definition(
         for first, second in (sides, sides[::-1]):
             result = comparison.compare(first, second)
             assert result["unavailable"]["reason"] == "incompatible_definitions"
+
+
+def test_large_signal_identity_keeps_full_publication_at_the_utf8_boundary(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+
+    def select(candidate: str) -> dict[str, str]:
+        artifact = _publish_series(
+            workspace,
+            "boundary",
+            ic=[0.3] * 30,
+            settings={"horizon": 1, "window": 3, "candidate": candidate},
+        )
+        return {"kind": "signal", "artifact_id": artifact, "column": "pearson_ic"}
+
+    small = select("")
+    baseline = comparison.compare(small, small, mode="inferential")
+    side = baseline["sources"][0]
+    size = len(json.dumps(side, ensure_ascii=False, separators=(",", ":")).encode())
+    remaining = 4096 - size
+    assert remaining > 0
+    candidate = "價" * (remaining // 3) + "x" * (remaining % 3)
+    exact = select(candidate)
+    over = select(candidate + "!")
+    response = comparison.compare(exact, over, mode="inferential")
+    assert response["result"] == baseline["result"]
+    assert response["qualification"] == baseline["qualification"]
+    assert response["claim_scope"] == baseline["claim_scope"]
+    left, right = response["sources"]
+    assert left["settings"]["candidate"] == candidate
+    assert right["metadata_status"] == "referenced"
+    assert right["metadata_utf8_bytes"] == 4097
+    assert "settings" not in right
+    assert right["artifact_id"] == over["artifact_id"]
+    assert right["producer_source"] == "saved_evaluation"
+    other = _publish_series(
+        workspace,
+        "different-evaluation",
+        ic=[0.3] * 30,
+        settings={"horizon": 1, "window": 3, "evaluation_method": candidate + "!"},
+    )
+    unavailable = comparison.compare(
+        over, {**over, "artifact_id": other}, save_artifact=True
+    )
+    assert unavailable["unavailable"]["reason"] == "incompatible_definitions"
+    assert all(s["metadata_status"] == "referenced" for s in unavailable["sources"])
+    assert not (workspace.root / "paired_comparisons").exists()
+
+    published = comparison.compare(exact, over, mode="inferential", save_artifact=True)
+    assert published["sources"] == response["sources"]
+    expected_right = left | {
+        "artifact_id": over["artifact_id"],
+        "label": f"{over['artifact_id']}:pearson_ic",
+        "settings": left["settings"] | {"candidate": candidate + "!"},
+    }
+    for name in ("artifact", "html_artifact"):
+        record = store.get_artifact(published[name]["artifact_id"])
+        assert record is not None
+        document = Path(record["path"]).read_text(encoding="utf-8")
+        assert candidate + "!" in document
+        assert '"metadata_status": "referenced"' not in document
+        if name == "artifact":
+            saved = json.loads(document.split("```json\n", 1)[1].split("\n```", 1)[0])
+            assert saved["sources"] == [left, expected_right]
 
 
 def test_missing_signal_evaluation_settings_do_not_establish_comparability(

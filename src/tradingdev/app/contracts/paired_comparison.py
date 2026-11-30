@@ -7,6 +7,14 @@ from typing import Annotated, Literal, Self
 from pydantic import ConfigDict, Field, JsonValue, model_validator
 
 from tradingdev.app.contracts.common import ContractModel
+from tradingdev.domain.ml.evaluation.series import (
+    HoldoutRelationship,
+    SeriesKind,
+    TrainingStatus,
+)
+
+MAX_INLINE_SIGNAL_SOURCE_BYTES = 4096
+MAX_INLINE_PRODUCER_TAG_BYTES = 128
 
 type ComparisonColumn = Annotated[
     Literal["realized_return", "pearson_ic", "spearman_ic"],
@@ -138,6 +146,41 @@ class SourceIdentity(ContractModel):
     settings: dict[str, JsonValue] = Field(default_factory=dict)
 
 
+class SignalSourceReference(ContractModel):
+    """A verified saved signal whose complete source identity exceeds the inline limit.
+
+    The artifact ID binds the entire manifest, including settings and the Parquet
+    hash. Only the normal comparison reply uses this reference. Requested analysis
+    files contain the complete source identity from the comparison snapshot.
+    """
+
+    kind: Literal["signal"] = "signal"
+    metadata_status: Literal["referenced"] = "referenced"
+    metadata_utf8_bytes: int = Field(
+        gt=MAX_INLINE_SIGNAL_SOURCE_BYTES,
+        description="Size of the full service source identity in compact UTF-8 JSON.",
+    )
+    label: str
+    artifact_id: str
+    column: ComparisonColumn
+    source_hash: str = Field(description="SHA-256 of the verified Parquet bytes.")
+    cost_basis: str
+    series_kind: SeriesKind
+    training_status: TrainingStatus
+    holdout_relationship: HoldoutRelationship
+    producer_source: str | None = Field(
+        description=(
+            f"Exact tag, or null above {MAX_INLINE_PRODUCER_TAG_BYTES} UTF-8 bytes. "
+            "Read the manifest for the complete tag."
+        )
+    )
+    producer_tag_allows_inference: bool = Field(
+        description="Only the tag check. Other inference requirements still apply."
+    )
+    manifest_row_count: int = Field(ge=1)
+    next_step: str
+
+
 class AlignmentRecord(ContractModel):
     """Shared UTC index and exclusions. Counts are placeholders before alignment."""
 
@@ -256,7 +299,7 @@ class PairedComparisonResponse(ContractModel):
     result: ComparisonResult | None = None
     unavailable: ComparisonUnavailable | None = None
     alignment: AlignmentRecord
-    sources: list[SourceIdentity]
+    sources: list[SourceIdentity | SignalSourceReference]
     limitations: list[str]
     artifact: ComparisonArtifact | None = None
     html_artifact: ComparisonArtifact | None = None

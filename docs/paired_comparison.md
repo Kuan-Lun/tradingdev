@@ -48,6 +48,8 @@ run／產品側的 `sources[].settings` 列出本金、頻率等配對用設定�
 
 每側獨立載入並核驗整份逐點資料；分頁及匯出上限不限制比較讀取，未初始化的儲存區可能需要建立目錄。請保留訊號 artifact ID 與選定欄位。其 `source_hash` 是保存的 Parquet 位元組雜湊，artifact ID 另外綁定 manifest（含資料集、候選與訓練宣告）。只有內容雜湊無法驗證生產者或訓練宣告。缺欄或未存為整數／浮點型別回報 `series_unavailable`，可載入的數值欄若沒有共同有限值則由對齊階段回報。
 
+配對服務以每側原始來源身分的緊湊 UTF-8 JSON 大小決定是否內嵌。MCP 序列化的預設欄位與回覆包裝另計。原始身分超過 4 KiB 時，`metadata_status="referenced"` 表示完整設定改由保存的 `artifact_id` 查閱。統計及資格仍用原始完整設定。依 `next_step` 讀取核驗過的 manifest；自訂 fold 的時間範圍另取自首列。manifest 本身未分頁，若客戶端容量不足、無法讀取該列或未提供讀取工具，請工作區管理者依 ID 核驗原始 bundle。有要求出版時，兩分析檔仍保留完整來源身分。
+
 標準 fold 預測可分頁或匯出，保存的 `forward_return` 不是可選欄位，分折設定也沒有配對所需的 `horizon`、`window`。自訂 fold bundle 若有合格欄位及設定，`fold_range` 只取首列，`alignment.common_period` 只給出交集首末時間。核對期間內實際納入的座標須查配對分析檔的逐筆明細。配對核驗與 MCP 逐列讀取的型別條件各有用途，通過其中一項不保證另一項成功。序列探索、核驗及保留方式見[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)。
 
 **頻率。** 兩種模式都要求已核實且相同的頻率。run 與產品基準只看所選 scope 的保存設定，缺少時不從 manifest 或時間戳推測。固定長度的等價表示如 `1d` 與 `24h` 相符；月頻須有相同倍數與單位代號。`MS` 與 `01MS` 相符，`M` 與 `ME` 不符。解析入口為 [bar_duration_ns 與 calendar_month_frequency](../src/tradingdev/domain/performance/sampling.py)。
