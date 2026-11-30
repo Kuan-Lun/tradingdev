@@ -116,8 +116,8 @@ _NEXT = {
         "Use saved sources with an explicit producer and evaluation identity."
     ),
     "zero_cost_prices_unavailable": (
-        "This workspace has no integrity-verified raw price artifact; use the "
-        "saved product benchmark instead. No price is downloaded or invented."
+        "Check the selected price artifact or use list_artifacts with "
+        'artifact_type="raw_price_series" to choose another verified price file.'
     ),
     "undefined_statistic": (
         "Inspect the paired sample: its estimated statistic or difference is "
@@ -593,6 +593,10 @@ class PairedComparisonService:
             raw = json.loads(raw_bytes.decode("utf-8"))
             prices = raw["closes"]
             timestamps = raw["timestamps"]
+            if not isinstance(timestamps, list) or not all(
+                isinstance(stamp, str) for stamp in timestamps
+            ):
+                raise ValueError("timestamps must be a JSON array of date strings")
             source = raw["source"]
             if not isinstance(source, str) or not source:
                 raise ValueError("source is absent")
@@ -1007,7 +1011,11 @@ def _unavailable_identity(selection: SeriesSelection) -> dict[str, Any]:
         "source_hash": "unavailable",
         "run_id": selection.run_id,
         "scope": selection.scope,
-        "artifact_id": selection.artifact_id,
+        "artifact_id": (
+            selection.price_artifact_id
+            if selection.kind == "benchmark" and selection.benchmark_mode == "zero_cost"
+            else selection.artifact_id
+        ),
         "column": selection.column,
     }
 

@@ -818,14 +818,16 @@ def test_artifact_is_reusable_and_does_not_change_old_content(
         )
 
 
-def test_verified_raw_price_artifact_enables_zero_cost_benchmark(
+@pytest.mark.parametrize("first_stamp", ["2024-01-01", 2024], ids=["date", "number"])
+def test_zero_cost_benchmark_requires_registered_price_dates(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    first_stamp: str | int,
 ) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
     document = json.dumps(
         {
-            "timestamps": _timestamps(30),
+            "timestamps": [first_stamp, *(s[:10] for s in _timestamps(30)[1:])],
             "closes": [100.0 + index for index in range(30)],
             "source": "verified-fixture",
         },
@@ -851,6 +853,16 @@ def test_verified_raw_price_artifact_enables_zero_cost_benchmark(
             "price_artifact_id": "price-artifact",
         },
     )
+    if isinstance(first_stamp, int):
+        assert payload["status"] == "unavailable"
+        assert payload["unavailable"]["reason"] == "zero_cost_prices_unavailable"
+        assert [side["artifact_id"] for side in payload["sources"]] == [
+            None,
+            "price-artifact",
+        ]
+        assert "date strings" in payload["unavailable"]["detail"]
+        assert "list_artifacts" in payload["unavailable"]["next_step"]
+        return
     assert payload["status"] == "available"
     assert payload["sources"][1]["benchmark_definition"] == "zero_cost_buy_and_hold"
     assert payload["sources"][1]["benchmark_costs"] == "fees=0,slippage=0"

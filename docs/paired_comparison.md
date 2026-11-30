@@ -38,7 +38,10 @@ run 與基準選擇器需要可讀的歷史績效及觀察檔。若要比較 wal
 第一天從檔案第一筆價格算到該日最後一筆；整份只有一筆價格時得到一個零報酬，
 若來源相容且得到一筆共同有效觀察，回報 `insufficient_observations`。後續相對上一個有觀察的日收盤，報酬可能跨日曆缺口。
 服務先載入 run，該步失敗會保留歷史來源錯誤。登錄、檔案或價格內容不符時回報 `zero_cost_prices_unavailable`。
-整合程式可使用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 登錄工作區內的價格檔與其 SHA-256。價格時間戳接受全有時區或全無時區（按 UTC），拒絕混用及純數字時間。目前 MCP 使用預先登錄的價格檔，沒有從行情快取建立或登錄這種檔案的工具。
+整合程式可使用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 登錄工作區內的價格檔與其 SHA-256。
+價格檔的時間戳必須全部是日期或時間字串。服務先驗證 JSON 元素型別，單一數字（例如 `2024`）也會令該檔不可用。
+[時間解析](../src/tradingdev/domain/statistics/periods.py)接受全部附時區或全部無時區（按 UTC），拒絕混用。
+可依失敗回覆中該側的 `artifact_id` 查核所選檔案，或用 `list_artifacts(artifact_type="raw_price_series")` 改選價格檔。目前 MCP 沒有從行情快取建立或登錄這種檔案的工具。
 
 **可配對的定義。** run 可與 run、產品基準或零成本基準配對。兩個產品基準可互比，
 兩個零成本基準也可互比；產品基準與零成本基準不能直接配對。run 與產品基準的組合
