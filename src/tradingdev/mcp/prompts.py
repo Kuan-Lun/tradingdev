@@ -139,7 +139,7 @@ Strategy development workflow
 9. Preserve research.
    - When asked to save/share research, use save_research_note at stage boundaries.
      In the user's language record needs, decisions, findings, limits, next steps
-     and report IDs. Cite any saved paired files by ID; deliver them separately.
+     and report IDs. Cite saved pair IDs in note text; share these files separately.
      Append later requirement changes as pending, without rewriting executed facts.
      Notes are editable client summaries, not transcripts or execution evidence.
    - Discover/read with get_research_notes before replacing a note; retain relevant

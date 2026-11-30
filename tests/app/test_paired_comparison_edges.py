@@ -90,6 +90,7 @@ def service(tmp_path: Path) -> PairedComparisonService:
         ({"seed": True}, "seed must be"),
         ({"block_size": True}, "block_size must be"),
         ({"confidence": 1}, "confidence must be"),
+        ({"save_artifact": "false"}, "save_artifact must be"),
         ({"mode": "unknown"}, "unknown comparison mode"),
         ({"reps": 20_000}, "reps must be"),
     ],

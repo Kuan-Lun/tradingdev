@@ -13,7 +13,7 @@ type ComparisonMode = Literal["descriptive", "inferential"]
 
 
 class SeriesSelection(ContractModel):
-    """One immutable source; only the caller's choice, never a recomputation."""
+    """Select saved content to verify and read for this comparison."""
 
     kind: Literal["run", "signal", "benchmark"]
     run_id: str | None = None
@@ -50,7 +50,7 @@ class ComparisonUnavailable(ContractModel):
 
 
 class SourceIdentity(ContractModel):
-    """The identity and frozen settings of the one snapshot behind one side."""
+    """Verified source identity, or the selected reference when loading fails."""
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
@@ -81,7 +81,7 @@ class SourceIdentity(ContractModel):
 
 
 class AlignmentRecord(ContractModel):
-    """The shared index, audit trail and calendar policy actually applied."""
+    """Shared UTC index and exclusions. Counts are placeholders before alignment."""
 
     calendar_policy: Literal["exact_utc_intersection_no_fill"]
     cadence: str
@@ -122,6 +122,8 @@ class ComparisonArtifact(ContractModel):
 
 
 class PairedComparisonResponse(ContractModel):
+    """Unavailable results leave both_snapshots_verified false, even after loading."""
+
     success: Literal[True]
     schema_version: Literal[1]
     algorithm_version: str

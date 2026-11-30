@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from mcp_types import ToolAnnotations
+from pydantic import StrictBool, StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.performance import PerformanceArtifactError
 from tradingdev.app.contracts.common import (
@@ -241,26 +242,26 @@ def register(
         a: SeriesSelection,
         b: SeriesSelection,
         mode: Literal["descriptive", "inferential"] = "descriptive",
-        reps: int = 1000,
-        seed: int = 20261127,
-        block_size: int | None = None,
-        confidence: float = 0.95,
-        save_artifact: bool = False,
+        reps: StrictInt = 1000,
+        seed: StrictInt = 20261127,
+        block_size: StrictInt | None = None,
+        confidence: StrictFloat = 0.95,
+        save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
         """Mean A minus B at shared UTC times; no fill/rerun.
 
-        Run: signal backtest. benchmark_mode: product or zero_cost.
-        Run/product: run_id, optional scope. find_runs lists walk-forward folds;
-        test_summary has no rows. Match init_cash, periods_per_year, risk_free_rate.
-        Fees/instruments may differ. zero_cost: readable run_id, scope ignored.
-        price_artifact_id: list_artifacts(artifact_type="raw_price_series").
+        Run/benchmark: readable run_id. Run: signal backtest. Benchmarks require
+        benchmark_mode. Run/product pairs match init_cash, periods_per_year,
+        risk_free_rate; fees/instruments may differ. Scope optional;
+        find_runs lists folds; test_summary has no rows. zero_cost ignores scope,
+        needs price_artifact_id via list_artifacts(artifact_type="raw_price_series").
         Verified JSON: unique increasing date strings (all aware or all naive),
         finite positive closes, source label. UTC-midnight daily returns; pair with
         run/zero_cost only. No cache import. Signal: artifact_id and column;
         see compare_signal_series. Equal known frequency, >=20 finite pairs.
-        Return spans may differ. Descriptive p cannot establish significance.
-        Inference: complete UTC day/hour grid, valid after warm-up, producer tags
-        (may be caller-supplied). verified_out_of_sample: both run scopes tagged test
+        Return spans may differ. Descriptive p cannot show significance.
+        Inference: complete shared UTC day/hour grid, each side valid after warm-up;
+        saved producer tags required. verified_out_of_sample: both test run scopes
         with saved research evidence; reuse unknown. reps 100..10000, seed>=0,
         block_size >=1 (omit/null: auto), 0<confidence<1. Unavailable: reason/next_step.
         Bad schema: tool error. Invalid options/publication: success=false.

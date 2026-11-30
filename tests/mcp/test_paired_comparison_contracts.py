@@ -121,6 +121,40 @@ def test_compare_saved_series_through_real_dispatch(
     asyncio.run(check())
 
 
+@pytest.mark.parametrize(
+    ("tool", "selection", "option"),
+    [
+        (
+            "compare_saved_series",
+            {
+                "a": {"kind": "run", "run_id": "run-a"},
+                "b": {"kind": "run", "run_id": "run-b"},
+            },
+            {"seed": True},
+        ),
+        (
+            "compare_signal_series",
+            {
+                "artifact_id_a": "a",
+                "artifact_id_b": "b",
+                "column_a": "pearson_ic",
+                "column_b": "pearson_ic",
+            },
+            {"save_artifact": "false"},
+        ),
+    ],
+)
+def test_comparison_tools_reject_coercible_options(
+    server: tuple[MCPServer, WorkspacePaths],
+    tool: str,
+    selection: dict[str, object],
+    option: dict[str, object],
+) -> None:
+    instance, _ = server
+    with pytest.raises(ToolError, match=next(iter(option))):
+        asyncio.run(_call(instance, tool, selection | option))
+
+
 def test_direct_tool_registration_reads_only_the_injected_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

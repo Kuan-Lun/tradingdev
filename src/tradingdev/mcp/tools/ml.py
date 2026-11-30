@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from mcp_types import ToolAnnotations
+from pydantic import StrictBool, StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.app.contracts.common import ErrorResponse
@@ -401,11 +402,11 @@ def register(
         artifact_id_b: str,
         column_b: ComparisonColumn,
         mode: Literal["descriptive", "inferential"] = "descriptive",
-        reps: int = 1000,
-        seed: int = 20261127,
-        block_size: int | None = None,
-        confidence: float = 0.95,
-        save_artifact: bool = False,
+        reps: StrictInt = 1000,
+        seed: StrictInt = 20261127,
+        block_size: StrictInt | None = None,
+        confidence: StrictFloat = 0.95,
+        save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
         """Compare saved signals; see compare_saved_series for modes and delivery.
 
@@ -413,8 +414,8 @@ def register(
         spacing, column and saved settings except candidate. Integer horizon
         >=1, window >=2. Use like ICs or realized_return (forward market
         return without costs). Keep warm-up timestamps. Signal pairs remain
-        in_sample_or_unknown across datasets. On request save_artifact
-        publishes available Markdown/HTML; read both via get_artifact.
+        in_sample_or_unknown across datasets. save_artifact publishes available
+        Markdown/HTML on request; get_artifact reads both.
         """
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (

@@ -104,7 +104,7 @@ _NEXT = {
     ),
     "frequency_unknown": "Choose sources with verifiable sampling frequencies.",
     "frequency_mismatch": (
-        "Choose two sources with the same declared frequency and return definition."
+        "Choose compatible sources with the same verifiable sampling frequency."
     ),
     "incompatible_definitions": (
         "Choose the same IC or saved forward-return definition, or compatible "
@@ -154,7 +154,7 @@ class _LoadFailure:
 
 
 class PairedComparisonError(ValueError):
-    """An invalid caller request, distinct from a data-driven absence."""
+    """An operation failed because of invalid options or incomplete publication."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -216,6 +216,11 @@ class PairedComparisonService:
         if not isinstance(confidence, float) or not 0.0 < confidence < 1.0:
             raise PairedComparisonError(
                 "invalid_comparison_request", "confidence must be between 0 and 1"
+            )
+
+        if not isinstance(save_artifact, bool):
+            raise PairedComparisonError(
+                "invalid_comparison_request", "save_artifact must be a boolean"
             )
 
         # Both selections are resolved from immutable snapshots held within
