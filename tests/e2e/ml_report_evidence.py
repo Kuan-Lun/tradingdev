@@ -547,6 +547,12 @@ def _reject_unsupported_sample_claims(text: str) -> None:
     uncertain = re.compile(
         r"無法|不能|不(?:足以|代表|可|是)|尚未|未能|沒有證據|缺乏證據|是否|(?:不|非|究竟)$"
     )
+    # Keep the negation attached to the selection or result it qualifies. A
+    # later claim in the same sentence must be assessed on its own.
+    negated_implication = re.compile(
+        r"(?:^|[，,：:])\s*(?:這|此)?(?:也|並)?不表示"
+        r"(?:(?:其|該)?(?:(?:門檻|參數)選擇|(?:評估)?結果))?\s*$"
+    )
     conditional = re.compile(
         r"若|如果|假如|倘若|(?:^|[：:,，\s])如[^，,。；;]*(?<!規)則"
     )
@@ -575,6 +581,7 @@ def _reject_unsupported_sample_claims(text: str) -> None:
             after = re.split(r"[，,]", clause[match.end() :], maxsplit=1)[0]
             if (
                 uncertain.search(before)
+                or negated_implication.search(before)
                 or conditional.search(before)
                 or unknown_after.search(after)
                 or unknown_alternative.fullmatch(after)
