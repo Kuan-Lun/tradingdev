@@ -205,7 +205,10 @@ def finite_series(values: pd.Series) -> bool:
 
 
 def is_finite_number(value: object) -> bool:
-    """Shared guard for frozen numeric settings without accepting booleans."""
+    """Whether a numeric setting can be represented by a finite float."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return False
-    return math.isfinite(float(value))
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False

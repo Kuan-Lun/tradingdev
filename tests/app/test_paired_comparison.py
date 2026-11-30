@@ -1051,6 +1051,20 @@ def test_missing_product_benchmark_is_unavailable(
     assert payload["unavailable"]["reason"] == "benchmark_unavailable"
 
 
+def test_block_size_can_exceed_the_sample_but_must_fit_bootstrap_arithmetic(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    workspace, store, comparison = service
+    _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
+    selection = {"kind": "run", "run_id": "run-a"}
+    result = comparison.compare(selection, selection, reps=100, block_size=31)
+    assert result["status"] == "available"
+    assert result["result"]["block_size"] == 31
+    with pytest.raises(PairedComparisonError) as overflow:
+        comparison.compare(selection, selection, reps=100, block_size=10**310)
+    assert overflow.value.code == "invalid_comparison_request"
+
+
 def test_invalid_request_arguments_are_operation_errors(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:

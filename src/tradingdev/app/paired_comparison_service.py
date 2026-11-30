@@ -217,9 +217,14 @@ class PairedComparisonService:
             raise PairedComparisonError(
                 "invalid_comparison_request", "seed must be a non-negative integer"
             )
-        if block_size is not None and (type(block_size) is not int or block_size < 1):
+        if block_size is not None and (
+            type(block_size) is not int
+            or block_size < 1
+            or not is_finite_number(block_size)
+        ):
             raise PairedComparisonError(
-                "invalid_comparison_request", "block_size must be a positive integer"
+                "invalid_comparison_request",
+                "block_size must be a positive integer representable as a finite float",
             )
         if not isinstance(confidence, float) or not 0.0 < confidence < 1.0:
             raise PairedComparisonError(
