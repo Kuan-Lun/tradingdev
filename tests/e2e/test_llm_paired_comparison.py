@@ -86,8 +86,19 @@ def test_natural_request_uses_saved_paired_comparison(
         for term in ("run-a", "run-b"):
             assert term in text
         assert "描述" in text or "descriptive" in text.lower()
+        verified_originals = {
+            (call.arguments.get("artifact_id"), call.arguments.get("expected_sha256"))
+            for call in turns[0].calls
+            if call.name == "get_artifact"
+            and call.arguments.get("include_content") is True
+            and isinstance(call.result, dict)
+            and call.result.get("success") is True
+            and isinstance(page := call.result.get("content_page"), dict)
+            and page["content_sha256"] == call.arguments.get("expected_sha256")
+        }
         for key in ("artifact", "html_artifact"):
             reference = result[key]
+            assert (reference["artifact_id"], reference["sha256"]) in verified_originals
             record = store.get_artifact(reference["artifact_id"])
             assert record is not None
             path = Path(record["path"])

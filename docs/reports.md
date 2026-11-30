@@ -84,13 +84,10 @@ recompute metrics. The separate artifact lets a reader later
 inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
-Paging and export reuse the series store on the same ML service. Each standard
-report creates a fresh store for its cited series, and can reuse a verified
-snapshot when protecting it during that publication. A paired comparison opens
-a fresh store for each signal selection. Within a store, content checks run on
-first read or when the saved file signature changes. A rewrite preserving that
-signature can reuse the previous snapshot. See the
-[series lifecycle](ml_research.md#saved-pointwise-evaluation-series).
+Each report opens a fresh store for its cited series and may reuse a snapshot
+verified during that publication when protecting it. For other readers, see
+[series paging and export](ml_research.md#saved-pointwise-evaluation-series)
+and [paired signal selection](paired_comparison.md#來源與資格).
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.

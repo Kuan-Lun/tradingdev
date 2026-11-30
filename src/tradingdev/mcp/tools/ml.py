@@ -408,13 +408,19 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved pointwise signals. get_evaluation_series_page(artifact_id=...)
-        shows manifest and rows. Choose like ICs or realized_return (forward market
-        return before costs). Standard folds use forward_return. Match regular UTC
-        spacing and saved settings except candidate; integer horizon>=1, window>=2.
-        Missing/empty/unknown producer tags block inference; caller_array can pass.
-        Tags do not verify provenance. Signal pairs always remain in_sample_or_unknown.
-        See compare_saved_series for modes, options and publication recovery.
+        """Mean A−B, >=20 finite pairs. Find pointwise IDs via
+        get_evaluation_series_page; empty ID: tool error. Like ICs or
+        realized_return (pre-cost forward market return). Page/export folds;
+        forward_return is ineligible, absent eligible columns unavailable. Both
+        modes reject irregular/unequal UTC spacing. Match settings except candidate;
+        integer horizon>=1, window>=2. Descriptive: value gaps OK, p descriptive
+        only. Inference: complete shared UTC day/hour grid, finite values after
+        each side's warm-up, producer tags. Missing/non-string tags fail loading;
+        empty/unknown blocks inference. caller_array can pass; origin unverified,
+        always in_sample_or_unknown. reps 100..10000, seed>=0, block_size>=1 or
+        null (auto), 0<confidence<1. Optional Markdown/HTML; no signed URLs.
+        Errors guide recovery. Custom hosts need separate
+        list_artifacts/get_artifact to find/copy.
         """
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (

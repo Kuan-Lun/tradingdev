@@ -373,6 +373,8 @@ async def test_paired_result_and_error_boundaries_over_stdio(
         )
         assert failed["success"] is False
         assert failed["code"] == "artifact_publication_failed"
+        assert "save_artifact=false" in failed["error"]
+        assert "list_artifacts" in failed["error"] and "get_artifact" in failed["error"]
         recovered = await client.call(
             "compare_saved_series", a=saved, b=saved, save_artifact=False
         )

@@ -241,34 +241,32 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare mean(A) − mean(B) at shared UTC times. No gap filling or reruns.
+        """Mean(A)−mean(B), shared UTC times, no fill/rerun. IDs must be nonempty.
+        Unknown keys fail; valid fields for other kinds are ignored. Run/benchmark
+        need readable run_id; benchmark needs benchmark_mode. Run/product default
+        scope on omitted/null/empty; history and analyze_run_statistics on
+        omitted/null only. find_runs lists folds; test_summary has no rows. Run
+        needs signal mode. get_run_equity shows saved returns; pairing derives
+        from equity only if the entire series is absent. Run/run, run/product and
+        product/product match init_cash, periods_per_year, risk_free_rate; fees,
+        instruments and spans may differ. Volume product can qualify. Inspect via
+        list_artifacts(run_id, artifact_type="performance_json") and get_artifact.
+        Each zero_cost needs price_artifact_id too; ignores scope. Find
+        raw_price_series via list_artifacts or ask the operator to register
+        prices. No cache import. UTC-midnight daily returns pair only with
+        run/zero_cost. Hash checks bytes only. Signal needs artifact_id and
+        column; see compare_signal_series.
 
-        Run/benchmark: readable run_id. find_runs lists folds; test_summary has no rows.
-        Run: signal strategy observations via get_run_equity. Benchmark: benchmark_mode
-        product or zero_cost. For run/run, run/product and product/product match
-        init_cash, periods_per_year, risk_free_rate. Volume product returns may qualify.
-        Inspect benchmarks via list_artifacts(run_id, artifact_type="performance_json")
-        and get_artifact. Fees, instruments and return spans can differ.
-        zero_cost ignores scope; find price_artifact_id via list_artifacts
-        (artifact_type="raw_price_series").
-        JSON: unique increasing date strings (all aware or all naive), finite positive
-        closes and source label. Hash verifies bytes, not provenance or run association.
-        UTC daily returns pair with run/zero_cost only. No cache import.
-        Signal: artifact_id and column; see compare_signal_series.
-
-        Match known frequencies and >=20 finite pairs. Descriptive permits other
-        grids/gaps; p is descriptive only. Inference needs a complete shared UTC
-        day/hour grid, valid values after each side's warm-up and recorded producer.
-        Tags do not authenticate origin; stationarity and coverage are unverified.
-        verified_out_of_sample needs two research-verified test scopes; reuse unknown.
-        reps 100..10000, seed>=0, block_size>=1 (omit/null for auto), 0<confidence<1.
-        Unavailable: read reason/next_step; pre-alignment counts are placeholders.
-        Bad schema: tool error. invalid_comparison_request: fix options.
-        artifact_publication_failed: compare with save_artifact=false for fresh stats.
-        Find partial files via list_artifacts by type paired_comparison or
-        paired_comparison_html without run_id; match recorded sources/settings and
-        verify each hash via get_artifact. On request save Markdown and offline HTML
-        (filter/sort/export all); no signed URLs.
+        Match known frequencies, >=20 finite pairs. Descriptive permits gaps/other
+        grids; no significance claim. Inference: complete shared UTC day/hour
+        grid, valid values after each side's warm-up, producer tags;
+        stationarity/coverage unverified. verified_out_of_sample needs two
+        research-verified kind=run test scopes; reuse unknown. reps 100..10000,
+        seed>=0, block_size>=1 or null (auto), 0<confidence<1. Unavailable:
+        reason/next_step; pre-alignment counts are placeholders. Bad schema: tool
+        error. invalid_comparison_request: fix options. Optional Markdown +
+        offline HTML (date filter/sort/full export); no signed
+        URLs. Errors guide recovery.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 

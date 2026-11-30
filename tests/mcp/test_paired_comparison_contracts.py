@@ -164,24 +164,29 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
     store = SQLiteStore(workspace)
     _publish_run(workspace, store, "saved-run", returns=[0.01] * 30)
     artifact = _publish_series(workspace, "saved-signal", ic=[0.1] * 30)
-    instance = StrictMCPServer("injected-workspace")
-    runs.register(instance, RunService(workspace=workspace, store=store))
-    ml.register(instance, MLService(workspace=workspace))
+    run_server = StrictMCPServer("run-only")
+    runs.register(run_server, RunService(workspace=workspace, store=store))
+    ml_server = StrictMCPServer("ml-only")
+    ml.register(ml_server, MLService(workspace=workspace))
 
     async def check() -> None:
         run = {"kind": "run", "run_id": "saved-run"}
-        pair = await _call(instance, "compare_saved_series", {"a": run, "b": run})
+        pair = await _call(run_server, "compare_saved_series", {"a": run, "b": run})
         assert pair["status"] == "available"
-        signal = await _call(
-            instance,
-            "compare_signal_series",
-            {
-                "artifact_id_a": artifact,
-                "column_a": "pearson_ic",
-                "artifact_id_b": artifact,
-                "column_b": "pearson_ic",
-            },
+        selection: dict[str, object] = {
+            "artifact_id_a": artifact,
+            "column_a": "pearson_ic",
+            "artifact_id_b": artifact,
+            "column_b": "pearson_ic",
+        }
+        (workspace.root / "paired_comparisons").write_text("Occupied output path")
+        failure = await _call(
+            ml_server, "compare_signal_series", {**selection, "save_artifact": True}
         )
+        assert failure["code"] == "artifact_publication_failed"
+        assert "save_artifact=false" in failure["error"]
+        assert "operator" in failure["error"]
+        signal = await _call(ml_server, "compare_signal_series", selection)
         assert signal["status"] == "available"
 
     asyncio.run(check())

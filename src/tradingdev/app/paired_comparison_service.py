@@ -121,8 +121,11 @@ _NEXT = {
         "Use saved sources with an explicit producer and evaluation identity."
     ),
     "zero_cost_prices_unavailable": (
-        "Check the selected price artifact or use list_artifacts with "
-        'artifact_type="raw_price_series" to choose another verified price file.'
+        'Use list_artifacts(artifact_type="raw_price_series") or ask the workspace '
+        "operator to register a price file. Its JSON needs a nonempty source, "
+        "unique increasing date strings in timestamps (all timezone-aware or all "
+        "naive), and equally many finite positive closes. Verify price provenance "
+        "and relevance to the selected run separately; the hash verifies file bytes."
     ),
     "undefined_statistic": (
         "Inspect the paired sample: its estimated statistic or difference is "
@@ -431,8 +434,17 @@ class PairedComparisonService:
                 _LOG.exception("Paired comparison artifact publication failed")
                 raise PairedComparisonError(
                     "artifact_publication_failed",
-                    "Could not publish both reports. Check registered paired artifacts "
-                    "and the server log.",
+                    "Could not publish both reports. For fresh statistics, repeat "
+                    "with save_artifact=false. To recover registered files, use "
+                    "list_artifacts without run_id for each artifact_type "
+                    "(paired_comparison, paired_comparison_html). Check each "
+                    "file via get_artifact with include_content=true and its "
+                    "registered expected_sha256. Match the requested sources "
+                    "and settings, then compare both full results and audits. "
+                    "Matching content does not establish the same publication call. "
+                    "Unregistered files require workspace operator inspection. "
+                    "If these tools are absent, ask the operator for help. Check "
+                    "the server log and resolve publication errors before retrying.",
                 ) from exc
         return payload
 
