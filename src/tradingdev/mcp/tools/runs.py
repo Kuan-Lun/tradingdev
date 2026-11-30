@@ -50,7 +50,7 @@ def register(
     service: RunService,
     paired: PairedComparisonService | None = None,
 ) -> None:
-    """Register run tools and the shared paired-comparison entry point."""
+    """Register run tools. create_server() adds ML discovery and artifact delivery."""
 
     @mcp.tool(
         annotations=ToolAnnotations(
@@ -106,17 +106,12 @@ def register(
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare saved run scopes without ranking; check each metric's compatibility.
-
-        Each selection names one run and optionally one saved scope, so two scopes
-        of the same run can be compared; omit scope for that run's default. Two
-        selections that resolve to the same measurement are refused. metric_ids
-        selects stored metrics; omission selects summaries. Fold statistics retain
-        valid_count. Rows report metric_source: bundle or legacy_summary.
-        Incompatible definitions, modes, or settings are explicitly reported.
-        Use display_metrics for presentation; raw metrics retain saved units.
-        Rolling traces are summaries with artifact_id and json_pointer;
-        get_artifact(include_content=true) pages the complete saved evidence.
+        """Compare distinct saved run/scope measurements without ranking. Omit scope for
+        the run default; select two scopes of one run if needed. Omit metric_ids for
+        summaries. Rows include bundle/legacy_summary source, fold valid_count and
+        incompatible definitions, modes or settings. Present display_metrics; raw
+        values retain saved units. For rolling traces, follow artifact_id/json_pointer
+        with get_artifact(include_content=true).
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -218,12 +213,10 @@ def register(
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
-
-        Omit scope for a published run's default. Partial optimizations require
-        the job ID and explicit scope from get_optimization_trials. Unknown IDs
-        or scopes return choices. Fold summaries describe distributions over folds.
-        Use display_metrics as formatted. For published rolling traces, use
-        artifact_id and json_pointer with get_artifact for details.
+        Omit scope for a run's default. For partial trials, pass job ID and scope
+        from get_optimization_trials. Unknown IDs/scopes return choices. Fold
+        summaries span folds. Use display_metrics; follow rolling trace
+        artifact_id/json_pointer via get_artifact.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -248,26 +241,34 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Mean A minus B at shared UTC times; no fill/rerun.
+        """Compare mean(A) − mean(B) at shared UTC times. No gap filling or reruns.
 
-        Run/benchmark: readable run_id. Run: signal backtest. Benchmarks require
-        benchmark_mode. Run/product pairs match init_cash, periods_per_year,
-        risk_free_rate; fees/instruments may differ. Scope optional;
-        find_runs lists folds; test_summary has no rows. zero_cost ignores scope,
-        needs price_artifact_id via list_artifacts(artifact_type="raw_price_series").
-        Verified JSON: unique increasing date strings (all aware or all naive),
-        finite positive closes, source label. UTC-midnight daily returns; pair with
-        run/zero_cost only. No cache import. Signal: artifact_id and column;
-        see compare_signal_series. Equal known frequency, >=20 finite pairs.
-        Return spans may differ. Descriptive p cannot show significance.
-        Inference: complete shared UTC day/hour grid, each side valid after warm-up;
-        saved producer tags required. verified_out_of_sample: both test run scopes
-        with saved research evidence; reuse unknown. reps 100..10000, seed>=0,
-        block_size >=1 (omit/null: auto), 0<confidence<1. Unavailable: reason/next_step.
-        Bad schema: tool error. Invalid options/publication: success=false.
-        If available, save on request: Markdown + offline HTML (filter/sort/export all).
-        get_artifact: verified copy, no signed URL. list_artifacts types:
-        paired_comparison, paired_comparison_html. Omit run_id. Read limits.
+        Run/benchmark: readable run_id. find_runs lists folds; test_summary has no rows.
+        Run: signal strategy observations via get_run_equity. Benchmark: benchmark_mode
+        product or zero_cost. For run/run, run/product and product/product match
+        init_cash, periods_per_year, risk_free_rate. Volume product returns may qualify.
+        Inspect benchmarks via list_artifacts(run_id, artifact_type="performance_json")
+        and get_artifact. Fees, instruments and return spans can differ.
+        zero_cost ignores scope; find price_artifact_id via list_artifacts
+        (artifact_type="raw_price_series").
+        JSON: unique increasing date strings (all aware or all naive), finite positive
+        closes and source label. Hash verifies bytes, not provenance or run association.
+        UTC daily returns pair with run/zero_cost only. No cache import.
+        Signal: artifact_id and column; see compare_signal_series.
+
+        Match known frequencies and >=20 finite pairs. Descriptive permits other
+        grids/gaps; p is descriptive only. Inference needs a complete shared UTC
+        day/hour grid, valid values after each side's warm-up and recorded producer.
+        Tags do not authenticate origin; stationarity and coverage are unverified.
+        verified_out_of_sample needs two research-verified test scopes; reuse unknown.
+        reps 100..10000, seed>=0, block_size>=1 (omit/null for auto), 0<confidence<1.
+        Unavailable: read reason/next_step; pre-alignment counts are placeholders.
+        Bad schema: tool error. invalid_comparison_request: fix options.
+        artifact_publication_failed: compare with save_artifact=false for fresh stats.
+        Find partial files via list_artifacts by type paired_comparison or
+        paired_comparison_html without run_id; match recorded sources/settings and
+        verify each hash via get_artifact. On request save Markdown and offline HTML
+        (filter/sort/export all); no signed URLs.
         """
         from tradingdev.app.paired_comparison_service import PairedComparisonError
 

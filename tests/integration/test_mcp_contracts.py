@@ -335,6 +335,52 @@ async def test_missing_required_inputs_are_mcp_errors_without_side_effects(
         assert not list(mcp_workspace.workspace.rglob("*.py"))
 
 
+async def test_paired_result_and_error_boundaries_over_stdio(
+    mcp_workspace: MCPWorkspace,
+) -> None:
+    from tests.app.test_paired_comparison import _publish_run
+    from tradingdev.adapters.storage.filesystem import WorkspacePaths
+    from tradingdev.adapters.storage.sqlite import SQLiteStore
+
+    workspace = WorkspacePaths(mcp_workspace.workspace)
+    _publish_run(workspace, SQLiteStore(workspace), "saved-run")
+    saved = {"kind": "run", "run_id": "saved-run"}
+    missing = {"kind": "run", "run_id": "missing-run"}
+    async with mcp_workspace.connect() as client:
+        malformed = await client.session.call_tool(
+            "compare_saved_series", {"a": {"kind": "signal"}, "b": saved}
+        )
+        assert malformed.is_error and malformed.structured_content is None
+
+        rejected = await client.call(
+            "compare_signal_series",
+            artifact_id_a="a",
+            column_a="pearson_ic",
+            artifact_id_b="b",
+            column_b="pearson_ic",
+            reps=1,
+        )
+        assert rejected["success"] is False
+        assert rejected["code"] == "invalid_comparison_request"
+
+        unavailable = await client.call("compare_saved_series", a=saved, b=missing)
+        assert unavailable["success"] is True and unavailable["status"] == "unavailable"
+        assert unavailable["unavailable"]["reason"] == "run_not_found"
+
+        (workspace.root / "paired_comparisons").write_text("Occupied output path")
+        failed = await client.call(
+            "compare_saved_series", a=saved, b=saved, save_artifact=True
+        )
+        assert failed["success"] is False
+        assert failed["code"] == "artifact_publication_failed"
+        recovered = await client.call(
+            "compare_saved_series", a=saved, b=saved, save_artifact=False
+        )
+        assert recovered["success"] is True and recovered["status"] == "available"
+        assert recovered["result"]["estimate"] == 0.0
+        assert recovered["artifact"] is None and recovered["html_artifact"] is None
+
+
 async def test_cleanup_previews_then_deletes_only_explicit_unused_drafts(
     mcp_workspace: MCPWorkspace,
 ) -> None:

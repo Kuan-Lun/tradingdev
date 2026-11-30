@@ -45,7 +45,7 @@ def register(
     service: MLService,
     paired: PairedComparisonService | None = None,
 ) -> None:
-    """Register the ML tools against shared service instances."""
+    """Register ML tools. Use create_server() for shared run and delivery tools."""
 
     read_only = ToolAnnotations(
         read_only_hint=True,
@@ -408,14 +408,13 @@ def register(
         confidence: StrictFloat = 0.95,
         save_artifact: StrictBool = False,
     ) -> PairedComparisonResponse | ErrorResponse:
-        """Compare saved signals; see compare_saved_series for modes and delivery.
-
-        Find artifact IDs via get_evaluation_series_page. Match regular UTC
-        spacing, column and saved settings except candidate. Integer horizon
-        >=1, window >=2. Use like ICs or realized_return (forward market
-        return without costs). Keep warm-up timestamps. Signal pairs remain
-        in_sample_or_unknown across datasets. save_artifact publishes available
-        Markdown/HTML on request; get_artifact reads both.
+        """Compare saved pointwise signals. get_evaluation_series_page(artifact_id=...)
+        shows manifest and rows. Choose like ICs or realized_return (forward market
+        return before costs). Standard folds use forward_return. Match regular UTC
+        spacing and saved settings except candidate; integer horizon>=1, window>=2.
+        Missing/empty/unknown producer tags block inference; caller_array can pass.
+        Tags do not verify provenance. Signal pairs always remain in_sample_or_unknown.
+        See compare_saved_series for modes, options and publication recovery.
         """
         from tradingdev.app.contracts.paired_comparison import SeriesSelection
         from tradingdev.app.paired_comparison_service import (

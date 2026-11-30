@@ -88,23 +88,25 @@ Strategy development workflow
      An approved optimization needs no second worker-side confirmation.
 
 7. Inspect saved results and evidence.
-   - Poll get_job_status; cancel_job aborts an active job. list_runs/get_run give
-     summaries; find_runs locates historical effective parameters. Follow all pages
-     and incomplete-discovery warnings before claiming completeness.
+   - Poll get_job_status; cancel_job stops active jobs. list_runs/get_run summarize;
+     find_runs locates saved effective parameters. Follow all pages and heed
+     incomplete-discovery warnings.
    - get_run_metrics supplies saved values, definitions and available_scopes;
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
-     Missing summary fields are not missing metrics; null is not zero. Check
-     comparability before comparing or rerunning. Query saved equity/trades/executions/
-     account states as needed, respecting availability and accounting limits.
-     Never invent absent records or call an open trade's final mark an executed exit.
+     Check missing metrics beyond the summary; preserve nulls. Check comparability
+     before comparing or rerunning. Inspect saved equity/trades/executions/account
+     states as needed; honor availability and accounting limits. An open trade's
+     final mark is not an executed exit.
    - For incomplete optimization, get_optimization_trials shows grid and test status.
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.
    - Saved grid stability: analyze_parameter_plateau uses train trials or signal
      candidates (discover with rank_candidates and a signal metric).
    - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
      candidates and their reasons. Never infer zero returns.
-   - For saved pairs use compare_saved_series or compare_signal_series. Deliver
-     requested files via get_artifact. Steps 8–9 require separate requests.
+   - For saved pairs use compare_saved_series or compare_signal_series. When files
+     are requested, verify each against its published hash. For inaccessible paths
+     use get_artifact to copy and verify. Link both files in the final answer or
+     explain delivery limits. Steps 8–9 need separate requests.
 
 8. Deliver the result report.
    - Except for saved pairs, performance/risk interpretation includes offline HTML
@@ -125,13 +127,12 @@ Strategy development workflow
      optional. Recommendations do not authorize another run or parameter search.
    - Fixed comparisons require comparison_job_id, preserving the entire set even
      when no run succeeds. Do not substitute a handpicked run_ids list.
-   - The FINAL answer must identify results/scopes, link the readable result report
-     and copy navigation_instructions for selecting parameter/result rows and viewing
-     details. Use complete run IDs, or comparison_job_id for the whole comparison;
-     never abbreviate. Interpret every candidate using readable parameter names;
-     internal candidate labels/IDs stay in HTML. A metrics table, ID, tool result,
-     intermediate link or delegated answer alone is insufficient. Include the link
-     and guide in your final answer; identify only included sections.
+   - The FINAL answer must link the readable report and copy navigation_instructions
+     for selecting parameter/result rows and viewing details. Identify selected scopes
+     with full run IDs or comparison_job_id for the entire set. Interpret each
+     candidate with readable parameter names; keep internal labels/IDs in HTML.
+     Include only delivered sections. A table, ID, tool result, intermediate link
+     or delegated answer alone is insufficient.
      Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
      otherwise deliver a verified host copy or a user-accessible local path.
      Explain link expiry; refresh links without rerunning research.

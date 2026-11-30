@@ -84,11 +84,13 @@ recompute metrics. The separate artifact lets a reader later
 inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
-Report verification, row paging and export share the
-[series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
-content checks run on first read or when the saved file signature changes. An
-unchanged signature can reuse the previously verified snapshot, including after
-a rewrite that preserves that signature.
+Paging and export reuse the series store on the same ML service. Each standard
+report creates a fresh store for its cited series, and can reuse a verified
+snapshot when protecting it during that publication. A paired comparison opens
+a fresh store for each signal selection. Within a store, content checks run on
+first read or when the saved file signature changes. A rewrite preserving that
+signature can reuse the previous snapshot. See the
+[series lifecycle](ml_research.md#saved-pointwise-evaluation-series).
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -135,9 +137,9 @@ the matching detail view (`#result-<run-index>-<scope-index>`); a return link br
 the reader back to the overview. This keeps all optimization training trials and
 the selected parameter's test result distinct. A report is generated explicitly
 after completed or historical result inspection, not automatically by execution.
-MCP instructions request a standard report when completing an execution with
-performance/risk interpretation, unless the user asks for summary/metrics only
-or opts out. When asked only for a [saved-series comparison](paired_comparison.md),
+For performance or risk interpretation of newly completed or historical results,
+MCP instructions request a standard report unless the user asks for metrics or
+a summary only, or declines the report. When asked only for a [saved-series comparison](paired_comparison.md),
 return the comparison directly. Publish its two files on request; generate a standard
 performance report only on a separate request. Execution itself does not generate these reports.
 The final user-facing response must deliver the returned report link, identify
