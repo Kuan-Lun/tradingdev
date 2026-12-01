@@ -169,16 +169,8 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns and normalized trade records. New runs
-normalize source dates (including slash-form dates) to UTC ISO timestamps.
-Publication applies the fixed ISO date rule to serialized labels before writing files or registering artifacts. Source dates pass through the backtest’s own parser first.
-The observations reader preserves the labels and checks unique, increasing UTC
-instants in every scope, treating offset-free labels as UTC. A relative label
-such as `today` or `now` in any scope invalidates the whole observations file
-for history queries, analysis and generating reports. Raw [artifact text](run_artifacts.md#reading-artifact-text) and previously generated reports have their own read checks; pass the expected digest when verifying original bytes. Published metrics also remain
-available through `get_run`, `get_run_metrics` and `compare_runs` when the performance
-bundle verifies. See
-[paired comparison](paired_comparison.md) for aligning bar observations. Volume returns and missing timestamps remain `null`. Available equity,
+initial capital, equity, per-bar returns and normalized trades. Backtest scopes normalize accepted source dates to UTC ISO labels. At publication and read, each recorded label must be a fixed ISO date, unique and strictly increasing in UTC within its scope. Offset-free labels mean UTC. A relative label such as `today` invalidates the complete observations file, including reads of another scope. Metric-only queries and [reads of registered files](run_artifacts.md#reading-artifact-text) have their own integrity checks.
+Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.
@@ -233,26 +225,15 @@ differences in mode, definitions, provider versions, sampling, annualization,
 capital or execution context cannot silently become equivalent rankings.
 
 `compare_runs` keys each row by a `(run_id, scope)` pair, so two scopes of one run
-can be compared side by side. Each selection requires a published run record; use
-the trial ledger for a job with only partial results. Use `(run_id, None)` in Python or omit `scope` in the MCP selection for the saved default. Selections
+can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` only when no performance bundle is registered and that selection
-omits scope or uses null. An explicit metric such as `total_pnl` must exist in each
-selected row, including a legacy summary. An unreadable registered bundle is an
-error; the summary is not a recovery path for a damaged bundle. Comparability
+`legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
-run stay distinct instead of collapsing into one entry. To compare monetary losses,
-select two distinct scalar scopes and compare finite raw `total_pnl` amounts. Choose
-individual walk-forward folds; their default `test_summary` contains a fold distribution. A saved null has no amount;
-a legacy summary has unknown provenance. Check `metric_compatibility`, currency,
-periods and fees (including `context_differences`). [RunService.compare_runs](../src/tradingdev/app/run_service.py) and the same
-MCP tool (discoverable via `tools/list`) check the registered performance bundle
-and its embedded manifest hash against the run. Unlike [TradeHistoryService.load_run](../src/tradingdev/app/trade_history_service.py),
-published-run metric comparison does not open the manifest file, observations or approved research.
-Partial optimization metrics use the separate [trial ledger](run_artifacts.md#optimization-trial-results).
+run stay distinct instead of collapsing into one entry. Comparison reads stored
+values only. For a monetary loss comparison, select two distinct scalar scopes with a finite saved `total_pnl` and inspect `metric_compatibility`, periods, currencies and costs. The amounts cover each scope’s full period. Select individual walk-forward folds for scalar amounts.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
@@ -299,7 +280,8 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-Reading the performance bundle verifies its digest and compares its embedded manifest hash to the run record. The [selection-evidence lookup](../src/tradingdev/app/selection_evidence.py) also opens the manifest. With an embedded selection summary it verifies that summary without reading observations. An older bundle without a summary requires its full scopes and original observations to verify; invalid labels can prevent this lookup while saved metrics remain readable. Read-time verification leaves the
+An older bundle provides selection evidence only when its full scopes and original
+observations verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 

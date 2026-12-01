@@ -10,8 +10,6 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
   提供同一份已核驗快照的績效與完整觀察值。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
-  完整觀察檔任一範圍的[已存標籤](performance_artifacts.md)無效時，整項查詢回報 `performance_artifact_invalid`。結構合法但與核准範圍不符時，回報 `research_evidence_invalid`。
-  歷史讀取可接受同一序列混用有、無時區的固定時間，計算日報酬的摘要與 Sharpe 推論會回報 `invalid_equity`；損益兩平分析另依所需資料判定。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
@@ -50,7 +48,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。

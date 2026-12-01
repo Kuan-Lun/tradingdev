@@ -125,31 +125,23 @@ and confirmation again; historical results and disclosures are not rewritten.
 `submitted_research/<job_id>.json` retains the complete target and approved snapshot
 before worker launch; the job stores its expected `research_evidence_hash`. The
 canonical envelope is limited to 4 MiB, with its size checked before confirmation.
-When approved research exists, successful runs receive a registered
-`research_evidence.json` copy with its byte hash, parent job ID and approved
+Successful runs receive an independently readable `research_evidence.json`, registered
+as artifact type `research_evidence` with its byte hash, parent job ID and approved
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
-The run copy can be read without the original draft, confirmation HTML or submitted
-copy. Its registration and run manifest must verify. The parent job’s SQLite row binds the manifest and research hashes in the child copy. A [parent report](reports.md#composable-offline-reports) also requires the parent manifest file and any declared parent research file. When no research is declared, registered or stored, ordinary history
-can read the run without research evidence, even if the parent job is absent.
-Incomplete or orphaned evidence fails verification. See
-[SubmittedResearchStore.load_run](../src/tradingdev/adapters/storage/submitted_research.py).
+Removing the original draft, confirmation HTML or submitted copy does not invalidate
+a completed run's registered copy for an individual history read. Missing or changed declared evidence is an error;
+legacy runs and direct callers that never supplied evidence remain explicitly
+`not_recorded`, rather than receiving reconstructed explanations.
 
-With approved research, [historical reads](../src/tradingdev/app/trade_history_service.py)
-verify all scope memberships before selection. After the observations bundle has passed structural validation, a null timestamp array
-or an empty scalar scope has no dates to verify and yields `research_evidence_invalid`. Optimization binds each trial to its
-grid position and the selected test scope to the winning trial. Walk-forward
-constructor settings remain distinct from fitted model parameters. [verify_research_scopes](../src/tradingdev/domain/research_scope.py) checks the complete fold
-set and summary, ordered disjoint test windows, and training before its own fold’s test.
-Ordering and range checks convert offset-aware labels to UTC and treat offset-free labels as UTC.
-[RunPublisher](../src/tradingdev/app/run_publisher.py) verifies scopes when publishing approved research or complete optimization results;
-`TradeHistoryService.load_run` does so when approved research is recorded.
-Explicit folds accept observations through the last nanosecond of their UTC end
-day, subject to the outer bounds, and exclude the next midnight ([inclusive_day_window](../src/tradingdev/domain/validation/date_windows.py)).
-For explicit folds, UTC conversion precedes choosing the calendar day. Optimization train/test
-also exclude midnight after the inclusive UTC end day ([optimization_date_bounds](../src/tradingdev/domain/research_scope.py));
-ordinary backtest and outer walk-forward bounds use exact inclusive instants.
-Automatic and purged fold checks do not reconstruct the original dataset or its split, purge or embargo geometry.
+When approved research is recorded, history verifies all scope memberships before selecting one. Invalid or absent required evidence yields `research_evidence_invalid`.
+Optimization binds each training trial to its Cartesian search position, including
+duplicate-valued options, and the selected test scope to the saved winning trial.
+Walk-forward constructor settings remain distinct from fitted model parameters.
+Walk-forward reads require the complete numbered train/test fold set and summary,
+ordered disjoint test windows, and training observations before their test window.
+Offset-free observations mean UTC. Explicit folds cover their UTC end day up to the next midnight, subject to the exact outer research bounds. Automatic
+fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
 
@@ -821,7 +813,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies the SQLite evidence digests for all completed records before paging. Reading partial metrics also decodes the selected record’s observations. A listed trial with an invalid saved label can return `optimization_evidence_invalid`. The response
+with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -857,13 +849,7 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. Before filtering and paging, the history projections parse the timestamps they scan with
-[_parse_time](../src/tradingdev/app/trade_history_service.py), which requires a dashed date
-(`YYYY-MM-DD` alone or followed by a space or `T` and a time). Even after bundle validation,
-an unprojectable label can yield `invalid_history_query` outside the requested page.
-A declared manifest must verify. Published [observation files](performance_artifacts.md) require fixed date labels in every scope.
-Recorded research is [verified across the run](#research-evidence-records) before selection; a mismatch even in another scope yields `research_evidence_invalid`. After that check, `parameters_unavailable` means the selected scope’s effective parameters could not be resolved. Check the manifest and scope parameters or select a resolvable scope.
-When the scope has a timestamp array, individual trades with an
+times are UTC. The [observations contract](performance_artifacts.md#performance-scopes-and-provenance) applies to the complete saved file. Trade and equity projections parse the labels they inspect before paging and require dashed dates accepted by [_parse_time](../src/tradingdev/app/trade_history_service.py). When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
@@ -932,8 +918,7 @@ The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,
 inspect all pages of the run-reference query. Generated draft cleanup also retains
 revisions referenced by any representative version, even after run sources vanish.
-Representative capture and resolution verify [saved scope membership and dates](#research-evidence-records)
-even for sources without approved research. Selecting a representative means inclusion in comparison, not verified holdout
+Selecting a representative means inclusion in comparison, not verified holdout
 status or evidence that a strategy is valid. These operations save representative
 records; they do not execute strategies or publish runs/results.
 

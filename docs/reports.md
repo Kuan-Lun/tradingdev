@@ -19,26 +19,19 @@ version 24, so their identity differs from earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
-terminal with a complete ledger. A `done` parent can have only succeeded or failed
-candidates. This selector includes every approved candidate;
+terminal with a complete ledger. This selector includes every approved candidate;
 successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
-retains the complete candidate table and effective parameters/rationales. The report identity includes the bundle,
-ledger, verified market snapshot/receipt and successful child artifacts. Every parent report, including zero successes or `sections=[]`, verifies
-[submitted research](run_artifacts.md#research-evidence-records). A declared hash and submitted copy
-must both match or both be absent. A detached child can still be read individually
-if the parent copy is lost.
-The market snapshot and receipt can both be absent only for a failed or cancelled
-job whose rows are all `not_run`, which claims no acquired data and has neither file.
+retains the complete candidate table and effective parameters/rationales. Zero
+successful runs still produce a report. The report identity includes the bundle,
+ledger, verified snapshot/receipt and successful child artifacts. A failed or
+cancelled job with only `not_run` candidates may have no snapshot if loading failed
+before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
 and child run IDs remain in the report and need not be repeated in conversation.
-Each successful child needs its registered manifest and the same research status and
-evidence as the parent. Legacy jobs without recorded research can produce reports.
-The child’s saved timestamp strings must match the ordered ISO strings generated from
-the decoded market snapshot by the engine’s [timestamp_index](../src/tradingdev/domain/backtest/metrics.py) and `isoformat()`.
-UTC-equivalent spellings may pass individual history reads yet fail this report check.
+The report verifies the parent’s declared research and matches each successful child’s saved bar labels to the market snapshot’s ordered ISO timestamps. An equivalent UTC spelling accepted by an individual history read can fail that check.
 The parent's binding and report completeness are mechanically checked; natural
 language completeness, parameter/metric correspondence and navigation wording
 also require semantic review. Single-run delivery still identifies its run ID.

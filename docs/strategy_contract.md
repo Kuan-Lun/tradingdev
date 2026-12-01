@@ -563,7 +563,6 @@ is discarded. Their UTC days must satisfy
 The complete UTC days must fit inside the requested research period; preparation
 rejects rather than clips or extends them. Bundled examples therefore end their
 backtest period at `23:59:59.999999`; a date-only research end still means midnight.
-The fold covers its end day up to, but excluding, the next UTC midnight. Saved bars must also fall within the exact outer endpoint; an endpoint at `23:59:59.999999` excludes the remaining nanoseconds of the day. See [saved scope verification](run_artifacts.md#research-evidence-records).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

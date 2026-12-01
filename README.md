@@ -476,7 +476,7 @@ docker compose up -d --build
 
 ## 查看結果與圖表
 
-對話中的 `compare_runs` 可並列已保存的績效指標。有工作區存取權時，可用 Python [比較兩個已發布 signal 範圍的平均報酬差與區間](docs/paired_comparison.md)。兩側須有逐棒報酬或可換算的權益、足夠的共同有效時間點，以及相容的取樣頻率、本金與年化設定。預設區間供描述比較。walk-forward 請選個別分折。
+要比較兩個已發布 signal 回測範圍的逐期報酬差，可從工作區用 Python 取得描述性區間。請選取樣頻率、本金與年化設定相容，且有共同逐棒觀察的範圍。walk-forward 請選個別分折。[操作與推論條件](docs/paired_comparison.md)
 
 ### 在對話中查詢
 
@@ -812,7 +812,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 ```
 
 父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
-包括失敗、取消與未執行的原因；即使沒有成功結果，只要[父工作紀錄、候選帳本與所需證據](docs/reports.md#composable-offline-reports)仍可核驗，也能產生報告。
+包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。
 
