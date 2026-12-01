@@ -173,8 +173,8 @@ initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trad
 records. `scope_from_backtest` converts parseable source dates to UTC ISO timestamps.
 In the saved file, every label must specify a fixed ISO date or timestamp. Offset-free
 labels mean UTC, and instants must increase strictly within each scope. Publication
-and structured reads through `PerformanceStore.load_observations`
-validate the labels of every saved scope, with or without approved research.
+and both `PerformanceStore` observation readers validate every saved scope
+against the performance bundle, preserving the original labels.
 A relative label such as `today` in any scope yields `performance_artifact_invalid`
 on historical observation reads. Published run metrics read the performance bundle
 independently. [Partial optimization metrics](run_artifacts.md#optimization-trial-results)
@@ -182,8 +182,7 @@ also decode the selected trial. Volume returns and missing timestamps remain
 `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. [Raw artifact text](run_artifacts.md#reading-artifact-text)
-reads the file at its registered path without interpreting timestamps. Pass the
-registered SHA-256 as `expected_sha256` starting with the first page to verify its bytes.
+can verify the registered bytes without interpreting timestamps.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,

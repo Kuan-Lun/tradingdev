@@ -15,6 +15,7 @@ from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
+from tradingdev.app.statistics_service import StatisticsService
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import build_artifacts
@@ -173,6 +174,17 @@ def test_unselected_relative_time_invalidates_registered_observations(
         history.load_scope("old", "fold/0/test")
     assert exc.value.code == "performance_artifact_invalid"
     assert "get_run_metrics" in str(exc.value)
+    statistics = StatisticsService(workspace=jobs.workspace, store=jobs.store)
+    result = statistics.analyze("old", "fold/0/test")
+    assert result["success"] is False and result["code"] == exc.value.code
+    reports = ReportService(workspace=jobs.workspace, store=jobs.store)
+    report = reports.generate_report(["old"], sections=[])
+    assert report["success"] is False and report["code"] == exc.value.code
+    assert not (jobs.workspace.root / "reports").exists()
+    assert not any(
+        item["artifact_type"] == "research_report_html"
+        for item in jobs.store.list_artifacts()
+    )
     assert sha256_file(path) == digest
 
 

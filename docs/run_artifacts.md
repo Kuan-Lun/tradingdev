@@ -663,10 +663,10 @@ JSON or hashing a whole report. Use structured queries for selected observations
 
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
-page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+page. To verify a registered artifact, pass its trusted SHA-256 as
+`expected_sha256` on every page, including the first. Without that reference,
+reusing the first `content_sha256` only checks consistency between reads.
+Raw reads preserve the bytes and do not validate the observation schema.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -823,10 +823,10 @@ evaluation on the approved dates and does not establish generalization.
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
-scope has an explicit unavailable reason. Listing trials checks recorded identities
-and evidence hashes. Reading partial metrics also decodes the selected trial's
-observations. Even a listed completed trial yields `optimization_evidence_invalid`
-if its saved timestamp is invalid. Older failed jobs without a ledger return
+scope has an explicit unavailable reason. Both ledger queries verify all committed
+evidence hashes. Only a detailed read decodes the selected scope: an invalid label
+yields `optimization_evidence_invalid` even for a listed completed trial. After
+publication `get_run_metrics` reads the performance bundle independently. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
@@ -849,7 +849,9 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 The searches and single-run detail queries below use `TradeHistoryService.load_run`.
 Before selecting a scope it validates the [complete observations file](performance_artifacts.md#performance-scopes-and-provenance),
 including unselected scopes, then checks any [recorded approved research](#research-evidence-records).
-A failed single-run query returns the error. A search can still return other runs.
+If observations fail schema or scope-pair validation, the error suggests another
+run or `get_run_metrics` for independently verified published values. A failure
+reading the performance bundle preserves its own error.
 Trade, equity, execution and account projections parse extended `YYYY-MM-DD` dates
 with [`_parse_time`](../src/tradingdev/app/trade_history_service.py). A basic ISO
 label such as `20240101` passes file validation but yields `invalid_history_query`
@@ -1036,10 +1038,10 @@ artifacts must still pass the applicable verification.
 
 Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
-The reference also identifies the saved manifest. Its `source` is `trial_ledger`
-for the summary published from committed trial records, or
-`verified_historical_bundle` for a historical bundle verified against its manifest
-and saved observations.
+The reference also identifies the saved manifest. An embedded `trial_ledger`
+summary uses performance verified against the manifest. Reconstructing a
+`verified_historical_bundle` also needs the saved observations. Failure leaves
+otherwise readable ranking metrics available and direct evidence lookup fails.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

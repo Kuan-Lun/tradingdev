@@ -47,10 +47,9 @@ def register(
     ) -> RunDiagnostics | ErrorResponse:
         """Inspect bounded heuristic findings with saved metric evidence and limits.
 
-        Omitted scope selects the saved default; aggregate scopes are explicitly
-        unavailable. Suggestions are untested experiments, not causes or approval.
-        Market regimes/volatility sensitivity are not measured by this provider.
-        Read relevant trades/equity before making more specific claims.
+        All scopes must verify. Omit scope for the default; aggregates are unavailable.
+        Read published values with get_run_metrics. Suggestions imply no cause/approval.
+        Inspect trades/equity for specific claims; regimes/volatility are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -65,9 +64,9 @@ def register(
     ) -> FindRunsResponse | HistoryQueryError:
         """Find saved run/scopes by historical effective parameter subsets.
 
-        Each optimization trial is a separate match. Select a run_id and scope
-        before requesting trades; the same parameters can have different dates,
-        costs, revisions, and datasets. limit is 1..500. No strategy is rerun.
+        Each trial is a match. Check complete and issues for unreadable runs.
+        Select run_id and scope: equal parameters can have different dates, costs,
+        revisions and datasets. limit is 1..500. No strategy is rerun.
         """
         result = history.find_runs(
             strategy_id=strategy_id,

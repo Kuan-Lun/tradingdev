@@ -157,8 +157,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         completed counts fully observed trials, including undefined objectives;
         rankable counts finite objectives. The leader is among observed trials.
         Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. Read values with get_run_metrics(job ID, explicit
-        scope). A listed completed trial can fail detailed observation validation.
+        Follow trials.next_offset. get_run_metrics(job ID, explicit scope) checks
+        the selected observations until publication, even for a completed trial.
         search_complete requires every trial to be observed.
         Use get_job_status for lifecycle.
         """
@@ -183,10 +183,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> SelectionEvidencePage | ErrorResponse:
         """Page the saved training trials behind a ranked optimization run.
 
-        Use run_id and performance_sha256 from selection_evidence.reference;
-        follow trials.next_offset. Includes parameters, training objective and
-        Sharpe, settings and null reasons. Trial independence is unknown, and
-        training values cannot establish deflated Sharpe for test returns.
+        Use selection_evidence.reference and follow trials.next_offset. Both sources
+        verify performance against the manifest; reconstruction also needs observations.
+        Returns parameters, objective, Sharpe, settings and null reasons. Trial
+        independence is unknown; training scores cannot establish test DSR.
         """
         try:
             return service.get_selection_evidence(
@@ -210,9 +210,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Omit scope for a published run's default. Partial optimizations require
-        the job ID and explicit scope from get_optimization_trials. Unknown IDs
-        or scopes return choices. Fold summaries describe distributions over folds.
+        Published metrics read performance independently; omit scope for its default.
+        Partial jobs verify the ledger and selected scope from get_optimization_trials.
+        Unknown IDs/scopes return choices. Fold summaries describe distributions.
         Use display_metrics as formatted. For published rolling traces, use
         artifact_id and json_pointer with get_artifact for details.
         """

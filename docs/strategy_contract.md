@@ -563,8 +563,9 @@ is discarded. Their UTC days must satisfy
 Preparation checks that the research period contains those UTC days through the
 final microsecond of the test end day. A date-only research end means midnight.
 The fold ends at the following midnight exclusively. For [approved saved runs](run_artifacts.md#research-evidence-records),
-the exact research end is also inclusive: an end of `23:59:59.999999` passes
-preparation but excludes a bar one nanosecond later.
+the exact research end is also inclusive. An end of `23:59:59.999999` passes
+preparation. A recorded bar one nanosecond later causes publication or the
+whole approved observation read to fail.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
