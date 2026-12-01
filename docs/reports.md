@@ -14,8 +14,8 @@ Saved ML candidates can instead be selected with `ml_entry_ids`, either alone or
 alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs from
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
-Newly generated reports include interpretation and diagnostic fields under template
-version 24, so their identity differs from earlier templates even without ML.
+The [report template version](../src/tradingdev/domain/presentation/reports.py) participates in
+report identity, including reports without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
@@ -25,9 +25,10 @@ unexecuted rows show reasons without fake metrics or detail links. Even `section
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
-cancelled job with only `not_run` candidates may have no snapshot if loading failed
-before publication; missing evidence for any attempted candidate is an error.
-Each successful child’s saved labels must also exactly match the ordered ISO strings from the shared snapshot.
+cancelled job with only `not_run` rows may omit snapshot and receipt only if neither exists
+and the parent claims no data. Invalid child observations fail with `performance_artifact_invalid`.
+Each successful child's verified bar timestamps must match the shared snapshot in order;
+a mismatch fails with `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -121,7 +122,7 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 3 / template 24 uses two navigation levels within one offline HTML
+Report schema 3 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
@@ -151,9 +152,10 @@ Generation validates all observation scopes of each selected run or successful c
 child, even when its sections are omitted. Restore matching original evidence to regenerate
 after a source failure. To deliver existing HTML independently, use its original artifact
 ID and trusted SHA-256. If its ID is unknown, page `list_artifacts` for `research_report_html`
-across runs. Narrow by run, comparison or ML metadata. Read the corresponding
-`report:<report_id>:manifest` with `get_artifact` to confirm the intended version,
-sections, interpretation and navigation, then use [hash-bound delivery](run_artifacts.md#reading-artifact-delivery).
+without a run filter. Inspect candidate metadata with `get_artifact`, then read
+`report:<report_id>:manifest` using [verified text paging](run_artifacts.md#reading-artifact-text).
+Match selection, sections, interpretation/commentary and navigation to the requested version.
+If several versions still qualify, confirm which one to [deliver](run_artifacts.md#reading-artifact-delivery).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -320,7 +322,9 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
-The embedded evidence and displayed tables use the same saved UTC instants. Scalar
+The overview compares closed intervals from first to last bar across runs, or between train and test
+within a run, at full UTC precision.
+A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

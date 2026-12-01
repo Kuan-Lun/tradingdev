@@ -123,7 +123,9 @@ logged order attempts. Volume mode checks OHLC across all bars, using `close` fo
 absent `open`, `high`, or `low` columns.
 
 When supplied, the `timestamp` column or DatetimeIndex must contain valid,
-nonmissing, unique, increasing timestamps; they are normalized to UTC.
+nonmissing, unique, increasing times. Supply complete ISO calendar dates or datetimes;
+convert numeric epochs with their known unit first. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
+normalizes to UTC and requires a common lossless resolution.
 
 Volume mode applies optional `size_weight` values to the following bar with
 `shift(1).fillna(1.0)`. The resulting weights must be finite and strictly positive;
@@ -563,8 +565,8 @@ is discarded. Their UTC days must satisfy
 When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
 requires the outer period to include the first training midnight through the last
 microsecond of the test end day. A date-only research end means midnight. The
-fold excludes the following midnight. For the exact outer bounds on recorded
-bars, see [approved research evidence](run_artifacts.md#research-evidence-records).
+outer period filters bars inclusively before splitting. To include submicrosecond bars
+through that day, use the following UTC midnight as the outer end. The fold excludes that midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

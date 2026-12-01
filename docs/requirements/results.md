@@ -21,7 +21,7 @@
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
 - **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選。選用紀錄缺少時，章節明示缺項。所選回測（含固定比較的成功子回測）任一範圍的必要觀察值失驗，即使未選顯示明細的章節也不得出版。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
-- **驗證**：[歷史 walk-forward 報告](../../tests/app/test_saved_walk_forward.py)驗證未選訓練折失驗時，即使選擇空白章節清單也拒絕出版。[固定比較報告](../../tests/app/test_comparison_report.py)分別檢查成功子回測的時間標籤失驗，以及有效標籤與共用快照不符；[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
+- **驗證**：[歷史 walk-forward 報告](../../tests/app/test_saved_walk_forward.py)驗證未選訓練折失驗時，即使選擇空白章節清單也拒絕出版。[固定比較報告](../../tests/app/test_comparison_report.py)核對成功子回測與共用快照；[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
 
 ## FR-RES-004 研究解讀與最終交付
 

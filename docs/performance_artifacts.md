@@ -170,14 +170,16 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, bar timestamps and normalized trades.
-Bar times are stored as UTC timestamps such as `2024-02-01T00:00:00.000000001+00:00`.
-The [input parser](../src/tradingdev/domain/data/observation_dates.py) requires a full calendar day.
-A date alone means midnight UTC; a timestamp without an offset also uses UTC. Offsets are converted
-before publication, with precision up to nanoseconds. A year or month alone cannot identify a bar.
-Each scope’s times must increase strictly and fit one datetime resolution without loss. Orders,
-account records and benchmark coverage use the same UTC format. Publication and reads validate the complete bundle.
-An invalid label such as `today` in an unselected scope also blocks structured history
-with `performance_artifact_invalid`. Independently verified published metrics remain readable.
+Source bar times require a full calendar date. A date alone means midnight UTC; times
+without an offset use UTC. Offsets are converted before publication. Each scope's times
+must increase strictly and fit one common resolution, up to nanoseconds.
+[`observation_time_index`, `BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)
+define accepted inputs and the saved UTC spelling, e.g. `2024-02-01T00:00:00+00:00`.
+Registered JSON must already use that spelling, including order, account and benchmark
+times. Even an equivalent `Z` suffix fails validation; reading leaves the file intact.
+Structured history verifies both files across all scopes. If only `observations.json`
+fails, `get_run_metrics` can still read verified `performance.json`. Invalid benchmark
+times or coverage in the latter also block metrics. Raw artifact reads expose file bytes.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable

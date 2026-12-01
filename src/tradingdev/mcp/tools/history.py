@@ -63,7 +63,8 @@ def register(
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
         """Find scalar scopes by recursive subsets of saved effective parameters.
-        All scopes must verify or the run appears in issues with complete=false.
+        Invalid observations exclude the run. Later scope issues can coexist with
+        matches already found; inspect issues and complete before drawing conclusions.
         Select run_id/scope: equal parameters can differ in dates, costs, revisions
         and data. limit 1..500. For partial optimizations use get_optimization_trials.
         """
@@ -93,7 +94,8 @@ def register(
         """Page original paired trades; open positions have a final mark, not an exit.
         All scopes must verify. Omit scope for the default; aggregates lack trades.
         Entry bounds include exact timestamps or the whole UTC end date (YYYY-MM-DD).
-        Rows use UTC. Missing entry times cannot match a filter. limit 1..500.
+        UTC filters skip trades lacking entry time; a scope without timestamps
+        returns timestamps_unavailable for any time filter. limit 1..500.
         """
         result = history.get_run_trades(
             run_id,
@@ -148,9 +150,9 @@ def register(
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
         availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. All scopes must verify. Rows use UTC; bounds
-        include exact instants or whole end dates (YYYY-MM-DD). Side filters fills
-        only. limit 1..500.
+        reconstructs absent records. All scopes must verify. Date filters need saved
+        timestamps on recorded streams; UTC end dates include the day, times the
+        exact instant. Side filters fills only. limit 1..500.
         """
         result = history.get_run_executions(
             run_id,
@@ -180,8 +182,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. All scopes must verify. Rows use UTC; bounds include exact
-        instants or whole end dates (YYYY-MM-DD). limit 1..500.
+        account ledger. All scopes must verify. For recorded streams, filtering needs
+        timestamps. UTC bounds include exact instants or whole end dates. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -222,38 +224,30 @@ def register(
     ) -> ReportResponse | ErrorResponse:
         """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
-        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
-        with a signal.<metric> or from recorded evaluate_signal results. For the
-        same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations.
-        ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable.
-        Read get_ml_contract for ml_ comparison options and frozen market checks.
-        A comparison needs a terminal job and complete ledger; every candidate,
-        including failed/cancelled/not_run reasons, remains visible with any sections.
-        Use its parent job ID even when zero candidates succeeded.
+        Choose run_ids or comparison_job_id. ML can join either or stand alone.
+        Select 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>)
+        or evaluate_signal(record=True). Pass the bare name as ml_ranking_metric.
+        ML is cost-free signal research, not a backtest. Never infer model/run links.
+        Unsaved series stay unavailable. Frozen markets and options: get_ml_contract.
+        Select the terminal parent with a complete ledger, even for zero successes.
+        All approved candidates and failure reasons stay visible.
 
-        Discover section IDs with get_report_sections. Omit sections for the complete
-        standard report plus selected ML evidence (ML alone defaults to ['ml']),
-        select detail order, or use [] to omit optional sections.
-        overview is first when selected. Result switching requires a detail section.
-        Even [] embeds all loaded scopes/config/trades/equity. Invalid observations
-        in any selected run block generation. Recover intact HTML by original ID
-        and trusted hash, or discover research_report_html via list_artifacts and
-        match the report manifest. Verify bytes via get_artifact_download or a
-        hash-bound get_artifact text copy; a verified accessible path also works.
-        Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
-        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
-        require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Order detail sections with sections (get_report_sections); [] omits them.
+        Default: standard plus selected ML (ML alone: ['ml']). Fixed candidates
+        precede overview. Switching needs a result and detail. Sections never redact
+        embedded data. Invalid observations block generation; each successful child's
+        timestamps must match the shared snapshot exactly.
+        Find saved HTML via list_artifacts (research_report_html). Read candidate
+        metadata and the matching report:<report_id>:manifest text with get_artifact.
+        For delivery use get_artifact_download, a verified text copy (get_artifact),
+        or a verified path accessible to the reader.
+        Analysis needs summary, evidence-based observations, hypotheses_and_limits,
+        next_steps and exact run/scope references. For ML alone name entry IDs in
+        prose with empty references. Explain candidates and unanalysed scopes.
+        Loss/regime claims need evidence. Label missing analysis. Separate commentary
+        (20 entries, 20,000 characters total). Link the report with selected IDs/scopes
+        and navigation_instructions in the final answer. Preserve source and report
+        after shutdown. No rerun or market download.
         """
         result = reports.generate_report(
             run_ids,

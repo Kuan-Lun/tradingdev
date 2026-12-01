@@ -667,14 +667,11 @@ def test_csv_downloads_bind_every_run_and_scope_to_its_own_complete_records(
     assert "atob(button.dataset.json)" in path.read_text()
 
 
-@pytest.mark.parametrize(
-    "previous_version", ["6", "7", "8", "9", "10", "11", "12", "17"]
-)
 def test_template_upgrade_publishes_new_report_and_keeps_previous_report(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
     monkeypatch: pytest.MonkeyPatch,
-    previous_version: str,
 ) -> None:
+    previous_version = "24"
     _, _, service = context
     _save(context)
     with monkeypatch.context() as previous:

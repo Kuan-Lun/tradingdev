@@ -133,7 +133,8 @@ Strategy development workflow
      sections are included.
      Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
      otherwise deliver a verified host copy or a user-accessible local path.
-     Explain link expiry; refresh links without rerunning research.
+     Explain expiry. Retry temporary generation from saved runs and delivery from
+     verified HTML. Explain source failures even when no verified report is available.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful
@@ -152,6 +153,4 @@ Strategy development workflow
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a
      temporary path then delete it during cleanup.
-   - On source failure, deliver verified HTML or explain missing evidence. Retry
-     temporary generation from saved runs, or delivery from the saved file.
 """

@@ -510,8 +510,16 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The application queries each requested UTC year through its final bar instant or acquisition
-time, whichever is earlier. Query receipts retain the precision of that bound. A receipt is reusable only if it covers the requested
+Textual market bounds and source bars require a complete ISO calendar date. Naive inputs use UTC;
+receipt times require a timezone. Convert numeric epochs using their known unit before loading.
+Missing bar times and unrepresentable precision fail validation. See [`MarketQueryTime` and
+`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for request/receipt bounds and bar inputs respectively.
+
+Annual queries end at acquisition time or the last representable instant of the UTC year,
+whichever is earlier. [`year_query_end`](../src/tradingdev/domain/data/cache.py) retains
+the last nanosecond where supported. A receipt ending at the last microsecond covers only
+that recorded range. An uncovered slice requires refresh, fails cached-only loading, or can
+be fetched by bounded sampling. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful
@@ -660,7 +668,8 @@ characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
 claim that the file still matches the registered `artifact.sha256`. Send the
 first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+reject changed content. For verified delivery, pin the trusted registered SHA-256 on every
+page from offset zero, then compare the saved copy's digest before sharing it.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -841,7 +850,8 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 Historical detail, statistics, diagnostics and report generation verify the
 [complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
 selecting a scope. After an observation failure, `get_run_metrics` can read independently
-verified published performance; changing the selected scope cannot recover the observations.
+verified published performance. For a fixed comparison, find successful children with
+`get_job_status` on the parent and query each child's `full` scope.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
@@ -855,7 +865,7 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Rows return the saved UTC timestamps.
-Supply filter dates as `YYYY-MM-DD`. A date-only end excludes the following UTC midnight;
+Supply filter dates as `YYYY-MM-DD`. The start is inclusive (midnight UTC for a date). A date-only end excludes the following UTC midnight;
 an explicit timestamp end includes the specified instant. Naive
 times are UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass

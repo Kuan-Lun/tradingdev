@@ -179,7 +179,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit windows must fit the research period. Supply saved evidence_id.
+        Convert offsets to UTC before taking the date. To include the whole final
+        day, the research period can end at the following midnight, outside the
+        fold. Windows must fit that period. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
