@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal, Self
 
@@ -22,6 +21,7 @@ from tradingdev.domain.benchmark import (
     buy_and_hold,
 )
 from tradingdev.domain.performance.catalog import METRIC_CATALOG, MetricScalar
+from tradingdev.domain.performance.observation_dates import observation_time_index
 from tradingdev.domain.research_policy import DEFAULT_FEES, DEFAULT_SLIPPAGE
 from tradingdev.shared.utils.json_values import (
     normalize_json_object,
@@ -253,17 +253,6 @@ class PerformanceBundle(ArtifactModel):
                     f"Missing benchmark metric definitions: {unknown_metrics}"
                 )
         return self
-
-
-_ISO_YEAR = re.compile(r"\s*[+-]?[0-9]{4}")
-
-
-def observation_time_index(timestamps: list[str]) -> pd.DatetimeIndex:
-    """Parse persisted bar labels without consulting the reader's clock."""
-    # Pandas' ISO8601 parser accepts 'today' and 'now' as well as fixed dates.
-    if any(not _ISO_YEAR.match(stamp) for stamp in timestamps):
-        raise ValueError("Observation timestamps must specify a fixed ISO date")
-    return pd.to_datetime(timestamps, utc=True, errors="raise", format="ISO8601")
 
 
 class ScopeObservations(ArtifactModel):

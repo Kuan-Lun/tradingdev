@@ -182,13 +182,14 @@ def test_native_report_renders_in_worker_with_unselected_backend(
         import matplotlib as mpl
         from matplotlib import pyplot as plt
 
+        mpl.rcParams["axes.facecolor"] = "orange"
         from tradingdev.adapters.reporting.quantstats_report import (
             build_quantstats_report,
         )
 
         assert mpl.get_backend(auto_select=False) is None
         assert plt.get_fignums() == []
-        mpl.rcParams["axes.facecolor"] = "orange"
+        assert mpl.rcParams["axes.facecolor"] == "orange"
         mpl.rcParams["svg.hashsalt"] = "caller"
         plt.ion()
         with open(sys.argv[1], encoding="utf-8") as source:
@@ -235,7 +236,7 @@ def test_utc_daily_compounding_preserves_first_return_and_missing_days(
     scope["observations"]["timestamps"] = [
         "2024-01-01T20:00:00-05:00",
         "2024-01-02T02:00:00+00:00",
-        "2024-01-05T10:00:00+08:00",
+        "20240105",
         "2024-01-05T03:00:00+00:00",
     ]
     captured: list[float] = []

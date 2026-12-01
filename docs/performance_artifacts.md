@@ -170,7 +170,8 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. [`scope_from_backtest` and `observation_time_index`](../src/tradingdev/domain/performance/artifacts.py)
+records. [`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py) and
+[`observation_time_index`](../src/tradingdev/domain/performance/observation_dates.py)
 define the writer and reader. The writer rejects integer, floating or boolean array dtypes before passing other
 arrays to pandas for conversion to UTC ISO strings. Publication and historical reads apply the following checks to the labels already in the observation bundle. Every saved label must specify a fixed ISO date or timestamp. Offset-free
 labels mean UTC, and instants must increase strictly within each scope. Publication
