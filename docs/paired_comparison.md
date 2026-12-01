@@ -1,6 +1,6 @@
 # 保存序列的配對比較
 
-[PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py) 讀取同一工作區保存的兩組觀察，在共同有效的 UTC 時間戳上估計每期算術平均值之差（A 減 B）。比較保留原始成果，不重新回測、訓練或下載行情。
+要在相同時間點比較兩個回測或基準的平均報酬，或兩個已保存 ML 評估的平均 IC 或前瞻報酬，可在工作區使用 Python 的 `PairedComparisonService.compare`。下例以 A 減 B 計算差值，從各 run 的已發布範圍讀取，不重跑策略或更改原始成果。預設只傳回記憶體中的摘要。若只想比較累計損益等既有績效指標，可用 `compare_runs`。[已存績效指標](performance_artifacts.md)
 
 ```python
 from pathlib import Path
@@ -8,10 +8,10 @@ from pathlib import Path
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 
-service = PairedComparisonService(workspace=WorkspacePaths(Path("/path/to/workspace")))
+service = PairedComparisonService(WorkspacePaths(Path("/path/to/workspace")))
 result = service.compare(
     {"kind": "run", "run_id": "run-a"},
-    {"kind": "benchmark", "run_id": "run-a", "benchmark_mode": "product"},
+    {"kind": "run", "run_id": "run-b", "scope": "fold/0/test"},
 )
 if result["status"] == "available":
     print(result["result"]["estimate"], result["alignment"]["valid_observations"])
@@ -21,45 +21,54 @@ else:
 
 ## 來源與資格
 
-| 來源 | 如何選取與核對 |
-| --- | --- |
-| 回測 | 指定 `run_id` 及可選的 `scope`，省略範圍或給予 `None` 時使用該 run 的預設。空字串會查詢該名稱，找不到則回報 `unknown_history_scope`。signal 模式使用已含成交成本的逐棒報酬。最佳化須選已保存觀察的結果，walk-forward 須選個別 fold，例如 `fold/0/test`。彙總範圍及 volume 策略的累計金額損益無法提供這類報酬。 |
-| 產品基準 | 指定 `kind="benchmark"`、`benchmark_mode="product"`、`run_id` 與可選的 `scope`。使用該 scope 已保存基準的時間戳、成本及本金口徑，包含有合格基準的 volume run。 |
-| 零成本價格基準 | 指定 `kind="benchmark"`、`benchmark_mode="zero_cost"`、可核驗的 `run_id` 與 `price_artifact_id`。讀取整份工作區價格檔，忽略 scope，費率和滑價為零。可配對 run 或另一零成本基準。 |
-| 保存的 ML 訊號 | 兩側均指定 `kind="signal"`、各自的 `artifact_id` 與相同的觀察欄位。可比較 Pearson IC、Spearman IC 或決策時間點的標的前瞻報酬。前瞻報酬尚未扣交易成本；比較訊號預測能力請選同種 IC。 |
+用 `get_run` 查已發布範圍，可選不同 run、同一 run 的兩個範圍，也可兩次選到同一範圍。省略 `scope` 或傳 `None` 會選保存的預設，空字串則按名稱查詢。walk-forward 的預設 `test_summary` 沒有逐期觀察，請選個別 fold。最佳化須選已發布的逐期結果。
 
-**回測與產品基準。** 使用 [TradeHistoryService.load_run、select_scope](../src/tradingdev/app/trade_history_service.py) 核驗完整保存結果及適用的研究證據。兩側可選不同標的、期間或成交成本，須有相同的凍結頻率、本金、年化期數及無風險利率。雙側都缺的設定無法核實，但會通過該欄比對。所選 run 或產品快照的 `source_hash` 綁定本次選取的績效、觀察及相關設定。另存的研究核准證據須依[研究證據契約](run_artifacts.md#research-evidence-records)核驗。同一呼叫中，相同 run ID 共用同一份已讀快照。
+歷史服務核驗 run 的績效、觀察及已宣告的 manifest 與研究證據。未曾登錄這些選用證據的舊 run 仍可比較，宣告後核驗失敗則回報原因。同一 run 共用一次快照。`source_hash` 識別所選範圍的績效、觀察及參數；例如重新發布不同的有效報酬會改變雜湊。原檔位元組與研究核准證據另行核驗。[歷史查詢](run_artifacts.md#mcp-lookup)、[研究證據](run_artifacts.md#research-evidence-records)
 
-策略與產品基準優先使用各自已保存的整條報酬，個別缺值保留原位。整條報酬缺失時，從有限正初始本金及按 UTC 時序排列的權益推導。缺值及緊接在缺值後的報酬均不可用。起始本金非正、出現負權益，或有一期從零權益開始時，整條百分比比較回報 `nonpositive_capital`。最後一期由正值歸零可得到 −100%。要判斷哪一側虧得較少，兩個不同的 run/scope 可用 [RunService.compare_runs](../src/tradingdev/app/run_service.py) 傳入 `[(run_a, scope_a), (run_b, scope_b)]` 及 `metric_ids=["total_pnl"]`，檢視 `metric_compatibility`。產品基準另查其自身保存的 `values.total_pnl`。比較金額須核對期間、幣別、本金及成交成本口徑，單位本金的規範化基準沒有可對照的貨幣金額。兩者皆須指定固定 ISO 日期，無時區日期按 UTC、帶偏移時間換算成 UTC，`now`、`today` 等依賴讀取時鐘的字串會回報 `timestamps_unavailable`。策略權益須已按 UTC 排序。基準採用自己的起始本金及 `metadata.settings`，缺少自身頻率時無法核實。以其時間戳與權益推導；策略側缺少時間戳不影響合格的基準。
+比較兩個回測或產品基準時，頻率須能核實且等價。回測來源採用 signal 模式的含成本逐棒報酬，初始本金取自觀察檔，年化期數與無風險利率取自凍結的績效設定。產品基準則取自身設定。各項數值須相符，兩側同缺該項仍可比較，只有一側缺值就無法比較。已記錄的年化期數與利率須符合 [BacktestConfig 的數值限制](../src/tradingdev/domain/backtest/schemas.py)。解讀時另核對期間、標的與費率；相同棒時間戳可能涵蓋不同持有期間。
 
-**零成本價格。** 以 [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) 尋找 `raw_price_series`。整合程式可用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 登錄工作區檔案、ID、類型與原始位元組 SHA-256。檔案須為 UTF-8 JSON，含非空字串 `source`、等長的 `timestamps` 和有限正數 `closes`。時間須指定固定日期，統一帶時區或統一不帶時區（按 UTC），依 UTC 嚴格遞增。服務驗證雜湊後從同一份位元組解析，重複價格 ID 共用已讀版本。研究者須另行核對行情來源、標的及其與 run 的關係。[buy_and_hold_returns](../src/tradingdev/domain/statistics/benchmark.py) 按 UTC 日收盤計算，首日從第一筆價格起算，缺日不補價，日報酬標在 UTC 午夜。
+已有報酬陣列時按原值取用，包括負權益時保存的報酬與陣列內的空值。只有整條報酬未保存時才從權益推導，首期以初始本金、往後以上一期權益為分母。此時缺本金回報 `not_applicable`，初始本金非正、出現負權益或某期從零開始則回報 `nonpositive_capital`。末期從正值歸零仍是 −100%；權益缺值會使當期與下期都缺報酬。要比較誰虧得較少，將兩個**不同**的 run/scope 交給 `RunService.compare_runs`，指定 `metric_ids=["total_pnl"]`，核對期間、幣別、成本及 `metric_compatibility`。[已存績效指標](performance_artifacts.md)
 
-**訊號與頻率。** 以 [EvaluationSeriesStore.page、load](../src/tradingdev/adapters/storage/evaluation_series.py) 查詢並核驗保存的逐點評估。可選不同模型、方法或候選參數，雙側除頂層 `candidate` 外的完整設定須有相同 JSON 定義，含整數 `horizon`（至少 1）和 `window`（至少 2）。訓練宣告、資料集及標的可異，設定一致也無法證明實際持有期相同。標準 fold 的 `forward_return` 不在可選欄位內。兩側各自的全部原始 UTC 時間戳須顯示相同、規則的間隔。15 分鐘對 30 分鐘回報 `frequency_mismatch`，無法核實回報 `frequency_unknown`。run 採用所選績效範圍的頻率，產品基準採用自身保存的頻率，零成本價格採日頻。固定長度的等價標記如 24 小時與 1 日相符；月頻保留原曆法代號。
+## 比較基準
 
-訊號的 `source_hash` 核驗 Parquet 位元組，artifact ID 綁定整份 manifest。來源身分的緊湊 UTF-8 JSON 超過內嵌上限時，回覆以 `metadata_status="referenced"`、artifact ID 及欄位指回保存資料。設定比對與計算仍使用完整快照，可依 `next_step` 載入 manifest 及首列的 fold 範圍。儲存區未初始化時，既有 storage adapter 可能建立工作目錄及登錄結構。
+**保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。整個 run 通過歷史核驗後，讀取所選範圍已保存的基準。沒有紀錄回報 `benchmark_unavailable`，已記為不可用或未定義則回傳保存的原因。來源雜湊綁定所選 run 快照及該基準，費率、本金、頻率及年化設定使用基準自身的紀錄。volume run 若有單位本金的規範化基準，仍可比較兩個相同本金口徑的基準；若要比較貨幣損失，可在同幣別、期間、成本口徑下，查 `TradeHistoryService.load_run(run_id).performance.benchmarks[scope].values` 的 `total_pnl`。單位本金的規範化基準無法代表貨幣損失。
+
+產品基準的逐期報酬適用上面的保存／回推規則。回推時先按 UTC 時序排列基準權益，首期用基準初始本金；缺本金回報 `benchmark_unavailable`。重複的 UTC 座標無法對齊。部分覆蓋的基準仍可和回測或產品基準比較共同有效的逐期值。績效報告的全期指標差另要求完整覆蓋及該指標雙側數值可用。[績效報告的基準覆蓋](performance_artifacts.md#benchmarks)
+
+**另選零成本價格。** 傳入 `{"kind": "benchmark", "benchmark_mode": "zero_cost", "run_id": "run-a", "price_artifact_id": "prices"}`。服務先核驗指定 run，再讀取獨立的價格登錄；此模式忽略 `scope`。可與另一零成本基準或相同日頻的回測配對，按 UTC 午夜標籤精確對齊，兩側無須有相同本金、年化期數或無風險利率。費率與滑價皆為零，不與產品基準配對。
+
+用 [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) 依 `artifact_type="raw_price_series"` 找價格。整合程式可用 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py) 指定 `run_id=None` 登錄獨立價格檔、ID、類型和檔案 SHA-256。路徑須解析至工作區內可讀的 UTF-8 JSON，含非空字串 `source`、非空且等長的 `timestamps` 與有限正數 `closes`。時間戳須包含固定日期或期間、按 UTC 嚴格遞增，全部帶時區或全部不帶（按 UTC）。無法驗證回報 `zero_cost_prices_unavailable`。[價格檔讀取](../src/tradingdev/adapters/storage/benchmark_prices.py)
+
+每日用最後一筆觀察價格，首日從第一筆價格計算。缺日不補價，下一筆報酬的分母是前一個有觀察日的收盤價。即使兩側日期相同，其持有期間仍可能不同。[buy_and_hold_returns](../src/tradingdev/domain/statistics/benchmark.py)
+
+同次比較中相同價格 ID 共用已核驗的版本。登錄日後可更新，重現時請保留原選擇器、回覆的 `source_hash` 及對應價格檔。回覆標籤指出價格 ID；原始行情來源、明細日期、標的及其與 run 的關係須用相符版本的檔案與行情證據查核。
+
+## 比較已保存的 ML 訊號
+
+用 `EvaluationSeriesStore.page` 找出兩份逐點評估，分別傳入 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}`。兩側須同選 Pearson IC、Spearman IC 或 `realized_return`。IC 的平均差以係數為單位；`realized_return` 是從決策時間起算、未扣成本的標的前瞻報酬。觀察欄須已保存為整數或浮點數。標準 fold 預測產物的 `forward_return` 只能從原始序列查看。[保存的逐點評估與查詢](ml_research.md#saved-pointwise-evaluation-series)、[欄位與回覆契約](../src/tradingdev/app/contracts/paired_comparison.py)
+
+可比較不同模型、方法及候選參數，例如同時以隔日報酬評估 10 日與 30 日均線。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。服務以各側全部原始 UTC 時間戳核實等距取樣。間隔不同回報 `frequency_mismatch`，任一側間隔不規則或無從核實回報 `frequency_unknown`。評估定義與取樣頻率相符後，仍須另查標的及實際標籤涵蓋的期間。
+
+artifact ID 綁定 manifest，`source_hash` 核驗 Parquet 原始位元組。檔案缺失、內容變動或 manifest 缺少有效字串 `producer_source` 時，兩種模式都回報 `series_unavailable`。空字串或 `unknown` 可做描述比較，推論則回報 `source_qualification_unknown`；`caller_array` 可通過來源標記檢查。保存的訓練狀態與資料集關係只供核對，訊號比較成功時仍標記 `in_sample_or_unknown`。
+
+來源身分超過內嵌上限時，回覆以 `metadata_status="referenced"`、artifact ID 和欄名指回完整來源。依 `next_step` 用 `EvaluationSeriesStore.load(artifact_id)` 讀取原始 manifest，若有 fold 範圍，另查資料首列。過長的 producer 字串可能顯示為 `None`；`producer_tag_allows_inference` 反映原始標記是否合格。統計和設定核對仍使用完整來源。[保存序列讀取](../src/tradingdev/adapters/storage/evaluation_series.py)
 
 ## 對齊與結果解讀
 
-兩側只取相同 UTC 時間戳、雙側均有限的觀察。回覆提供交集起訖、原始長度、排除計數及有限範例。暖身、內部缺值、整側空白及單側缺席會分別記錄。無交集、無共同有效值或有效配對未達統計下限時，依 `unavailable.reason` 和 `next_step` 檢查來源。資料載入失敗時兩側來源皆為占位身分；在對齊前回報的計數也是占位值。
+回測與產品基準須使用固定 ISO 日期。回測棒時間戳須依 UTC 嚴格遞增，產品基準容許重排。無時區時按 UTC 解讀，帶偏移量時轉為 UTC。`overlap` 與 `common_period` 涵蓋精確交集中的所有座標，包括缺值或暖機期。兩側都有限的 `valid_observations` 須達 `MIN_BOOTSTRAP_OBSERVATIONS` 才進行估計；資料不足或無有效重抽樣皆會說明原因。[對齊稽核](../src/tradingdev/domain/statistics/alignment.py)、[樣本數下限](../src/tradingdev/domain/statistics/sharpe.py)
 
-預設 `mode="descriptive"` 按共同有效列的位置重抽樣，缺口兩端可能視為相鄰。兩組皆須有可核實且相同的頻率。`mode="inferential"` 另要求完整的 UTC 日頻或小時頻格點、暖身後無內部缺值，以及有明確的來源標記。生產者標記是保存時的宣告。僅有兩側都是經研究證據核驗的 run 測試範圍，才可取得 `verified_out_of_sample`，此標記不能證明未曾依同一期間選參。
+預設 `descriptive` 對共同有效列做成對區塊重抽樣，可能將缺口兩側視為相鄰。`inferential` 要求首個共同座標至末個座標間為完整 UTC 日頻或小時頻格點，且各側完整序列首次有限值之後，共同座標不得有缺值。`cadence_complete` 只稽核時間格點；即使缺失格點數為零，也可能有離格座標，或因其他頻率跳過稽核。回覆提供排除總數及有上限的範例，完整格點的計算量隨時間跨度增加。
 
-成對的 stationary bootstrap 對 A、B 使用同一組抽樣區塊。估計量為兩側的每期算術平均之差，未年化。報酬差 0.01 表示一個百分點，IC 差採係數單位。區間和雙尾 p 值來自該次有限重抽樣的百分位分布；描述模式的 p 值只標記分位位置。推論受選定樣本、區塊長度與平穩性假設限制，沒有多重比較修正。設定、數值邊界及失敗條件見 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)。
+比較報酬時，差 0.01 表示 A 的每期算術平均報酬比 B 高一個百分點，未年化也未扣除無風險利率。比較 IC 時以係數為單位。兩種模式均以相同區塊抽取 A、B 並計算百分位區間，雙尾 p 值由區間在零差值處反演。描述模式只呈現零在重抽樣分布中的位置；條件推論依賴所選樣本、區塊長度與平穩性假設，未校正多重比較。[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
 
-[SeriesSelection 與 PairedComparisonResponse](../src/tradingdev/app/contracts/paired_comparison.py) 定義來源、回覆及容量上限。無效選擇器拋出 Pydantic `ValidationError`；無效計算選項拋出 `PairedComparisonError`（`code="invalid_comparison_request"`）。選定來源或樣本不符合條件則正常回覆 `status="unavailable"`、`result=None`、原因及下一步。
+兩側都選 `kind="run"` 且均通過已保存研究證據的測試範圍核驗時，成功結果才標為 `verified_out_of_sample`。這項核驗確定所選分折與已核准紀錄相符；選樣歷史、資料洩漏及泛化能力須分別評估。未曾保存研究證據的有效比較標為 `in_sample_or_unknown`。
+
+無效選擇器與選項在讀取前分別拋出 `ValidationError` 和 `PairedComparisonError`。資料或統計不可用時回覆 `success=True`、`status="unavailable"`、一個原因及下一步。任一側載入失敗時按輸入順序保留兩個請求作為占位；都載入後則保留已解析的身分。完成對齊才有實測計數。所有不可用回覆的 `qualification.both_snapshots_verified` 都是 false，須配合原因解讀。[選項預設與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)、[SourceIdentity 與回覆契約](../src/tradingdev/app/contracts/paired_comparison.py)
 
 ## 出版、閱讀與復原
 
-呼叫 `compare(..., save_artifact=True)` 可將成功的分析保存為 Markdown 及可離線操作的 HTML。預設只回覆摘要；比較不可用時不建立檔案。回覆的 `artifact` 與 `html_artifact` 分別提供各檔的 ID、格式與完整 SHA-256。兩份分析使用同一份已載入資料，保留完整來源身分、統計、共同座標的有效遮罩、排除明細、日曆缺口及實際用於統計的每列 UTC 時間、A、B 與 A 減 B。單列差額溢位時保留 A、B，差額為 `null`。
+在同次 `compare(..., save_artifact=True)` 呼叫中可要求保存成功的比較。回覆的 `artifact`（Markdown）與 `html_artifact`（HTML）各有 ID、媒體類型及完整 SHA-256；比較不可用時不出版。兩檔記錄相同的完整來源、統計、共同時間戳的有效遮罩、排除明細、缺日期，以及實際送入統計的每列 UTC、A、B 與差額。單列差額溢位時保留 A、B，差額為空值。分享任一檔都會揭露完整配對紀錄。
 
-使用瀏覽器開啟 HTML，可依 UTC 日期篩選、點欄名排序、翻頁，或匯出所有有效觀察的 JSON。匯出維持原始時間順序及數值精度，也包含畫面篩選掉的列。停用 JavaScript 時仍可展開完整分析 JSON。
+離線開啟 HTML，可依 UTC 日期篩選、點欄名排序或翻頁。JSON 匯出包含所有有效觀察，維持原始時間順序與精度；停用 JavaScript 仍可展開完整證據。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若原檔無法直接存取，用 `ArtifactService.get_artifact` 從字元 offset 0 開始，每頁傳 `include_content=True` 與該檔 `expected_sha256`，依 `content_page.next_offset` 讀完，照原文寫入 UTF-8 後核對副本雜湊。只讀 metadata 無法核驗檔案。這兩類檔案沒有簽署下載網址。[產物讀取契約](run_artifacts.md#reading-artifact-text)
 
-以各自的出版雜湊驗證原檔的完整位元組。可以從 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查登錄路徑；只讀 metadata 尚未核驗內容。無法直接開啟原檔時，使用 `include_content=True`，從字元 offset 0 開始，每頁帶入該檔的 `expected_sha256`，跟隨 `content_page.next_offset` 直到結尾。依序將原文以 UTF-8 寫入，核對副本的 SHA-256。兩檔沒有簽署下載網址。
-
-兩檔分別寫入與登錄，建立新檔的工作區須支援硬連結。若拋出 `PairedComparisonError(code="artifact_publication_failed")`，可用 `save_artifact=False` 重新取得統計。使用 `ArtifactService.list_artifacts_page` 分別查 `artifact_type="paired_comparison"` 及 `"paired_comparison_html"`，省略 `run_id`，讀完所需分頁。逐檔核驗其登錄 SHA-256，並核對 A、B 的順序、完整來源、設定、統計及稽核資料。兩檔內容相符只足以確認分析一致；要證明來自指定的一次呼叫，須有那次的回覆或其他關聯紀錄。登錄前中斷的檔案可能只能由工作區管理者找到。原因排除後可用相同來源及設定重試，既有同內容成果會沿用，遇到衝突會報錯。
-
-## 驗證入口
-
-[保存來源與實算結果](../tests/app/test_paired_comparison.py)、[邊界與失敗路徑](../tests/app/test_paired_comparison_edges.py)及[研究證據與分折資格](../tests/app/test_saved_walk_forward.py)涵蓋 Python 配對服務。
-
-[雙檔內容、登錄及復原](../tests/app/test_paired_publication.py)與[離線 HTML 證據](../tests/adapters/test_paired_comparison_html.py)驗證出版。實際瀏覽器操作依 [NFR-UX-001](requirements/results.md#nfr-ux-001-報告可閱讀與操作) 驗收。
+新檔需要工作區支援硬連結。若收到 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。檔案可能已分別寫入或登錄；以 `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。修正原因後以相同來源及設定重試，會沿用既有的相同成果；遇到衝突會回報錯誤。

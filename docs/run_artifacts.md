@@ -19,6 +19,7 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
 | Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
+| Finding registered prices for a zero-cost benchmark | In Python, use `ArtifactService.list_artifacts_page(artifact_type="raw_price_series")`. The [paired comparison contract](paired_comparison.md#比較基準) explains registration and verification. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
 
@@ -47,7 +48,7 @@ result exists. Standard roots are resolved by
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
-| `paired_comparisons/` | Requested Markdown and offline HTML for a saved pair. Each file has its own registration and SHA-256. See [publication and recovery](paired_comparison.md#出版閱讀與復原). |
+| `paired_comparisons/` | Requested Markdown and offline HTML for a saved pair; each file has its own registration and SHA-256. See [paired publication and recovery](paired_comparison.md#出版閱讀與復原). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
 | `.conversation-clients/<conversation_id>/` | Native client state and logs used for live conversation resume, not sharing artifacts; see [Codex recording](reports.md#codex-cli-recording-adapter). The original Codex profile is also required for resume. |
 
@@ -126,23 +127,35 @@ and confirmation again; historical results and disclosures are not rewritten.
 `submitted_research/<job_id>.json` retains the complete target and approved snapshot
 before worker launch; the job stores its expected `research_evidence_hash`. The
 canonical envelope is limited to 4 MiB, with its size checked before confirmation.
-Successful runs receive an independently readable `research_evidence.json`, registered
+Successful runs receive a copy in `research_evidence.json`, registered
 as artifact type `research_evidence` with its byte hash, parent job ID and approved
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
 Removing the original draft, confirmation HTML or submitted copy does not invalidate
-a completed run's registered copy. Missing or changed declared evidence is an error;
+a completed run's registered copy for ordinary history reads. The run manifest,
+registration, file hash and parent job's manifest and approved-content hashes
+are still required. Fixed-comparison recovery and reports selected by comparison
+job ID also need the submitted copy. Missing or changed declared evidence is an error;
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Historical scope reads verify parameter membership before attaching provenance.
+`TradeHistoryService.load_run` verifies scope membership when it loads approved
+research evidence. `get_run` and `get_run_metrics` can describe saved performance
+alone. Representative capture and optimization plateau analysis separately check
+the observations against the manifest. For selection evidence, a saved search
+summary can be verified from manifest and performance; rebuilding a legacy
+search also checks observation dates.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
-Walk-forward reads require the complete numbered train/test fold set and summary,
+Scope verification requires the complete numbered walk-forward fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
-fold checks do not reconstruct the original dataset or prove its split geometry.
+Scope verification converts offsets to UTC and treats naive times as UTC. Ordinary
+backtest and outer walk-forward bounds include both exact endpoints. Within those
+bounds, explicit folds include the last nanosecond of the UTC end day and exclude
+the following midnight. Optimization train/test ranges also use half-open UTC
+calendar days. Automatic folds establish recorded ordering; assessing the original
+dataset and split geometry requires separate evidence.
 
 ## SQLite Tables
 

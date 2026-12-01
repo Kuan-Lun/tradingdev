@@ -15,9 +15,11 @@ from typing import Any
 import numpy as np
 import pytest
 from pydantic import ValidationError
-from tests.app.test_paired_comparison import _publish_run, _timestamps
+from tests.app.test_paired_runs import _publish_run, _timestamps
+from tests.app.test_paired_signals import _publish_series, _select
 
 from tradingdev.adapters.reporting import paired_publication
+from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.artifact_service import ArtifactService
@@ -26,6 +28,7 @@ from tradingdev.app.paired_comparison_service import (
     PairedComparisonError,
     PairedComparisonService,
 )
+from tradingdev.app.trade_history_service import TradeHistoryService
 
 _A = {"kind": "run", "run_id": "a"}
 _B = {"kind": "run", "run_id": "b"}
@@ -76,10 +79,24 @@ def test_saved_evidence_matches_the_statistic_and_each_published_hash(
         paired_publication, "NamedTemporaryFile", windows_default_newlines
     )
     workspace, store, service = publication
+    lookup = ArtifactService(workspace=workspace, store=store)
     summary = service.compare(_A, _B)
     assert summary["artifact"] is summary["html_artifact"] is None
     assert not (workspace.root / "paired_comparisons").exists()
-    first = service.compare(_A, _B, save_artifact=True, confidence=0.9999999999999999)
+    read = TradeHistoryService.load_run
+    loaded: list[str] = []
+
+    def once(history: TradeHistoryService, run_id: str) -> Any:
+        assert run_id not in loaded, "publication reread a selected run"
+        loaded.append(run_id)
+        return read(history, run_id)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(TradeHistoryService, "load_run", once)
+        first = service.compare(
+            _A, _B, save_artifact=True, confidence=0.9999999999999999
+        )
+    assert loaded == ["a", "b"]
     again = service.compare(_A, _B, save_artifact=True, confidence=0.9999999999999999)
     changed = service.compare(_A, _B, save_artifact=True, confidence=0.90)
     saved = []
@@ -92,7 +109,21 @@ def test_saved_evidence_matches_the_statistic_and_each_published_hash(
         assert (
             hashlib.sha256(data).hexdigest() == record["sha256"] == reference["sha256"]
         )
-        document = data.decode("utf-8")
+        pages = []
+        offset: int | None = 0
+        while offset is not None:
+            page = lookup.get_artifact(
+                reference["artifact_id"],
+                include_content=True,
+                offset=offset,
+                limit=512,
+                expected_sha256=reference["sha256"],
+            )
+            assert page["success"] and page["content_page"]["offset"] == offset
+            pages.append(page["content"])
+            offset = page["content_page"]["next_offset"]
+        document = "".join(pages)
+        assert len(pages) > 1 and document.encode("utf-8") == data
         if kind == "html_artifact":
             assert "<th>99.99999999999999% 區間</th>" in document
         saved.append(_read_evidence(document, kind))
@@ -120,10 +151,49 @@ def test_saved_evidence_matches_the_statistic_and_each_published_hash(
     assert audit["paired_observations"] == expected
 
 
+def test_publication_includes_both_complete_signal_identities(tmp_path: Path) -> None:
+    workspace = WorkspacePaths(tmp_path)
+    store = SQLiteStore(workspace)
+    series = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    candidates = ["價" * 1600, "量" * 1600]
+    ids = [
+        _publish_series(
+            workspace,
+            str(i),
+            ic=[0.1 * i] * 30,
+            settings={"horizon": 1, "window": 3, "candidate": candidate},
+        )
+        for i, candidate in enumerate(candidates)
+    ]
+    result = PairedComparisonService(workspace, store=store).compare(
+        _select(ids[0]), _select(ids[1]), save_artifact=True
+    )
+    assert all(
+        source["metadata_status"] == "referenced" for source in result["sources"]
+    )
+    expected_hashes = [
+        hashlib.sha256(
+            (series.path_for(artifact_id) / "series.parquet").read_bytes()
+        ).hexdigest()
+        for artifact_id in ids
+    ]
+    for kind in ("artifact", "html_artifact"):
+        record = store.get_artifact(result[kind]["artifact_id"])
+        assert record is not None
+        data = _read_evidence(Path(record["path"]).read_text(encoding="utf-8"), kind)
+        assert [side["artifact_id"] for side in data["sources"]] == ids
+        assert [side["settings"]["candidate"] for side in data["sources"]] == candidates
+        assert [side["source_hash"] for side in data["sources"]] == expected_hashes
+        assert data["result"] == result["result"]
+
+
 def test_response_contract_validates_both_published_references(
     publication: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:
-    _, _, service = publication
+    workspace, store, service = publication
+    with pytest.raises(PairedComparisonError, match="save_artifact"):
+        service.compare(_A, _B, save_artifact=1)  # type: ignore[arg-type]
+    assert not (workspace.root / "paired_comparisons").exists()
     published = service.compare(_A, _B, save_artifact=True)
     PairedComparisonResponse.model_validate(published)
     for key, wrong_format in (
@@ -142,8 +212,13 @@ def test_response_contract_validates_both_published_references(
         ):
             with pytest.raises(ValidationError):
                 PairedComparisonResponse.model_validate(published | {key: ref | change})
-    unavailable = service.compare(_A, {"kind": "run", "run_id": "missing"})
+    registry = store.list_artifacts()
+    unavailable = service.compare(
+        _A, {"kind": "run", "run_id": "missing"}, save_artifact=True
+    )
     assert unavailable["status"] == "unavailable"
+    assert unavailable["artifact"] is unavailable["html_artifact"] is None
+    assert store.list_artifacts() == registry
     PairedComparisonResponse.model_validate(unavailable)
     with pytest.raises(ValidationError):
         PairedComparisonResponse.model_validate(

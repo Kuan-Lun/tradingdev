@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Any
 
+import pandas as pd
+
 from tradingdev.adapters.reporting.paired import render_paired_comparison_html
 
 if TYPE_CHECKING:
     from tradingdev.adapters.storage.filesystem import WorkspacePaths
     from tradingdev.adapters.storage.sqlite import SQLiteStore
+    from tradingdev.domain.statistics.alignment import MaskedPairAlignment
 
 
 @dataclass(frozen=True)
@@ -102,9 +106,15 @@ class _PublicationFile:
 
 
 def publish_paired_analysis(
-    workspace: WorkspacePaths, store: SQLiteStore, evidence: dict[str, Any]
+    workspace: WorkspacePaths,
+    store: SQLiteStore,
+    result: dict[str, Any],
+    *,
+    sources: list[dict[str, Any]],
+    aligned: MaskedPairAlignment,
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Check both targets before writing. A retry can finish a partial publication."""
+    evidence = result | {"sources": sources, "audit": _publication_audit(aligned)}
     directory = workspace.root / "paired_comparisons"
     if directory.is_symlink() or not directory.resolve().is_relative_to(workspace.root):
         raise ValueError("comparison publication directory leaves the workspace")
@@ -156,3 +166,35 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         + encoded
         + "\n```\n"
     )
+
+
+def _publication_audit(aligned: MaskedPairAlignment) -> dict[str, Any]:
+    rows = []
+    for timestamp, a, b in zip(
+        pd.DatetimeIndex(aligned.paired.index),
+        aligned.paired["a"],
+        aligned.paired["b"],
+        strict=True,
+    ):
+        delta = a - b
+        rows.append(
+            {
+                "timestamp": timestamp.isoformat(),
+                "a": a,
+                "b": b,
+                "difference": delta if math.isfinite(delta) else None,
+            }
+        )
+    return {
+        "valid_mask": list(aligned.valid_mask),
+        "paired_observations": rows,
+        "excluded": [
+            {
+                "timestamp": item.timestamp,
+                "absent_from": item.absent_from,
+                "reason": item.reason,
+            }
+            for item in aligned.excluded
+        ],
+        "missing_timestamps": list(aligned.missing_timestamps),
+    }
