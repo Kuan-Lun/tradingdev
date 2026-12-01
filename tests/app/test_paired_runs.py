@@ -438,9 +438,13 @@ def test_invalid_options_are_request_errors(
 
 
 def test_unusable_selector_raises_before_reading(service: Services) -> None:
+    selection = SeriesSelection(kind="run", run_id="r")
+    selection.run_id = ""
     for selector in (
         {"kind": "run", "run_id": ""},
         {"kind": "run", "run_id": "r", "unknown_field": "x"},
+        selection,
+        SeriesSelection(kind="run", run_id="r").model_copy(update={"scope": 1}),
     ):
         with pytest.raises(ValidationError):
-            service[2].compare(selector, _run("r"))
+            service[2].compare(_run("missing"), selector)

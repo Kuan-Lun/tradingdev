@@ -41,7 +41,7 @@ else:
 
 任一模式都只有在兩側均為經已核准研究證據核驗的測試 fold 或最佳化 `test` 時，才標為 `verified_out_of_sample`。成功比較訓練、完整回測或從未記錄核准證據的可讀來源時，標為 `in_sample_or_unknown`。此標記核驗保存的測試選取，無法證明沒有資料洩漏。即使測試選取已核驗，歷史 objective 缺漏仍可能無法給出[搜尋次數](performance_artifacts.md#optimization-selection-evidence)。
 
-選擇器格式與選項無效時，在讀取前分別拋出 `ValidationError` 與 `PairedComparisonError`；資料庫等操作錯誤也可拋出例外。預期結果都是 `success=True` 的字典，請檢查 `status`。合法選擇查無 run、scope 或原始觀察時，也要讀取 `unavailable.reason` 與 `next_step`。只有 `available` 的 `both_snapshots_verified` 為真，包含無核准研究的有效舊 run。
+比較會先核驗兩側選擇器，無論是字典或已建立的 `SeriesSelection`。選擇器格式與選項無效時，在讀取前分別拋出 `ValidationError` 與 `PairedComparisonError`；資料庫等操作錯誤也可拋出例外。預期結果都是 `success=True` 的字典，請檢查 `status`。合法選擇查無 run、scope 或原始觀察時，也要讀取 `unavailable.reason` 與 `next_step`。只有 `available` 的 `both_snapshots_verified` 為真，包含無核准研究的有效舊 run。
 
 | 最後完成的步驟 | 回覆中的來源 | 如何讀取計數 |
 | --- | --- | --- |
