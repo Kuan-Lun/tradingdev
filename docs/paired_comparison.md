@@ -28,7 +28,7 @@ else:
 | 零成本價格基準 | 指定 `kind="benchmark"`、`benchmark_mode="zero_cost"`、可核驗的 `run_id` 與 `price_artifact_id`。讀取整份工作區價格檔，忽略 scope，費率和滑價為零。可配對 run 或另一零成本基準。 |
 | 保存的 ML 訊號 | 兩側均指定 `kind="signal"`、各自的 `artifact_id` 與相同的觀察欄位。可比較 Pearson IC、Spearman IC 或決策時間點的標的前瞻報酬。前瞻報酬尚未扣交易成本；比較訊號預測能力請選同種 IC。 |
 
-**回測與產品基準。** 使用 [TradeHistoryService.load_run、select_scope](../src/tradingdev/app/trade_history_service.py) 核驗完整保存結果及適用的研究證據。兩側可選不同標的、期間或成交成本，須有相同的凍結頻率、本金、年化期數及無風險利率。雙側都缺的設定無法核實，但會通過該欄比對。所選 run 或產品快照的 `source_hash` 綁定本次選取的績效、觀察及相關設定。另存的研究核准證據須依[研究證據契約](run_artifacts.md#research-evidence-records)核驗。同一呼叫中，相同 run ID 共用同一份已讀快照。
+**回測與產品基準。** 使用 [TradeHistoryService.load_run、select_scope](../src/tradingdev/app/trade_history_service.py) 核驗完整保存結果及適用的研究證據。兩側可選不同標的、期間或成交成本，須有相同的凍結頻率、本金、年化期數及無風險利率。本金、年化期數或無風險利率若在兩側都缺值，該欄會通過比對，其實際設定仍無法核實。所選 run 或產品快照的 `source_hash` 綁定本次選取的績效、觀察及相關設定。另存的研究核准證據須依[研究證據契約](run_artifacts.md#research-evidence-records)核驗。同一呼叫中，相同 run ID 共用同一份已讀快照。
 
 策略與產品基準優先使用各自已保存的整條報酬，個別缺值保留原位。整條報酬缺失時，從有限正初始本金及按 UTC 時序排列的權益推導。缺值及緊接在缺值後的報酬均不可用。起始本金非正、出現負權益，或有一期從零權益開始時，整條百分比比較回報 `nonpositive_capital`。最後一期由正值歸零可得到 −100%。要判斷哪一側虧得較少，兩個不同的 run/scope 可用 [RunService.compare_runs](../src/tradingdev/app/run_service.py) 傳入 `[(run_a, scope_a), (run_b, scope_b)]` 及 `metric_ids=["total_pnl"]`，檢視 `metric_compatibility`。產品基準另查其自身保存的 `values.total_pnl`。比較金額須核對期間、幣別、本金及成交成本口徑，單位本金的規範化基準沒有可對照的貨幣金額。兩者皆須指定固定 ISO 日期，無時區日期按 UTC、帶偏移時間換算成 UTC，`now`、`today` 等依賴讀取時鐘的字串會回報 `timestamps_unavailable`。策略權益須已按 UTC 排序。基準採用自己的起始本金及 `metadata.settings`，缺少自身頻率時無法核實。以其時間戳與權益推導；策略側缺少時間戳不影響合格的基準。
 
