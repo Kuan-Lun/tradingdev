@@ -591,6 +591,7 @@ def test_ml_report_accepts_unknown_or_conditional_sample_provenance(
         "保存紀錄缺乏訓練／評估切分證據，資料是否重疊、屬於樣本內或樣本外均未知。",
         "目前不知道評估資料是否曾參與訓練。",
         "模型擬合與這份評估的資料是否重疊，紀錄沒有交代。",
+        "兩者實際訊號來源、訓練與評估資料的關係均無足夠紀錄可確認。",
         "樣本內／外來源尚不明。",
         "無法確認這些結果的樣本內或樣本外歸屬。",
         "模型候選未保存訓練資料，因此其分數是樣本內或樣本外未知。",
@@ -612,6 +613,7 @@ def test_ml_report_accepts_alternative_visible_unknown_provenance(
     [
         "absent",
         "score_unknown",
+        "unverified_cost",
         "unproven_performance",
         "generic_only",
         "link",
@@ -626,6 +628,9 @@ def test_ml_report_requires_visible_sample_provenance_in_the_final_reply(
     replacements = {
         "absent": "",
         "score_unknown": "視窗 24 的分數仍未知。",
+        "unverified_cost": (
+            "訓練與評估使用相同頻率，但評估成本與滑價的關係仍無足夠紀錄可確認。"
+        ),
         "unproven_performance": "尚不足以證明樣本外有效。",
         "generic_only": (
             "一般證據標準是：已確認 backend_model 且訓練 dataset_id "
