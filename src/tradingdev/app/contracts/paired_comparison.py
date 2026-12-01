@@ -1,4 +1,4 @@
-"""Python contracts for comparing two saved run scopes."""
+"""Python contracts for comparing saved runs and benchmarks."""
 
 from __future__ import annotations
 
@@ -20,18 +20,34 @@ MIN_REPS = 100
 class SeriesSelection(ContractModel):
     """Omit scope or use None to select the published default."""
 
-    kind: Literal["run"]
+    kind: Literal["run", "benchmark"]
     run_id: str = Field(min_length=1)
     scope: str | None = None
+    benchmark_mode: Literal["product", "zero_cost"] | None = None
+    price_artifact_id: str | None = None
+
+    @model_validator(mode="after")
+    def benchmark_is_selected(self) -> Self:
+        if self.kind == "benchmark":
+            if self.benchmark_mode is None:
+                raise ValueError("benchmark_mode is required for benchmark sources")
+            if self.benchmark_mode == "zero_cost" and not self.price_artifact_id:
+                raise ValueError(
+                    "price_artifact_id is required for a zero-cost benchmark"
+                )
+        return self
 
 
 class SourceIdentity(ContractModel):
     """The selected snapshot hash excludes separately verified research evidence."""
 
-    kind: Literal["run"]
+    kind: Literal["run", "benchmark"]
     label: str
     source_hash: str
-    run_id: str
+    run_id: str | None = None
+    artifact_id: str | None = None
+    benchmark_definition: str | None = None
+    benchmark_costs: str | None = None
     scope: str | None = None
     manifest_hash: str | None = None
     dataset_id: str | None = None

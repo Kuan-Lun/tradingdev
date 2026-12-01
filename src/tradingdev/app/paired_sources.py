@@ -26,6 +26,7 @@ if TYPE_CHECKING:
         LoadedHistoryScope,
         TradeHistoryService,
     )
+    from tradingdev.domain.performance.artifacts import BenchmarkScope
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class LoadedSource:
     settings: dict[str, JsonValue]
     cadence: str
     claim_scope: ClaimScope
+    definition: str
 
 
 def load_run_snapshot(
@@ -86,6 +88,7 @@ def load_run_source(
             dtype="float64",
         ),
         identity=run_identity(loaded, scope, settings),
+        definition="cost_bearing_trade_return",
         settings=settings,
         cadence=declared_cadence(settings.get("frequency")),
         claim_scope="verified_out_of_sample"
@@ -164,6 +167,7 @@ def run_identity(
     loaded: LoadedHistoryRun,
     scope: LoadedHistoryScope,
     settings: dict[str, JsonValue],
+    benchmark: BenchmarkScope | None = None,
 ) -> dict[str, Any]:
     payload = {
         "run": {
@@ -187,6 +191,8 @@ def run_identity(
         "observations": scope.observations.model_dump(mode="json"),
         "parameters": scope.parameters,
     }
+    if benchmark is not None:
+        payload["benchmark"] = benchmark.model_dump(mode="json")
     digest = hashlib.sha256(
         json.dumps(
             payload, sort_keys=True, ensure_ascii=False, allow_nan=False
@@ -204,8 +210,14 @@ def run_identity(
         "frequency": settings["frequency"]
         if isinstance(settings.get("frequency"), str)
         else None,
-        "capital_basis": "account_equity",
-        "cost_basis": "saved_execution_with_costs",
+        "capital_basis": benchmark.capital_basis
+        if benchmark is not None
+        else "account_equity",
+        "cost_basis": (
+            "saved_product_benchmark_with_costs"
+            if benchmark is not None
+            else "saved_execution_with_costs"
+        ),
         "producer_source": "saved_backtest_observations",
         "settings": settings,
     }
