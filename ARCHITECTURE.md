@@ -355,7 +355,7 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | [`domain/statistics/alignment.py`](src/tradingdev/domain/statistics/alignment.py) | Python 的 `align_masked_pair` 將兩條時間戳唯一、帶時區的序列轉為 UTC，取精確交集且不補值。`MaskedPairAlignment` 保留共同座標、逐側排除原因、有效配對遮罩與日曆稽核。 |
 | `domain/statistics/comparison.py` | 對齊呼叫端提供的報酬序列，以 stationary bootstrap 提供配對統計量差值推論與各序列統計量的個別區間；公開入口為 `align_returns`、`difference_interval`、`difference_interval_outcome`、`interval_table` 與 `interval_table_outcome`。各入口的回傳契約、不可用結果、區塊長度、輸入邊界與解讀限制見 `domain/statistics/comparison.py` 的模組與函式 docstring。領域函式只接收呼叫端提供的序列 |
 | `domain/statistics/benchmark.py` | 由呼叫端提供的價格序列產生買進持有報酬並對其做策略迴歸比較；公開入口為 `buy_and_hold_returns` 與 `compare_to_benchmark`，結果欄位型別為 `BenchmarkComparison`。屬研究用序列分析，與 `domain/benchmark.py` 的產品基準分屬不同職責。欄位定義、與產品基準的數值差異及解讀限制見 `domain/statistics/benchmark.py` 的模組與函式 docstring。獨立計算，尚未接入績效發布或 MCP 查詢 |
-| [PairedComparisonService](src/tradingdev/app/paired_comparison_service.py) | 從歷史服務載入回測範圍，將共同有效觀察交給統計函式。[Python 使用契約](docs/paired_comparison.md) |
+| [PairedComparisonService](src/tradingdev/app/paired_comparison_service.py) | 工作區 Python 入口從歷史服務載入回測範圍，在記憶體計算配對區間。MCP 的 `compare_runs` 提供已存指標比較。[Python 使用契約](docs/paired_comparison.md) |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
 | `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 

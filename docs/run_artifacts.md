@@ -849,7 +849,7 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. The [observations contract](performance_artifacts.md#performance-scopes-and-provenance) applies to the complete saved file. Trade and equity projections parse the labels they inspect before paging and require dashed dates accepted by [_parse_time](../src/tradingdev/app/trade_history_service.py). When the scope has a timestamp array, individual trades with an
+times are UTC. The [observations contract](performance_artifacts.md#performance-scopes-and-provenance) applies to the complete saved file. The historical trade, equity, execution and account projections require dashed dates for the labels they parse with [_parse_time](../src/tradingdev/app/trade_history_service.py). When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an

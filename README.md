@@ -476,7 +476,7 @@ docker compose up -d --build
 
 ## 查看結果與圖表
 
-要比較兩個已發布 signal 回測範圍的逐期報酬差，可從工作區用 Python 取得描述性區間。請選取樣頻率、本金與年化設定相容，且有共同逐棒觀察的範圍。walk-forward 請選個別分折。[操作與推論條件](docs/paired_comparison.md)
+要比較兩個已發布 signal 回測範圍的逐期報酬差，須能用 Python 存取保存結果的工作區。請選取樣頻率、本金與年化設定相容、共同有效回報足量的範圍，預設取得描述性區間。walk-forward 請選個別分折。[操作與推論條件](docs/paired_comparison.md)
 
 ### 在對話中查詢
 

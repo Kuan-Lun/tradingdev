@@ -169,7 +169,7 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns and normalized trades. Backtest scopes normalize accepted source dates to UTC ISO labels. At publication and read, each recorded label must be a fixed ISO date, unique and strictly increasing in UTC within its scope. Offset-free labels mean UTC. A relative label such as `today` invalidates the complete observations file, including reads of another scope. Metric-only queries and [reads of registered files](run_artifacts.md#reading-artifact-text) have their own integrity checks.
+initial capital, equity, per-bar returns and normalized trades. Backtest scopes normalize accepted source dates to UTC ISO labels. At publication and read, each recorded label must be a fixed ISO date, unique and strictly increasing in UTC within its scope. Offset-free labels mean UTC. A relative label such as `today` invalidates the complete observations file, including reads of another scope. Metrics can still be read from a verified performance bundle. To inspect the [registered original](run_artifacts.md#reading-artifact-text), pass its expected hash.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -233,7 +233,7 @@ omitted scope paired with the explicit name of that run's default. Each row repo
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
-values only. For a monetary loss comparison, select two distinct scalar scopes with a finite saved `total_pnl` and inspect `metric_compatibility`, periods, currencies and costs. The amounts cover each scope’s full period. Select individual walk-forward folds for scalar amounts.
+values only. For a monetary loss comparison, request `metric_ids=["total_pnl"]` for two distinct scalar scopes. Check that both saved amounts are finite and inspect `metric_compatibility`, periods, currencies and costs. The amounts cover each scope’s full period. Select individual walk-forward folds for scalar amounts.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
