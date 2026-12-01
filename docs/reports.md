@@ -19,7 +19,8 @@ version 24, so their identity differs from earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
-terminal with a complete ledger. This selector includes every approved candidate;
+terminal with a complete ledger. A `done` parent can have only succeeded or failed
+candidates. This selector includes every approved candidate;
 successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. The report identity includes the bundle,

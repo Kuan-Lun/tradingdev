@@ -476,6 +476,8 @@ docker compose up -d --build
 
 ## 查看結果與圖表
 
+對話中的 `compare_runs` 可並列已保存的績效指標。若可存取工作區，也可用 Python [比較兩個回測在共同時間點的平均報酬差與區間](docs/paired_comparison.md)。
+
 ### 在對話中查詢
 
 回測解讀會提供重要績效、觀察依據、尚未確認的原因與下一步研究建議，並保存於
