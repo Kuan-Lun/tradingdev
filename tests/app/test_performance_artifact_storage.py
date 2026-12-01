@@ -392,6 +392,38 @@ def test_invalid_observation_alignment_fails_before_publication(invalid: str) ->
         scope_from_backtest(result)
 
 
+def test_publication_validates_saved_labels_after_normalizing_source_dates(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    store = SQLiteStore(workspace)
+    run_id = "fixed-dates"
+    store.create_run(
+        run_id=run_id,
+        job_id=run_id,
+        strategy_id="fixture",
+        artifact_dir=workspace.runs / run_id,
+        metrics={},
+    )
+    result = _result()
+    result.timestamps = np.array(["12/25/2024", "12/26/2024"])
+    scope, observations = scope_from_backtest(result)
+    assert observations.timestamps == [
+        "2024-12-25T00:00:00+00:00",
+        "2024-12-26T00:00:00+00:00",
+    ]
+    artifacts = build_artifacts(
+        run_id, None, "full", {"full": scope}, {"full": observations}
+    )
+    timestamps = artifacts.observations.scopes["full"].timestamps
+    assert timestamps is not None
+    timestamps[-1] = "now"
+    with pytest.raises(ValueError, match="fixed ISO date"):
+        PerformanceStore(workspace, store).publish(artifacts)
+    assert not store.list_artifacts(run_id)
+    assert not (workspace.runs / run_id / "observations.json").exists()
+
+
 def test_optimization_projection_cannot_disagree_with_saved_selected_trial(
     tmp_path: Path,
 ) -> None:

@@ -861,7 +861,8 @@ times are UTC. Before filtering and paging, the history projections parse the ti
 [_parse_time](../src/tradingdev/app/trade_history_service.py), which requires a dashed date
 (`YYYY-MM-DD` alone or followed by a space or `T` and a time). Even after bundle validation,
 an unprojectable label can yield `invalid_history_query` outside the requested page.
-[Paired comparison](paired_comparison.md#對齊與結果解讀) has its own fixed-date rules.
+All operations that validate [saved bar observations](performance_artifacts.md) first
+require fixed date labels in every scope.
 When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying

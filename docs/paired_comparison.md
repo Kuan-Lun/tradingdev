@@ -33,7 +33,7 @@ else:
 
 ## 對齊與結果解讀
 
-保存的 ISO 時間標籤依 UTC 嚴格遞增，無偏移量按 UTC 解讀。重複或逆序的已登錄觀察會在歷史讀取時回報 `performance_artifact_invalid`。所選 signal 範圍取得報酬後，若未保存時間或使用 `today` 等相對標籤，配對回報 `timestamps_unavailable`。精確交集的筆數與首末時間分別見 `overlap`、`common_period`，包含有缺值的共同座標。僅一側有時間標籤時只記另一側缺棒，無論現有值是否為空。共同座標的缺值按原因與側別計數（例如 `warmup:a`），整側無任何有限值時為 `empty_series`；同一座標可在兩側各計一次。至少有兩個共同時間時，日頻或小時格點從第一個共同時刻（含暖機）起算，到最後一個為止。任一側缺棒的預期格點會計入 `missing_timestamps_count`；兩側都無該格只計一格，沒有逐側排除記錄；單側缺棒則兩種計數可重疊。共同座標上的空值會減少有效配對，並未缺少格點。[align_masked_pair](../src/tradingdev/domain/statistics/alignment.py)
+保存的 ISO 時間標籤依 UTC 嚴格遞增，無偏移量按 UTC 解讀。任一範圍有相對日期（如 `today`）、重複或逆序的時間，讀取[整份觀察檔](performance_artifacts.md)即回報 `performance_artifact_invalid`，即使選的是另一個範圍。經歷史核驗並取得報酬後，所選範圍未保存時間陣列才回報 `timestamps_unavailable`。精確交集的筆數與首末時間分別見 `overlap`、`common_period`，包含有缺值的共同座標。僅一側有時間標籤時只記另一側缺棒，無論現有值是否為空。共同座標的缺值按原因與側別計數（例如 `warmup:a`），整側無任何有限值時為 `empty_series`；同一座標可在兩側各計一次。至少有兩個共同時間時，日頻或小時格點從第一個共同時刻（含暖機）起算，到最後一個為止。任一側缺棒的預期格點會計入 `missing_timestamps_count`；兩側都無該格只計一格，沒有逐側排除記錄；單側缺棒則兩種計數可重疊。共同座標上的空值會減少有效配對，並未缺少格點。[align_masked_pair](../src/tradingdev/domain/statistics/alignment.py)
 
 雙側皆有限的觀察須達[MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。預設 `descriptive` 依剩餘列位置重抽樣，缺口兩端視為相鄰。`inferential` 另要求首末共同時刻間 UTC 日頻或小時格點完整，各側整條序列出現首筆有限值後，共同座標均有值。相同終點的報酬可能分別跨過一天與兩天，無論是原已保存或從權益推導；共同格點無法確認第一筆報酬的起點，也無法排除後續兩點間只有一側另有觀察。其他已核實的相同頻率（例如 `4h`）可做描述比較，此時 `alignment.cadence="unsupported"`。額外的共同離格點會使格點不完整，即使缺失格點為零；僅一側離格只計逐側排除，共同格點仍可完整。長跨度會提高格點稽核成本；長序列若已有可依據的區塊長度，可指定 `block_size` 略過反覆刪一配對的自動估算。
 

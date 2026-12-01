@@ -368,11 +368,9 @@ def test_dates_keep_coordinates_and_only_leading_warmup_allows_inference(
 def test_invalid_or_missing_times_and_volume_are_explicit(service: Services) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "missing-times", timestamps=None)
-    _publish_run(workspace, store, "relative", timestamps=[*_timestamps(29), "today"])
     _publish_run(workspace, store, "volume", mode="volume")
     for run_id, reason in [
         ("missing-times", "timestamps_unavailable"),
-        ("relative", "timestamps_unavailable"),
         ("volume", "not_applicable"),
         ("missing-run", "run_not_found"),
     ]:
