@@ -134,9 +134,11 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Publication and historical observation reads verify scope membership against recorded
-approved research. A mismatch in history yields `research_evidence_invalid`.
-Publication also verifies optimization scopes without recorded approval. Optimization
+`RunPublisher` and `TradeHistoryService.load_run` verify scope membership against
+recorded approved research. A mismatch in history yields `research_evidence_invalid`.
+The publisher also verifies optimization scopes without recorded approval.
+Representative capture and optimization plateau analysis independently check their
+manifest-bound scopes. Optimization
 binds each training trial to its Cartesian search position, including duplicate-valued
 options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
@@ -821,8 +823,10 @@ evaluation on the approved dates and does not establish generalization.
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
-scope has an explicit unavailable reason. Ledger integrity errors are reported
-instead of publishing corrupted evidence. Older failed jobs without a ledger return
+scope has an explicit unavailable reason. Listing trials checks recorded identities
+and evidence hashes. Reading partial metrics also decodes the selected trial's
+observations. Even a listed completed trial yields `optimization_evidence_invalid`
+if its saved timestamp is invalid. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
@@ -842,6 +846,11 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
+The searches and single-run detail queries below use `TradeHistoryService.load_run`.
+Before selecting a scope it validates the [complete observations file](performance_artifacts.md#performance-scopes-and-provenance),
+including unselected scopes, then checks any [recorded approved research](#research-evidence-records).
+A failed single-run query returns the error. A search can still return other runs.
+
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
 the saved manifest are recursively overlaid with optimization trial parameters.
@@ -851,9 +860,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
-Both queries first validate the [complete observations file](performance_artifacts.md#performance-scopes-and-provenance),
-including unselected scopes. Omitting scope chooses the saved default; an aggregate
-fold scope returns an error and available scalar scopes. Trade filters include status, direction and entry
+Omitting scope chooses the saved default; an aggregate fold scope returns an error
+and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
 times are UTC. When the scope has a timestamp array, individual trades with an

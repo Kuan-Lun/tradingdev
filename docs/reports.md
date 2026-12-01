@@ -146,8 +146,8 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If report generation or delivery fails, the client should preserve those sources
-and retry reporting instead of running the strategy again.
+Preserve those sources and retry reporting after a temporary generation or delivery
+failure. If the source is invalid, an existing verified HTML report remains readable.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -313,8 +313,10 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. Scalar
-observations and aggregate fold statistics remain distinct. Missing or corrupt
+For runs, `generate_report` and `get_run_diagnostics` validate the
+[complete observation file](performance_artifacts.md#performance-scopes-and-provenance).
+An invalid saved timestamp in any scope yields `performance_artifact_invalid`,
+even with a matching file hash or omitted report section. Scalar observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
 records and local CSV export; SVG equity and drawdown charts
