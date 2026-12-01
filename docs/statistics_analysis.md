@@ -27,6 +27,7 @@ MCP 工具 `analyze_run_statistics` 的說明列出來源限制，`outputSchema`
   兩者不可互換。初始成本或第一筆觀察前的虧損不得被丟棄。
 - `closed_trades` 僅統計已平倉交易；`marked_trades` 包含留在期末的未平倉部位，
   並使用已保存的市值。分析不補造出場成交、手續費或滑價。
+- 計算摘要、損益兩平與推論時，已存日期依[觀察檔契約](performance_artifacts.md#performance-scopes-and-provenance)換算為 UTC。無時區的日期可與帶時區的日期混用，原始標籤仍用於來源指紋。
 - 日／月損益以 UTC 分桶。第一個有觀測值的期間，以收盤權益減原始本金（volume 模式減 0）；
   後續期間減上一個有觀測值的收盤權益，缺期不填零。損益標準差使用 `ddof=0`。
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。

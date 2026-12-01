@@ -29,6 +29,7 @@ from tradingdev.adapters.storage.filesystem import (
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.statistics import BreakevenSummaryRecord
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
+from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.performance.sampling import (
     bar_duration_ns,
     daily_observation_unavailable_reason,
@@ -55,7 +56,7 @@ if TYPE_CHECKING:
     )
     from tradingdev.domain.statistics.breakeven import BreakevenSummary
 
-ALGORITHM_VERSION = "statistics-analysis-v1"
+ALGORITHM_VERSION = "statistics-analysis-v2"
 BOOTSTRAP_REPS = 1000
 BOOTSTRAP_SEED = 20261125
 BOOTSTRAP_CONFIDENCE = 0.95
@@ -387,7 +388,7 @@ class StatisticsService:
         try:
             result = summarize_performance(
                 _equity_values(scope),
-                observations.timestamps,
+                observation_time_index(observations.timestamps),
                 observations.trades,
                 init_cash=settings.init_cash,
                 frequency=settings.frequency,
@@ -445,10 +446,13 @@ class StatisticsService:
                 unavailable=_unavailable("insufficient_time_range", source),
             )
         try:
+            start, end = observation_time_index(
+                [observations.timestamps[0], observations.timestamps[-1]]
+            )
             result = summarize_breakeven(
                 observations.trades,
-                start=observations.timestamps[0],
-                end=observations.timestamps[-1],
+                start=start,
+                end=end,
                 capital=settings.init_cash,
             )
         except ValueError as exc:
@@ -663,13 +667,14 @@ class StatisticsService:
                     ),
                     None,
                 )
-            trial_gap = _gap_reason(observations.timestamps, settings.frequency)
+            times = observation_time_index(observations.timestamps)
+            trial_gap = _gap_reason(times, settings.frequency)
             if trial_gap is not None:
                 return _unavailable(trial_gap, source), None
             try:
                 summary = summarize_performance(
                     _equity_values(trial),
-                    observations.timestamps,
+                    times,
                     observations.trades,
                     init_cash=settings.init_cash,
                     frequency=settings.frequency,
@@ -840,13 +845,14 @@ def _daily_returns(
         )
     observations = scope.observations
     assert observations.timestamps is not None
-    gap = _gap_reason(observations.timestamps, settings.frequency)
+    times = observation_time_index(observations.timestamps)
+    gap = _gap_reason(times, settings.frequency)
     if gap is not None:
         return pd.Series(dtype="float64"), _unavailable(gap, source)
     try:
         returns = daily_excess_returns(
             _equity_values(scope),
-            observations.timestamps,
+            times,
             init_cash=settings.init_cash,
             periods_per_year=settings.periods_per_year,
             risk_free_rate=settings.risk_free_rate,
@@ -860,7 +866,7 @@ def _daily_returns(
     return returns, None
 
 
-def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
+def _gap_reason(timestamps: pd.DatetimeIndex, frequency: str) -> str | None:
     """Refuse missing bars and cadences that cannot supply daily observations."""
     unsupported = daily_observation_unavailable_reason(frequency)
     if unsupported is not None:
@@ -868,14 +874,13 @@ def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
     duration = bar_duration_ns(frequency)
     if duration is None:
         return "bar_cadence_unknown"
-    try:
-        parsed = pd.to_datetime(timestamps, utc=True, format="ISO8601")
-    except TypeError, ValueError:
-        return "timestamps_unavailable"
-    if len(parsed) < 2:
+    if len(timestamps) < 2:
         return None
     # pandas 3 preserves the input resolution; compare on a fixed ns basis.
-    parsed = parsed.as_unit("ns")
+    try:
+        parsed = timestamps.as_unit("ns")
+    except ValueError, OverflowError:
+        return "timestamps_unavailable"
     deltas = parsed[1:].astype("int64") - parsed[:-1].astype("int64")
     return None if bool((deltas == duration).all()) else "observation_gap_unsupported"
 
