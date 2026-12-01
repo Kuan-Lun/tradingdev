@@ -134,9 +134,9 @@ Strategy development workflow
      keep internal labels/IDs in HTML.
      Include only delivered sections. A table, ID, tool result, intermediate link
      or delegated answer alone is insufficient.
-     Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
-     otherwise deliver a verified host copy or a user-accessible local path.
-     Explain link expiry; refresh links without rerunning research.
+     Reader has workspace access: verify and link the original path.
+     For HTTP use get_artifact_download with artifact_id/sha256; explain expiry
+     and refresh without rerunning. Otherwise use a verified host copy.
 
 9. Preserve research.
    - At requested save/share stages use save_research_note. Record needs, decisions,
