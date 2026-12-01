@@ -207,11 +207,12 @@ def _verify_walk_forward(
         test = observations.scopes[f"fold/{index}/test"].timestamps
         if not train or not test:
             raise ManifestError("Research walk-forward has no recorded timestamps")
-        if pd.Timestamp(train[-1]) >= pd.Timestamp(test[0]) or (
-            previous_test_end is not None and previous_test_end >= pd.Timestamp(test[0])
+        test_start = pd.to_datetime(test[0], utc=True)
+        if pd.to_datetime(train[-1], utc=True) >= test_start or (
+            previous_test_end is not None and previous_test_end >= test_start
         ):
             raise ManifestError("Research walk-forward windows overlap or are reversed")
-        previous_test_end = pd.Timestamp(test[-1])
+        previous_test_end = pd.to_datetime(test[-1], utc=True)
         for split in ("train", "test"):
             scope_id = f"fold/{index}/{split}"
             if performance.scopes[scope_id].kind != "backtest":
@@ -419,16 +420,9 @@ def _verify_dates(
 def _verify_observation_dates(scope: ScopeObservations, start: str, end: str) -> None:
     if not scope.timestamps:
         raise ManifestError("Research scope has no recorded timestamps")
-    first = pd.Timestamp(start)
-    last = pd.Timestamp(end)
-    first = (
-        first.tz_localize("UTC") if first.tzinfo is None else first.tz_convert("UTC")
-    )
-    last = last.tz_localize("UTC") if last.tzinfo is None else last.tz_convert("UTC")
-    if (
-        pd.Timestamp(scope.timestamps[0]) < first
-        or pd.Timestamp(scope.timestamps[-1]) > last
-    ):
+    if pd.to_datetime(scope.timestamps[0], utc=True) < pd.to_datetime(
+        start, utc=True
+    ) or pd.to_datetime(scope.timestamps[-1], utc=True) > pd.to_datetime(end, utc=True):
         raise ManifestError(
             "Research observations lie outside the approved scope range"
         )
