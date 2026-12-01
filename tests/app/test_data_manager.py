@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -210,11 +211,67 @@ def test_empty_success_records_query_coverage_and_reuses_history(
     frame, _ = manager.load()
     assert frame.empty
     receipt = manager.cache.receipt("2025")
-    assert receipt is not None and receipt.query_end == datetime(
-        2025, 12, 31, 23, 59, 59, 999999, tzinfo=UTC
+    assert receipt is not None and receipt.query_end == pd.Timestamp(
+        "2025-12-31T23:59:59.999999999Z"
     )
     manager.load()
     assert crawler.fetch.call_count == 1
+
+
+def test_yearly_files_keep_the_last_nanosecond_and_own_their_midnight(
+    tmp_path: Path,
+) -> None:
+    midnight = pd.Timestamp("2025-01-01", tz="UTC")
+    bars = pd.DataFrame(
+        {
+            "timestamp": [midnight - pd.Timedelta(1, "ns"), midnight],
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = lambda **args: bars.loc[
+        bars["timestamp"].between(args["start"], args["end"])
+    ]
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2026, 1, 10, tzinfo=UTC)],
+        start="2024-12-31",
+        end="2025-01-01",
+    )
+    selected, first_path = manager.load()
+    pd.testing.assert_frame_equal(selected, bars)
+    assert pd.read_parquet(first_path)["timestamp"].tolist() == [bars["timestamp"][0]]
+    again, _ = manager.load()
+    pd.testing.assert_frame_equal(again, bars)
+    assert crawler.fetch.call_count == 2
+
+    # A receipt with an offset but no calendar day cannot establish cache coverage.
+    receipt_path = manager.cache.processed_dir / "2024.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    receipt["query_end"] = "2024-12-31T23:59:59.999999Z"
+    receipt_path.write_text(json.dumps(receipt))
+    service = DataService(WorkspacePaths(tmp_path / "workspace"))
+    assert not service.data_available(
+        "BTC/USDT",
+        "1d",
+        "2024-12-31",
+        "2024-12-31T23:59:59.999999999Z",
+        raw_config={
+            "data": {
+                "source": "binance_api",
+                "raw_dir": str(tmp_path / "raw"),
+                "processed_dir": str(tmp_path / "processed"),
+            }
+        },
+    )
+    for invalid in ("09:15:00+00:00", 20240101, "9999-12-31T23:01:00-02:00"):
+        receipt["query_end"] = invalid
+        receipt_path.write_text(json.dumps(receipt))
+        with pytest.raises(
+            ValueError, match="fixed ISO date|calendar date|calendar year"
+        ):
+            manager.cache.receipt("2024")
 
 
 def test_year_boundary_refresh_keeps_previous_readable_version(tmp_path: Path) -> None:

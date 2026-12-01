@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 
 from tradingdev.adapters.storage.data_cache import DataCache
-from tradingdev.domain.data.cache import DataIdentity
+from tradingdev.domain.data.cache import DataIdentity, year_query_end
 from tradingdev.domain.data.crawlers.registry import create_crawler
 from tradingdev.domain.data.loader import DataLoader
 from tradingdev.domain.data.observation_dates import observation_time_index
@@ -56,15 +56,14 @@ class DataManager:
         ):
             with self.cache.lock(str(year)):
                 start = datetime(year, 1, 1, tzinfo=UTC)
-                year_end = datetime(year, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
                 requested_start = max(start, self._request.start_date)
-                requested_end = min(year_end, self._request.end_date)
+                requested_end = year_query_end(year, self._request.end_date)
                 receipt = self.cache.receipt(str(year))
                 if receipt is None or not receipt.reusable(
                     requested_start, requested_end
                 ):
                     now = self._now_fn()
-                    end = min(year_end, now)
+                    end = year_query_end(year, now)
                     raw = self._crawler.fetch(
                         symbol=self._request.symbol,
                         timeframe=self._request.timeframe,

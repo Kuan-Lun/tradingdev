@@ -510,8 +510,8 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. A receipt is reusable only if it covers the requested
+The application queries each requested UTC year through its final bar instant or acquisition
+time, whichever is earlier. Query receipts retain the precision of that bound. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful
