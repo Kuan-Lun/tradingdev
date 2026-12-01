@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path  # noqa: TC003
+from tempfile import NamedTemporaryFile
 from threading import Barrier
 from typing import Any
 
@@ -15,6 +17,7 @@ import pytest
 from pydantic import ValidationError
 from tests.app.test_paired_comparison import _publish_run, _timestamps
 
+from tradingdev.adapters.reporting import paired_publication
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.artifact_service import ArtifactService
@@ -62,13 +65,22 @@ def _read_evidence(text: str, kind: str) -> dict[str, Any]:
 
 def test_saved_evidence_matches_the_statistic_and_each_published_hash(
     publication: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    def windows_default_newlines(mode: str = "w+b", **kwargs: Any) -> Any:
+        if "b" not in mode and kwargs.get("newline") is None:
+            kwargs["newline"] = "\r\n"
+        return NamedTemporaryFile(mode=mode, **kwargs)
+
+    monkeypatch.setattr(
+        paired_publication, "NamedTemporaryFile", windows_default_newlines
+    )
     workspace, store, service = publication
     summary = service.compare(_A, _B)
     assert summary["artifact"] is summary["html_artifact"] is None
     assert not (workspace.root / "paired_comparisons").exists()
-    first = service.compare(_A, _B, save_artifact=True, confidence=0.999)
-    again = service.compare(_A, _B, save_artifact=True, confidence=0.999)
+    first = service.compare(_A, _B, save_artifact=True, confidence=0.9999999999999999)
+    again = service.compare(_A, _B, save_artifact=True, confidence=0.9999999999999999)
     changed = service.compare(_A, _B, save_artifact=True, confidence=0.90)
     saved = []
     for kind in ("artifact", "html_artifact"):
@@ -82,7 +94,7 @@ def test_saved_evidence_matches_the_statistic_and_each_published_hash(
         )
         document = data.decode("utf-8")
         if kind == "html_artifact":
-            assert "<th>99.9% 區間</th>" in document
+            assert "<th>99.99999999999999% 區間</th>" in document
         saved.append(_read_evidence(document, kind))
     assert saved[0] == saved[1]
     evidence = saved[0]
@@ -219,7 +231,7 @@ def test_partial_publication_can_be_verified_and_retried(
     )
 
 
-@pytest.mark.parametrize("conflict", ["content", "registration"])
+@pytest.mark.parametrize("conflict", ["content", "registration", "symlink"])
 def test_known_html_conflict_prevents_writing_either_file(
     publication: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
     conflict: str,
@@ -236,7 +248,11 @@ def test_known_html_conflict_prevents_writing_either_file(
         conn.execute(
             "delete from artifacts where artifact_id = ?", (md_ref["artifact_id"],)
         )
-    if conflict == "content":
+    original_file = workspace.root / "original.html"
+    if conflict == "symlink":
+        html_path.rename(original_file)
+        html_path.symlink_to(original_file)
+    elif conflict == "content":
         html_path.write_bytes(b"unrelated content")
     else:
         html_path.unlink()
@@ -254,10 +270,68 @@ def test_known_html_conflict_prevents_writing_either_file(
     assert failure.value.code == "artifact_publication_failed"
     assert store.list_artifacts() == original
     assert not Path(md_record["path"]).exists()
-    if conflict == "content":
+    if conflict == "symlink":
+        assert html_path.is_symlink() and html_path.samefile(original_file)
+        assert (
+            hashlib.sha256(original_file.read_bytes()).hexdigest() == html_ref["sha256"]
+        )
+    elif conflict == "content":
         assert html_path.read_bytes() == b"unrelated content"
     else:
         assert not html_path.exists()
+
+
+@pytest.mark.parametrize("matching", [True, False], ids=["same-bytes", "other-bytes"])
+def test_file_created_during_publication_is_preserved(
+    publication: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
+    matching: bool,
+) -> None:
+    workspace, store, service = publication
+    winner = workspace.root / "competing.md"
+    link = os.link
+
+    def competing_link(source: Path, destination: Path) -> None:
+        if destination.suffix == ".md":
+            winner.write_bytes(source.read_bytes() if matching else b"different")
+            link(winner, destination)
+        link(source, destination)
+
+    monkeypatch.setattr(os, "link", competing_link)
+    if matching:
+        result = service.compare(_A, _B, save_artifact=True)
+        assert (
+            result["artifact"]["sha256"]
+            == hashlib.sha256(winner.read_bytes()).hexdigest()
+        )
+        assert store.get_artifact(result["html_artifact"]["artifact_id"])
+    else:
+        original = store.list_artifacts()
+        with pytest.raises(PairedComparisonError) as failure:
+            service.compare(_A, _B, save_artifact=True)
+        assert failure.value.code == "artifact_publication_failed"
+        assert store.list_artifacts() == original
+        assert winner.read_bytes() == b"different"
+    (published,) = (workspace.root / "paired_comparisons").glob("*.md")
+    assert published.samefile(winner)
+
+
+def test_staging_failure_cleans_files_and_leaves_registry_unchanged(
+    publication: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, store, service = publication
+    original = store.list_artifacts()
+
+    def disk_failure(_: int) -> None:
+        raise OSError("sync failed")
+
+    monkeypatch.setattr(os, "fsync", disk_failure)
+    with pytest.raises(PairedComparisonError) as failure:
+        service.compare(_A, _B, save_artifact=True)
+    assert failure.value.code == "artifact_publication_failed"
+    assert list((workspace.root / "paired_comparisons").iterdir()) == []
+    assert store.list_artifacts() == original
 
 
 def test_concurrent_immutable_registrations_preserve_the_winner(tmp_path: Path) -> None:
