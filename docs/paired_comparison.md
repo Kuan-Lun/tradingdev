@@ -1,6 +1,6 @@
 # 保存序列的配對比較
 
-有工作區存取權的 Python 呼叫端可用 `PairedComparisonService.compare` 比較保存回測在共同時間點的每期平均報酬。下例計算 A 減 B，結果留在記憶體，無須重跑策略。僅使用 MCP 時，可用 `get_run` 找範圍、`compare_runs` 比較已存指標；逐棒配對由上面的 Python 入口執行。[已存績效指標](performance_artifacts.md)
+有工作區存取權的 Python 呼叫端可比較兩個已發布的 signal 模式回測範圍，求共同有效觀察的平均報酬差（A 減 B）。服務在記憶體計算，原始結果保持不變。可用 Python 的 `RunService.get_run` 或同名 MCP 工具找範圍；MCP 的 `compare_runs` 可另比較[已存績效指標](performance_artifacts.md)。
 
 ```python
 from pathlib import Path
@@ -21,22 +21,22 @@ else:
 
 ## 來源與資格
 
-用 Python 的 `RunService.get_run` 或同名 MCP 工具找已發布的績效範圍。清單可能含摘要，配對時仍會核驗整份觀察及適用的研究證據。可選不同 run、同一 run 的兩個範圍或兩次選同一範圍。省略 `scope` 或傳 `None` 採保存的預設，空字串按名稱查詢。walk-forward 的預設 `test_summary` 沒有逐期觀察，請選個別 fold；最佳化須選已發布的逐期結果。
+兩側可選相同或不同的 run 與 scope。省略 `scope` 或傳 `None` 採保存的預設，空字串按名稱查詢。請選有逐棒觀察的已發布範圍，例如 walk-forward 的個別測試 fold 或最佳化的 `test`。分折摘要沒有逐期路徑；volume 的權益是累計金額損益，配對回報 `not_applicable`。
 
-同一 run 共用一次已核驗的快照，必須能讀取已登錄的績效與觀察。已宣告的 manifest 必須吻合；研究證據從未宣告也無留存時，舊 run 仍可比較。有宣告、檔案或登錄卻缺少必要綁定時，歷史讀取會回報錯誤。`source_hash` 綁定 run 身分、範圍選擇及解析後的績效、觀察與有效參數。原檔 SHA-256 和研究核准證據另行核驗；既有成果不能用不同資料重新發布。[run_identity](../src/tradingdev/app/paired_sources.py)、[研究證據讀取條件](run_artifacts.md#research-evidence-records)
+同一 run 共用一次歷史讀取，核驗已登錄的績效、觀察及適用的 manifest 與研究證據。`source_hash` 識別 run 及解析後範圍的績效、觀察（含原始時間標籤）與可取得的參數；無 manifest 的舊 run 只有範圍參數快照。省略或明選同一預設範圍會得到同一指紋。全檔 SHA-256 與研究核准分開核驗，判讀樣本外資格請用 `claim_scope`。[run_identity](../src/tradingdev/app/paired_sources.py)、[研究證據讀取條件](run_artifacts.md#research-evidence-records)
 
-先核對所選範圍凍結的 `metadata.settings.frequency`；未記錄或無法辨識即回報 `frequency_unknown`，即使時間戳規律也一樣。等長固定頻率（如 `24h` 與 `1d`）等價，日曆月份保留原有慣例。含成本的 signal 模式逐棒報酬另核對觀察檔初始本金、保存的年化期數與無風險利率。各項須相符，可雙側同缺；缺本金時兩側均須有保存報酬。年化設定以嚴格數值核驗，即使兩側字串或布林值相同亦不接受。成功的 `definitions_compatible` 表示此比較基礎相符，期間、標的、費率與持有期仍須另外核對。[declared_cadence](../src/tradingdev/domain/statistics/alignment.py)、[BacktestConfig 數值限制](../src/tradingdev/domain/backtest/schemas.py)
+所選範圍必須各自保存可辨識的 `metadata.settings.frequency`，未知即回報 `frequency_unknown`。等長固定頻率（如 `24h` 與 `1d`）等價，月頻依日曆慣例比對。兩側的初始本金、年化期數與無風險利率也須相符，可雙側同缺；缺本金時兩側都須有保存報酬。年化設定須符合數值限制，字串和布林值無效。即使 `definitions_compatible` 為真，仍須核對標的、期間、費率與每筆報酬的持有期。[declared_cadence](../src/tradingdev/domain/statistics/alignment.py)、[BacktestConfig](../src/tradingdev/domain/backtest/schemas.py)
 
-已有報酬陣列時按原值取用，包括負權益時保存的報酬與陣列內的空值。只有整條報酬未保存時才從權益推導，首期以初始本金、往後以上一期權益為分母。此時缺本金回報 `not_applicable`，初始本金非正、出現負權益或某期從零開始則回報 `nonpositive_capital`。末期從正值歸零仍是 −100%；權益缺值會使當期與下期都缺報酬。要比較誰虧得較少，將兩個**不同**的 run/scope 交給 `RunService.compare_runs`，指定 `metric_ids=["total_pnl"]`，核對期間、幣別、成本及 `metric_compatibility`。[已存績效指標](performance_artifacts.md)
+已有報酬陣列時按原值取用，包括負權益時保存的報酬與空值。只有整條報酬未保存時才用權益推導，首筆以初始本金為分母，後續用前一筆保存的權益。權益列為空使當筆與下一筆報酬缺值；整根棒未保存則可能跨棒計算。缺本金回報 `not_applicable`；本金非正、負權益或某筆從零起算回報 `nonpositive_capital`，末筆從正值歸零仍為 −100%。要比較誰虧得較少，可用 `RunService.compare_runs` 選兩個不同的 run/scope，指定 `metric_ids=["total_pnl"]` 並核對金額單位與成本。[已存績效指標](performance_artifacts.md)
 
 ## 對齊與結果解讀
 
-保存的棒時間戳須為固定 ISO 日期，依 UTC 嚴格遞增。無時區按 UTC 解讀，帶偏移量轉為 UTC。先取精確交集，`overlap` 與 `common_period` 保留缺值與暖機座標；雙側皆有限的觀察須達 `MIN_BOOTSTRAP_OBSERVATIONS`。排除計數按來源側別，同一座標可各計一次；缺少整個格點則另計。回覆提供計數及有限範例。[align_masked_pair 與 MaskedPairAlignment](../src/tradingdev/domain/statistics/alignment.py)、[樣本數下限](../src/tradingdev/domain/statistics/sharpe.py)
+保存的 ISO 時間標籤依 UTC 嚴格遞增，無偏移量按 UTC 解讀。整條未保存回報 `timestamps_unavailable`；已登錄的觀察有重複或逆序時，歷史讀取回報 `performance_artifact_invalid`。精確交集的筆數與首末時間分別見 `overlap`、`common_period`，包含有缺值的共同座標。逐側排除涵蓋全部原始時間；首末共同時刻之間，預期格點缺任一側還會計入 `missing_timestamps_count`，兩種計數可重疊。共同座標上的空值會減少有效配對，並未缺少格點。[對齊與稽核](../src/tradingdev/domain/statistics/alignment.py)
 
-預設 `descriptive` 可將缺口兩側的有效列視為相鄰。`inferential` 要求自首個共同座標至末個座標為完整 UTC 日頻或小時格點，且各側完整序列首次有限值之後，共同座標不得缺值。稽核格點在剔除缺值之前進行，耗用資源隨跨度增加。其他已核實且相同頻率可做描述比較，但 `alignment.cadence="unsupported"`；跳過稽核（例如共同點少於兩個）時，或含離格座標時，不能從零缺失格點推知 `cadence_complete`。
+雙側皆有限的觀察須達[重抽樣下限](../src/tradingdev/domain/statistics/sharpe.py)。預設 `descriptive` 依剩餘列位置重抽樣，缺口兩端視為相鄰。`inferential` 另要求首末共同時刻間 UTC 日頻或小時格點完整，各側整條序列暖機後的共同座標均有值。相同終點的報酬可能分別跨過一天與兩天，無論是原已保存或從權益推導；共同期間的格點稽核無法確認第一筆報酬的起點。其他已核實的相同頻率只可描述比較；稽核略過或有離格座標時，缺失格點為零仍不能證明完整。長跨度會提高格點稽核成本；長序列若已有可依據的區塊長度，可指定 `block_size` 略過反覆刪一配對的自動估算。
 
-差 0.01 表示 A 的每期算術平均報酬比 B 高一個百分點，未年化也未扣除無風險利率。兩種模式均以相同區塊抽取 A、B 並計算百分位區間，雙尾 p 值由區間在零差值處反演。描述模式只呈現零在重抽樣分布中的位置；條件推論依賴所選樣本、區塊長度與平穩性假設，未校正多重比較。[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
+估計值 0.01 表示 A 的每筆算術平均報酬比 B 高一個百分點，未年化也未扣除無風險利率。區間以 A、B 共同重抽的區塊估計，雙尾 p 值由百分位區間反演。描述模式的 p 值只呈現零差值在重抽樣分布中的位置；條件推論依賴樣本、區塊及平穩性假設，未校正多重比較。[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
 
-兩側都是有已核准研究證據核驗的 walk-forward 測試 fold 或最佳化 `test` 時，任一模式的成功結果才標為 `verified_out_of_sample`。任一側是訓練、完整回測或缺少研究證據，成功結果即為 `in_sample_or_unknown`。這項標記核驗保存的選取與批准紀錄；資料洩漏、選樣歷史與泛化能力仍須另外評估。
+任一模式都只有在兩側均為經已核准研究證據核驗的測試 fold 或最佳化 `test` 時，才標為 `verified_out_of_sample`。訓練、完整回測或缺少核准證據的來源標為 `in_sample_or_unknown`。此標記核驗保存的測試選取，無法證明沒有資料洩漏；[歷史最佳化的搜尋次數](performance_artifacts.md#optimization-selection-evidence)另依可核驗的 objective 紀錄判定。
 
-選擇器與選項無效時，讀取前分別拋出 `ValidationError` 與 `PairedComparisonError`。預期的來源或統計問題傳回 `success=True`、`status="unavailable"`、原因及下一步；資料庫等其他操作錯誤可拋出例外。一側載入失敗時，保留依輸入順序的兩個選擇占位，兩側載入後才換成解析身分。對齊前的零計數與空範例是占位，`unavailable.detail` 會註明。對齊後的拒絕保留實測稽核。只有成功回覆的 `both_snapshots_verified` 為 true，包含無研究證據的有效比較。[選擇器 SeriesSelection 與回覆 PairedComparisonResponse](../src/tradingdev/app/contracts/paired_comparison.py)、[服務選項與錯誤](../src/tradingdev/app/paired_comparison_service.py)
+無效選擇器或選項在讀取前分別拋出 `ValidationError` 或 `PairedComparisonError`。預期的來源或統計問題以 `status="unavailable"` 傳回原因與下一步，其他操作錯誤可拋出例外。兩側序列建構完成才以解析身分替換請求占位，對齊完成才有實測計數；先檢查交集及有效樣本數，再判斷推論格點。只有 `status="available"` 時 `both_snapshots_verified` 為真，涵蓋可讀的舊 run。[選擇器與回覆](../src/tradingdev/app/contracts/paired_comparison.py)、[服務選項與錯誤](../src/tradingdev/app/paired_comparison_service.py)

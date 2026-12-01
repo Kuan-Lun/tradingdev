@@ -23,9 +23,7 @@ terminal with a complete ledger. This selector includes every approved candidate
 successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
-successful runs can still produce a report when its evidence verifies. A declared
-parent research snapshot must be readable even when no candidate ran; see
-[research evidence records](run_artifacts.md#research-evidence-records). The report identity includes the bundle,
+successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
