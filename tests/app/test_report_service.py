@@ -1541,6 +1541,20 @@ def test_summary_only_still_checks_observation_bundle_integrity(
     assert not (workspace.root / "reports").exists()
 
 
+def test_overview_distinguishes_disjoint_submicrosecond_observations(
+    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
+) -> None:
+    for run_id, first_ns in [("early", 1), ("late", 4)]:
+        timestamps = tuple(
+            f"2024-01-01T00:00:00.{ns:09d}Z" for ns in range(first_ns, first_ns + 3)
+        )
+        _save(context, run_id, timestamps=timestamps)
+    result = context[2].generate_report(["early", "late"], sections=["overview"])
+    assert result["success"], result
+    assert result["run_ids"] == ["early", "late"]
+    assert "的觀測日期重疊" not in Path(result["path"]).read_text()
+
+
 def test_utc_labels_convert_offsets_without_changing_original_timestamps(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
 ) -> None:
