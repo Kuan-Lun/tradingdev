@@ -27,8 +27,8 @@ ledger, verified market snapshot/receipt and successful child artifacts. Every p
 [submitted research](run_artifacts.md#research-evidence-records). A declared hash and submitted copy
 must both match or both be absent. A detached child can still be read individually
 if the parent copy is lost.
-The market snapshot and receipt can both be absent only when every row is `not_run`,
-the job claims no acquired data and neither file exists.
+The market snapshot and receipt can both be absent only for a failed or cancelled
+job whose rows are all `not_run`, which claims no acquired data and has neither file.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels

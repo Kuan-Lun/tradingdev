@@ -149,7 +149,7 @@ day, subject to the outer bounds, and exclude the next midnight ([inclusive_day_
 For explicit folds, UTC conversion precedes choosing the calendar day. Optimization train/test
 also exclude midnight after the inclusive UTC end day ([optimization_date_bounds](../src/tradingdev/domain/research_scope.py));
 ordinary backtest and outer walk-forward bounds use exact inclusive instants.
-Automatic fold checks do not reconstruct the original dataset or its split geometry.
+Automatic and purged fold checks do not reconstruct the original dataset or its split, purge or embargo geometry.
 
 ## SQLite Tables
 
@@ -857,8 +857,11 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. Returning an observation row also parses its saved timestamp as an ISO
-date even without a time filter; a relative label such as `today` yields `invalid_history_query`.
+times are UTC. Before filtering and paging, the history projections parse the timestamps they scan with
+[_parse_time](../src/tradingdev/app/trade_history_service.py), which requires a dashed date
+(`YYYY-MM-DD` alone or followed by a space or `T` and a time). Even after bundle validation,
+an unprojectable label can yield `invalid_history_query` outside the requested page.
+[Paired comparison](paired_comparison.md#對齊與結果解讀) has its own fixed-date rules.
 When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
