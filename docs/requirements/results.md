@@ -72,6 +72,13 @@
 - **契約**：[保存的參數平臺分析](../parameter_plateau.md)。
 - **驗證**：[保存集合與缺值回歸](../../tests/app/test_parameter_plateau.py)、[MCP 合約](../../tests/mcp/test_plateau_tools.py)、[自然需求驗收](../../tests/e2e/test_llm_plateau.py)；自然需求須另啟模型測試，入口不代表已通過。
 
+## FR-RES-011 保存序列的配對比較
+
+- **需求**：研究者可透過 Python 比較兩組已保存、可核驗的逐期報酬或同定義訊號觀察值，取得共同有效時間點上的每期平均差、區間、來源及推論限制。
+- **驗收**：保留輸入順序、原始時間與缺值，分開描述比較及附條件的推論。候選訊號可不同，評估口徑及可核實的頻率須相同。選擇不適用、來源無法核驗或樣本不足時明示原因和下一步，不重跑研究或改寫原始觀察。
+- **契約**：[保存序列的配對比較](../paired_comparison.md)。
+- **驗證**：[保存來源、頻率與統計](../../tests/app/test_paired_comparison.py)、[不可用與數值邊界](../../tests/app/test_paired_comparison_edges.py)、[分折樣本外證據](../../tests/app/test_saved_walk_forward.py)。
+
 ## NFR-DATA-001 保存完整性與可追溯性
 
 - **需求**：歷史結果固定各自保存的設定與來源身分；回測 run 另保存當時指標定義。讀取及發佈須核對相關證據，區分完整結果、部分狀態與不可用資料，並區分指標定義的取得時點。
