@@ -828,8 +828,9 @@ with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Both ledger queries verify all committed
 evidence hashes. Only a detailed read decodes the selected scope: an invalid label
-yields `optimization_evidence_invalid` even for a listed completed trial. After
-publication `get_run_metrics` reads the performance bundle independently. Older failed jobs without a ledger return
+yields `optimization_evidence_invalid` even for a listed completed trial. Once a run record exists,
+`get_run_metrics` uses its performance bundle. A missing or invalid bundle returns its error;
+use `get_optimization_trials` separately to inspect the ledger. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 

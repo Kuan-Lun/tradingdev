@@ -172,7 +172,7 @@ use `null`.
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
 records. [`scope_from_backtest` and `observation_time_index`](../src/tradingdev/domain/performance/artifacts.py)
 define the writer and reader. The writer rejects integer, floating or boolean array dtypes before passing other
-arrays to pandas for UTC conversion. Every saved label must specify a fixed ISO date or timestamp. Offset-free
+arrays to pandas for conversion to UTC ISO strings. Publication and historical reads apply the following checks to the labels already in the observation bundle. Every saved label must specify a fixed ISO date or timestamp. Offset-free
 labels mean UTC, and instants must increase strictly within each scope. Publication
 and both `PerformanceStore` observation readers validate every saved scope
 against the performance bundle, preserving the original labels.

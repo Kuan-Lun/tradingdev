@@ -149,10 +149,14 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Preserve those sources and retry reporting after a temporary generation or delivery
-failure. To recover an existing HTML report, list `research_report_html` artifacts across runs. Use `get_artifact`
-metadata to match `run_ids` or `comparison_job_id`, then use its ID and digest for
-[artifact delivery](run_artifacts.md#reading-artifact-delivery).
+To recover an existing HTML, use the original report artifact ID and trusted SHA-256 for
+[artifact delivery](run_artifacts.md#reading-artifact-delivery). If the ID is unknown, page
+`list_artifacts(artifact_type="research_report_html")` across runs. Use `get_artifact` metadata
+to narrow candidates by comparison job, runs or ML entries, then check the report manifest for
+the intended sections and interpretation. If the version is ambiguous, confirm it before delivery.
+Take navigation instructions from that report. Generating a report again verifies its sources,
+even with an empty section list or an existing HTML. If a successful child’s observations fail verification, restore that child’s valid
+original evidence before generating a new report for the same parent.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.

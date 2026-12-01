@@ -152,15 +152,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> OptimizationTrialsResponse | ErrorResponse:
-        """Page grid positions and recorded outcomes, with separate test status.
-
-        completed counts fully observed trials, including undefined objectives;
-        rankable counts finite objectives. The leader is among observed trials.
-        Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. Both ledger queries check all committed hashes.
-        Before publication, get_run_metrics(job ID, explicit scope) also decodes it.
-        search_complete requires every trial to be observed.
-        Use get_job_status for lifecycle.
+        """Page the optimization grid and held-out test status; follow
+        trials.next_offset. completed includes undefined objectives; rankable counts
+        finite ones. The leader is among observed trials. Out-of-range values are
+        null (metric_outside_numeric_range). Listing checks all committed hashes;
+        get_run_metrics also decodes the requested completed ledger scope.
+        search_complete needs every trial. Lifecycle: get_job_status.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -209,14 +206,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read saved metrics, definitions, settings and null reasons for one scope.
-
-        Omit scope for a published run's default; its metrics read performance
-        independently. Before publication, pass the job ID as run_id and an explicit
-        scope from get_optimization_trials. The selected trial's observations must
-        verify. Fold summaries describe distributions over folds.
-        Use display_metrics as formatted. For published rolling traces, use
-        artifact_id and json_pointer with get_artifact for details.
+        """Read a scope's saved values, definitions, settings and null reasons. With a
+        run record, verify performance or return its error; omit scope for the
+        default. Without a run, pass job ID and explicit scope from
+        get_optimization_trials. Verify all committed hashes and decode that
+        completed scope. Fold summaries are distributions. Use display_metrics for
+        display; inspect traces via artifact_id/json_pointer and get_artifact.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -238,12 +233,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved run's default or specified scope without rerunning it.
-
-        Published observations must verify for all scopes. For a fold summary choose a
-        scalar from available_scopes. DSR needs selection and usable training trials;
-        other results are independent. See unavailable.next_step on structured failure.
-        save_artifact publishes immutable Markdown.
+        """Analyze saved summary, breakeven and Sharpe. All scopes must verify; choose
+        a scalar from available_scopes. Equal UTC instants compute alike; raw labels
+        affect source_hash and artifact identity. DSR needs selected train, embedded
+        selection and usable trials. Read unavailable.next_step; save_artifact
+        publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

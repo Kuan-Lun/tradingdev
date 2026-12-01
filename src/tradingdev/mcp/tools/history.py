@@ -45,11 +45,11 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Inspect bounded heuristic findings with saved metric evidence and limits.
-
-        All scopes must verify. Omit scope for the default; aggregates are unavailable.
-        Read published values with get_run_metrics. Suggestions imply no cause/approval.
-        Inspect trades/equity for specific claims; regimes/volatility are unmeasured.
+        """Read evidence and limits for heuristic findings. All scopes must verify.
+        Omit scope for the default. Aggregates lack raw observations; providers
+        assess each finding. Inspect trades/equity before specific claims.
+        Suggestions are untested, not approval or cause; market regime and
+        volatility sensitivity are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -62,12 +62,10 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
-        """Find saved run/scopes by historical effective parameter subsets.
-
-        One row per matching published scalar scope. Unreadable runs appear in issues
-        with complete=false. limit 1..500. For unpublished optimizations use
+        """Find published scalar scopes by effective parameters. Invalid observations
+        in any scope put the run in issues with complete=false. Select run_id/scope;
+        dates, costs and data may differ. limit 1..500. Unpublished jobs:
         get_optimization_trials.
-        Select run_id/scope: equal parameters can differ in dates, costs or data.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -92,14 +90,9 @@ def register(
         entry_start: str | None = None,
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
-        """Read saved position/trade records with UTC dates and stable pagination.
-
-        Open positions have a final mark, not an executed exit. These are paired
-        trades, not individual orders. Filter dates refer to entry time; date-only
-        end includes that entire UTC day, timestamps are inclusive instants.
-        Omitted scope selects the saved default; aggregate fold scopes have no
-        individual trades. limit is 1..500. Never recalculates or reruns a strategy.
-        """
+        """Page saved paired trades; open positions have a mark, not an executed exit.
+        All scopes must verify. Omit scope for the default; aggregates lack trades.
+        Entry filters include exact instants or whole UTC end dates. limit 1..500."""
         result = history.get_run_trades(
             run_id,
             scope=scope,
@@ -123,11 +116,9 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
-        """Read aligned saved per-bar equity or cumulative volume-mode PnL.
-
-        Date-only end includes that entire UTC day; timestamps are inclusive
-        instants. limit is 1..500. Volume mode has no initial capital and its
-        observed values must not be described as account balances.
+        """Page saved per-bar equity. Volume values are cumulative PnL without initial
+        capital. All scopes must verify. Bounds include exact instants or whole UTC
+        end dates. limit 1..500.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -147,16 +138,12 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunExecutionsResponse | HistoryQueryError:
-        """Read saved order attempts, fill costs and before/after account states.
-
-        Distinct from paired trades: one reversal fill may close and open positions.
-        OHLC are bar market references, requested_price is before slippage, and
-        filled_price is simulated execution. Equity marks before/after at the
-        request price. Time identifies the bar, not an exact intrabar execution.
-        Generic VectorBT accounting is not an exchange margin wallet. Check
-        availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. limit 1..500; inclusive UTC dates, a date-only
-        end includes the whole day. side filters filled orders only.
+        """Page saved order attempts, costs and account states. A reversal can open and
+        close trades. All scopes must verify. Check availability: legacy/volume
+        ledgers can be absent. OHLC describes the bar; request price precedes
+        slippage and values before/after equity. Fill price is simulated, time is
+        the bar's, and accounting is VectorBT generic. Side filters fills only.
+        Inclusive instants or whole UTC end dates. limit 1..500.
         """
         result = history.get_run_executions(
             run_id,
@@ -181,13 +168,11 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunAccountHistoryResponse | HistoryQueryError:
-        """Read saved end-of-bar cash, free cash, signed position and equity.
-
-        Equity/asset_value use bar close. This is VectorBT generic accounting,
-        not exchange margin, funding or liquidation balances. Check availability
-        before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay or reconstruction. limit 1..500. Date-only end
-        includes the entire UTC day; timestamp bounds are inclusive instants.
+        """Page saved end-of-bar cash, free cash, signed position and close-marked
+        equity/assets. All scopes must verify. Check availability: legacy/volume
+        runs may lack this ledger. VectorBT generic accounting excludes exchange
+        margin/funding/liquidation balances. Inclusive instants or whole UTC end
+        dates. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -247,8 +232,10 @@ def register(
         Even [] embeds all loaded scopes/config/trades/equity. Sections do not redact
         data. An invalid saved bar label in any scope of a selected run blocks the
         report. Fixed-comparison child labels must also match the shared snapshot
-        exactly. Use get_run_metrics with a child run ID for published values, or open
-        a verified report.
+        exactly. get_run_metrics can read verified published values for each run.
+        Recover existing HTML by ID or discover it with list_artifacts; verify the
+        intended report with get_artifact. Deliver a verified user-readable file,
+        get_artifact_download link or hash-verified host copy.
         Supply analysis with summary, evidence-based
         observations, hypotheses_and_limits, next_steps and exact backtest run/scope
         references. ML-only: empty references; name selected entry IDs in prose.
