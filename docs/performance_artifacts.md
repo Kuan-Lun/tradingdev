@@ -169,22 +169,19 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. [`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py) and
-[`observation_time_index`](../src/tradingdev/domain/performance/observation_dates.py)
-define the writer and reader. The writer rejects integer, floating or boolean array dtypes before passing other
-arrays to pandas for conversion to UTC ISO strings. Publication and historical reads apply the following checks to the labels already in the observation bundle. Every saved label must specify a fixed ISO date or timestamp. Offset-free
-labels mean UTC, and instants must increase strictly within each scope. Publication
-and both `PerformanceStore` observation readers validate every saved scope
-against the performance bundle, preserving the original labels.
-A relative label such as `today` in any scope yields `performance_artifact_invalid`
-on historical observation reads. Published run metrics read the performance bundle
-independently. [Partial optimization metrics](run_artifacts.md#optimization-trial-results)
-also decode the selected trial. Volume returns and missing timestamps remain
-`null`. Available equity,
+initial capital, equity, per-bar returns, bar timestamps and normalized trades.
+The [writer](../src/tradingdev/domain/performance/artifacts.py) rejects numeric and boolean array dtypes and converts supported dates to UTC ISO strings.
+[`observation_time_index`](../src/tradingdev/domain/performance/observation_dates.py) parses the stored labels.
+Saved labels can use any accepted fixed ISO date or timestamp, including `20240101` and
+offset-bearing times. Offset-free labels mean UTC. Each scope’s instants must increase
+strictly. A saved execution or account timestamp must exactly match its bar’s label.
+Publication and observation reads validate the entire bundle and preserve label spelling.
+An invalid label such as `today` in an unselected scope also blocks structured history
+with `performance_artifact_invalid`. Independently verified published metrics remain readable.
+Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
-arrays. Open marks are separate from executed exits. [Raw artifact text](run_artifacts.md#reading-artifact-text)
-can verify the registered bytes without interpreting timestamps.
+arrays. Open marks are separate from executed exits. Raw observations are readable
+through artifact lookup without Python pickle.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,
@@ -291,9 +288,8 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-`PublishedSelectionEvidence` verifies an embedded summary from the performance
-bundle. Reconstructing selection for an older bundle also requires its full scopes
-and observations to verify against the saved manifest. Read-time verification leaves the
+An older bundle provides selection evidence only when its full scopes and original
+observations verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 

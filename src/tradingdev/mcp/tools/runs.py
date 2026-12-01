@@ -152,12 +152,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> OptimizationTrialsResponse | ErrorResponse:
-        """Page the optimization grid and held-out test status; follow
-        trials.next_offset. completed includes undefined objectives; rankable counts
-        finite ones. The leader is among observed trials. Out-of-range values are
-        null (metric_outside_numeric_range). Listing checks all committed hashes;
-        get_run_metrics also decodes the requested completed ledger scope.
-        search_complete needs every trial. Lifecycle: get_job_status.
+        """Page grid positions and recorded outcomes, with separate test status.
+
+        completed counts fully observed trials, including undefined objectives;
+        rankable counts finite objectives. The leader is among observed trials.
+        Out-of-range objectives are null with reason metric_outside_numeric_range.
+        Follow trials.next_offset. Read values with get_run_metrics(job ID, explicit
+        scope). search_complete requires every trial to be observed.
+        Use get_job_status for lifecycle.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -180,11 +182,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> SelectionEvidencePage | ErrorResponse:
         """Page the saved training trials behind a ranked optimization run.
 
-        Use run_id/performance_sha256 from selection_evidence.reference; follow
-        trials.next_offset. Embedded records need verified performance and manifest;
-        rebuilding an absent selection summary also needs full scopes and observations.
-        Returns parameters, objective, Sharpe, settings and null reasons. Trial
-        independence is unknown; training scores cannot establish test DSR.
+        Use run_id and performance_sha256 from selection_evidence.reference;
+        follow trials.next_offset. Includes parameters, training objective and
+        Sharpe, settings and null reasons. Trial independence is unknown, and
+        training values cannot establish deflated Sharpe for test returns.
         """
         try:
             return service.get_selection_evidence(
@@ -206,12 +207,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read a scope's saved values, definitions, settings and null reasons. With a
-        run record, verify performance or return its error; omit scope for the
-        default. Without a run, pass job ID and explicit scope from
-        get_optimization_trials. Verify all committed hashes and decode that
-        completed scope. Fold summaries are distributions. Use display_metrics for
-        display; inspect traces via artifact_id/json_pointer and get_artifact.
+        """Read saved metrics, definitions, settings and null reasons for one scope.
+
+        Omit scope for a published run's default. Partial optimizations require
+        the job ID and explicit scope from get_optimization_trials. Unknown IDs
+        or scopes return choices. Fold summaries describe distributions over folds.
+        Use display_metrics as formatted. For published rolling traces, use
+        artifact_id and json_pointer with get_artifact for details.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -233,11 +235,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze saved summary, breakeven and Sharpe. All scopes must verify; choose
-        a scalar from available_scopes. Equal UTC instants compute alike; raw labels
-        affect source_hash and artifact identity. DSR needs selected train, embedded
-        selection and usable trials. Read unavailable.next_step; save_artifact
-        publishes immutable Markdown.
+        """Analyze a saved default or specified scope: summary, breakeven and Sharpe.
+        All observations must verify. If a scope error lists available_scopes, choose
+        a scalar. DSR needs the selected training scope, embedded selection and usable
+        trials. Equivalent UTC spellings compute alike; raw labels affect source_hash.
+        See unavailable.next_step on failure. save_artifact saves immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

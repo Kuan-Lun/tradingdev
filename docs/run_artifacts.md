@@ -134,23 +134,16 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-`RunPublisher` and `TradeHistoryService.load_run` verify scope membership against
-recorded approved research. A mismatch in history yields `research_evidence_invalid`.
-The publisher also verifies optimization scopes without recorded approval.
-Representative capture and optimization plateau analysis independently check their
-manifest-bound scopes. Approved ordinary backtests and walk-forward runs require
-recorded bars between the exact outer start and end instants, both inclusive. A
-date-only outer end is midnight at the start of that UTC date. [Optimization trials](#optimization-trial-results)
-use their own train/test windows. Each training trial binds to its Cartesian search position, including duplicate-valued
-options, and the selected test scope to the saved winning trial.
+When approved research is recorded, history verifies the scope memberships before selection.
+Optimization binds each training trial to its Cartesian search position, including
+duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
-Verification requires the complete numbered fold set and summary, nonempty train
-and test timestamps in every fold, ordered disjoint test windows, and training
-observations before their test window. Bounds use UTC, including for offset-free
-labels. Each explicit train/test fold includes its start midnight and excludes midnight following its last UTC day. Its
-last nanosecond qualifies only if the outer end includes it. These checks
-establish bounds on recorded bars, without establishing data coverage or reconstructing
-automatic split geometry.
+Walk-forward reads require the complete numbered train/test fold set and summary,
+ordered disjoint test windows, and training observations before their test window.
+Scope bounds use UTC, including for offset-free labels. An explicit fold includes
+its start midnight and excludes midnight after its end day. For approved backtest and walk-forward runs, recorded bars must also
+fit the inclusive outer research bounds. Automatic
+fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
 
@@ -664,12 +657,12 @@ JSON or hashing a whole report. Use structured queries for selected observations
 
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
-page. To verify a registered artifact, pass its trusted SHA-256 as
-`expected_sha256` on every page, including the first. Without that reference,
-pass the first page’s `content_sha256` as `expected_sha256` on later pages to check consistency.
-Raw reads preserve the bytes and do not validate the observation schema.
+page. `content_sha256` identifies the bytes observed by that read; it is not a
+claim that the file still matches the registered `artifact.sha256`. Send the
+first page's `content_sha256` as `expected_sha256` on subsequent requests to
+reject changed content. Reading pages does not rewrite files or normalize JSON.
 
-Missing/unreadable files, invalid UTF-8 anywhere, mismatches with an expected digest, changes detected during the read and
+Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
 Metadata remains available for binary artifacts and does not read their contents.
 Exact diagnostics are maintained in [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py).
@@ -783,8 +776,6 @@ complete observations or an attributable candidate failure in the workspace SQLi
 ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
-Each trial’s recorded bars must fall within its split’s UTC dates, from the first
-midnight inclusive to the midnight after the end day exclusive, including the held-out test.
 
 With a valid ledger, `list_jobs` derives completed and total counts from it.
 `get_job_status` exposes the full `optimization` projection defined by
@@ -826,11 +817,8 @@ evaluation on the approved dates and does not establish generalization.
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
-scope has an explicit unavailable reason. Both ledger queries verify all committed
-evidence hashes. Only a detailed read decodes the selected scope: an invalid label
-yields `optimization_evidence_invalid` even for a listed completed trial. Once a run record exists,
-`get_run_metrics` uses its performance bundle. A missing or invalid bundle returns its error;
-use `get_optimization_trials` separately to inspect the ledger. Older failed jobs without a ledger return
+scope has an explicit unavailable reason. Ledger integrity errors are reported
+instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
@@ -850,17 +838,10 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
-The searches and single-run detail queries below use `TradeHistoryService.load_run`.
-Before selecting a scope it validates the [complete observations file](performance_artifacts.md#performance-scopes-and-provenance),
-including unselected scopes, then checks any [recorded approved research](#research-evidence-records).
-If observations fail schema or scope-pair validation, the error suggests another
-run or `get_run_metrics` for independently verified published values. A failure
-reading the performance bundle preserves its own error. A missing observations registration,
-unreadable observations file or observations digest mismatch blocks history; published
-metrics remain queryable if the performance bundle verifies.
-Trade, equity, execution and account rows use the UTC instants from the saved
-labels. For example, a saved `20240101` appears as `2024-01-01T00:00:00+00:00`.
-Enter filter dates in extended `YYYY-MM-DD` form.
+Historical detail, statistics, diagnostics and report generation verify the
+[complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
+selecting a scope. After an observation failure, `get_run_metrics` can read independently
+verified published performance; changing the selected scope cannot recover the observations.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
@@ -873,8 +854,9 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
-bound includes the entire UTC date, while timestamps select exact instants. Naive
+time; equity filters refer to bar time. Rows return UTC timestamps even for compact saved labels.
+Supply filter dates as `YYYY-MM-DD`. A date-only end excludes the following UTC midnight;
+an explicit timestamp end includes the specified instant. Naive
 times are UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
@@ -937,8 +919,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its original source disappears, changes or fails
-[current observation-file validation](performance_artifacts.md#performance-scopes-and-provenance), and
+Reads retain the snapshot when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
@@ -1043,10 +1024,10 @@ artifacts must still pass the applicable verification.
 
 Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
-The reference also identifies the saved manifest. An embedded `trial_ledger`
-summary uses performance verified against the manifest. Only reconstruction (`verified_historical_bundle`) reads saved observations. If those
-observations fail validation during reconstruction, direct lookup returns
-`selection_evidence_invalid`; a direct run/scope ranking can still return its metric. Saved representatives with an invalid source are skipped.
+The reference also identifies the saved manifest. Its `source` is `trial_ledger`
+for the summary published from committed trial records, or
+`verified_historical_bundle` for a historical bundle verified against its manifest
+and saved observations.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

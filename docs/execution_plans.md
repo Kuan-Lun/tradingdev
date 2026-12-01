@@ -195,9 +195,7 @@ Full confirmation text remains in the saved plan; it is not copied into ordinary
 tool responses. The short summary starts with the model's
 strategy explanation, omits the title and saved name, and includes capital/cost
 origins plus annualization settings, sampling basis and the inclusive bar-timestamp
-boundaries of the research interval. For explicit walk-forward folds, the full
-text and HTML show the original settings and each [effective UTC window](strategy_contract.md#strategy-walk-forward-settings),
-from its inclusive start to its exclusive following midnight. The assistant presents the
+boundaries of the research interval. The assistant presents the
 short summary and delivered HTML link, ends the turn and waits for the user to review
 it. Reading or transferring the artifact does not submit a job or extend plan expiry.
 

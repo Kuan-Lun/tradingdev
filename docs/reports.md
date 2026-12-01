@@ -27,9 +27,7 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
-Each successful child must pass the [whole-run observation check](performance_artifacts.md#performance-scopes-and-provenance).
-Its saved labels must then match the ordered ISO strings derived from the shared snapshot.
-Even equivalent UTC spellings can yield `comparison_report_invalid` at this step.
+Each successful child’s saved labels must also exactly match the ordered ISO strings from the shared snapshot.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -149,14 +147,13 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-To recover an existing HTML, use the original report artifact ID and trusted SHA-256 for
-[artifact delivery](run_artifacts.md#reading-artifact-delivery). If the ID is unknown, page
-`list_artifacts(artifact_type="research_report_html")` across runs. Use `get_artifact` metadata
-to narrow candidates by comparison job, runs or ML entries, then check the report manifest for
-the intended sections and interpretation. If the version is ambiguous, confirm it before delivery.
-Take navigation instructions from that report. Generating a report again verifies its sources,
-even with an empty section list or an existing HTML. If a successful child’s observations fail verification, restore that child’s valid
-original evidence before generating a new report for the same parent.
+Generation validates all observation scopes of each selected run or successful comparison
+child, even when its sections are omitted. Restore matching original evidence to regenerate
+after a source failure. To deliver existing HTML independently, use its original artifact
+ID and trusted SHA-256. If its ID is unknown, page `list_artifacts` for `research_report_html`
+across runs. Narrow by run, comparison or ML metadata. Read the corresponding
+`report:<report_id>:manifest` with `get_artifact` to confirm the intended version,
+sections, interpretation and navigation, then use [hash-bound delivery](run_artifacts.md#reading-artifact-delivery).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -181,8 +178,8 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history query tools and saved observations are
-unchanged. Existing reports retain their original versions and remain untouched.
+or compatibility shim. Use the corresponding MCP tools for saved order and account detail.
+Existing reports retain their original versions.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -322,12 +319,9 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-For runs, `generate_report` and `get_run_diagnostics` validate the
-[complete observation file](performance_artifacts.md#performance-scopes-and-provenance).
-A malformed or out-of-order saved label yields `performance_artifact_invalid`
-even with a matching hash or omitted section. For a run with recorded approved research, a structurally valid file outside
-its [approved scope](run_artifacts.md#research-evidence-records) yields
-`research_evidence_invalid`. Scalar observations and aggregate fold statistics remain distinct. Missing or corrupt
+All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
+The embedded evidence preserves saved labels; displayed tables normalize times to UTC. Scalar
+observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
 records and local CSV export; SVG equity and drawdown charts
