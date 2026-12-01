@@ -230,7 +230,8 @@ def register(
 
         Choose run_ids or comparison_job_id. ML can accompany either or stand alone:
         take 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or
-        recorded evaluate_signal results. E.g. signal.ic_mean ranks with ic_mean here.
+        recorded evaluate_signal results. Pass the bare name as ml_ranking_metric
+        (e.g. ic_mean).
         Never infer model/run links.
         ML is cost-free signal research, not a backtest;
         unsaved series stay unavailable.
@@ -253,8 +254,9 @@ def register(
         Commentary is labelled separately (max 20 entries, 20,000 characters total).
         For a reader with workspace access, verify the returned path locally or once
         via get_artifact(artifact_id, include_content=true, expected_sha256=sha256,
-        limit=1). Link that path with selected IDs/scopes and navigation_instructions.
-        For stored ML details read the manifest_artifact_id, not HTML pages.
+        limit=1). Link it with selected IDs/scopes and navigation_instructions
+        in the final answer.
+        Read ML details from manifest_artifact_id, not HTML pages.
         Preserve reports and sources after shutdown. No execution or download of prices.
         """
         result = reports.generate_report(
