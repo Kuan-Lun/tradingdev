@@ -28,7 +28,7 @@ ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Each successful child must pass the [whole-run observation check](performance_artifacts.md#performance-scopes-and-provenance).
-Its saved labels must then match the shared snapshot’s ordered ISO strings.
+Its saved labels must then match the ordered ISO strings derived from the shared snapshot.
 Even equivalent UTC spellings can yield `comparison_report_invalid` at this step.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
@@ -150,7 +150,9 @@ trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 Preserve those sources and retry reporting after a temporary generation or delivery
-failure. If the source is invalid, an existing verified HTML report remains readable.
+failure. To recover an existing HTML report, list `research_report_html` artifacts across runs. Use `get_artifact`
+metadata to match `run_ids` or `comparison_job_id`, then use its ID and digest for
+[artifact delivery](run_artifacts.md#reading-artifact-delivery).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.

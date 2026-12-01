@@ -89,13 +89,14 @@ Strategy development workflow
 
 7. Inspect saved results and evidence.
    - Poll get_job_status; cancel_job aborts an active job. list_runs/get_run give
-     summaries; find_runs locates historical effective parameters. Follow all pages
-     and incomplete-discovery warnings before claiming completeness.
+     summaries. find_runs matches effective parameters. Before claiming completeness,
+     check all pages and discovery warnings.
    - get_run_metrics supplies saved values, definitions and available_scopes;
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
      Missing summary fields are not missing metrics; null is not zero. Check
-     comparability before comparing or rerunning. Query saved equity/trades/executions/
-     account states as needed, respecting availability and accounting limits.
+     comparability before comparing or rerunning. Equity/trades/executions/account
+     states require verified observations across all scopes. On failure try published
+     get_run_metrics.
      Never invent absent records or call an open trade's final mark an executed exit.
    - For incomplete optimization, get_optimization_trials shows grid and test status.
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.

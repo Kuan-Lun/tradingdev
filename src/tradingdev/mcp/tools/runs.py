@@ -157,8 +157,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         completed counts fully observed trials, including undefined objectives;
         rankable counts finite objectives. The leader is among observed trials.
         Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. get_run_metrics(job ID, explicit scope) checks
-        the selected observations until publication, even for a completed trial.
+        Follow trials.next_offset. Both ledger queries check all committed hashes.
+        Before publication, get_run_metrics(job ID, explicit scope) also decodes it.
         search_complete requires every trial to be observed.
         Use get_job_status for lifecycle.
         """
@@ -185,7 +185,7 @@ def register(mcp: MCPServer, service: RunService) -> None:
 
         Use run_id/performance_sha256 from selection_evidence.reference; follow
         trials.next_offset. Embedded records need verified performance and manifest;
-        reconstructing missing records also needs verified observations.
+        rebuilding an absent selection summary also needs full scopes and observations.
         Returns parameters, objective, Sharpe, settings and null reasons. Trial
         independence is unknown; training scores cannot establish test DSR.
         """
@@ -240,9 +240,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        All scopes must verify. Structured failures give unavailable.next_step.
-        Summary, breakeven and Sharpe inference use frozen settings. save_artifact
-        publishes immutable Markdown.
+        Published observations must verify for all scopes. For a fold summary choose a
+        scalar from available_scopes. DSR needs selection and usable training trials;
+        other results are independent. See unavailable.next_step on structured failure.
+        save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

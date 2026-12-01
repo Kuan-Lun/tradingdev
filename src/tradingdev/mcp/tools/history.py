@@ -65,7 +65,8 @@ def register(
         """Find saved run/scopes by historical effective parameter subsets.
 
         One row per matching published scalar scope. Unreadable runs appear in issues
-        with complete=false. For unpublished optimizations use get_optimization_trials.
+        with complete=false. limit 1..500. For unpublished optimizations use
+        get_optimization_trials.
         Select run_id/scope: equal parameters can differ in dates, costs or data.
         """
         result = history.find_runs(
@@ -246,7 +247,8 @@ def register(
         Even [] embeds all loaded scopes/config/trades/equity. Sections do not redact
         data. An invalid saved bar label in any scope of a selected run blocks the
         report. Fixed-comparison child labels must also match the shared snapshot
-        exactly. Read published values via get_run_metrics or open a verified report.
+        exactly. Use get_run_metrics with a child run ID for published values, or open
+        a verified report.
         Supply analysis with summary, evidence-based
         observations, hypotheses_and_limits, next_steps and exact backtest run/scope
         references. ML-only: empty references; name selected entry IDs in prose.

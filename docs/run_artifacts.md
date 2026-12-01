@@ -147,7 +147,7 @@ Walk-forward constructor settings remain distinct from fitted model parameters.
 Verification requires the complete numbered fold set and summary, nonempty train
 and test timestamps in every fold, ordered disjoint test windows, and training
 observations before their test window. Bounds use UTC, including for offset-free
-labels. An explicit fold also excludes midnight following its last UTC day. Its
+labels. Each explicit train/test fold includes its start midnight and excludes midnight following its last UTC day. Its
 last nanosecond qualifies only if the outer end includes it. These checks
 establish bounds on recorded bars, without establishing data coverage or reconstructing
 automatic split geometry.
@@ -666,10 +666,10 @@ Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. To verify a registered artifact, pass its trusted SHA-256 as
 `expected_sha256` on every page, including the first. Without that reference,
-reusing the first `content_sha256` only checks consistency between reads.
+pass the first page’s `content_sha256` as `expected_sha256` on later pages to check consistency.
 Raw reads preserve the bytes and do not validate the observation schema.
 
-Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
+Missing/unreadable files, invalid UTF-8 anywhere, mismatches with an expected digest, changes detected during the read and
 invalid paging requests fail explicitly rather than returning partial evidence.
 Metadata remains available for binary artifacts and does not read their contents.
 Exact diagnostics are maintained in [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py).
@@ -854,7 +854,9 @@ Before selecting a scope it validates the [complete observations file](performan
 including unselected scopes, then checks any [recorded approved research](#research-evidence-records).
 If observations fail schema or scope-pair validation, the error suggests another
 run or `get_run_metrics` for independently verified published values. A failure
-reading the performance bundle preserves its own error.
+reading the performance bundle preserves its own error. A missing observations registration,
+unreadable observations file or observations digest mismatch blocks history; published
+metrics remain queryable if the performance bundle verifies.
 Trade, equity, execution and account projections parse extended `YYYY-MM-DD` dates
 with [`_parse_time`](../src/tradingdev/app/trade_history_service.py). A basic ISO
 label such as `20240101` passes file validation but yields `invalid_history_query`
@@ -1042,10 +1044,9 @@ artifacts must still pass the applicable verification.
 Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
 The reference also identifies the saved manifest. An embedded `trial_ledger`
-summary uses performance verified against the manifest. Reconstructing a
-`verified_historical_bundle` also needs the saved observations. A malformed observation in that file leaves
-otherwise readable direct run/scope rankings available; direct evidence lookup then
-returns `selection_evidence_invalid`. Saved representatives with an invalid source are skipped.
+summary uses performance verified against the manifest. Only reconstruction (`verified_historical_bundle`) reads saved observations. If those
+observations fail validation during reconstruction, direct lookup returns
+`selection_evidence_invalid`; a direct run/scope ranking can still return its metric. Saved representatives with an invalid source are skipped.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid
