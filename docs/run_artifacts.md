@@ -857,10 +857,9 @@ run or `get_run_metrics` for independently verified published values. A failure
 reading the performance bundle preserves its own error. A missing observations registration,
 unreadable observations file or observations digest mismatch blocks history; published
 metrics remain queryable if the performance bundle verifies.
-Trade, equity, execution and account projections parse extended `YYYY-MM-DD` dates
-with [`_parse_time`](../src/tradingdev/app/trade_history_service.py). A basic ISO
-label such as `20240101` passes file validation but yields `invalid_history_query`
-when projected, even without a time filter.
+Trade, equity, execution and account rows use the UTC instants from the saved
+labels. For example, a saved `20240101` appears as `2024-01-01T00:00:00+00:00`.
+Enter filter dates in extended `YYYY-MM-DD` form.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from

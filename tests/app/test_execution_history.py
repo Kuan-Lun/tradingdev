@@ -43,7 +43,7 @@ def storage(tmp_path: Path) -> tuple[WorkspacePaths, SQLiteStore, TradeHistorySe
 
 def _observations(*, timestamps: bool = True, empty: bool = False) -> ScopeObservations:
     times = [
-        "2024-01-01T08:00:00.000000000+08:00",
+        "20240101",
         "2024-01-02T08:00:00.000000000+08:00",
         "2024-01-03T07:59:59.999999999+08:00",
         "2024-01-03T08:00:00.000000000+08:00",
