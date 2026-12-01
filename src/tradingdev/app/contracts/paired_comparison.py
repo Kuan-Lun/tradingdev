@@ -1,4 +1,4 @@
-"""Public contracts for paired comparison of two saved observation series."""
+"""Python contracts for comparing saved run, benchmark and signal observations."""
 
 from __future__ import annotations
 
@@ -29,6 +29,12 @@ type ComparisonColumn = Annotated[
     ),
 ]
 type ComparisonMode = Literal["descriptive", "inferential"]
+type ClaimScope = Literal["verified_out_of_sample", "in_sample_or_unknown"]
+
+MAX_EXCLUDED_IN_RESPONSE = 20
+MAX_MISSING_IN_RESPONSE = 20
+MAX_REPS = 10_000
+MIN_REPS = 100
 
 
 class SeriesSelection(ContractModel):
@@ -39,108 +45,63 @@ class SeriesSelection(ContractModel):
     Unused fields must validate.
     """
 
-    kind: Literal["run", "signal", "benchmark"]
+    kind: Literal["run", "benchmark", "signal"]
     run_id: str | None = None
-    scope: str | None = None
     artifact_id: str | None = None
     column: ComparisonColumn | None = None
+    scope: str | None = None
     benchmark_mode: Literal["product", "zero_cost"] | None = None
     price_artifact_id: str | None = None
 
     @model_validator(mode="after")
-    def selection_is_complete(self) -> Self:
+    def source_is_selected(self) -> Self:
         if self.kind in {"run", "benchmark"} and not self.run_id:
-            raise ValueError("run_id is required for run and benchmark sources")
-        if self.kind == "benchmark" and self.benchmark_mode is None:
-            raise ValueError("benchmark_mode is required for benchmark sources")
-        if (
-            self.kind == "benchmark"
-            and self.benchmark_mode == "zero_cost"
-            and not self.price_artifact_id
-        ):
-            raise ValueError("price_artifact_id is required for a zero-cost benchmark")
+            raise ValueError("run and benchmark sources require run_id")
         if self.kind == "signal" and (not self.artifact_id or not self.column):
             raise ValueError("signal sources require artifact_id and column")
+        if self.kind == "benchmark":
+            if self.benchmark_mode is None:
+                raise ValueError("benchmark_mode is required for benchmark sources")
+            if self.benchmark_mode == "zero_cost" and not self.price_artifact_id:
+                raise ValueError(
+                    "price_artifact_id is required for a zero-cost benchmark"
+                )
         return self
 
 
-class ComparisonUnavailable(ContractModel):
-    """A data/eligibility absence, distinct from an invalid user request."""
-
-    reason: str
-    next_step: str
-    source: str
-    detail: str | None = None
-
-
 class SourceIdentity(ContractModel):
-    """Loaded source, or a placeholder that can echo unused selector fields.
+    """Bound identity or a placeholder when a selected source could not load."""
 
-    Either source failing to load replaces both identities with placeholders.
-    """
-
-    kind: str
+    kind: Literal["run", "benchmark", "signal"]
     label: str
     source_hash: str = Field(
         description=(
-            "Zero-cost: verify the registered raw price file against this SHA-256. "
-            "Check the saved label and dates; verify instrument, origin and run "
-            "linkage separately. For signals this hash identifies the Parquet "
-            "bytes; retain artifact_id for the manifest and column for the values. "
-            "A run/product hash covers the selected snapshot, excluding separate "
-            "research evidence for test scopes. It is not the performance_json "
-            "digest. 'unavailable' is a placeholder."
+            "Signal: SHA-256 of verified Parquet bytes; artifact_id binds the manifest "
+            "and column identifies the selected values. For a run or product benchmark "
+            "this digest excludes separately verified research evidence. "
+            "A zero-cost benchmark uses the registered raw price file digest."
         )
     )
-    run_id: str | None = Field(
-        default=None,
-        description="Loaded zero_cost identities omit the run ID; retain the selector.",
-    )
-    scope: str | None = Field(
-        default=None,
-        description=(
-            "Resolved run/product scope. Omit scope or pass null to select the "
-            "saved default; test_summary has no observation series."
-        ),
-    )
+    run_id: str | None = None
+    artifact_id: str | None = None
+    benchmark_definition: str | None = None
+    benchmark_costs: str | None = None
+    scope: str | None = None
     manifest_hash: str | None = None
     dataset_id: str | None = None
+    mode: str | None = None
+    frequency: str | None = None
+    capital_basis: str | None = None
+    cost_basis: str | None = None
+    producer_source: str | None = None
+    column: ComparisonColumn | None = None
     dataset_hash: str | None = None
     entry_id: str | None = None
-    artifact_id: str | None = None
-    column: ComparisonColumn | None = None
-    mode: str | None = None
-    frequency: str | None = Field(
-        default=None,
-        description=(
-            "Runs and product benchmarks use their frozen frequency. Signals must "
-            "show regular spacing across each source's original UTC timestamps. "
-            "Zero-cost inputs can be intraday; daily returns carry UTC-midnight labels."
-        ),
-    )
-    capital_basis: str | None = None
-    cost_basis: str | None = Field(
-        default=None,
-        description=(
-            "Run returns include execution costs. For a missing whole series, "
-            "derivation requires positive starting capital, nonnegative equity "
-            "and a positive denominator for each period; "
-            "null entries stay gaps. Run/product fees, instruments and periods "
-            "may differ. Inspect the original execution manifest for fees and "
-            "slippage. Product costs are recorded in benchmark_costs."
-        ),
-    )
-    producer_source: str | None = Field(
-        default=None,
-        description="A saved signal producer tag declares, but does not prove, origin.",
-    )
     signal_fingerprint: str | None = None
     training_dataset_id: str | None = None
     training_status: str | None = None
     holdout_relationship: str | None = None
     fold_range: dict[str, JsonValue] | None = None
-    benchmark_definition: str | None = None
-    benchmark_costs: str | None = None
     settings: dict[str, JsonValue] = Field(default_factory=dict)
 
 
@@ -178,17 +139,18 @@ class SignalSourceReference(ContractModel):
     next_step: str
 
 
+class ComparisonUnavailable(ContractModel):
+    reason: str
+    next_step: str
+    source: str
+    detail: str
+
+
 class AlignmentRecord(ContractModel):
-    """Shared UTC index and exclusions. Counts are placeholders before alignment."""
+    """The exact UTC intersection is audited before nonfinite pairs are dropped."""
 
     calendar_policy: Literal["exact_utc_intersection_no_fill"]
-    cadence: str = Field(
-        description=(
-            "UTC calendar audit (1d or 1h). 'unsupported' can accompany a successful "
-            "descriptive comparison of sources with the same verified frequency, such "
-            "as 15 minutes. It is also the placeholder before alignment."
-        )
-    )
+    cadence: str
     cadence_complete: bool
     original_lengths: dict[str, int]
     overlap: int
@@ -202,60 +164,25 @@ class AlignmentRecord(ContractModel):
 
 
 class ComparisonResult(ContractModel):
-    """Means and interval endpoints use the selected observation's units."""
+    """Unannualized mean(A) minus mean(B), with paired bootstrap estimates."""
 
-    estimate: float = Field(
-        description=(
-            "Mean(A) minus mean(B) over jointly finite observations. Return "
-            "differences are unannualized ratios (0.01 is one percentage point). "
-            "IC differences are in coefficient units."
-        )
-    )
+    estimate: float
     estimate_a: float
     estimate_b: float
     lower: float
     upper: float
-    p_value: float = Field(
-        description=(
-            "Two-sided value from inverting the paired percentile interval at zero. "
-            "In exact arithmetic the interval excludes zero iff "
-            "p_value < 1 - confidence. If all finite bootstrap differences are "
-            "zero, the interval is [0, 0] and p is 1. Draws strictly on one side "
-            "give p = 0 for this finite bootstrap distribution. With at least two "
-            "valid draws, "
-            "0 < p < min(1, 2 / (valid_reps - 1)) uses only the two outermost "
-            "draws in one tail for interpolation."
-        )
-    )
-    p_value_interpretation: Literal["conditional_percentile", "descriptive_only"] = (
-        Field(
-            description=(
-                "conditional_percentile applies only to the chosen pair under the "
-                "inferential assumptions. descriptive_only does not test significance."
-            )
-        )
-    )
+    p_value: float
+    p_value_interpretation: Literal["conditional_percentile", "descriptive_only"]
     confidence: float
     reps: int
-    valid_reps: int = Field(
-        description="Bootstrap draws with a finite paired difference."
-    )
+    valid_reps: int
     seed: int
-    block_size: int = Field(
-        description=(
-            "Mean bootstrap block length. An explicit positive integer must convert "
-            "to a finite float and may exceed the number of observations."
-        )
-    )
-    correlation: float | None = Field(
-        description=(
-            "Pearson correlation over paired values; null if either side is constant."
-        )
-    )
+    block_size: int
+    correlation: float | None
 
 
 class PairedComparisonResponse(ContractModel):
-    """Unavailable results leave both_snapshots_verified false, even after loading."""
+    """Expected data failures return status=unavailable and a recovery action."""
 
     success: Literal[True]
     schema_version: Literal[1]
@@ -263,33 +190,27 @@ class PairedComparisonResponse(ContractModel):
     mode: ComparisonMode
     statistic: Literal["mean"]
     difference_direction: Literal["a_minus_b"]
-    claim_scope: Literal["verified_out_of_sample", "in_sample_or_unknown"] = Field(
-        description=(
-            "Only two research-verified run test scopes can be verified_out_of_sample. "
-            "All signal pairs remain in_sample_or_unknown, even with different "
-            "instruments, datasets or actual label periods."
-        )
-    )
+    claim_scope: ClaimScope
     qualification: dict[str, JsonValue]
     status: Literal["available", "unavailable"]
     result: ComparisonResult | None = None
     unavailable: ComparisonUnavailable | None = None
     alignment: AlignmentRecord
-    sources: list[SourceIdentity | SignalSourceReference]
+    sources: list[SourceIdentity | SignalSourceReference] = Field(
+        min_length=2, max_length=2
+    )
     limitations: list[str]
 
     @model_validator(mode="after")
     def outcome_matches_status(self) -> Self:
-        if self.status == "available" and self.result is None:
-            raise ValueError("an available comparison requires a result")
-        if self.status == "unavailable" and self.unavailable is None:
-            raise ValueError("an unavailable comparison requires a reason")
-        if len(self.sources) != 2:
-            raise ValueError("exactly two source identities are required")
+        if self.status == "available" and (
+            self.result is None or self.unavailable is not None
+        ):
+            raise ValueError("An available comparison requires a result and no failure")
+        if self.status == "unavailable" and (
+            self.unavailable is None or self.result is not None
+        ):
+            raise ValueError(
+                "An unavailable comparison requires a reason and no result"
+            )
         return self
-
-
-MAX_EXCLUDED_IN_RESPONSE = 20
-MAX_MISSING_IN_RESPONSE = 20
-MAX_REPS = 10_000
-MIN_REPS = 100
