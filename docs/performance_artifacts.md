@@ -170,12 +170,16 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns and normalized trade records. New runs
-write UTC ISO timestamps. Every recorded bar label must name a fixed ISO date.
+normalize source dates (including slash-form dates) to UTC ISO timestamps.
+Publication validates the serialized observations before writing files or registering artifacts.
+Every recorded bar label must name a fixed ISO date.
 The observations reader preserves the labels and checks unique, increasing UTC
 instants in every scope, treating offset-free labels as UTC. A relative label
 such as `today` or `now` in any scope invalidates the whole observations file
 for history queries, analysis and generating reports. The registered original
-and previously generated report files remain readable. See
+and previously generated report files remain readable. Published metrics also remain
+available through `get_run`, `get_run_metrics` and `compare_runs` when the performance
+bundle verifies. See
 [paired comparison](paired_comparison.md) for aligning bar observations. Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -297,6 +301,7 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
+Reading the embedded summary verifies the manifest and performance bundle.
 An older bundle provides selection evidence only when its full scopes and original
 observations verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader

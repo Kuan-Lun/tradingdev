@@ -476,7 +476,7 @@ docker compose up -d --build
 
 ## 查看結果與圖表
 
-對話中的 `compare_runs` 可並列已保存的績效指標。若可存取工作區，也可用 Python [比較兩個回測在共同時間點的平均報酬差與區間](docs/paired_comparison.md)。
+對話中的 `compare_runs` 可並列已保存的績效指標。有工作區存取權時，可用 Python [比較兩個已發布 signal 範圍的平均報酬差與區間](docs/paired_comparison.md)。兩側都須有逐棒報酬或可換算報酬的權益，且有足夠的共同有效時間點。walk-forward 請選個別分折。
 
 ### 在對話中查詢
 

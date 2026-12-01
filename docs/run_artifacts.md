@@ -137,7 +137,8 @@ Incomplete or orphaned evidence fails verification. See
 [SubmittedResearchStore.load_run](../src/tradingdev/adapters/storage/submitted_research.py).
 
 With approved research, [historical reads](../src/tradingdev/app/trade_history_service.py)
-verify all scope memberships before selection. Optimization binds each trial to its
+verify all scope memberships before selection. After the observations bundle has passed structural validation, a null timestamp array
+or an empty scalar scope has no dates to verify and yields `research_evidence_invalid`. Optimization binds each trial to its
 grid position and the selected test scope to the winning trial. Walk-forward
 constructor settings remain distinct from fitted model parameters. [verify_research_scopes](../src/tradingdev/domain/research_scope.py) checks the complete fold
 set and summary, ordered disjoint test windows, and training before its own fold’s test.
@@ -821,7 +822,9 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. The response
+with an explicit scope from the ledger, such as `trial/0/train`. Listing a trial
+checks its registered evidence digest. Reading its partial metrics also decodes the
+observations; invalid saved labels can prevent that read. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -861,6 +864,9 @@ times are UTC. Before filtering and paging, the history projections parse the ti
 [_parse_time](../src/tradingdev/app/trade_history_service.py), which requires a dashed date
 (`YYYY-MM-DD` alone or followed by a space or `T` and a time). Even after bundle validation,
 an unprojectable label can yield `invalid_history_query` outside the requested page.
+A declared manifest must verify. If the selected scope’s saved parameters cannot be
+resolved against it, history returns `parameters_unavailable`; check the manifest and
+scope parameters, or select another scope.
 All operations that validate [saved bar observations](performance_artifacts.md) first
 require fixed date labels in every scope.
 When the scope has a timestamp array, individual trades with an

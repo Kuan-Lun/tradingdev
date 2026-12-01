@@ -365,7 +365,7 @@ QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，
 或載入 pickle。Walk-forward 摘要是分折分布，最佳化區分 trial 與樣本外結果。
 完整取樣、年化、數值及比較限制見[績效產物契約](docs/performance_artifacts.md)。
 
-呼叫端自行提供時間序列時，先為無時區標籤指定實際來源時區，再分期或對齊。保存 run 的時間標籤則依[配對契約](docs/paired_comparison.md#對齊與結果解讀)讀取。
+呼叫端自行提供時間序列時，先為無時區標籤指定實際來源時區，再分期或對齊。保存 run 的時間標籤依[績效產物契約](docs/performance_artifacts.md)核驗；跨來源的[共同座標與結果解讀](docs/paired_comparison.md#對齊與結果解讀)由配對契約維護。
 [periods.py](src/tradingdev/domain/statistics/periods.py) 的 `to_utc_index` 將全無時區的輸入視為 UTC；
 `period_returns` 省略空期，以上一個有觀察的期末權益計算後續報酬，因此標籤相同的兩筆報酬仍可能涵蓋不同期間。
 
