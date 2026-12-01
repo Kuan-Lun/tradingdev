@@ -142,9 +142,11 @@ grid position and the selected test scope to the winning trial. Walk-forward
 constructor settings remain distinct from fitted model parameters. The
 [scope verifier](../src/tradingdev/domain/research_scope.py) checks the complete fold
 set and summary, ordered disjoint test windows, and training before testing.
-At publication and verified historical reads, explicit folds include the last
-nanosecond of their UTC end day and exclude the next midnight, subject to the saved
-outer bounds. Optimization train/test ranges also use [UTC calendar days](../src/tradingdev/domain/validation/date_windows.py);
+[RunPublisher](../src/tradingdev/app/run_publisher.py) verifies scopes when publishing approved research or complete optimization results;
+`TradeHistoryService.load_run` does so when approved research is recorded.
+Explicit folds accept observations through the last nanosecond of their UTC end
+day, subject to the outer bounds, and exclude the next midnight ([inclusive_day_window](../src/tradingdev/domain/validation/date_windows.py)).
+Optimization train/test use [optimization_date_bounds](../src/tradingdev/domain/research_scope.py);
 ordinary backtest and outer walk-forward bounds use exact inclusive instants.
 Automatic fold checks do not reconstruct the original dataset or its split geometry.
 

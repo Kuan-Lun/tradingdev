@@ -22,15 +22,18 @@ Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 terminal with a complete ledger. This selector includes every approved candidate;
 successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
-retains the complete candidate table and effective parameters/rationales. Zero
-successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. A failed or
-cancelled job with only `not_run` candidates may have no snapshot if loading failed
-before publication; missing evidence for any attempted candidate is an error.
+retains the complete candidate table and effective parameters/rationales. The report identity includes the bundle,
+ledger, verified market snapshot/receipt and successful child artifacts. A report
+with zero successes still requires any declared [submitted research](run_artifacts.md#research-evidence-records).
+The market snapshot and receipt can both be absent only when every row is `not_run`,
+the job claims no acquired data and neither file exists.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
 and child run IDs remain in the report and need not be repeated in conversation.
+Each successful child needs its registered manifest and matching parent research.
+Its saved timestamp labels must match the market snapshot exactly; UTC-equivalent
+spellings may pass individual history reads yet fail this report check.
 The parent's binding and report completeness are mechanically checked; natural
 language completeness, parameter/metric correspondence and navigation wording
 also require semantic review. Single-run delivery still identifies its run ID.

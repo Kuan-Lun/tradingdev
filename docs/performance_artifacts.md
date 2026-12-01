@@ -239,10 +239,12 @@ error; the summary is not a recovery path for a damaged bundle. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. To compare monetary losses,
-request `total_pnl` and check units, periods and fees even when `metric_compatibility`
-agrees. [RunService.compare_runs](../src/tradingdev/app/run_service.py) and the same
-MCP tool (discoverable via `tools/list`) read saved metrics without requiring the
-observation file or approved research used by the paired analysis.
+request `total_pnl` and compare finite raw amounts. A saved null has no amount;
+a legacy summary has unknown provenance. Check `metric_compatibility`, currency,
+periods and fees (including `context_differences`). [RunService.compare_runs](../src/tradingdev/app/run_service.py) and the same
+MCP tool (discoverable via `tools/list`) check the registered performance bundle
+and its embedded manifest hash against the run. Unlike [TradeHistoryService.load_run](../src/tradingdev/app/trade_history_service.py),
+reading metrics does not open the manifest file, observations or approved research.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
