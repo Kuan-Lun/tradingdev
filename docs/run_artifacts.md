@@ -140,7 +140,8 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
+Saved offsets are converted to UTC and naive timestamps are read as UTC. Active
+explicit windows include the entire UTC end day, up to the next midnight. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
