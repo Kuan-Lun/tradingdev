@@ -359,6 +359,7 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
 | `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 | `app/paired_comparison_service.py` | 核驗兩個保存來源，按共同 UTC 時間戳對齊 run、基準或訊號的觀察值，以共用統計函式計算平均差與區間。[Python 契約](docs/paired_comparison.md) |
+| `adapters/reporting/paired_publication.py` | 將同一份配對證據出版為 Markdown 及可離線操作的 HTML，逐檔核驗內容並登錄。 |
 
 QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，專案負責成本記帳與資料轉換。
 不可用值保留原因，不能以零代替。解讀使用當次保存的定義、單位與設定；詳細查詢不重跑策略

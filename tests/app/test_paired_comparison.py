@@ -774,10 +774,12 @@ def test_frequency_evidence_is_required_even_for_descriptive_comparisons(
     _publish_run(workspace, store, "unknown", settings={"frequency": 17})
     run = {"kind": "run", "run_id": "unknown"}
     for source in (signal, run):
-        result = comparison.compare(source, source)
+        result = comparison.compare(source, source, save_artifact=True)
         PairedComparisonResponse.model_validate(result)
         assert result["status"] == "unavailable"
         assert result["unavailable"]["reason"] == "frequency_unknown"
+        assert result["artifact"] is result["html_artifact"] is None
+    assert not (workspace.root / "paired_comparisons").exists()
 
 
 def test_equivalent_declared_frequencies_keep_daily_inference(
@@ -876,7 +878,7 @@ def test_different_candidates_share_an_evaluation_definition(
 def test_large_signal_identity_at_the_utf8_boundary(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
 ) -> None:
-    workspace, _, comparison = service
+    workspace, store, comparison = service
 
     def select(candidate: str) -> dict[str, str]:
         artifact = _publish_series(
@@ -920,6 +922,23 @@ def test_large_signal_identity_at_the_utf8_boundary(
     unavailable = comparison.compare(over, {**over, "artifact_id": other})
     assert unavailable["unavailable"]["reason"] == "incompatible_definitions"
     assert all(s["metadata_status"] == "referenced" for s in unavailable["sources"])
+
+    published = comparison.compare(exact, over, mode="inferential", save_artifact=True)
+    assert published["sources"] == response["sources"]
+    expected_right = left | {
+        "artifact_id": over["artifact_id"],
+        "label": f"{over['artifact_id']}:pearson_ic",
+        "settings": left["settings"] | {"candidate": candidate + "!"},
+    }
+    for name in ("artifact", "html_artifact"):
+        record = store.get_artifact(published[name]["artifact_id"])
+        assert record is not None
+        document = Path(record["path"]).read_text(encoding="utf-8")
+        assert candidate + "!" in document
+        assert '"metadata_status": "referenced"' not in document
+        if name == "artifact":
+            saved = json.loads(document.split("```json\n", 1)[1].split("\n```", 1)[0])
+            assert saved["sources"] == [left, expected_right]
 
 
 def test_missing_signal_evaluation_settings_do_not_establish_comparability(

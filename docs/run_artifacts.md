@@ -47,6 +47,7 @@ result exists. Standard roots are resolved by
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
+| `paired_comparisons/` | Requested Markdown and offline HTML for a saved pair. Each file has its own registration and SHA-256. See [publication and recovery](paired_comparison.md#出版閱讀與復原). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
 | `.conversation-clients/<conversation_id>/` | Native client state and logs used for live conversation resume, not sharing artifacts; see [Codex recording](reports.md#codex-cli-recording-adapter). The original Codex profile is also required for resume. |
 

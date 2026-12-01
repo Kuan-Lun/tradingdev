@@ -88,6 +88,7 @@ def service(tmp_path: Path) -> PairedComparisonService:
         ({"mode": "unknown"}, "unknown comparison mode"),
         ({"mode": []}, "unknown comparison mode"),
         ({"reps": 20_000}, "reps must be"),
+        ({"save_artifact": 1}, "save_artifact must be"),
     ],
 )
 def test_invalid_argument_types_are_rejected(

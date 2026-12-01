@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ import numpy as np
 import pandas as pd
 from pandas.tseries.api import guess_datetime_format
 
+from tradingdev.adapters.reporting.paired_publication import publish_paired_analysis
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.paired_comparison import (
@@ -212,6 +214,7 @@ class PairedComparisonService:
         seed: int = DEFAULT_SEED,
         block_size: int | None = None,
         confidence: float = DEFAULT_CONFIDENCE,
+        save_artifact: bool = False,
     ) -> dict[str, Any]:
         """Compare two saved series without changing either source."""
         left = (
@@ -245,6 +248,11 @@ class PairedComparisonService:
         if not isinstance(confidence, float) or not 0.0 < confidence < 1.0:
             raise PairedComparisonError(
                 "invalid_comparison_request", "confidence must be between 0 and 1"
+            )
+
+        if type(save_artifact) is not bool:
+            raise PairedComparisonError(
+                "invalid_comparison_request", "save_artifact must be a boolean"
             )
 
         # Resolve repeated run and price IDs against the same version in this call.
@@ -377,7 +385,7 @@ class PairedComparisonService:
             and right_loaded.claim_scope == "verified_out_of_sample"
             else "in_sample_or_unknown"
         )
-        return {
+        payload: dict[str, Any] = {
             "success": True,
             "schema_version": SCHEMA_VERSION,
             "algorithm_version": ALGORITHM_VERSION,
@@ -421,7 +429,34 @@ class PairedComparisonService:
             "alignment": self._alignment(aligned),
             "sources": reply_sources,
             "limitations": list(_LIMITATIONS),
+            "artifact": None,
+            "html_artifact": None,
         }
+
+        if save_artifact:
+            try:
+                evidence = payload | {
+                    "sources": [source.identity for source in sources],
+                    "audit": _publication_audit(aligned),
+                }
+                payload["artifact"], payload["html_artifact"] = publish_paired_analysis(
+                    self._workspace, self._store, evidence
+                )
+            except Exception as exc:  # noqa: BLE001 - file and registry operation boundary
+                logging.getLogger(__name__).exception(
+                    "Paired comparison publication failed"
+                )
+                raise PairedComparisonError(
+                    "artifact_publication_failed",
+                    "Could not publish both reports. Retry with save_artifact=false "
+                    "for statistics. To recover files, list each artifact type "
+                    "(paired_comparison, paired_comparison_html) without run_id and "
+                    "verify each registered SHA-256. Match the sources, settings, "
+                    "results and full audit. Matching contents cannot identify a "
+                    "given call. Ask the operator to locate unregistered files and "
+                    "resolve the error before retrying.",
+                ) from exc
+        return payload
 
     # -- source resolution -------------------------------------------------
 
@@ -886,6 +921,8 @@ class PairedComparisonService:
             "alignment": empty_alignment,
             "sources": sources,
             "limitations": list(_LIMITATIONS),
+            "artifact": None,
+            "html_artifact": None,
         }
 
 
@@ -1133,4 +1170,36 @@ def _fold_range(manifest: Any, frame: pd.DataFrame) -> dict[str, JsonValue] | No
     return {
         key: str(frame.iloc[0][key]) if pd.notna(frame.iloc[0][key]) else None
         for key in columns
+    }
+
+
+def _publication_audit(aligned: MaskedPairAlignment) -> dict[str, Any]:
+    rows = []
+    for timestamp, a, b in zip(
+        pd.DatetimeIndex(aligned.paired.index),
+        aligned.paired["a"],
+        aligned.paired["b"],
+        strict=True,
+    ):
+        delta = a - b
+        rows.append(
+            {
+                "timestamp": timestamp.isoformat(),
+                "a": a,
+                "b": b,
+                "difference": delta if math.isfinite(delta) else None,
+            }
+        )
+    return {
+        "valid_mask": list(aligned.valid_mask),
+        "paired_observations": rows,
+        "excluded": [
+            {
+                "timestamp": item.timestamp,
+                "absent_from": item.absent_from,
+                "reason": item.reason,
+            }
+            for item in aligned.excluded
+        ],
+        "missing_timestamps": list(aligned.missing_timestamps),
     }

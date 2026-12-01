@@ -48,6 +48,18 @@ else:
 
 [SeriesSelection 與 PairedComparisonResponse](../src/tradingdev/app/contracts/paired_comparison.py) 定義來源、回覆及容量上限。無效選擇器拋出 Pydantic `ValidationError`；無效計算選項拋出 `PairedComparisonError`（`code="invalid_comparison_request"`）。選定來源或樣本不符合條件則正常回覆 `status="unavailable"`、`result=None`、原因及下一步。
 
+## 出版、閱讀與復原
+
+呼叫 `compare(..., save_artifact=True)` 可將成功的分析保存為 Markdown 及可離線操作的 HTML。預設只回覆摘要；比較不可用時不建立檔案。回覆的 `artifact` 與 `html_artifact` 分別提供各檔的 ID、格式與完整 SHA-256。兩份分析使用同一份已載入資料，保留完整來源身分、統計、共同座標的有效遮罩、排除明細、日曆缺口及實際用於統計的每列 UTC 時間、A、B 與 A 減 B。單列差額溢位時保留 A、B，差額為 `null`。
+
+使用瀏覽器開啟 HTML，可依 UTC 日期篩選、點欄名排序、翻頁，或匯出所有有效觀察的 JSON。匯出維持原始時間順序及數值精度，也包含畫面篩選掉的列。停用 JavaScript 時仍可展開完整分析 JSON。
+
+以各自的出版雜湊驗證原檔的完整位元組。可以從 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查登錄路徑；只讀 metadata 尚未核驗內容。無法直接開啟原檔時，使用 `include_content=True`，從字元 offset 0 開始，每頁帶入該檔的 `expected_sha256`，跟隨 `content_page.next_offset` 直到結尾。依序將原文以 UTF-8 寫入，核對副本的 SHA-256。兩檔沒有簽署下載網址。
+
+兩檔分別寫入與登錄，建立新檔的工作區須支援硬連結。若拋出 `PairedComparisonError(code="artifact_publication_failed")`，可用 `save_artifact=False` 重新取得統計。使用 `ArtifactService.list_artifacts_page` 分別查 `artifact_type="paired_comparison"` 及 `"paired_comparison_html"`，省略 `run_id`，讀完所需分頁。逐檔核驗其登錄 SHA-256，並核對 A、B 的順序、完整來源、設定、統計及稽核資料。兩檔內容相符只足以確認分析一致；要證明來自指定的一次呼叫，須有那次的回覆或其他關聯紀錄。登錄前中斷的檔案可能只能由工作區管理者找到。原因排除後可用相同來源及設定重試，既有同內容成果會沿用，遇到衝突會報錯。
+
 ## 驗證入口
 
 [保存來源與實算結果](../tests/app/test_paired_comparison.py)、[邊界與失敗路徑](../tests/app/test_paired_comparison_edges.py)及[研究證據與分折資格](../tests/app/test_saved_walk_forward.py)涵蓋 Python 配對服務。
+
+[雙檔內容、登錄及復原](../tests/app/test_paired_publication.py)與[離線 HTML 證據](../tests/adapters/test_paired_comparison_html.py)驗證出版。實際瀏覽器操作依 [NFR-UX-001](requirements/results.md#nfr-ux-001-報告可閱讀與操作) 驗收。

@@ -254,8 +254,22 @@ class ComparisonResult(ContractModel):
     )
 
 
+class ComparisonArtifact[MediaType: Literal["text/markdown", "text/html"]](
+    ContractModel
+):
+    """Published workspace file. Verify the original UTF-8 bytes against sha256."""
+
+    artifact_id: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    media_type: MediaType
+
+
 class PairedComparisonResponse(ContractModel):
-    """Unavailable results leave both_snapshots_verified false, even after loading."""
+    """Available results may reference both published files.
+
+    Unavailable results carry neither file and leave both_snapshots_verified false,
+    even after loading.
+    """
 
     success: Literal[True]
     schema_version: Literal[1]
@@ -277,6 +291,8 @@ class PairedComparisonResponse(ContractModel):
     alignment: AlignmentRecord
     sources: list[SourceIdentity | SignalSourceReference]
     limitations: list[str]
+    artifact: ComparisonArtifact[Literal["text/markdown"]] | None = None
+    html_artifact: ComparisonArtifact[Literal["text/html"]] | None = None
 
     @model_validator(mode="after")
     def outcome_matches_status(self) -> Self:
@@ -284,6 +300,10 @@ class PairedComparisonResponse(ContractModel):
             raise ValueError("an available comparison requires a result")
         if self.status == "unavailable" and self.unavailable is None:
             raise ValueError("an unavailable comparison requires a reason")
+        if (self.artifact is None) != (self.html_artifact is None):
+            raise ValueError("published comparisons require both files")
+        if self.status == "unavailable" and self.artifact is not None:
+            raise ValueError("unavailable comparisons cannot have published files")
         if len(self.sources) != 2:
             raise ValueError("exactly two source identities are required")
         return self
