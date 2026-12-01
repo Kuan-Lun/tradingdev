@@ -134,13 +134,14 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Historical scope reads verify parameter membership before attaching provenance.
+When approved research is recorded, history verifies the scope memberships before selection.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
+Scope bounds use UTC, including for offset-free labels. An explicit fold includes
+its entire UTC end day up to the next midnight, within the exact outer research bounds. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables

@@ -1,7 +1,8 @@
-"""Old saved fold settings remain queryable, but cannot become new execution input."""
+"""Saved walk-forward scope identity through historical queries and reports."""
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -14,12 +15,58 @@ from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.trade_history_service import TradeHistoryService
+from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import build_artifacts
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tradingdev.domain.performance.artifacts import PerformanceArtifacts
+
+
+def _save_fold_run(
+    jobs: JobStore,
+    run_id: str,
+    manifest: ExecutionManifest,
+    artifacts: PerformanceArtifacts,
+    *,
+    with_evidence: bool,
+) -> None:
+    workspace = jobs.workspace
+    jobs.create_job(job_id=run_id, manifest=manifest)
+    jobs.store.create_run(
+        run_id=run_id,
+        job_id=run_id,
+        strategy_id="fixture",
+        artifact_dir=workspace.runs / run_id,
+        metrics={},
+        manifest_hash=manifest.manifest_hash,
+    )
+    ExecutionManifestStore(workspace).publish(run_id, manifest)
+    PerformanceStore(workspace, jobs.store).publish(
+        build_artifacts(
+            run_id,
+            manifest.manifest_hash,
+            "test_summary",
+            artifacts.performance.scopes,
+            artifacts.observations.scopes,
+        )
+    )
+    if not with_evidence:
+        return
+    evidence = approve(manifest)
+    jobs.update_job(run_id, research_evidence_hash=evidence.content_hash)
+    research = SubmittedResearchStore(workspace)
+    path = research.publish_run(run_id, run_id, evidence, manifest)
+    jobs.store.create_artifact(
+        artifact_id=f"{run_id}:research_evidence",
+        run_id=run_id,
+        artifact_type="research_evidence",
+        path=path,
+        sha256=sha256_file(path),
+        metadata={"job_id": run_id, "research_evidence_hash": evidence.content_hash},
+    )
 
 
 @pytest.mark.parametrize(
@@ -75,37 +122,7 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
         )
     workspace = WorkspacePaths(tmp_path / "workspace")
     jobs = JobStore(workspace=workspace)
-    evidence = approve(manifest)
-    jobs.create_job(job_id="job", manifest=manifest)
-    jobs.update_job("job", research_evidence_hash=evidence.content_hash)
-    jobs.store.create_run(
-        run_id="job",
-        job_id="job",
-        strategy_id="fixture",
-        artifact_dir=workspace.runs / "job",
-        metrics={},
-        manifest_hash=manifest.manifest_hash,
-    )
-    ExecutionManifestStore(workspace).publish("job", manifest)
-    PerformanceStore(workspace, jobs.store).publish(
-        build_artifacts(
-            "job",
-            manifest.manifest_hash,
-            "test_summary",
-            artifacts.performance.scopes,
-            artifacts.observations.scopes,
-        )
-    )
-    research = SubmittedResearchStore(workspace)
-    path = research.publish_run("job", "job", evidence, manifest)
-    jobs.store.create_artifact(
-        artifact_id="job:research_evidence",
-        run_id="job",
-        artifact_type="research_evidence",
-        path=path,
-        sha256=sha256_file(path),
-        metadata={"job_id": "job", "research_evidence_hash": evidence.content_hash},
-    )
+    _save_fold_run(jobs, "job", manifest, artifacts, with_evidence=True)
     saved = {
         path: path.read_bytes()
         for path in (workspace.runs / "job").iterdir()
@@ -124,3 +141,32 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
     assert report["success"], report
     assert all(path.read_bytes() == content for path, content in saved.items())
     assert manifest.model_dump(mode="json") == frozen
+
+
+@pytest.mark.parametrize(("approved", "relative"), [(True, "today"), (False, "now")])
+def test_unselected_relative_time_invalidates_registered_observations(
+    tmp_path: Path, approved: bool, relative: str
+) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    manifest, artifacts = _artifacts(_EXPLICIT)
+    _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=approved)
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    assert history.load_scope("old", "fold/0/test").scope_id == "fold/0/test"
+
+    # Simulate registered historical bytes from before fixed dates were required.
+    path = jobs.workspace.runs / "old" / "observations.json"
+    saved = json.loads(path.read_bytes())
+    saved["scopes"]["fold/0/train"]["timestamps"][-1] = relative
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    digest = sha256_file(path)
+    with jobs.store.connection() as connection:
+        updated = connection.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (digest, "old:observations_json"),
+        )
+        assert updated.rowcount == 1
+
+    with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
+        history.load_scope("old", "fold/0/test")
+    assert exc.value.code == "performance_artifact_invalid"
+    assert sha256_file(path) == digest
