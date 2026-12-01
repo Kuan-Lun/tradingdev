@@ -810,7 +810,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 ```
 
 父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
-包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
+包括失敗、取消與未執行的原因；即使沒有成功結果，只要[必要的行情與研究證據](docs/reports.md#composable-offline-reports)仍可核驗，也能產生報告。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。
 

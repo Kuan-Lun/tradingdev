@@ -139,14 +139,15 @@ Incomplete or orphaned evidence fails verification. See
 With approved research, [historical reads](../src/tradingdev/app/trade_history_service.py)
 verify all scope memberships before selection. Optimization binds each trial to its
 grid position and the selected test scope to the winning trial. Walk-forward
-constructor settings remain distinct from fitted model parameters. The
-[scope verifier](../src/tradingdev/domain/research_scope.py) checks the complete fold
-set and summary, ordered disjoint test windows, and training before testing.
+constructor settings remain distinct from fitted model parameters. [verify_research_scopes](../src/tradingdev/domain/research_scope.py) checks the complete fold
+set and summary, ordered disjoint test windows, and training before its own fold’s test.
+Ordering and range checks convert offset-aware labels to UTC and treat offset-free labels as UTC.
 [RunPublisher](../src/tradingdev/app/run_publisher.py) verifies scopes when publishing approved research or complete optimization results;
 `TradeHistoryService.load_run` does so when approved research is recorded.
 Explicit folds accept observations through the last nanosecond of their UTC end
 day, subject to the outer bounds, and exclude the next midnight ([inclusive_day_window](../src/tradingdev/domain/validation/date_windows.py)).
-Optimization train/test use [optimization_date_bounds](../src/tradingdev/domain/research_scope.py);
+For explicit folds, UTC conversion precedes choosing the calendar day. Optimization train/test
+also exclude midnight after the inclusive UTC end day ([optimization_date_bounds](../src/tradingdev/domain/research_scope.py));
 ordinary backtest and outer walk-forward bounds use exact inclusive instants.
 Automatic fold checks do not reconstruct the original dataset or its split geometry.
 
@@ -856,7 +857,9 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. When the scope has a timestamp array, individual trades with an
+times are UTC. Returning an observation row also parses its saved timestamp as an ISO
+date even without a time filter; a relative label such as `today` yields `invalid_history_query`.
+When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
@@ -925,7 +928,8 @@ The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,
 inspect all pages of the run-reference query. Generated draft cleanup also retains
 revisions referenced by any representative version, even after run sources vanish.
-Selecting a representative means inclusion in comparison, not verified holdout
+Representative capture and resolution verify [saved scope membership and dates](#research-evidence-records)
+even for sources without approved research. Selecting a representative means inclusion in comparison, not verified holdout
 status or evidence that a strategy is valid. These operations save representative
 records; they do not execute strategies or publish runs/results.
 

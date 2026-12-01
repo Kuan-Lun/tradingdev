@@ -228,7 +228,7 @@ capital or execution context cannot silently become equivalent rankings.
 
 `compare_runs` keys each row by a `(run_id, scope)` pair, so two scopes of one run
 can be compared side by side. Each selection requires a published run record; use
-the trial ledger for a job with only partial results. Omit `scope` for the saved default. Selections
+the trial ledger for a job with only partial results. Use `(run_id, None)` in Python or omit `scope` in the MCP selection for the saved default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
@@ -239,12 +239,14 @@ error; the summary is not a recovery path for a damaged bundle. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. To compare monetary losses,
-request `total_pnl` and compare finite raw amounts. A saved null has no amount;
+select two distinct scalar scopes and compare finite raw `total_pnl` amounts. Choose
+individual walk-forward folds; their default `test_summary` contains a fold distribution. A saved null has no amount;
 a legacy summary has unknown provenance. Check `metric_compatibility`, currency,
 periods and fees (including `context_differences`). [RunService.compare_runs](../src/tradingdev/app/run_service.py) and the same
 MCP tool (discoverable via `tools/list`) check the registered performance bundle
 and its embedded manifest hash against the run. Unlike [TradeHistoryService.load_run](../src/tradingdev/app/trade_history_service.py),
-reading metrics does not open the manifest file, observations or approved research.
+published-run metric comparison does not open the manifest file, observations or approved research.
+Partial optimization metrics use the separate [trial ledger](run_artifacts.md#optimization-trial-results).
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
