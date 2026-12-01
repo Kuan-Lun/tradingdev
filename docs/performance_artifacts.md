@@ -231,7 +231,10 @@ can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` when they came from a run row that has no bundle. Comparability
+`legacy_summary` only when no performance bundle is registered and that selection
+omits scope or uses null. An explicit metric such as `total_pnl` must exist in each
+selected row, including a legacy summary. An unreadable registered bundle is an
+error; the summary is not a recovery path for a damaged bundle. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored

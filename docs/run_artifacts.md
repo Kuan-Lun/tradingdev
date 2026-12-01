@@ -129,20 +129,25 @@ Successful runs receive a copy in `research_evidence.json`, registered
 as artifact type `research_evidence` with its byte hash, parent job ID and approved
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
-Removing the original draft, confirmation HTML or submitted copy does not invalidate
-a completed run's registered copy for ordinary history reads. The run manifest,
-registration, file hash and parent job's manifest and approved-content hashes
-are still required. Fixed-comparison recovery and reports selected by comparison
-job ID also need the submitted copy. Missing or changed declared evidence is an error;
-legacy runs and direct callers that never supplied evidence remain explicitly
-`not_recorded`, rather than receiving reconstructed explanations.
+Ordinary history reads can use a completed run's registered research copy without
+the original draft, confirmation HTML or submitted copy. If the run declares a
+manifest hash, the manifest must match. Its artifact registration is optional;
+when present, its identity and file SHA-256 must also match. Research evidence
+requires its **own** run registration and file SHA-256, matching manifest and
+parent job bindings. Only when the parent declares no research hash and there is
+no registration, run copy or submitted copy does history return `not_recorded`;
+incomplete or orphaned evidence fails verification. Fixed-comparison recovery
+and reports selected by parent job ID require a valid submitted copy when
+research was declared; they permit legacy absence when neither declaration nor
+submitted copy exists. See [SubmittedResearchStore.load_run and load_for_job](../src/tradingdev/adapters/storage/submitted_research.py).
 
-`TradeHistoryService.load_run` verifies scope membership when it loads approved
-research evidence. `get_run` and `get_run_metrics` can describe saved performance
-alone. Representative capture and optimization plateau analysis separately check
-the observations against the manifest. For selection evidence, a saved search
-summary can be verified from manifest and performance; rebuilding a legacy
-search also checks observation dates.
+With approved research, [TradeHistoryService.load_run](../src/tradingdev/app/trade_history_service.py)
+checks the complete set of scope memberships before selection, so an invalid fold
+can block a different fold. Metric discovery can return saved performance without
+performing that check. Representative capture and optimization plateau analysis
+check observations against the manifest separately. The [selection evidence reader](../src/tradingdev/app/selection_evidence.py)
+can verify a saved search summary from manifest and performance; rebuilding a
+legacy search also checks observation dates.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
@@ -152,8 +157,9 @@ Scope verification converts offsets to UTC and treats naive times as UTC. Ordina
 backtest and outer walk-forward bounds include both exact endpoints. Within those
 bounds, explicit folds include the last nanosecond of the UTC end day and exclude
 the following midnight. Optimization train/test ranges also use half-open UTC
-calendar days. Automatic folds establish recorded ordering; assessing the original
-dataset and split geometry requires separate evidence.
+calendar days. For automatic and purged folds, the [scope verifier](../src/tradingdev/domain/research_scope.py)
+checks saved membership, nonempty observations, their ordering and outer bounds;
+it does not reconstruct splits or establish purge and embargo geometry from the original dataset.
 
 ## SQLite Tables
 
