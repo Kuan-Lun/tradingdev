@@ -1004,49 +1004,50 @@ def test_artifact_is_reusable_and_does_not_change_old_content(
 
 
 @pytest.mark.parametrize(
-    ("first_stamp", "first_close", "error"),
+    ("last_stamp", "last_close", "error"),
     [
-        ("2024-01-01", 100, None),
-        (2024, 100, "date strings"),
-        ("2024-01-01", 10**400, "numeric range"),
+        ("2024-01-30", 129, None),
+        ("January 30, 2024 5:30 pm", 129, None),
+        ("5:30 pm January 30, 2024", 129, None),
+        ("2024Q2", 129, None),
+        (2024, 129, "date strings"),
+        ("2024-01-30", 10**400, "numeric range"),
+        ("today", 129, "fixed"),
+        ("now", 129, "fixed"),
+        ("23:59:59.000000001", 129, "fixed"),
+        ("12:30 2024", 129, "fixed"),
+        ("01/30/24", 129, "fixed"),
+        ("2024-01-30T00:00:00Z", 129, "timezone-naive and timezone-aware"),
+        ("2024-01-29", 129, "strictly increasing"),
+        ("2024-01-28", 129, "strictly increasing"),
     ],
-    ids=["valid-prices", "numeric-timestamp", "unrepresentable-close"],
+    ids=[
+        "valid-prices",
+        "fixed-named-date",
+        "clock-before-fixed-date",
+        "fixed-quarter",
+        "numeric-timestamp",
+        "unrepresentable-close",
+        "today",
+        "now",
+        "clock-without-date",
+        "clock-without-month-or-day",
+        "two-digit-year",
+        "mixed-awareness",
+        "duplicate",
+        "out-of-order",
+    ],
 )
 def test_zero_cost_benchmark_checks_registered_price_inputs(
     service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
-    first_stamp: str | int,
-    first_close: int,
+    last_stamp: str | int,
+    last_close: int,
     error: str | None,
 ) -> None:
-    workspace, store, comparison = service
-    _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
-    document = json.dumps(
-        {
-            "timestamps": [first_stamp, *(s[:10] for s in _timestamps(30)[1:])],
-            "closes": [first_close, *range(101, 130)],
-            "source": "verified-fixture",
-        },
-        sort_keys=True,
-    )
-    path = workspace.root / "raw_prices" / "prices.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(document, encoding="utf-8")
-    store.create_artifact(
-        artifact_id="price-artifact",
-        run_id=None,
-        artifact_type=RAW_PRICE_ARTIFACT_TYPE,
-        path=path,
-        sha256=sha256_text(document),
-        metadata={},
-    )
-    payload = comparison.compare(
-        {"kind": "run", "run_id": "run-a"},
-        {
-            "kind": "benchmark",
-            "run_id": "run-a",
-            "benchmark_mode": "zero_cost",
-            "price_artifact_id": "price-artifact",
-        },
+    payload = _compare_registered_prices(
+        service,
+        [*(s[:10] for s in _timestamps(29)), last_stamp],
+        [*range(100, 129), last_close],
     )
     if error is not None:
         assert payload["status"] == "unavailable"
@@ -1062,6 +1063,58 @@ def test_zero_cost_benchmark_checks_registered_price_inputs(
     assert payload["sources"][1]["benchmark_definition"] == "zero_cost_buy_and_hold"
     assert payload["sources"][1]["benchmark_costs"] == "fees=0,slippage=0"
     assert payload["alignment"]["valid_observations"] >= 20
+
+
+def test_zero_cost_buckets_offset_prices_without_losing_nanosecond_order(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+) -> None:
+    # The first two closes are 1 ns apart, both inside January 1 in UTC.
+    timestamps = [
+        "2024-01-02T07:59:59.999999998+08:00",
+        "2024-01-01T23:59:59.999999999Z",
+        *_timestamps(29, start=2),
+    ]
+    payload = _compare_registered_prices(service, timestamps, [100, *([120] * 30)])
+    assert payload["status"] == "available"
+    assert payload["alignment"]["valid_observations"] == 30
+    assert payload["result"]["estimate_b"] == pytest.approx(0.20 / 30)
+
+
+def _compare_registered_prices(
+    service: tuple[WorkspacePaths, SQLiteStore, PairedComparisonService],
+    timestamps: Sequence[str | int],
+    closes: Sequence[int],
+) -> dict[str, Any]:
+    workspace, store, comparison = service
+    _publish_run(workspace, store, "run-a", returns=[0.01] * 30)
+    document = json.dumps(
+        {
+            "timestamps": timestamps,
+            "closes": closes,
+            "source": "verified-fixture",
+        },
+        sort_keys=True,
+    )
+    path = workspace.root / "raw_prices" / "prices.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(document, encoding="utf-8")
+    store.create_artifact(
+        artifact_id="price-artifact",
+        run_id=None,
+        artifact_type=RAW_PRICE_ARTIFACT_TYPE,
+        path=path,
+        sha256=sha256_text(document),
+        metadata={},
+    )
+    return comparison.compare(
+        {"kind": "run", "run_id": "run-a"},
+        {
+            "kind": "benchmark",
+            "run_id": "run-a",
+            "benchmark_mode": "zero_cost",
+            "price_artifact_id": "price-artifact",
+        },
+    )
 
 
 def test_price_registration_is_frozen_per_comparison_after_run_validation(

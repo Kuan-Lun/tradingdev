@@ -38,7 +38,7 @@ run／產品側的 `sources[].settings` 列出本金、頻率等配對用設定�
 
 **零成本價格。** 零成本基準可與 run 或另一零成本基準比較，頻率須相同，不比對上述三項策略設定。用 `list_artifacts(artifact_type="raw_price_series")` 尋找價格檔。若尚未登錄，整合程式可在同一工作區用 `SQLiteStore.create_artifact` 指定 `artifact_id`、`run_id=None`、`artifact_type="raw_price_series"`、指向工作區內可讀檔案的絕對 `path` 與原始位元組的 `sha256`。配對時以該 ID 作為 `price_artifact_id`，選擇器另須提供可載入的 `run_id`。服務核驗整份檔案後才解析，MCP 沒有從行情快取建立此登錄的工具。[SQLite 登錄介面](../src/tradingdev/adapters/storage/sqlite.py)
 
-價格檔須為 UTF-8 JSON，含非空來源字串 `source`、非空且等長的 `timestamps` 與 `closes`。時間須為日期或時間字串，全部帶時區或全部不帶（按 UTC），轉成 UTC 後唯一且嚴格遞增。收盤價須為能轉成有限正浮點數的 JSON 數字，布林或數字字串無效。價格無法表示時該來源不可用；兩個有限價格相除若溢位，排除該期報酬。檔案沒有必填的標的欄位，來源標籤也無法核實行情出處或與 run 的關聯。
+價格檔須為 UTF-8 JSON，含非空來源字串 `source`、非空且等長的 `timestamps` 與 `closes`。時間字串須指定含四位年份的固定日期，可含日內時刻與奈秒。相對時間（如 `today`、`now`）或只有時刻的字串會讓該來源不可用。時間須全部帶時區或全部不帶（按 UTC），轉成 UTC 後唯一且嚴格遞增。收盤價須為能轉成有限正浮點數的 JSON 數字，布林或數字字串無效。價格無法表示時該來源不可用；兩個有限價格相除若溢位，排除該期報酬。檔案沒有必填的標的欄位，來源標籤也無法核實行情出處或與 run 的關聯。
 
 [buy_and_hold_returns](../src/tradingdev/domain/statistics/benchmark.py) 按各 UTC 日最後價格計算，報酬標在 UTC 午夜。首日從第一筆價格起算，之後用前一個有價格的日收盤。一筆價格只得到一個零報酬，不能滿足最低筆數。缺一天時，同一時間戳的兩筆報酬可能涵蓋不同期間；日頻策略若在 UTC 16:00 記錄也沒有午夜交集。
 

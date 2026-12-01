@@ -16,13 +16,16 @@ import json
 import logging
 import math
 import os
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.api import guess_datetime_format
 
 from tradingdev.adapters.reporting.paired import render_paired_comparison_html
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
@@ -77,6 +80,16 @@ DEFAULT_CONFIDENCE = 0.95
 ARTIFACT_TYPE = "paired_comparison"
 HTML_ARTIFACT_TYPE = "paired_comparison_html"
 RAW_PRICE_ARTIFACT_TYPE = "raw_price_series"
+_PRICE_CLOCK = re.compile(
+    r"(?:[T\s]|^)(?:[0-9]{1,2}:\S+|[0-9]{1,2}\s*[ap]m\b)"
+    r"(?:\s+(?:[ap]m|UTC|GMT|[+-][0-9]{2}:?[0-9]{2}))*",
+    re.IGNORECASE,
+)
+_FIXED_PRICE_PERIOD = re.compile(
+    r"(?:[0-9]{4}[- /,.]*(?:[a-z]+|q[1-4])|(?:[a-z]+|[1-4]q)[- /,.]*[0-9]{4}"
+    r"|[0-9]{4}[- /,.]+[0-9]{1,2}|[0-9]{1,2}[- /,.]+[0-9]{4})",
+    re.ASCII | re.IGNORECASE,
+)
 
 _LIMITATIONS = (
     "Only one pair is analyzed; this is not a multiple-comparison correction "
@@ -131,7 +144,7 @@ _NEXT = {
     "zero_cost_prices_unavailable": (
         'Use list_artifacts(artifact_type="raw_price_series") or ask the workspace '
         "operator to register a price file. Its JSON needs a nonempty source, "
-        "unique increasing date strings in timestamps (all timezone-aware or all "
+        "unique increasing fixed dates in timestamps (all timezone-aware or all "
         "naive), and equally many finite positive closes. Verify price provenance "
         "and relevance to the selected run separately; the hash verifies file bytes."
     ),
@@ -662,6 +675,10 @@ class PairedComparisonService:
                 isinstance(stamp, str) for stamp in timestamps
             ):
                 raise ValueError("timestamps must be a JSON array of date strings")
+            if not all(_has_fixed_price_date(stamp) for stamp in timestamps):
+                raise ValueError(
+                    "each price timestamp must specify a fixed calendar date"
+                )
             source = raw["source"]
             if not isinstance(source, str) or not source:
                 raise ValueError("source is absent")
@@ -1069,6 +1086,33 @@ def _publication_metadata(payload: dict[str, Any], media_type: str) -> dict[str,
         "status": payload["status"],
         "media_type": media_type,
     }
+
+
+def _has_fixed_price_date(stamp: str) -> bool:
+    # Keep the original text for nanosecond precision and per-row UTC offsets.
+    # pandas' ISO8601 parser itself evaluates "now" and "today" using the clock.
+    try:
+        datetime.fromisoformat(stamp)
+    except ValueError:
+        # A date before an optional clock keeps its usual meaning even when
+        # pandas cannot infer the format of e.g. "January 30, 2024 5:30 pm".
+        parts = _PRICE_CLOCK.split(stamp.strip(), maxsplit=1)
+        if not parts[0]:
+            # Clock-first labels inherit today's missing month/day in pandas.
+            full_date = guess_datetime_format(parts[-1].strip()) or ""
+            return (
+                "%Y" in full_date
+                and "%d" in full_date
+                and any(token in full_date for token in ("%m", "%b", "%B"))
+            )
+        date_part = parts[0].strip()
+        date_format = guess_datetime_format(date_part)
+        if date_format is not None:
+            return "%Y" in date_format
+        # pandas also accepts year/month and quarter labels such as Jan 2024
+        # and 2024Q1. Let the benchmark map those to their original start date.
+        return _FIXED_PRICE_PERIOD.fullmatch(date_part) is not None
+    return True
 
 
 def _declared_cadence(frequency: JsonValue | None) -> str:
