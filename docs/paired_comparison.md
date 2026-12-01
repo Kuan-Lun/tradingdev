@@ -21,16 +21,22 @@ else:
 
 ## 來源與資格
 
-可選兩個 run 或同一 run 的兩個範圍。省略 `scope` 或傳 `None` 會選已保存的預設，空字串則按名稱查詢。用 `get_run` 找可選範圍；walk-forward 選個別 fold，最佳化選已發布且有逐期觀察的結果。歷史服務先核驗整個 run 的績效、觀察、執行身分及適用的研究證據。任一側載入失敗時，兩側來源皆為占位值。同一次呼叫的相同 run 共用快照。回覆的 `source_hash` 綁定所選範圍、績效、觀察及參數；績效原檔與樣本外研究證據各有自己的核驗依據。[歷史查詢](run_artifacts.md#mcp-lookup)、[核准研究證據](run_artifacts.md#research-evidence-records)
+用 `get_run` 查已發布範圍，可選不同 run、同一 run 的兩個範圍，也可兩次選到同一範圍。省略 `scope` 或傳 `None` 會選保存的預設，空字串則按名稱查詢。walk-forward 的預設 `test_summary` 沒有逐期觀察，請選個別 fold。最佳化須選已發布的逐期結果。
 
-選擇 signal 模式的回測範圍，逐棒報酬包含執行成本。兩側凍結的 `metadata.settings.frequency` 須可核實且等價，初始本金、年化期數及無風險利率的保存值也須相符。已記錄的年化期數與利率須為符合回測設定的數字。兩側均缺少某項時，無從核實該項設定。標的、期間與成本可以不同，解讀時須查原始設定。相同的收盤時間戳也可能涵蓋不同的持有期間。
+歷史服務核驗 run 的績效、觀察及已宣告的 manifest 與研究證據。未曾登錄這些選用證據的舊 run 仍可比較，宣告後核驗失敗則回報原因。同一 run 共用一次快照。`source_hash` 識別所選範圍的績效、觀察及參數；例如重新發布不同的有效報酬會改變雜湊。原檔位元組與研究核准證據另行核驗。[歷史查詢](run_artifacts.md#mcp-lookup)、[研究證據](run_artifacts.md#research-evidence-records)
 
-優先使用已保存的報酬陣列，保留其中的空值。整條未保存才由權益推導，首期以初始本金、其後以上一期權益為分母。權益缺值時當期與下期都缺報酬。缺少本金回報 `not_applicable`；初始本金非正、權益為負或某期從零開始則回報 `nonpositive_capital`。末期從正值歸零仍是 −100%。若問題是誰虧得較少，可將兩個不同的 run/scope 傳給 `RunService.compare_runs`，指定 `metric_ids=["total_pnl"]`，並核對幣別、期間、成本及 `metric_compatibility`。[RunService.compare_runs](../src/tradingdev/app/run_service.py)
+比較 signal 模式回測的含成本逐棒報酬。兩側保存的頻率須能核實且等價。初始本金取自觀察檔，年化期數與無風險利率取自凍結的績效設定。各項數值須相符，兩側同缺該項仍可比較，只有一側缺值就無法比較。已記錄的年化期數與利率須符合 [BacktestConfig 的數值限制](../src/tradingdev/domain/backtest/schemas.py)。解讀時另核對期間、標的與費率；相同棒時間戳可能涵蓋不同持有期間。
+
+已有報酬陣列時按原值取用，包括負權益時保存的報酬與陣列內的空值。只有整條報酬未保存時才從權益推導，首期以初始本金、往後以上一期權益為分母。此時缺本金回報 `not_applicable`，初始本金非正、出現負權益或某期從零開始則回報 `nonpositive_capital`。末期從正值歸零仍是 −100%；權益缺值會使當期與下期都缺報酬。要比較誰虧得較少，將兩個**不同**的 run/scope 交給 `RunService.compare_runs`，指定 `metric_ids=["total_pnl"]`，核對期間、幣別、成本及 `metric_compatibility`。[已存績效指標](performance_artifacts.md)
 
 ## 對齊與結果解讀
 
-時間戳須為固定 ISO 日期，已存策略觀察須依 UTC 嚴格遞增。無時區的時間按 UTC 解讀，帶偏移量的時間轉為 UTC。精確取交集後，只有雙側皆有限的值進入估計。兩種模式都須達到共同有效對數的統計下限；回覆保留共同起訖、排除計數及有上限的範例。載入後才發現不相容時，回覆保留來源身分；對齊前的計數是占位值。對齊後的計數才是實測值。[對齊與稽核](../src/tradingdev/domain/statistics/alignment.py)、[樣本數下限](../src/tradingdev/domain/statistics/sharpe.py)
+保存的棒時間戳須為固定 ISO 日期，依 UTC 嚴格遞增。無時區時按 UTC 解讀，帶偏移量時轉為 UTC。`overlap` 與 `common_period` 涵蓋精確交集中的所有座標，包括缺值或暖機期。兩側都有限的 `valid_observations` 須達 `MIN_BOOTSTRAP_OBSERVATIONS` 才進行估計；資料不足或無有效重抽樣皆會說明原因。[對齊稽核](../src/tradingdev/domain/statistics/alignment.py)、[樣本數下限](../src/tradingdev/domain/statistics/sharpe.py)
 
-預設 `mode="descriptive"` 對共同有效列進行成對區塊重抽樣，可能將缺口兩側視為相鄰。可核實且相同的其他頻率也可比較，`cadence="unsupported"` 表示未進行日／時格點稽核。`mode="inferential"` 要求首末共同時間戳間為完整 UTC 日頻或小時頻格點，且各側完整時間序列首次有限值之後，共同座標上不得有缺值。檢查 `cadence_complete` 和排除原因。兩側都是有核准研究證據的測試範圍時，成功的描述或推論結果才會標記 `verified_out_of_sample`；無法計算時回報 `in_sample_or_unknown`。
+預設 `descriptive` 對共同有效列做成對區塊重抽樣，可能將缺口兩側視為相鄰。`inferential` 要求首個共同座標至末個座標間為完整 UTC 日頻或小時頻格點，且各側完整序列首次有限值之後，共同座標不得有缺值。`cadence_complete` 只稽核時間格點；即使缺失格點數為零，也可能有離格座標，或因其他頻率跳過稽核。回覆提供排除總數及有上限的範例，完整格點的計算量隨時間跨度增加。
 
-差 0.01 表示 A 每期算術平均報酬比 B 高一個百分點，沒有年化。A、B 使用相同抽樣區塊。描述模式的雙尾 p 值只表示在重抽樣分布中的位置，推論區間則以選定樣本、區塊長度及平穩性假設為條件，未校正多重比較。調整次數、信心水準、種子及平均區塊長度時，以 Python 服務簽名與應用契約為準。選擇器無效會拋出 `ValidationError`，選項無效會拋出 `PairedComparisonError`；資料或樣本不足則正常回覆 `success=True`、`status="unavailable"` 與下一步。[比較入口](../src/tradingdev/app/paired_comparison_service.py)、[SeriesSelection 與 PairedComparisonResponse](../src/tradingdev/app/contracts/paired_comparison.py)、[區間定義](../src/tradingdev/domain/statistics/comparison.py)
+差 0.01 表示 A 的每期算術平均報酬比 B 高一個百分點，未年化也未扣除無風險利率。兩種模式均以相同區塊抽取 A、B 並計算百分位區間，雙尾 p 值由區間在零差值處反演。描述模式只呈現零在重抽樣分布中的位置；條件推論依賴所選樣本、區塊長度與平穩性假設，未校正多重比較。[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
+
+兩側均通過已保存研究證據的測試範圍核驗時，成功結果才標為 `verified_out_of_sample`。這項核驗確定所選分折與已核准紀錄相符；選樣歷史、資料洩漏及泛化能力須分別評估。未曾保存研究證據的有效比較標為 `in_sample_or_unknown`。
+
+無效選擇器與選項在讀取前分別拋出 `ValidationError` 和 `PairedComparisonError`。資料或統計不可用時回覆 `success=True`、`status="unavailable"`、一個原因及下一步。任一側載入失敗時按輸入順序保留兩個請求作為占位；都載入後則保留已解析的身分。完成對齊才有實測計數。所有不可用回覆的 `qualification.both_snapshots_verified` 都是 false，須配合原因解讀。[選項預設與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)、[SourceIdentity 與回覆契約](../src/tradingdev/app/contracts/paired_comparison.py)

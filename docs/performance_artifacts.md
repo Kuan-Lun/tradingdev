@@ -170,8 +170,9 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns and normalized trade records. New runs
-write UTC ISO timestamps. Saved run comparisons interpret historical timestamps
-without an offset as UTC and convert explicit offsets to UTC. Volume returns and missing timestamps remain `null`. Available equity,
+write UTC ISO timestamps. The observations reader preserves saved labels and
+checks unique, increasing instants in UTC, treating offset-free labels as UTC. See
+[paired comparison](paired_comparison.md) for aligning bar observations. Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.
