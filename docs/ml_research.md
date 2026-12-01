@@ -816,7 +816,6 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. A low-level bundle writer can supply its own training and source
 declarations. File verification preserves those declarations without independently
 verifying the training procedure. Different IDs alone cannot establish a holdout.
-The standard signal writer records `no_fitting` for a backend rule.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation

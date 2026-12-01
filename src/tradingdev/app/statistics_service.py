@@ -82,9 +82,9 @@ _RETRY_OBSERVATION_SCOPE = (
 )
 _NEXT = {
     "run_not_found": (
-        "Check the selected workspace (CLI: --workspace). Use the MCP tool "
-        "list_runs there to find a saved ID, then retry with that run ID "
-        "(CLI: --run-id)."
+        "Check the selected workspace (CLI: --workspace). Use list_runs if "
+        "available, or ask the workspace operator for a saved run ID, then "
+        "retry with that ID (CLI: --run-id)."
     ),
     "fold_summary_unsupported": _RETRY_OBSERVATION_SCOPE,
     "unknown_history_scope": _RETRY_OBSERVATION_SCOPE,
@@ -103,8 +103,8 @@ _NEXT = {
         "or choose another verified run."
     ),
     "execution_manifest_invalid": (
-        "Check the run's recorded execution manifest and its registration. "
-        "Restore matching originals from backup, or choose another verified run."
+        "Check the original execution manifest against the run's recorded "
+        "manifest hash and any artifact registration, or choose another verified run."
     ),
     "research_evidence_invalid": (
         "Check the saved research evidence against its parent job, run manifest "

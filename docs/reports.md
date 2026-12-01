@@ -19,16 +19,11 @@ version 24, so their identity differs from earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
-`done`, `failed` or `cancelled` with a complete ledger. A `done` job can
-contain only succeeded or failed candidates. This selector includes every approved candidate;
-successful candidates link to readable run details when detail sections are selected. Failures, cancellations and
-unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
-retains the complete candidate table and effective parameters/rationales. Zero
-successful runs can still produce a report. The report identity includes the
-comparison evidence and successful child artifacts. Each successful child needs a
-registered execution manifest matching its approved candidate. The shared receipt
-and snapshot must verify together if either exists, the job claims data, or any
-candidate was attempted. See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py).
+terminal with a complete ledger. Even with `sections=[]` or no successes, the table
+keeps every approved candidate and its parameters, rationale or failure reason.
+Successful runs link to their details when selected. A missing or mismatched
+registered child manifest or required shared snapshot/receipt blocks publication.
+See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) for the accepted job states and evidence bindings.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -56,43 +51,20 @@ identities alone.
 By default, the report applies the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 
-**ML series evidence.** Newly recorded candidates carry `series_artifact_id`, the
-stable reference to
-their [saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series).
-Historical leaderboard rows written before series publication may have no such
-field; the store reads it as an empty string and the series stays unavailable
-rather than being reconstructed. A report snapshot copies the reference only
-when one exists and records an empty reference otherwise. Report generation
-protects each cited series before publication.
-Within one report generation, [`EvaluationSeriesStore.load`](../src/tradingdev/adapters/storage/evaluation_series.py) can reuse a verified, decoded bundle while its file signatures match. The [series lifecycle](ml_research.md#saved-pointwise-evaluation-series)
-explains the limits of detecting rewrites with unchanged signatures. Its manifest must match the
-cited scope's entry, dataset, training dataset, fingerprint, producer source,
-row count, candidate identity
-(model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). Parameters and scoring settings
-are compared by value. This scope
-check uses the dataset ID and does not verify its hash or match IC methods. A missing artifact, detected corruption or
-scope mismatch raises an error so the report is not published, even
-when leaderboard metrics remain readable. Protection is not
-rolled back if a later artifact check or publication fails, so a failed request
-can leave some or all cited series protected without a published report.
-A [paired comparison](paired_comparison.md#可離線的成果) can publish the valid
-observation pairs in its own Markdown and interactive offline HTML. Publishing
-the pair adds no cleanup protection to the source series. Default cleanup protection,
-explicit protected sets, partial cleanup and lock behavior are in the
-[series lifecycle](ml_research.md#saved-pointwise-evaluation-series).
+**ML series evidence.** A report preserves the selected leaderboard records and their
+`series_artifact_id` references. It neither embeds the pointwise rows nor reconstructs
+them for older entries with no reference. Use the original artifact to inspect or export
+the scored coordinates, values and missing-value reasons.
 
-Report generation preserves the complete selected
-leaderboard evidence in the report's ML block, including each scope's series
-reference and metadata. The series rows are not embedded in the report or used to
-recompute metrics. The separate artifact lets a reader later
-inspect the exact scored rows, their original coordinates and unavailable-value
-reasons without the model file. Missing artifacts or failed integrity checks make
-row paging and export report unavailability or fail; they never reconstruct series.
-For the manifest fields bound to a report scope, see
-[`_validate_report_series_scope`](../src/tradingdev/app/report_service.py). To inspect the original rows, see
-[series paging and export](ml_research.md#saved-pointwise-evaluation-series)
-in the original series artifact.
+Before publication the report verifies each cited bundle and protects it from cleanup.
+Missing or unreadable evidence, or a manifest that disagrees with the selected candidate,
+dataset, training or scoring settings, blocks publication even if metrics are readable.
+The check binds dataset IDs, not dataset bytes or IC methods.
+See [`_validate_report_series_scope`](../src/tradingdev/app/report_service.py) for the exact fields
+and the [saved-series contract](ml_research.md#saved-pointwise-evaluation-series) for verified-cache reuse and protection.
+An error may leave already checked series protected. Publishing a [paired analysis](paired_comparison.md#出版閱讀與復原)
+saves the two files without adding source-series protection.
+
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -137,36 +109,23 @@ The interactive table also supports plain row clicks; keyboard focus alone does
 not navigate. With JavaScript enabled, a result link opens the matching detail view
 (`#result-<run-index>-<scope-index>`), and a return link brings the reader back
 to the overview. With JavaScript disabled, all result scopes are expanded on one
-page. Each training trial remains distinct from the selected parameter's test result. A report is generated explicitly
-after completed or historical result inspection, not automatically by execution.
-For performance or risk interpretation of newly completed or historical results,
-MCP instructions request a standard report unless the user asks for metrics or
-a summary only, or declines the report. When asked only for a [saved-series comparison](paired_comparison.md),
-return the comparison directly. Publish its two files on request; generate a standard
-performance report only on a separate request. Execution itself does not generate these reports.
-The final user-facing response must link to the verified HTML the reader can open, identify
-the selected runs/scopes or ML candidates and explain the selected views.
-For a new report, include the returned `navigation_instructions` with the final
-link. To list the actual sections or scopes, read its `manifest_artifact_id`.
-When recovering a saved report, look up `report:<report_id>:manifest` or its
-`research_report_manifest` registration. Start at offset zero with
-[`get_artifact` text paging](run_artifacts.md#reading-artifact-text), pin the
-registration’s SHA-256 with `expected_sha256` on every page and follow `content_page.next_offset` to
-`null`. Confirm the `report_id` and selected runs, comparison or ML entries in
-the manifest. It records `sections`, `available_scopes` and the publication’s
-`navigation_instructions`. Use those instructions with the final link and verify the
-HTML against its own `html_sha256`. Tool success and an
-intermediate link do not establish delivery. Reports and their source runs remain
-workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If report generation or delivery fails, the client should preserve those sources
-and retry reporting instead of running the strategy again.
-Without `overview`, ordinary reports link to selected detail sections through a
-result chooser. A fixed comparison always lists its candidates in the comparison
-table. A successful result has a detail link when at least one detail section is selected.
-Without any detail sections, result links and result switching are absent;
-selected `provenance` and `limitations` sections appear directly in the main view.
-The fixed candidate table precedes the selected sections, including any overview.
-Ordinary reports lead with the overview when selected. Each view preserves the requested order of its remaining sections.
+page. Each training trial stays distinct from the selected parameter's test result.
+
+When interpreting performance or risk, deliver a standard report unless the user wants
+metrics or a summary only, or declines it. For a [saved-series comparison](paired_comparison.md),
+answer directly and publish its two files on request. Execution does not generate a report.
+In the final reply identify the selected results, link the verified HTML the reader can open
+and include its returned `navigation_instructions`.
+
+To recover a report, read its `manifest_artifact_id` (or `report:<report_id>:manifest`)
+using [hash-checked text paging](run_artifacts.md#reading-artifact-text). Confirm the report
+and selected runs, comparison or ML entries. The manifest supplies sections, scopes,
+navigation instructions and the `html_sha256` to verify before delivery. Preserve sources
+and retry a failed report or delivery; server shutdown does not authorize removal.
+
+Ordinary reports lead with the selected overview or a result chooser. Fixed comparisons
+always begin with the candidate table. With no detail section, results have no switching
+links and selected provenance or limitations appear directly. Other sections retain their requested order.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
@@ -527,14 +486,11 @@ The canonical schema is in `domain/research_notes.py`. Draft example:
 Titles allow 120 characters, summary/brief/next-step text 2000 each, at most
 24 entries and 10 references per entry. The complete persisted record is capped
 at 16384 UTF-8 bytes, including backend ID/version/timestamps; condense long notes.
-Export accepts registered `research_report_html` or `execution_confirmation`
-artifact IDs and verifies them when building the archive. A note may be saved
-before reports exist, but
-unknown, missing, changed or unsupported referenced artifacts prevent export.
-A notebook may cite a paired analysis ID in its prose. Adding either paired file
-to `artifact_ids` makes export fail with `research_note_failed`. The saved note
-and earlier archives remain available. To export a new ZIP, revise its attachments
-and share the [analysis files](paired_comparison.md#可離線的成果) separately.
+Export verifies each attached `research_report_html` or `execution_confirmation` artifact.
+Unknown, missing, changed or unsupported references block export. Cite paired file IDs in prose
+and [share those files separately](paired_comparison.md#出版閱讀與復原). If added to `artifact_ids`,
+export fails with `research_note_failed`; remove the attachments before retrying.
+The saved note and earlier archives remain available.
 
 `research_notes` in SQLite stores current note ID, version, title, update time and
 JSON document. This additive table does not change existing runs. Export storage:

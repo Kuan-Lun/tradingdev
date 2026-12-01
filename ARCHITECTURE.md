@@ -353,11 +353,11 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | `domain/performance/artifacts.py`、`adapters/storage/performance.py` | 具型別的結果範圍、定義快照與觀察值保存／核驗 |
 | `domain/benchmark.py`、`app/benchmark_service.py` | 資產類別對應的固定基準、買進持有計算與基準行情取得；報告只讀已保存基準 |
 | `domain/statistics/plateau.py` | `trials_from_metrics` 將全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；獨立計算，不讀取 jobs／runs。`app/plateau_sources.py` 從完整保存集合核驗來源，`app/plateau_service.py` 共用計算與固定 artifact，MCP 提供分析及續讀；來源、缺值、容量與交付見[參數平臺契約](docs/parameter_plateau.md) |
+| [`domain/statistics/alignment.py`](src/tradingdev/domain/statistics/alignment.py) | Python 的 `align_masked_pair` 將兩條時間戳唯一、帶時區的序列轉為 UTC，取精確交集且不補值。`MaskedPairAlignment` 保留共同座標、逐側排除原因、有效配對遮罩與日曆稽核。 |
 | `domain/statistics/comparison.py` | 配對服務將共同有效觀察送入 `difference_interval_outcome` 估計兩個平均值的差。Python 的 `align_returns` 依索引取交集；`difference_interval`、`difference_interval_outcome` 比較自選統計量，`interval_table`、`interval_table_outcome` 提供個別區間。回傳與解讀見[模組及函式 docstring](src/tradingdev/domain/statistics/comparison.py)。 |
 | `domain/statistics/benchmark.py` | 明選零成本基準時，配對服務呼叫 `buy_and_hold_returns` 從已核驗的原始價格產生日報酬。產品基準使用 run 保存的含成本基準。Python 研究另可使用 `compare_to_benchmark` 與 `BenchmarkComparison`；定義見[模組及函式 docstring](src/tradingdev/domain/statistics/benchmark.py)。 |
-| `domain/statistics/alignment.py` | `align_masked_pair` 依 UTC 時間戳對齊、標記有效配對與排除原因，並稽核支援的日曆格點。服務使用這些觀察及稽核判定[比較資格](docs/paired_comparison.md#對齊推論與統計量)。 |
-| `app/paired_comparison_service.py`、`app/contracts/paired_comparison.py` | 從已核驗 snapshot 選取兩側序列、檢查定義與設定相容、呼叫既有配對統計函式。結果可用且使用者要求保存時，出版內容定址的 Markdown 與自含 HTML 分析；MCP 的 `compare_saved_series` 與 `compare_signal_series` 共用此入口 |
-| `adapters/reporting/paired.py` | 將配對分析與同次計算的有效觀察呈現為自含 HTML，在瀏覽器中依日期篩選、排序與匯出逐筆值。 |
+| `app/paired_comparison_service.py`、`app/paired_sources.py`、`app/paired_benchmarks.py`、`app/paired_signal_sources.py` | 兩個 MCP 比較工具與工作區 Python 共用此服務。由歷史服務核驗回測及產品基準，由儲存 adapter 核驗已登錄的零成本價格檔或 ML 訊號的 manifest 與 Parquet，再將固定的觀察交給領域統計。見[配對契約](docs/paired_comparison.md)。 |
+| `adapters/reporting/paired_publication.py`、`paired.py` | 將同次計算的完整來源與對齊證據寫為 Markdown 與自含 HTML，逐檔核驗及登錄。 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
 | `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 
@@ -365,6 +365,20 @@ QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，
 不可用值保留原因，不能以零代替。解讀使用當次保存的定義、單位與設定；詳細查詢不重跑策略
 或載入 pickle。Walk-forward 摘要是分折分布，最佳化區分 trial 與樣本外結果。
 完整取樣、年化、數值及比較限制見[績效產物契約](docs/performance_artifacts.md)。
+
+做時間序列配對時，先為無時區標籤指定實際來源時區，再分期或對齊。
+[periods.py](src/tradingdev/domain/statistics/periods.py) 的 `to_utc_index` 將全無時區的輸入視為 UTC；
+`period_returns` 省略空期，以上一個有觀察的期末權益計算後續報酬，因此標籤相同的兩筆報酬仍可能涵蓋不同期間。
+
+重抽樣前，呼叫端須依來源的交易日曆、預定區段及每筆報酬的起訖確認連續性。
+`align_masked_pair` 要求帶時區的 `DatetimeIndex`；`valid_mask` 標記兩側皆為有限值的共同時刻。
+對固定 UTC 日頻或時頻，`cadence_complete` 可輔助核對首末共同時刻之間的格點；月頻與交易所休市則須按來源排程判讀。
+`declared_cadence` 正規化宣告頻率，`infer_cadence` 只辨識觀察到的間隔，可能與真正排程不同。
+格點建構的範圍與配置成本、略過稽核及格外點的判讀，見 [alignment.py](src/tradingdev/domain/statistics/alignment.py) 的 `align_masked_pair` 與 `MaskedPairAlignment`；該模組開頭說明逐側排除的分類。
+
+Bootstrap 內部的 `comparison.align_returns` 拒絕非有限報酬後取標籤交集，不會稽核交易日曆。
+它允許各 `DatetimeIndex` 都沒有時區，混用帶時區與無時區的 `DatetimeIndex` 才觸發時區檢查。
+單側缺期會在交集時消失；若只傳有效配對，任一側缺值的共同列也已移除。依剩餘列位置重抽樣，會將缺口兩端當成相鄰觀察。
 
 需要從原始觀察值獨立計算時，`domain/statistics/periods.py` 提供 UTC 期間權益、
 損益及報酬序列，基準是首筆觀察值；`performance.summarize_performance` 接受權益、

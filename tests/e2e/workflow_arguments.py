@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from tradingdev.app.contracts.execution_requests import ParameterCandidateInput
+from tradingdev.app.contracts.paired_comparison import SeriesSelection
 from tradingdev.app.contracts.reports import ReportAnalysis, ReportCommentary
 from tradingdev.domain.research import ResearchSpec, research_payload
 from tradingdev.domain.research_evidence import EvidenceId, ResearchEvidenceDraft
@@ -43,6 +44,7 @@ _FIELDS: dict[str, dict[str, TypeAdapter[Any]]] = {
         "min_train_bars": TypeAdapter(int | None),
     },
     "predict": _PAGE,
+    "compare_saved_series": {key: TypeAdapter(SeriesSelection) for key in ("a", "b")},
     "analyze_run_statistics": {"save_artifact": TypeAdapter(bool)},
     "rank_candidates": {
         **_PAGE,

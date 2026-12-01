@@ -49,14 +49,20 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於有已保存選擇紀錄的選定訓練範圍。使用原始嘗試數，依描述摘要的 Sharpe 資格從各試驗的觀察與凍結設定重建母體。若 run 已通過載入，但其他 trial 的保存參數無法與已宣告的執行 manifest 合併，僅 DSR 回報 `search_evidence_incomplete`，原因中會指出該 trial。缺觀察或無法算出有限 Sharpe 時，即使有已保存的指標也無法重建母體。模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。有提交研究證據時，歷史服務另核對已核准的範圍。可重建試驗母體本身不能證明曾獨立核准，試驗相關也會影響修正。 |
+| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+
+DSR 需要已保存的試驗選擇紀錄。各 trial 的 Sharpe 由原始觀察與凍結設定重建。只有保存的指標值時無法還原試驗母體。
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-無法載入 run 或選取 scope 時，`success=false` 回傳所請求的身分、`unavailable.next_step` 及可能為空的 `available_scopes`。精確的查詢身分見頂層 `run_id` 與 `scope`。`unavailable.source` 供錯誤診斷，省略 scope 與選擇名稱 `default` 會顯示同一個標籤。成功分析的 `source.source_hash` 才識別已核驗的快照。找不到 run 時，在相同工作區用 MCP 的 `list_runs` 查出正確 ID。只有 CLI 時請確認 `--workspace`，並向工作區管理者取得保存的 run ID。省略或傳 `null` 才使用預設 scope，空字串是具名查詢。未知或彙總 scope 回傳的清單只列有觀察值的範圍，每個選擇仍須核驗參數。已宣告且通過核驗的 manifest 若與所選 scope 的參數無法合併，整項查詢回傳 `parameters_unavailable`，即使同一 run 還有其他範圍，清單也可能為空。舊 run 未宣告 manifest 時，分析沿用 scope 快照中的參數，可核對的內容限於該快照。核對原始證據，或改選同一 run 已知且可核驗的範圍或其他 run。出版尚在進行時等候完成，出版中斷或證據損壞時改選其他已核驗結果，或請管理者核對原始紀錄。成功載入後，個別分析區塊不可用時以自己的 `unavailable` 說明原因與下一步。個別指標為 `null` 時，從所在結果或交易群組的
+查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
+
+查詢失敗（`success=false`）時，`unavailable.source` 是診斷標籤。省略 scope 與選擇名稱 `default` 可以顯示相同標籤。精確的查詢身分見頂層 `run_id` 與 `scope`。成功分析的 `source.source_hash` 才識別已核驗的快照。
+
+個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，

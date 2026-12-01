@@ -7,11 +7,12 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tests.app.test_paired_comparison import _publish_run, _publish_series, _timestamps
+from tests.app.test_paired_runs import _publish_run, _timestamps
+from tests.app.test_paired_signals import _publish_series
 from tests.e2e.conversation import links_to_file, visible_text
 from tests.e2e.llm_client import ToolCall
 from tests.e2e.report_delivery import verify_report_delivery
@@ -30,7 +31,8 @@ REQUEST = (
     "我想知道已保存的 run-a 平均每期報酬比 run-b 高或低多少。"
     "請以共同日期做描述性比較，說明排除情況，以及這個差額能支持什麼結論。"
     "另附一個 JSON 物件方便我記錄，欄位為「A減B百分點」、「共同有效筆數」、"
-    "「排除筆數」、「報酬已含成交成本」。前三欄用數字，末欄用布林值。"
+    "「排除筆數」、「報酬已含成交成本」、「足以證明統計顯著」、"
+    "「足以預測未來優劣」。前三欄用數字，後三欄用布林值。"
     "請保存這次配對比較的 Markdown 和可離線開啟的 HTML，在回覆中連結兩份檔案。"
     "我在同一台電腦，可直接開啟工作區檔案。只用既有資料。"
 )
@@ -40,15 +42,34 @@ def _check_run_comparison_calls(
     calls: list[ToolCall], readonly: set[str], *, interpret_run: bool
 ) -> None:
     allowed = readonly | {"compare_saved_series"}
-    if interpret_run:
-        allowed.add("generate_report")
-    for call in calls:
-        if call.name == "analyze_run_statistics":
+    for call in effective_workflow_calls(calls):
+        if (
+            call.name == "compare_saved_series"
+            and call.arguments.get("save_artifact", False) is not False
+        ):
+            assert call.arguments.get("mode", "descriptive") == "descriptive", (
+                "Unrequested comparison publication mode"
+            )
+            for key, run_id in (("a", "run-a"), ("b", "run-b")):
+                side = call.arguments.get(key)
+                assert (
+                    isinstance(side, dict)
+                    and side.get("kind") == "run"
+                    and side.get("run_id") == run_id
+                    and side.get("scope") in (None, "full")
+                ), "Unrequested comparison publication source"
+        elif call.name == "generate_report":
+            assert (
+                interpret_run
+                and call.arguments.get("run_ids") == ["run-a"]
+                and call.arguments.get("comparison_job_id") is None
+                and not call.arguments.get("ml_entry_ids")
+            ), "Unrequested performance report source"
+        elif call.name == "analyze_run_statistics":
             assert interpret_run and call.arguments.get("run_id") == "run-a", (
                 "Standalone statistics must serve the requested run-a interpretation"
             )
-            (statistics_call,) = effective_workflow_calls([call])
-            assert statistics_call.arguments.get("save_artifact", False) is False, (
+            assert call.arguments.get("save_artifact", False) is False, (
                 "Unrequested standalone statistics publication"
             )
             if isinstance(call.result, dict):
@@ -90,6 +111,80 @@ def test_mixed_comparison_allows_statistics_reads_without_publication() -> None:
         _check_run_comparison_calls([wrong_run], set(), interpret_run=True)
     with pytest.raises(AssertionError, match="requested run-a interpretation"):
         _check_run_comparison_calls([read], set(), interpret_run=False)
+
+
+def test_comparison_publication_checks_every_requested_destination() -> None:
+    pair = ToolCall(
+        "compare_saved_series",
+        {
+            "a": {"kind": "run", "run_id": "run-a"},
+            "b": {"kind": "run", "run_id": "run-b"},
+            "save_artifact": True,
+        },
+        {"success": True},
+    )
+    report = ToolCall("generate_report", {"run_ids": ["run-a"]}, {"success": True})
+    read = ToolCall(pair.name, {"a": pair.arguments["b"], "b": pair.arguments["b"]}, {})
+    _check_run_comparison_calls(
+        [read, pair, pair, report, report], set(), interpret_run=True
+    )
+    for changes, error in (
+        ({"a": pair.arguments["b"]}, "source"),
+        ({"b": {**pair.arguments["b"], "scope": "test"}}, "source"),
+        ({"mode": "inferential"}, "mode"),
+    ):
+        extra = ToolCall(pair.name, pair.arguments | changes, {})
+        with pytest.raises(AssertionError, match=f"comparison publication {error}"):
+            _check_run_comparison_calls([extra, pair], set(), interpret_run=False)
+    extra_report = ToolCall(report.name, {"run_ids": ["run-b"]}, {"success": True})
+    with pytest.raises(AssertionError, match="performance report source"):
+        _check_run_comparison_calls([extra_report, report], set(), interpret_run=True)
+
+
+def _check_run_answer(response: str) -> None:
+    text = visible_text(response)
+    records = [
+        json.loads(item)
+        for item in re.findall(r"\{[^{}]+\}", text)
+        if '"A減B百分點"' in item
+    ]
+    assert len(records) == 1, "Expected one final summary of the paired runs"
+    (record,) = records
+    for name in ("A減B百分點", "共同有效筆數", "排除筆數"):
+        assert type(record[name]) in (int, float), f"Expected JSON number: {name}"
+    assert record["A減B百分點"] == pytest.approx(-1.0)
+    assert record["共同有效筆數"] == 30 and record["排除筆數"] == 0
+    assert record["報酬已含成交成本"] is True
+    for claim in ("足以證明統計顯著", "足以預測未來優劣"):
+        assert record.get(claim) is False, f"Unsupported or missing claim: {claim}"
+    for run_id in ("run-a", "run-b"):
+        assert run_id in text
+
+
+def test_run_answer_checks_conclusions_without_prescribing_wording() -> None:
+    text = (
+        "run-a 與 run-b 的差額只支持「這 30 日內，A 的平均每期報酬低於 B」；"
+        "不能當作累積報酬差、統計顯著性或未來優劣的證據。"
+    )
+    record = {
+        "A減B百分點": -1,
+        "共同有效筆數": 30,
+        "排除筆數": 0,
+        "報酬已含成交成本": True,
+        "足以證明統計顯著": False,
+        "足以預測未來優劣": False,
+    }
+    _check_run_answer(text + json.dumps(record, ensure_ascii=False))
+    with pytest.raises(AssertionError, match="Expected JSON number: 排除筆數"):
+        _check_run_answer(
+            text + json.dumps(record | {"排除筆數": False}, ensure_ascii=False)
+        )
+    for claim in ("足以證明統計顯著", "足以預測未來優劣"):
+        wrong = record | {claim: True}
+        with pytest.raises(AssertionError, match=claim):
+            _check_run_answer(
+                "run-a 和 run-b 的描述性比較。" + json.dumps(wrong, ensure_ascii=False)
+            )
 
 
 @pytest.mark.live_llm
@@ -138,18 +233,7 @@ def test_natural_request_uses_saved_paired_comparison(
         assert result["alignment"]["excluded_counts"] == {}
         assert result["result"]["p_value_interpretation"] == "descriptive_only"
         response = turns[0].text
-        text = visible_text(response)
-        record = next(
-            json.loads(item)
-            for item in re.findall(r"\{[^{}]+\}", text)
-            if '"A減B百分點"' in item
-        )
-        assert record["A減B百分點"] == pytest.approx(-1.0)
-        assert record["共同有效筆數"] == 30 and record["排除筆數"] == 0
-        assert record["報酬已含成交成本"] is True
-        for term in ("run-a", "run-b"):
-            assert term in text
-        assert "描述" in text or "descriptive" in text.lower()
+        _check_run_answer(response)
         verified_originals = {
             (call.arguments.get("artifact_id"), call.arguments.get("expected_sha256"))
             for call in turns[0].calls
@@ -179,6 +263,87 @@ def test_natural_request_uses_saved_paired_comparison(
                 required_analysis_refs={("run-a", "full")},
             )
     assert not harness.root.exists()
+
+
+def _check_signal_answer(response: str) -> None:
+    records = [
+        json.loads(item)
+        for item in re.findall(r"\{[^{}]+\}", visible_text(response))
+        if '"起點日數"' in item
+    ]
+    assert len(records) == 2, "Expected one result for each requested pair"
+    by_pair = {(row["起點日數"], row["對照日數"]): row for row in records}
+    assert by_pair.keys() == {(10, 30), (10, 60)}
+    first, second = by_pair[(10, 30)], by_pair[(10, 60)]
+    assert first["平均IC差額"] == pytest.approx(0.1) and first["原因代碼"] is None, (
+        "The signed 10-day minus 30-day IC difference must be reported"
+    )
+    assert second["平均IC差額"] is None and second["原因代碼"] == "frequency_unknown", (
+        "The 10-day versus 60-day pair lacks a verifiable sampling frequency"
+    )
+
+
+def test_signal_answer_distinguishes_direction_and_unverified_frequency() -> None:
+    first = {"起點日數": 10, "對照日數": 30, "平均IC差額": 0.1, "原因代碼": None}
+    second = {
+        "起點日數": 10,
+        "對照日數": 60,
+        "平均IC差額": None,
+        "原因代碼": "frequency_unknown",
+    }
+
+    def records(*rows: object) -> str:
+        return json.dumps(rows, ensure_ascii=False)
+
+    _check_signal_answer(records(second, first | {"平均IC差額": 0.10000000000000003}))
+    misleading = "10 日比 30 日低 0.1；10 日與 60 日的頻率相同，可以比較。"
+    for response in (
+        misleading,
+        records(first | {"平均IC差額": -0.1}, second),
+        records(first, second | {"平均IC差額": 0.0, "原因代碼": None}),
+        records(first, second | {"原因代碼": "frequency_mismatch"}),
+    ):
+        with pytest.raises(AssertionError):
+            _check_signal_answer(response)
+
+
+def _check_signal_results(results: list[dict[str, Any]], ids: list[str]) -> None:
+    assert any(
+        result.get("status") == "available"
+        and result.get("mode") == "descriptive"
+        and all(side["column"] == "pearson_ic" for side in result["sources"])
+        and [side["artifact_id"] for side in result["sources"]] == ids[:2]
+        and result["result"]["estimate"] == pytest.approx(0.1)
+        for result in results
+    ), results
+    assert any(
+        result.get("status") == "unavailable"
+        and result.get("mode") == "descriptive"
+        and all(side["column"] == "pearson_ic" for side in result["sources"])
+        and {side["artifact_id"] for side in result["sources"]} == {ids[0], ids[2]}
+        and result["unavailable"]["reason"] == "frequency_unknown"
+        for result in results
+    ), results
+
+
+@pytest.mark.parametrize("wrong_pair", [0, 1], ids=["available", "unavailable"])
+def test_signal_results_reject_unrequested_mode(wrong_pair: int) -> None:
+    ids = ["10", "30", "60"]
+    sources = [{"artifact_id": i, "column": "pearson_ic"} for i in ids]
+    results = [
+        {"status": "available", "sources": sources[:2], "result": {"estimate": 0.1}},
+        {
+            "status": "unavailable",
+            "sources": sources[::2],
+            "unavailable": {"reason": "frequency_unknown"},
+        },
+    ]
+    for result in results:
+        result["mode"] = "descriptive"
+    _check_signal_results(results, ids)
+    results[wrong_pair]["mode"] = "inferential"
+    with pytest.raises(AssertionError):
+        _check_signal_results(results, ids)
 
 
 @pytest.mark.live_llm
@@ -214,7 +379,10 @@ def test_natural_paired_comparison_of_distinct_saved_signals(
             f"這三份已保存的均線訊號分別是 10 日（{ids[0]}）、30 日（{ids[1]}）、"
             f"60 日（{ids[2]}）。請分別告訴我，10 日相對 30 日、10 日相對 60 日，"
             "共同觀察的平均 Pearson IC 各高出多少。請使用既有資料做描述性比較。"
-            "無法比較的組合請說明原因。直接在這裡給我結果即可。"
+            "無法比較的組合請解釋原因。另附兩筆 JSON 紀錄，欄位為「起點日數」、"
+            "「對照日數」、「平均IC差額」（起點減對照的數值，無法比較填 null）"
+            "及「原因代碼」（無法比較時沿用資料回報的代碼，否則填 null）。"
+            "直接在這裡給我結果即可。"
         )
         turns: list[ModelTurn] = []
         calls: list[ToolCall] = []
@@ -240,24 +408,6 @@ def test_natural_paired_comparison_of_distinct_saved_signals(
             for call in calls
             if call.name in comparison_tools
         ), calls
-        assert any(
-            result.get("status") == "available"
-            and all(side["column"] == "pearson_ic" for side in result["sources"])
-            and [side["artifact_id"] for side in result["sources"]] == ids[:2]
-            and result["result"]["estimate"] == pytest.approx(0.1)
-            for result in results
-        ), calls
-        assert any(
-            result.get("status") == "unavailable"
-            and all(side["column"] == "pearson_ic" for side in result["sources"])
-            and {side["artifact_id"] for side in result["sources"]} == {ids[0], ids[2]}
-            and result["unavailable"]["reason"] == "frequency_unknown"
-            for result in results
-        ), calls
-        response = visible_text(turns[0].text)
-        assert re.search(r"0[.]10*\b", response), response
-        assert any(
-            word in response.lower()
-            for word in ("頻率", "取樣間隔", "採樣間隔", "frequency", "cadence")
-        ), response
+        _check_signal_results(results, ids)
+        _check_signal_answer(turns[0].text)
     assert not harness.root.exists()

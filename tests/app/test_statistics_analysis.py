@@ -716,6 +716,11 @@ def test_unverifiable_unselected_trial_only_blocks_dsr(
     assert "parameters_unavailable" in dsr.unavailable.detail
     assert "trial" in dsr.unavailable.next_step
 
+    error = StatisticsQueryError.model_validate(service.analyze("run", trial))
+    assert error.code == "parameters_unavailable"
+    assert error.scope == trial and error.unavailable is not None
+    assert "manifest" in error.unavailable.next_step
+
 
 def test_non_selected_trial_without_timestamps_makes_dsr_unavailable(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],

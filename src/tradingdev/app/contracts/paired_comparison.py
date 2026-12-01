@@ -1,10 +1,10 @@
-"""Public contracts for paired comparison of two saved observation series."""
+"""Public contracts for comparing saved run, benchmark and signal observations."""
 
 from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 
-from pydantic import ConfigDict, Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, model_validator
 
 from tradingdev.app.contracts.common import ContractModel
 from tradingdev.domain.ml.evaluation.series import (
@@ -22,13 +22,19 @@ type ComparisonColumn = Annotated[
         description=(
             "Known IDs or get_evaluation_series_page. Match column/settings except "
             "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
-            "forward market return. Standard fold forward_return: page/export only. "
+            "forward market return. Standard fold forward_return is not selectable. "
             "Signals need regular UTC spacing and string producer tags. "
             "Empty/'unknown' blocks inference; caller_array can qualify."
         )
     ),
 ]
 type ComparisonMode = Literal["descriptive", "inferential"]
+type ClaimScope = Literal["verified_out_of_sample", "in_sample_or_unknown"]
+
+MAX_EXCLUDED_IN_RESPONSE = 20
+MAX_MISSING_IN_RESPONSE = 20
+MAX_REPS = 10_000
+MIN_REPS = 100
 
 
 class SeriesSelection(ContractModel):
@@ -39,38 +45,28 @@ class SeriesSelection(ContractModel):
     Unused fields must validate.
     """
 
-    kind: Literal["run", "signal", "benchmark"]
+    kind: Literal["run", "benchmark", "signal"]
     run_id: str | None = None
-    scope: str | None = None
     artifact_id: str | None = None
     column: ComparisonColumn | None = None
+    scope: str | None = None
     benchmark_mode: Literal["product", "zero_cost"] | None = None
     price_artifact_id: str | None = None
 
     @model_validator(mode="after")
-    def selection_is_complete(self) -> Self:
+    def source_is_selected(self) -> Self:
         if self.kind in {"run", "benchmark"} and not self.run_id:
-            raise ValueError("run_id is required for run and benchmark sources")
-        if self.kind == "benchmark" and self.benchmark_mode is None:
-            raise ValueError("benchmark_mode is required for benchmark sources")
-        if (
-            self.kind == "benchmark"
-            and self.benchmark_mode == "zero_cost"
-            and not self.price_artifact_id
-        ):
-            raise ValueError("price_artifact_id is required for a zero-cost benchmark")
+            raise ValueError("run and benchmark sources require run_id")
         if self.kind == "signal" and (not self.artifact_id or not self.column):
             raise ValueError("signal sources require artifact_id and column")
+        if self.kind == "benchmark":
+            if self.benchmark_mode is None:
+                raise ValueError("benchmark_mode is required for benchmark sources")
+            if self.benchmark_mode == "zero_cost" and not self.price_artifact_id:
+                raise ValueError(
+                    "price_artifact_id is required for a zero-cost benchmark"
+                )
         return self
-
-
-class ComparisonUnavailable(ContractModel):
-    """A data/eligibility absence, distinct from an invalid user request."""
-
-    reason: str
-    next_step: str
-    source: str
-    detail: str | None = None
 
 
 class SourceIdentity(ContractModel):
@@ -79,18 +75,15 @@ class SourceIdentity(ContractModel):
     Either source failing to load replaces both identities with placeholders.
     """
 
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-    kind: str
+    kind: Literal["run", "benchmark", "signal"]
     label: str
     source_hash: str = Field(
         description=(
-            "Zero-cost: read raw artifact_id to the end with get_artifact, pinning "
-            "expected_sha256 to this hash on every page. Check the saved label and "
-            "dates; verify instrument, origin and run linkage separately. If "
-            "unavailable, ask the operator for the matching file. For signals this "
-            "hash identifies the Parquet bytes; retain artifact_id for the manifest "
-            "(producer/training declarations) and column for the chosen values. "
+            "Zero-cost: read raw artifact_id with get_artifact through its last page; "
+            "pass this hash as expected_sha256 on every page. "
+            "Check the saved dates and verify instrument, origin and run linkage "
+            "separately. For signals this hash identifies the Parquet "
+            "bytes; retain artifact_id for the manifest and column for the values. "
             "A run/product hash covers the selected snapshot, excluding separate "
             "research evidence for test scopes. It is not the performance_json "
             "digest. 'unavailable' is a placeholder."
@@ -100,20 +93,18 @@ class SourceIdentity(ContractModel):
         default=None,
         description="Loaded zero_cost identities omit the run ID; retain the selector.",
     )
+    artifact_id: str | None = None
+    benchmark_definition: str | None = None
+    benchmark_costs: str | None = None
     scope: str | None = Field(
         default=None,
         description=(
-            "Resolved run/product scope. When using history or analyze_run_statistics, "
-            "omit scope or pass null for the default. get_run lists folds; "
-            "test_summary has no observation series."
+            "Resolved run/product scope. Omit scope or pass null to select the "
+            "saved default; test_summary has no observation series."
         ),
     )
     manifest_hash: str | None = None
     dataset_id: str | None = None
-    dataset_hash: str | None = None
-    entry_id: str | None = None
-    artifact_id: str | None = None
-    column: ComparisonColumn | None = None
     mode: str | None = None
     frequency: str | None = Field(
         default=None,
@@ -127,28 +118,28 @@ class SourceIdentity(ContractModel):
     cost_basis: str | None = Field(
         default=None,
         description=(
-            "Run returns include execution costs. get_run_equity reads saved returns. "
-            "Pairing derives a missing whole series from that side's equity and "
-            "positive starting capital; null entries stay gaps. Run/product fees, "
-            "instruments and periods may differ; volume products can qualify. "
-            "list_artifacts by run_id and artifact_type=execution_manifest; read "
-            "config.backtest.fees and config.backtest.slippage with get_artifact "
-            "and the registered hash. Without tools or registration, ask the operator "
-            "to verify the original manifest against the run's manifest_hash. Product "
-            "costs: benchmark_costs; scope results: performance_json."
+            "Run returns include execution costs. For a missing whole series, "
+            "derivation requires positive starting capital, nonnegative equity "
+            "and a positive denominator for each period; "
+            "null entries stay gaps. Run/product fees, instruments and periods "
+            "may differ. List the run's execution_manifest with list_artifacts, read "
+            "config.backtest.fees and slippage with get_artifact and the registered "
+            "hash, or ask the operator to verify the manifest against manifest_hash. "
+            "Product costs are in benchmark_costs."
         ),
     )
     producer_source: str | None = Field(
         default=None,
         description="A saved signal producer tag declares, but does not prove, origin.",
     )
+    column: ComparisonColumn | None = None
+    dataset_hash: str | None = None
+    entry_id: str | None = None
     signal_fingerprint: str | None = None
     training_dataset_id: str | None = None
     training_status: str | None = None
     holdout_relationship: str | None = None
     fold_range: dict[str, JsonValue] | None = None
-    benchmark_definition: str | None = None
-    benchmark_costs: str | None = None
     settings: dict[str, JsonValue] = Field(default_factory=dict)
 
 
@@ -156,8 +147,7 @@ class SignalSourceReference(ContractModel):
     """A verified saved signal whose complete source identity exceeds the inline limit.
 
     The artifact ID binds the entire manifest, including settings and the Parquet
-    hash. Only the normal comparison reply uses this reference. Requested analysis
-    files contain the complete source identity from the comparison snapshot.
+    hash. Load the saved manifest by artifact ID to recover its full settings.
     """
 
     kind: Literal["signal"] = "signal"
@@ -185,6 +175,13 @@ class SignalSourceReference(ContractModel):
     )
     manifest_row_count: int = Field(ge=1)
     next_step: str
+
+
+class ComparisonUnavailable(ContractModel):
+    reason: str
+    next_step: str
+    source: str
+    detail: str
 
 
 class AlignmentRecord(ContractModel):
@@ -263,29 +260,27 @@ class ComparisonResult(ContractModel):
     )
 
 
-class ComparisonArtifact(ContractModel):
-    """One workspace file, identified by its own artifact_id and published sha256.
-
-    No signed URL. For each file, resolve the path with get_artifact or contact the
-    workspace operator. Hash all original bytes locally or call get_artifact with
-    include_content=true and expected_sha256 from publication; limit=1 checks the
-    whole original. To make a copy, start at offset 0 with the same expected_sha256
-    on every page, follow content_page.next_offset to null and join unchanged.
-    Hash the saved UTF-8 bytes before sharing. Link each verified, reader-accessible
-    original or copy. Identify which file and lookup, verification, save or share
-    step failed, including when neither can be delivered. For lost IDs, list each
-    artifact_type (paired_comparison, paired_comparison_html) without run_id. Check
-    each registered hash and requested source order/settings, and compare both full
-    results and audits; matching contents do not identify a publication call.
-    """
+class ComparisonArtifact[MediaType: Literal["text/markdown", "text/html"]](
+    ContractModel
+):
+    """Published workspace file. Verify the original UTF-8 bytes against sha256."""
 
     artifact_id: str
-    sha256: str
-    media_type: Literal["text/markdown", "text/html"]
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    media_type: MediaType
 
 
 class PairedComparisonResponse(ContractModel):
-    """Unavailable results leave both_snapshots_verified false, even after loading."""
+    """Available results may reference both published files.
+
+    Unavailable results carry neither file and leave both_snapshots_verified false,
+    even after loading. For file lookup use get_artifact or the workspace operator.
+    Verify each original against its published SHA-256. For a copy start at offset
+    zero, set include_content=true and expected_sha256 on every page, follow
+    content_page.next_offset to null, join unchanged UTF-8, and verify the copy.
+    Link each verified file the reader can open. Identify the file and failed
+    lookup, verification, saving or sharing step if delivery is incomplete.
+    """
 
     success: Literal[True]
     schema_version: Literal[1]
@@ -293,7 +288,7 @@ class PairedComparisonResponse(ContractModel):
     mode: ComparisonMode
     statistic: Literal["mean"]
     difference_direction: Literal["a_minus_b"]
-    claim_scope: Literal["verified_out_of_sample", "in_sample_or_unknown"] = Field(
+    claim_scope: ClaimScope = Field(
         description=(
             "Only two research-verified run test scopes can be verified_out_of_sample. "
             "All signal pairs remain in_sample_or_unknown, even with different "
@@ -305,24 +300,27 @@ class PairedComparisonResponse(ContractModel):
     result: ComparisonResult | None = None
     unavailable: ComparisonUnavailable | None = None
     alignment: AlignmentRecord
-    sources: list[SourceIdentity | SignalSourceReference]
+    sources: list[SourceIdentity | SignalSourceReference] = Field(
+        min_length=2, max_length=2
+    )
     limitations: list[str]
-    artifact: ComparisonArtifact | None = None
-    html_artifact: ComparisonArtifact | None = None
+    artifact: ComparisonArtifact[Literal["text/markdown"]] | None = None
+    html_artifact: ComparisonArtifact[Literal["text/html"]] | None = None
 
     @model_validator(mode="after")
     def outcome_matches_status(self) -> Self:
-        if self.status == "available" and self.result is None:
-            raise ValueError("an available comparison requires a result")
-        if self.status == "unavailable" and self.unavailable is None:
-            raise ValueError("an unavailable comparison requires a reason")
-        if len(self.sources) != 2:
-            raise ValueError("exactly two source identities are required")
+        if self.status == "available" and (
+            self.result is None or self.unavailable is not None
+        ):
+            raise ValueError("An available comparison requires a result and no failure")
+        if self.status == "unavailable" and (
+            self.unavailable is None or self.result is not None
+        ):
+            raise ValueError(
+                "An unavailable comparison requires a reason and no result"
+            )
+        if (self.artifact is None) != (self.html_artifact is None):
+            raise ValueError("Published comparisons require both files")
+        if self.status == "unavailable" and self.artifact is not None:
+            raise ValueError("Unavailable comparisons cannot have published files")
         return self
-
-
-MAX_EXCLUDED_IN_RESPONSE = 20
-MAX_MISSING_IN_RESPONSE = 20
-MAX_REPS = 10_000
-MIN_REPS = 100
-PageBound = Annotated[int, Field(ge=1, le=MAX_EXCLUDED_IN_RESPONSE)]

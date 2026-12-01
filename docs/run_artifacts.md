@@ -18,14 +18,14 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Comparison membership and candidate limits | [ComparisonManifest](../src/tradingdev/domain/comparison.py) |
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
-| Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. [PairedComparisonService._publish_artifacts](../src/tradingdev/app/paired_comparison_service.py) publishes the [requested available pair analysis](paired_comparison.md). |
+| Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. [publish_paired_analysis](../src/tradingdev/adapters/reporting/paired_publication.py) publishes the [requested available pair analysis](paired_comparison.md). |
+| Finding registered prices for a zero-cost benchmark | Use MCP `list_artifacts` or Python `ArtifactService.list_artifacts_page` with `artifact_type="raw_price_series"`. The [paired-comparison contract](paired_comparison.md#比較基準) covers registration, price verification and comparison eligibility. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
 
-Paired report writers use `SQLiteStore.create_artifact(require_match=True)`.
-Each file's registration checks and writes its identity in one transaction.
-An identical record can be reused and a conflict fails. Other writers may
-update an existing ID, including a re-registered raw price series.
+[`SQLiteStore.create_artifact(require_match=True)`](../src/tradingdev/adapters/storage/sqlite.py)
+preserves a paired file's registered identity on retry and rejects conflicting content. Other
+writers, including raw-price registration, can update an existing ID.
 
 The following sections retain cross-file meaning and failure behavior; they are
 not a second field-by-field schema. A digest detects inconsistency only while its
@@ -120,10 +120,7 @@ presentation, approval and code-check coverage.
 policy disclosure per distinct manifest. Submission and worker startup compare the
 saved policy with the simulator's current policy before acquiring data or running
 the strategy. Historical reads validate the saved content and identity without
-replacing its wording with today's policy. Scope verification compares
-observations with approved dates and walk-forward windows in UTC. It reads
-date-only and timezone-naive values as UTC and converts offset-bearing values
-to UTC, preserving the saved timestamps and manifest.
+replacing its wording with today's policy.
 
 Execution policy version and fixed simulator defaults are maintained in
 [execution_policy.py](../src/tradingdev/domain/backtest/execution_policy.py); their
@@ -134,32 +131,36 @@ and confirmation again; historical results and disclosures are not rewritten.
 `submitted_research/<job_id>.json` retains the complete target and approved snapshot
 before worker launch; the job stores its expected `research_evidence_hash`. The
 canonical envelope is limited to 4 MiB, with its size checked before confirmation.
-Successful runs receive an independently readable `research_evidence.json`, registered
+Successful runs receive a copy in `research_evidence.json`, registered
 as artifact type `research_evidence` with its byte hash, parent job ID and approved
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
 Removing the original draft, confirmation HTML or submitted copy does not invalidate
-a completed run's registered copy. Verification still uses the parent job's
-approved-research hash and target manifest identity. A declared manifest hash
-requires the matching manifest; when a manifest artifact is registered, its
-identity and bytes must also match. Evidence is `not_recorded` only if the parent has no
-approval hash and neither the submitted copy, run copy nor registration exists.
-A surviving record without its required bindings fails verification.
-For paired runs and single-run statistics, [`TradeHistoryService.load_run`](../src/tradingdev/app/trade_history_service.py)
-checks these records. A metric lookup alone cannot verify an approved test scope.
-To inspect a recorded disclosure, list `research_evidence` for the run and read its
-registered ID with its SHA-256. Its hash is separate from the paired source hash.
+a completed run's registered copy for ordinary history reads. The run manifest,
+registration, file hash and parent job's manifest and approved-content hashes
+are still required. Fixed-comparison recovery and reports selected by comparison
+job ID also need the submitted copy. Missing or changed declared evidence is an error;
+legacy runs and direct callers that never supplied evidence remain explicitly
+`not_recorded`, rather than receiving reconstructed explanations.
+To inspect a recorded disclosure, list the run’s `research_evidence` and read the registered ID with its own SHA-256, independently of the paired source hash.
 
-Historical scope reads verify parameter membership before attaching provenance.
+`TradeHistoryService.load_run` verifies scope membership when it loads approved
+research evidence. `get_run` and `get_run_metrics` can describe saved performance
+alone. Representative capture and optimization plateau analysis separately check
+the observations against the manifest. For selection evidence, a saved search
+summary can be verified from manifest and performance; rebuilding a legacy
+search also checks observation dates.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
-Walk-forward reads require the complete numbered train/test fold set and summary,
+Scope verification requires the complete numbered walk-forward fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
-fold checks do not reconstruct the original dataset or prove its split geometry.
-Consult the [fixed comparison report contract](reports.md#composable-offline-reports)
-for the required manifest registration of each successful child run.
+Scope verification converts offsets to UTC and treats naive times as UTC. Ordinary
+backtest and outer walk-forward bounds include both exact endpoints. Within those
+bounds, explicit folds include the last nanosecond of the UTC end day and exclude
+the following midnight. Optimization train/test ranges also use half-open UTC
+calendar days. Automatic folds establish recorded ordering; assessing the original
+dataset and split geometry requires separate evidence.
 
 ## SQLite Tables
 
@@ -620,10 +621,8 @@ A plan fixes the manifest; preparing it does not start a formal job or backtest.
 
 ## MCP Lookup
 
-Choose queries by purpose; arguments, bounds and output fields come from the
-registered MCP schemas and tool descriptions. Some paired-comparison bounds
-are enforced by the service rather than the JSON schema and appear in the tool
-descriptions. Tool definitions and response models are maintained in
+Choose queries by purpose; the registered schemas and tool descriptions give the
+arguments, service-enforced bounds and output fields. Definitions are maintained in
 [`mcp/tools/`](../src/tradingdev/mcp/tools/) and
 [`app/contracts/`](../src/tradingdev/app/contracts/).
 
@@ -681,17 +680,12 @@ claim that the file still matches the registered `artifact.sha256`. Send the
 first page's `content_sha256` as `expected_sha256` on subsequent requests to
 reject changed content. Reading pages does not rewrite files or normalize JSON.
 
-For delivery of a published copy, use the producer's `sha256` as
-`expected_sha256` starting at offset zero and on every subsequent page. If a
-partial publication returned no file reference, use the surviving registration's
-`sha256` after identifying the intended artifact. To verify a reader-accessible
-original, one content request with that trusted digest and `limit=1` checks the
-entire file against the supplied digest. Metadata alone reads no bytes. Confirm
-the reader can open the returned path. Text reads use the registered path. Workspace path, type and size restrictions for a signed URL
-are described under [artifact delivery](#reading-artifact-delivery).
-Save the concatenated text as UTF-8 and check the resulting bytes against that
-published digest before sharing the file. If the host cannot save and share a
-verified copy, report that limitation.
+For delivery, pin the producer's SHA-256 as `expected_sha256` on **every** page from
+offset zero; use the identified registration's digest when recovering a partial publication.
+A one-character content read with the trusted digest verifies the whole original. Confirm
+the reader can open it, or save the complete paged text unchanged as UTF-8 and verify the
+copy's SHA-256 before sharing. Report an incomplete delivery by file and failed step.
+Signed URL eligibility is described under [artifact delivery](#reading-artifact-delivery).
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.

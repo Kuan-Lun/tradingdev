@@ -335,10 +335,51 @@ async def test_missing_required_inputs_are_mcp_errors_without_side_effects(
         assert not list(mcp_workspace.workspace.rglob("*.py"))
 
 
+async def test_paired_instructions_distinguish_signal_and_publication_ids(
+    mcp_workspace: MCPWorkspace,
+) -> None:
+    from tests.app.test_paired_signals import _publish_series
+    from tradingdev.adapters.storage.filesystem import WorkspacePaths
+
+    workspace = WorkspacePaths(mcp_workspace.workspace)
+    left = _publish_series(workspace, "left", ic=[0.2] * 30)
+    right = _publish_series(workspace, "right", ic=[0.1] * 30)
+    async with mcp_workspace.connect() as client:
+        guidance = " ".join(client.instructions.split())
+        assert (
+            "Use supplied IDs with compare_saved_series or compare_signal_series"
+            in guidance
+        )
+        assert (
+            "Missing signal IDs: get_evaluation_series_page(); "
+            "ask only if still unclear." in guidance
+        )
+        assert "Published file IDs: list_artifacts" in guidance
+        assert "In the final reply link each readable verified file" in guidance
+
+        assert not (await client.call("list_artifacts"))["items"]
+        signals = await client.call("get_evaluation_series_page")
+        assert {item["artifact_id"] for item in signals["items"]} == {left, right}
+        pair = await client.call(
+            "compare_signal_series",
+            artifact_id_a=left,
+            artifact_id_b=right,
+            column_a="pearson_ic",
+            column_b="pearson_ic",
+            save_artifact=True,
+        )
+        assert pair["status"] == "available"
+        files = await client.call("list_artifacts")
+        assert {item["artifact_id"] for item in files["items"]} == {
+            pair["artifact"]["artifact_id"],
+            pair["html_artifact"]["artifact_id"],
+        }
+
+
 async def test_paired_result_and_error_boundaries_over_stdio(
     mcp_workspace: MCPWorkspace,
 ) -> None:
-    from tests.app.test_paired_comparison import _publish_run
+    from tests.app.test_paired_runs import _publish_run
     from tradingdev.adapters.storage.filesystem import WorkspacePaths
     from tradingdev.adapters.storage.sqlite import SQLiteStore
 

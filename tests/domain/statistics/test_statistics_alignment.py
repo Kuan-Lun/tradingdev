@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import sys
+from typing import Any, cast
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from tradingdev.domain.statistics.alignment import align_masked_pair
+from tradingdev.domain.statistics.alignment import (
+    align_masked_pair,
+    declared_cadence,
+    infer_cadence,
+)
 
 
 def _series(
@@ -46,11 +53,15 @@ def test_timezone_mixing_and_naive_index_are_rejected() -> None:
         index=pd.to_datetime(["2024-01-01", "2024-01-02"]),
         dtype="float64",
     )
-    with pytest.raises(ValueError, match="timezone-naive"):
+    with pytest.raises(ValueError, match="timezone-naive.*source timezone"):
         align_masked_pair(naive, aware)
     local = _series((1, 2), (0.01, 0.02), tz="Asia/Taipei")
-    result = align_masked_pair(aware, local)
+    local_labels = pd.DatetimeIndex(local.index).tz_localize(None)
+    result = align_masked_pair(
+        aware, local.set_axis(local_labels.tz_localize("Asia/Taipei"))
+    )
     assert result.overlap == 2
+    assert list(result.paired.index) == list(aware.index)
 
 
 def test_warm_up_nan_keeps_coordinates_and_is_not_shifted() -> None:
@@ -152,3 +163,88 @@ def test_alignment_preserves_real_measurements_only(invalid: list[object]) -> No
         )
     nullable = pd.Series([pd.NA, 0.1], index=index, dtype="Float64")
     assert align_masked_pair(nullable, nullable).valid_mask == (False, True)
+
+
+def test_warmup_uses_each_full_series_before_taking_the_intersection() -> None:
+    left = _series((1, 2, 3), (0.1, None, 0.3))
+    right = _series((2, 3), (None, None))
+    result = align_masked_pair(left, right)
+    day2 = left.index[1].isoformat()
+    assert {
+        (e.absent_from, e.reason) for e in result.excluded if e.timestamp == day2
+    } == {
+        ("a", "interior_gap"),
+        ("b", "empty_series"),
+    }
+    assert result.warmup_excluded == {"a": 0, "b": 0}
+    assert result.gap_excluded == {"a": 1, "b": 2}
+    assert result.valid_count == 0
+
+
+def test_declared_frequency_matches_equivalent_observed_fixed_intervals() -> None:
+    for frequency, alias in [("15min", "900s"), ("1h", "60min"), ("1D", "24h")]:
+        index = pd.date_range("2024-01-01", periods=4, freq=frequency, tz="Asia/Taipei")
+        assert infer_cadence(index) == declared_cadence(alias) != "unsupported"
+    assert declared_cadence("15min") != declared_cadence("30min")
+    assert declared_cadence("01MS") == declared_cadence("MS") == "1MS"
+    assert declared_cadence("M") != declared_cadence("ME")
+    assert declared_cadence("minutes") == declared_cadence(None) == "unsupported"
+
+
+def test_frequency_requires_verified_regular_timestamps() -> None:
+    index = pd.date_range("2024-01-01", periods=4, freq="h", tz="UTC")
+    for invalid in (
+        index[:1],
+        index[[0, 1, 3]],
+        index[[0, 0]],
+        index[::-1],
+        index.tz_localize(None),
+        pd.DatetimeIndex([index[0], pd.NaT]),
+    ):
+        assert infer_cadence(invalid) == "unsupported"
+
+
+def test_calendar_audit_handles_distant_nanosecond_coordinates() -> None:
+    index = pd.to_datetime(["1800-01-01", "2200-01-01"], utc=True).as_unit("ns")
+    series = pd.Series([0.1, 0.2], index=index)
+    result = align_masked_pair(series, series)
+    assert result.overlap == result.valid_count == 2
+    assert not result.cadence_complete
+    assert len(result.missing_timestamps) == 146096
+    assert result.missing_timestamps[0] == "1800-01-02T00:00:00+00:00"
+    assert result.missing_timestamps[-1] == "2199-12-31T00:00:00+00:00"
+    assert (
+        infer_cadence(index)
+        == infer_cadence(index.as_unit("us"))
+        == declared_cadence("146097d")
+    )
+
+
+def test_mixed_timestamp_resolutions_keep_only_exact_shared_coordinates() -> None:
+    coarse = pd.to_datetime(["1500-01-01", "2024-01-01"], utc=True).as_unit("us")
+    fine = pd.date_range("2024-01-01", freq="ns", periods=2, tz="UTC", unit="ns")
+    a = pd.Series([1.0, 2.0], index=coarse)
+    b = pd.Series([3.0, 4.0], index=fine)
+    for left, right, expected in [(a, b, [2.0, 3.0]), (b, a, [3.0, 2.0])]:
+        result = align_masked_pair(left, right)
+        assert result.paired.to_numpy().tolist() == [expected]
+        assert list(result.paired.index) == [fine[0]]
+        assert {e.timestamp for e in result.excluded} == {
+            coarse[0].isoformat(),
+            fine[-1].isoformat(),
+        }
+
+
+def test_unrepresentable_frequency_is_unknown() -> None:
+    limit = sys.get_int_max_str_digits()
+    if limit:
+        assert declared_cadence("9" * limit + "d") == "unsupported"
+
+
+def test_empty_aware_series_and_invalid_input_containers() -> None:
+    empty = pd.Series(dtype="float64", index=pd.DatetimeIndex([], tz="UTC"))
+    assert align_masked_pair(empty, empty).overlap == 0
+    with pytest.raises(ValueError, match="datetime"):
+        align_masked_pair(pd.Series([0.1]), empty)
+    with pytest.raises(ValueError, match="both inputs"):
+        align_masked_pair(cast("Any", [0.1]), empty)

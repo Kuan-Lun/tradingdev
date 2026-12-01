@@ -1,35 +1,30 @@
-"""Timestamp-preserving alignment of two saved observation series.
+"""Prepare caller-supplied timestamped observations for paired analysis.
 
-This module prepares paired inputs; it does not resample, impute, or invent
-observations. Both series keep their original UTC coordinates. A value that
-is missing (NaN/inf) stays at its coordinate and is classified as warm-up
-when it precedes that series' first valid observation, or as an interior gap
-otherwise. An entirely nonfinite side is marked empty_series at shared
-timestamps. One-sided timestamps identify the missing side. Only coordinates
-valid on both sides become a pair.
-
-The first version supports exact UTC daily and hourly calendars. Any other
-declared cadence is reported as unsupported; callers must not compress an
-irregular timeline into a contiguous one before describing it as complete.
+At shared UTC coordinates, each side's missing values are classified on its
+own full chronological series. Missing values before its first finite value
+are warm-up, later ones are gaps, and an entirely nonfinite side is empty.
+A one-sided coordinate records the other side's absence regardless of the
+value on the present side. Values and timestamps retain their original places.
 """
 
 from __future__ import annotations
 
-import math
-import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 import numpy as np
 import pandas as pd
 
+from tradingdev.domain.performance.sampling import (
+    bar_duration_ns,
+    calendar_month_frequency,
+)
 from tradingdev.domain.statistics._validation import real_array
 
 _X: Literal["a"] = "a"
 _Y: Literal["b"] = "b"
-_SUPPORTED_CADENCES = frozenset({"1d", "1h"})
 _FREQUENCIES = {"1d": "D", "1h": "h"}
-_OFFSET = re.compile(r"(Z|[+-]\d{2}:\d{2})$")
 
 type ExclusionReason = Literal[
     "not_in_a", "not_in_b", "warmup", "interior_gap", "empty_series"
@@ -47,7 +42,17 @@ class ExcludedObservation:
 
 @dataclass(frozen=True)
 class MaskedPairAlignment:
-    """The shared valid index plus the audit trail of everything removed."""
+    """Common timestamps, the joint finite-value mask, and per-side exclusions.
+
+    ``cadence_complete`` describes the shared timestamps. ``valid_mask`` selects
+    the usable pairs at those timestamps, which can have gaps on a complete grid.
+    ``gap_excluded`` counts interior and empty-series exclusions on shared
+    coordinates per side; one-sided absences appear only in ``excluded``.
+    With fewer than two shared timestamps or an unsupported cadence, the grid
+    audit is skipped: ``cadence_complete`` is false and ``missing_timestamps``
+    is empty, regardless of the finite pairs. An audited grid with additional
+    off-grid timestamps can also be incomplete without any missing timestamp.
+    """
 
     common: pd.DataFrame
     paired: pd.DataFrame
@@ -75,7 +80,7 @@ def _utc_index(values: object, label: str) -> pd.DatetimeIndex:
     if values.tz is None:
         raise ValueError(
             f"series {label} has timezone-naive timestamps; "
-            "localize them to UTC before comparison"
+            "localize them to their source timezone before comparison"
         )
     return pd.DatetimeIndex(values).tz_convert("UTC")
 
@@ -111,10 +116,23 @@ def align_masked_pair(
 ) -> MaskedPairAlignment:
     """Align two series on their exact shared UTC timestamps.
 
-    Each coordinate must have a unique, timezone-aware timestamp. At shared
-    coordinates, missing or nonfinite observations are recorded as exclusions.
-    Malformed input raises ``ValueError``. Converting an oversized integer to
-    float64 can raise ``OverflowError``.
+    Each coordinate must have a unique, timezone-aware timestamp. If labels
+    are naive, localize them to their actual source timezone first; alignment
+    converts aware labels to UTC. Observations must be real numbers. Missing
+    values in numeric series and nonfinite observations are excluded at shared
+    coordinates. Booleans, strings (including numeric strings) and complex
+    observations raise ``ValueError`` for the entire input.
+    The caller supplies the cadence (default ``1d``). Given at least two shared
+    timestamps, ``1d`` and ``1h`` audit the grid from the first shared coordinate
+    through the last, independently of value validity. Both grid construction
+    and the missing-coordinate list can grow with the full time span.
+    Extra off-grid coordinates make the grid incomplete and retain any finite
+    pair. The missing list can be empty when the audit is skipped or there
+    are extra coordinates without missing expected ones.
+
+    Invalid series or timestamp coordinates raise ``ValueError``. Converting an
+    oversized observation to float64 can raise ``OverflowError``. Other cadence
+    strings return an alignment with ``cadence="unsupported"`` and no grid audit.
     """
     if not isinstance(a, pd.Series) or not isinstance(b, pd.Series):
         raise ValueError("both inputs must be pandas Series")
@@ -132,18 +150,21 @@ def align_masked_pair(
     left = left.sort_index()
     right = right.sort_index()
 
-    common = a_index.intersection(b_index).sort_values()
-    frame = pd.concat(
-        [left.reindex(common).rename(_X), right.reindex(common).rename(_Y)],
-        axis=1,
-        join="inner",
-    )
+    # Compare individual timestamps before combining indexes. Converting a
+    # whole microsecond index to nanoseconds can overflow on a non-shared date.
+    left_rows = {timestamp: i for i, timestamp in enumerate(left.index)}
+    right_rows = {timestamp: i for i, timestamp in enumerate(right.index)}
+    shared = sorted(left_rows.keys() & right_rows.keys())
+    left_common = left.take([left_rows[t] for t in shared])
+    common = pd.DatetimeIndex(left_common.index)
+    right_common = right.take([right_rows[t] for t in shared]).set_axis(common)
+    frame = pd.concat([left_common.rename(_X), right_common.rename(_Y)], axis=1)
     left_reasons = _reason_map(left)
     right_reasons = _reason_map(right)
     excluded: list[ExcludedObservation] = []
-    for timestamp in a_index.difference(b_index):
+    for timestamp in sorted(left_rows.keys() - right_rows.keys()):
         excluded.append(ExcludedObservation(timestamp.isoformat(), _Y, "not_in_b"))
-    for timestamp in b_index.difference(a_index):
+    for timestamp in sorted(right_rows.keys() - left_rows.keys()):
         excluded.append(ExcludedObservation(timestamp.isoformat(), _X, "not_in_a"))
     for timestamp in common:
         reason = left_reasons.get(timestamp)
@@ -154,24 +175,24 @@ def align_masked_pair(
             excluded.append(ExcludedObservation(timestamp.isoformat(), _Y, reason))
 
     finite = np.isfinite(frame.to_numpy(dtype="float64"))
-    mask = tuple(bool(value) for value in np.all(finite, axis=1))
-    paired = frame.iloc[np.all(finite, axis=1)]
+    valid = np.all(finite, axis=1)
+    mask = tuple(bool(value) for value in valid)
+    paired = frame.iloc[valid]
 
     missing: tuple[str, ...] = ()
     complete = False
-    if cadence in _SUPPORTED_CADENCES and len(common) >= 2:
+    if cadence in _FREQUENCIES and len(common) >= 2:
         expected = pd.date_range(
-            common[0], common[-1], freq=_FREQUENCIES[cadence], tz="UTC"
+            common[0],
+            common[-1],
+            freq=_FREQUENCIES[cadence],
+            tz="UTC",
+            unit=common.unit,
         )
         missing = tuple(
             timestamp.isoformat() for timestamp in expected.difference(common)
         )
-        observed_steps = common[1:] - common[:-1]
-        expected_step = (
-            pd.Timedelta(days=1) if cadence == "1d" else pd.Timedelta(hours=1)
-        )
-        regular = bool(np.all(observed_steps == expected_step))
-        complete = len(missing) == 0 and regular
+        complete = not missing and len(common) == len(expected)
 
     def count(reason: ExclusionReason, side: str) -> int:
         return sum(
@@ -192,26 +213,50 @@ def align_masked_pair(
             _Y: count("interior_gap", _Y) + count("empty_series", _Y),
         },
         missing_timestamps=missing,
-        cadence=cadence if cadence in _SUPPORTED_CADENCES else "unsupported",
+        cadence=cadence if cadence in _FREQUENCIES else "unsupported",
         cadence_complete=complete,
         calendar_policy="exact_utc_intersection_no_fill",
         timezone="UTC",
     )
 
 
-def finite_series(values: pd.Series) -> bool:
-    """Check finiteness after float64 coercion, which accepts numeric text and bools.
-
-    Alignment validates observation types separately. Unconvertible values raise.
-    """
-    return bool(np.all(np.isfinite(values.to_numpy(dtype="float64"))))
-
-
-def is_finite_number(value: object) -> bool:
-    """Whether a numeric setting can be represented by a finite float."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return False
+def _fixed_cadence(nanoseconds: int) -> str:
+    if nanoseconds == pd.Timedelta(days=1).value:
+        return "1d"
+    if nanoseconds == pd.Timedelta(hours=1).value:
+        return "1h"
     try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
+        return f"{nanoseconds}ns"
+    except ValueError:
+        # Normalizing the multiplier to nanoseconds can exceed Python's
+        # integer-to-decimal conversion limit even when the input fitted.
+        return "unsupported"
+
+
+def declared_cadence(frequency: object) -> str:
+    """Normalize equivalent fixed durations and preserve calendar-month suffixes."""
+    if not isinstance(frequency, str):
+        return "unsupported"
+    duration = bar_duration_ns(frequency)
+    if duration is not None:
+        return _fixed_cadence(duration)
+    return calendar_month_frequency(frequency) or "unsupported"
+
+
+def infer_cadence(index: pd.DatetimeIndex) -> str:
+    """Identify the observed spacing in at least two timezone-aware timestamps.
+
+    Missing, unordered, duplicate or unequally spaced timestamps give
+    ``unsupported``. Even perfectly regular observations may omit every other
+    point of a finer declared schedule.
+    """
+    if len(index) < 2 or index.hasnans or index.tz is None:
+        return "unsupported"
+    # Subtract in Python integers so distant dates do not overflow int64.
+    steps = (
+        end - start for start, end in pairwise(map(int, index.to_numpy(dtype="int64")))
+    )
+    first = next(steps)
+    if first <= 0 or any(step != first for step in steps):
+        return "unsupported"
+    return _fixed_cadence(first * pd.Timedelta(1, unit=index.unit).value)

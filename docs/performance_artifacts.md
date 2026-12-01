@@ -169,8 +169,10 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. In signal mode, standard backtests compute per-bar returns for a nonempty
+initial capital, equity, per-bar returns and normalized trade records. New runs
+write UTC ISO timestamps. The observations reader preserves saved labels and
+checks unique, increasing instants in UTC, treating offset-free labels as UTC. See
+[paired comparison](paired_comparison.md) for aligning bar observations. In signal mode, standard backtests compute per-bar returns for a nonempty
 series when every opening equity is positive and every closing equity is nonnegative.
 Otherwise the series is absent. A nonfinite derived return fails the calculation. Volume returns
 and missing timestamps remain `null`. Available equity,
@@ -212,8 +214,7 @@ for the partial result contract.
 
 For published runs, `get_run_metrics` and `compare_runs` use the saved default
 scope for an omitted or null selector. An empty string is a named scope lookup.
-With `metric_ids` omitted, `get_run_metrics` reads the whole scope, while
-`compare_runs` takes the union of the applicable summary keys from bundle rows and all stored metric keys accepted for rows marked `legacy_summary`. Missing values appear as null. Explicitly requested metrics must exist in every selected row.
+Without `metric_ids`, `get_run_metrics` reads the whole scope and `compare_runs` selects available summary columns across the rows, including stored legacy metrics. Missing values appear as null; explicit metrics must exist in every selected row. See [`RunService.compare_runs`](../src/tradingdev/app/run_service.py) for selection by metric source.
 An unknown scope or metric in a readable bundle returns discovery information.
 A named scope on a run without a registered performance bundle returns the storage error. Summary omission never affects calculation or storage.
 `get_run`, `get_run_metrics`, and each `compare_runs` row also return
@@ -365,8 +366,7 @@ after acquisition completes.
 Partial overlap can produce an available baseline with coverage counts for the
 missing bars. When the two series share no observations, the baseline is
 unavailable with `no_shared_observations`.
-See the [report contract](reports.md#composable-offline-reports) for how
-the report presents coverage and excess return.
+Read the [report contract](reports.md#composable-offline-reports) for coverage and excess return, or the [paired comparison contract](paired_comparison.md#比較基準) for returns on shared valid timestamps.
 
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization

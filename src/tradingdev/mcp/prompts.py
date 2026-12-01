@@ -101,13 +101,14 @@ Strategy development workflow
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.
    - Saved grid stability: analyze_parameter_plateau uses train trials or signal
      candidates (discover with rank_candidates and a signal metric).
-   - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
-     candidates and their reasons. Never infer zero returns.
-   - Saved pairs: compare_saved_series or compare_signal_series. save_artifact=true
-     only for requested files. Verify each published hash via all local bytes or
-     get_artifact (also for copies). Find IDs via list_artifacts.
-     In the final reply link each verified file the reader can open; name failed files
-     and steps (lookup/verify/save/share). Pair alone: stop. Notes by separate request.
+   - Inspect successful comparison children. Keep failed, cancelled or unexecuted
+     candidates with reasons. Never infer zero returns.
+   - Use supplied IDs with compare_saved_series or compare_signal_series. Missing
+     signal IDs: get_evaluation_series_page(); ask only if still unclear.
+     save_artifact=true on request. Published file IDs: list_artifacts. Verify hashes
+     locally or via get_artifact. In the final reply link each readable verified file;
+     name failed lookup/verify/save/share steps per file. Pair only: stop.
+     Notes on request.
 
 8. Deliver the result report.
    - Deliver offline HTML for performance/risk interpretation, even alongside a pair,

@@ -12,7 +12,8 @@ import pytest
 from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from tests.app.test_paired_comparison import _publish_run, _publish_series
+from tests.app.test_paired_runs import _publish_run
+from tests.app.test_paired_signals import _publish_series
 from tests.app.test_saved_walk_forward import _paired_fold_artifacts, _save_fold_run
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
@@ -115,9 +116,18 @@ def test_tools_advertise_constrained_schemas(
                 flat_help = tool.description or ""
                 assert "rolling IC" in flat_help
                 assert "forward market returns" in flat_help
-            artifact = tool.output_schema["$defs"]["ComparisonArtifact"]
+            definitions = tool.output_schema["$defs"]
+            response = definitions["PairedComparisonResponse"]
+            for field, mime in (
+                ("artifact", "text/markdown"),
+                ("html_artifact", "text/html"),
+            ):
+                variants = response["properties"][field]["anyOf"]
+                file_ref = next(item["$ref"] for item in variants if "$ref" in item)
+                file_schema = definitions[file_ref.rsplit("/", 1)[-1]]
+                assert file_schema["properties"]["media_type"]["const"] == mime
             for clue in ("expected_sha256", "next_offset", "UTF-8", "lookup"):
-                assert clue in artifact["description"]
+                assert clue in response["description"]
             hints = tools[name].annotations
             assert hints is not None
             assert (
