@@ -28,6 +28,7 @@ from tradingdev.app.paired_comparison_service import (
 )
 from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.performance.artifacts import (
+    BenchmarkScope,
     PerformanceScope,
     ScopeObservations,
     build_artifacts,
@@ -72,6 +73,7 @@ def _publish_run(
     settings: dict[str, Any] | None = None,
     scopes: Sequence[str] = ("full",),
     init_cash: float | None = 1000.0,
+    benchmark: BenchmarkScope | None = None,
 ) -> None:
     if equity is None:
         count = len(timestamps) if timestamps is not None else 30
@@ -117,6 +119,7 @@ def _publish_run(
             scopes[0],
             dict.fromkeys(scopes, performance),
             dict.fromkeys(scopes, observations),
+            benchmarks={scopes[0]: benchmark} if benchmark is not None else None,
         )
     )
 
