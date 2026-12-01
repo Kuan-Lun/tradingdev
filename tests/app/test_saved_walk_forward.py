@@ -144,9 +144,7 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
     assert manifest.model_dump(mode="json") == frozen
 
 
-def test_paired_scope_requires_verified_research_for_both_runs(tmp_path: Path) -> None:
-    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
-    comparison = PairedComparisonService(workspace=jobs.workspace, store=jobs.store)
+def _paired_fold_artifacts() -> tuple[ExecutionManifest, PerformanceArtifacts]:
     manifest, artifacts = _artifacts(_EXPLICIT)
     for scope_id, month in (("fold/0/train", 1), ("fold/0/test", 7)):
         start = datetime(2024, month, 1, tzinfo=UTC)
@@ -161,6 +159,13 @@ def test_paired_scope_requires_verified_research_for_both_runs(tmp_path: Path) -
             timestamps=timestamps,
             trades=[],
         )
+    return manifest, artifacts
+
+
+def test_paired_scope_requires_verified_research_for_both_runs(tmp_path: Path) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    comparison = PairedComparisonService(workspace=jobs.workspace, store=jobs.store)
+    manifest, artifacts = _paired_fold_artifacts()
     for run_id in ("verified-a", "verified-b", "legacy"):
         _save_fold_run(
             jobs, run_id, manifest, artifacts, with_evidence=run_id != "legacy"

@@ -136,7 +136,7 @@ _NEXT = {
         "gap-aware resampler is not part of this first version."
     ),
     "scope_has_no_observations": (
-        "Use find_runs to select an original walk-forward fold such as fold/0/test."
+        "Use get_run to select a fold from run.available_scopes, e.g. fold/0/test."
     ),
     "source_qualification_unknown": (
         "Use saved sources with an explicit producer and evaluation identity."

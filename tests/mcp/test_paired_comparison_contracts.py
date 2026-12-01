@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
@@ -12,10 +13,12 @@ from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from tests.app.test_paired_comparison import _publish_run, _publish_series
+from tests.app.test_saved_walk_forward import _paired_fold_artifacts, _save_fold_run
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.artifact_service import ArtifactService
+from tradingdev.app.job_store import JobStore
 from tradingdev.app.ml_service import MLService
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.app.run_service import RunService
@@ -263,6 +266,36 @@ def test_comparison_tools_reject_coercible_options(
         asyncio.run(_call(instance, tool, selection | option))
 
 
+def test_run_only_host_recovers_from_walk_forward_summary(tmp_path: Path) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    jobs = JobStore(workspace=workspace)
+    manifest, artifacts = _paired_fold_artifacts()
+    run_id = "walk-forward"
+    _save_fold_run(jobs, run_id, manifest, artifacts, with_evidence=False)
+    host = StrictMCPServer("run-only")
+    runs.register(host, RunService(workspace=workspace, store=jobs.store))
+
+    async def check() -> None:
+        tools = {tool.name for tool in await host.list_tools()}
+        assert "find_runs" not in tools
+        selector = {"kind": "run", "run_id": run_id}
+        first = await _call(
+            host, "compare_saved_series", {"a": selector, "b": selector}
+        )
+        assert first["unavailable"]["reason"] == "scope_has_no_observations"
+        assert re.search(r"\bget_run\b", first["unavailable"]["next_step"])
+
+        run = (await _call(host, "get_run", {"run_id": run_id}))["run"]
+        assert run["default_scope"] == "test_summary"
+        scope = next(name for name in run["available_scopes"] if name.endswith("/test"))
+        fold = {**selector, "scope": scope}
+        retried = await _call(host, "compare_saved_series", {"a": fold, "b": fold})
+        assert retried["status"] == "available", retried
+        assert [source["scope"] for source in retried["sources"]] == [scope, scope]
+
+    asyncio.run(check())
+
+
 def test_direct_tool_registration_reads_only_the_injected_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -304,7 +337,9 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
             assert "Parquet" in source["source_hash"]["description"]
             assert "artifact_id" in source["source_hash"]["description"]
             assert "expected_sha256" in source["source_hash"]["description"]
+            assert "run linkage" in source["source_hash"]["description"]
             assert "execution_manifest" in source["cost_basis"]["description"]
+            assert "manifest_hash" in source["cost_basis"]["description"]
             alignment = tool.output_schema["$defs"]["AlignmentRecord"]["properties"]
             assert "unsupported" in alignment["cadence"]["description"]
         run = {"kind": "run", "run_id": "saved-run", "scope": "full"}

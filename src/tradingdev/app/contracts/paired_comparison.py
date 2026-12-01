@@ -85,15 +85,15 @@ class SourceIdentity(ContractModel):
     label: str
     source_hash: str = Field(
         description=(
-            "For zero-cost prices, use the raw artifact_id with get_artifact, pin "
-            "this hash as expected_sha256 on every content page, and read to the end "
-            "to check source and period. If unavailable, ask the workspace operator "
-            "for the matching file. For a signal this hash "
-            "identifies the Parquet bytes; retain artifact_id for the manifest "
-            "(including producer/training declarations) and column for the chosen "
-            "values. A run/product hash covers the selected snapshot, excluding "
-            "the separate research evidence used to qualify test scopes. It is "
-            "not the performance_json digest. 'unavailable' is a placeholder."
+            "Zero-cost: read raw artifact_id to the end with get_artifact, pinning "
+            "expected_sha256 to this hash on every page. Check the saved label and "
+            "dates; verify instrument, origin and run linkage separately. If "
+            "unavailable, ask the operator for the matching file. For signals this "
+            "hash identifies the Parquet bytes; retain artifact_id for the manifest "
+            "(producer/training declarations) and column for the chosen values. "
+            "A run/product hash covers the selected snapshot, excluding separate "
+            "research evidence for test scopes. It is not the performance_json "
+            "digest. 'unavailable' is a placeholder."
         )
     )
     run_id: str | None = Field(
@@ -104,7 +104,7 @@ class SourceIdentity(ContractModel):
         default=None,
         description=(
             "Resolved run/product scope. When using history or analyze_run_statistics, "
-            "omit scope or pass null for the default. find_runs lists folds; "
+            "omit scope or pass null for the default. get_run lists folds; "
             "test_summary has no observation series."
         ),
     )
@@ -127,15 +127,15 @@ class SourceIdentity(ContractModel):
     cost_basis: str | None = Field(
         default=None,
         description=(
-            "Run returns include saved execution costs. get_run_equity reads saved "
-            "returns. Pairing derives an absent whole return series from that "
-            "side's equity and positive starting capital; null entries remain gaps. "
-            "Run and product fees, instruments and spans may differ; volume products "
-            "can qualify. For strategy fee and slippage rates, list_artifacts by "
-            "run_id and artifact_type=execution_manifest. Read config.backtest.fees "
-            "and config.backtest.slippage via get_artifact with the registered hash. "
-            "Product costs are in benchmark_costs; performance_json holds the scope "
-            "results. If the tools are unavailable, ask the workspace operator."
+            "Run returns include execution costs. get_run_equity reads saved returns. "
+            "Pairing derives a missing whole series from that side's equity and "
+            "positive starting capital; null entries stay gaps. Run/product fees, "
+            "instruments and periods may differ; volume products can qualify. "
+            "list_artifacts by run_id and artifact_type=execution_manifest; read "
+            "config.backtest.fees and config.backtest.slippage with get_artifact "
+            "and the registered hash. Without tools or registration, ask the operator "
+            "to verify the original manifest against the run's manifest_hash. Product "
+            "costs: benchmark_costs; scope results: performance_json."
         ),
     )
     producer_source: str | None = Field(
