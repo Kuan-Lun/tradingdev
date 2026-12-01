@@ -130,8 +130,7 @@ When approved research exists, successful runs receive a registered
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
 The run copy can be read without the original draft, confirmation HTML or submitted
-copy. Its registration, run manifest and parent job's manifest and research hashes must
-still verify. When no research is declared, registered or stored, ordinary history
+copy. Its registration and run manifest must verify. The parent job’s SQLite row binds the manifest and research hashes in the child copy. A [parent report](reports.md#composable-offline-reports) also requires the parent manifest file and any declared parent research file. When no research is declared, registered or stored, ordinary history
 can read the run without research evidence, even if the parent job is absent.
 Incomplete or orphaned evidence fails verification. See
 [SubmittedResearchStore.load_run](../src/tradingdev/adapters/storage/submitted_research.py).
@@ -822,9 +821,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. Listing a trial
-checks its registered evidence digest. Reading its partial metrics also decodes the
-observations; invalid saved labels can prevent that read. The response
+with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies the SQLite evidence digests for all completed records before paging. Reading partial metrics also decodes the selected record’s observations. A listed trial with an invalid saved label can return `optimization_evidence_invalid`. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -864,11 +861,8 @@ times are UTC. Before filtering and paging, the history projections parse the ti
 [_parse_time](../src/tradingdev/app/trade_history_service.py), which requires a dashed date
 (`YYYY-MM-DD` alone or followed by a space or `T` and a time). Even after bundle validation,
 an unprojectable label can yield `invalid_history_query` outside the requested page.
-A declared manifest must verify. If the selected scope’s saved parameters cannot be
-resolved against it, history returns `parameters_unavailable`; check the manifest and
-scope parameters, or select another scope.
-All operations that validate [saved bar observations](performance_artifacts.md) first
-require fixed date labels in every scope.
+A declared manifest must verify. Published [observation files](performance_artifacts.md) require fixed date labels in every scope.
+Recorded research is [verified across the run](#research-evidence-records) before selection; a mismatch even in another scope yields `research_evidence_invalid`. After that check, `parameters_unavailable` means the selected scope’s effective parameters could not be resolved. Check the manifest and scope parameters or select a resolvable scope.
 When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
