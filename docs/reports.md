@@ -149,13 +149,13 @@ trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 Generation validates all observation scopes of each selected run or successful comparison
-child, even when its sections are omitted. Restore matching original evidence to regenerate
-after a source failure. To deliver existing HTML independently, use its original artifact
+child, even when its sections are omitted. Regeneration requires valid original evidence; restoring an already invalid original cannot fix it. To deliver existing HTML independently, use its original artifact
 ID and trusted SHA-256. If its ID is unknown, page `list_artifacts` for `research_report_html`
 without a run filter. Inspect candidate metadata with `get_artifact`, then read
 `report:<report_id>:manifest` using [verified text paging](run_artifacts.md#reading-artifact-text).
 Match selection, sections, interpretation/commentary and navigation to the requested version.
-If several versions still qualify, confirm which one to [deliver](run_artifacts.md#reading-artifact-delivery).
+If several qualify, confirm which version is intended. The verified manifest supplies the report ID and
+`html_sha256` to check against the HTML before [delivery](run_artifacts.md#reading-artifact-delivery).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -180,7 +180,7 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Use the corresponding MCP tools for saved order and account detail.
+or compatibility shim. Read saved order and account detail with `get_run_executions` and `get_run_account_history`.
 Existing reports retain their original versions.
 
 Section selection determines the optional presentation without pruning the loaded

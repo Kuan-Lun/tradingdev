@@ -175,11 +175,10 @@ without an offset use UTC. Offsets are converted before publication. Each scope'
 must increase strictly and fit one common resolution, up to nanoseconds.
 [`observation_time_index`, `BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)
 define accepted inputs and the saved UTC spelling, e.g. `2024-02-01T00:00:00+00:00`.
-Registered JSON must already use that spelling, including order, account and benchmark
-times. Even an equivalent `Z` suffix fails validation; reading leaves the file intact.
+In registered JSON, typed bar, order, account and benchmark times must already use that spelling. Even an equivalent `Z` suffix fails validation; reading leaves the file intact.
 Structured history verifies both files across all scopes. If only `observations.json`
-fails, `get_run_metrics` can still read verified `performance.json`. Invalid benchmark
-times or coverage in the latter also block metrics. Raw artifact reads expose file bytes.
+fails, `get_run_metrics` can still read verified `performance.json`. An invalid benchmark timestamp in that file, including a coverage endpoint, also blocks metrics.
+[Artifact text paging](run_artifacts.md#reading-artifact-text) can retrieve the original UTF-8 text independently of schema validation.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -366,5 +365,4 @@ also reports aligned/total bar counts.
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization
 worker does not capture a baseline for them in this version, so they have none.
-Artifacts saved before this field existed load unchanged and simply have no
-`benchmarks` mapping; reads do not recompute them.
+An absent `benchmarks` mapping supplies no baseline; reads do not recompute one.
