@@ -138,16 +138,16 @@ legacy runs and direct callers that never supplied evidence remain explicitly
 recorded approved research. A mismatch in history yields `research_evidence_invalid`.
 The publisher also verifies optimization scopes without recorded approval.
 Representative capture and optimization plateau analysis independently check their
-manifest-bound scopes. Optimization
-binds each training trial to its Cartesian search position, including duplicate-valued
+manifest-bound scopes. Approved ordinary backtests and walk-forward runs require
+recorded bars between the exact outer start and end instants, both inclusive. A
+date-only outer end is midnight at the start of that UTC date. Optimization binds each training trial to its Cartesian search position, including duplicate-valued
 options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Verification requires the complete numbered fold set and summary, nonempty train
 and test timestamps in every fold, ordered disjoint test windows, and training
 observations before their test window. Bounds use UTC, including for offset-free
-labels. Explicit folds exclude midnight following the last fold day. Recorded bars
-must also fall between the manifest’s exact outer start and end instants, both
-inclusive. A date-only outer end is midnight at the start of that date. These checks
+labels. An explicit fold also excludes midnight following its last UTC day. Its
+last nanosecond qualifies only if the outer end includes it. These checks
 establish bounds on recorded bars, without establishing data coverage or reconstructing
 automatic split geometry.
 
@@ -850,6 +850,10 @@ The searches and single-run detail queries below use `TradeHistoryService.load_r
 Before selecting a scope it validates the [complete observations file](performance_artifacts.md#performance-scopes-and-provenance),
 including unselected scopes, then checks any [recorded approved research](#research-evidence-records).
 A failed single-run query returns the error. A search can still return other runs.
+Trade, equity, execution and account projections parse extended `YYYY-MM-DD` dates
+with [`_parse_time`](../src/tradingdev/app/trade_history_service.py). A basic ISO
+label such as `20240101` passes file validation but yields `invalid_history_query`
+when projected, even without a time filter.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from

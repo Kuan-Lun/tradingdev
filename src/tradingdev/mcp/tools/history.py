@@ -244,8 +244,10 @@ def register(
         standard report plus selected ML evidence (ML alone defaults to ['ml']),
         select detail order, or use [] to omit optional sections.
         overview is first when selected. Result switching requires a detail section.
-        Every report embeds all loaded scopes/config/trades/equity even with []; section
-        selection does not redact data. Supply analysis with summary, evidence-based
+        Even [] embeds all loaded scopes/config/trades/equity. Sections do not redact
+        data. An invalid saved bar label in any scope of a selected run blocks the
+        report. Use get_run_metrics for published values or open a verified existing
+        report. Supply analysis with summary, evidence-based
         observations, hypotheses_and_limits, next_steps and exact backtest run/scope
         references. ML-only: empty references; name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims

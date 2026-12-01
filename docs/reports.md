@@ -315,8 +315,10 @@ ledger; a reversal can close one paired trade and open another in a single fill.
 
 For runs, `generate_report` and `get_run_diagnostics` validate the
 [complete observation file](performance_artifacts.md#performance-scopes-and-provenance).
-An invalid saved timestamp in any scope yields `performance_artifact_invalid`,
-even with a matching file hash or omitted report section. Scalar observations and aggregate fold statistics remain distinct. Missing or corrupt
+A malformed or out-of-order saved label yields `performance_artifact_invalid`
+even with a matching hash or omitted section. A structurally valid file outside
+its [approved scope](run_artifacts.md#research-evidence-records) yields
+`research_evidence_invalid`. Scalar observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
 records and local CSV export; SVG equity and drawdown charts

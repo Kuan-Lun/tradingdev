@@ -13,7 +13,8 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
-  run、manifest、scope 的關聯；從備份還原時，請先完成檔案與資料庫的還原再查詢。
+  run、manifest、scope 的關聯。任一範圍的保存時間標籤失驗，會在選取 scope 前回報 `performance_artifact_invalid`。
+  請核對[完整觀察檔契約](performance_artifacts.md#performance-scopes-and-provenance)，從備份還原時先完成資料檔與資料庫還原。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
 - signal 模式需要正且有限的本金。具備本金與年化設定時，`return_std_ddof` 須為整數 1，

@@ -173,14 +173,16 @@ initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trad
 records. `scope_from_backtest` converts parseable source dates to UTC ISO timestamps.
 In the saved file, every label must specify a fixed ISO date or timestamp. Offset-free
 labels mean UTC, and instants must increase strictly within each scope. Publication
-and full observation reads validate all saved scopes, with or without approved research.
+and structured reads through `PerformanceStore.load_observations`
+validate the labels of every saved scope, with or without approved research.
 A relative label such as `today` in any scope yields `performance_artifact_invalid`
-on historical observation reads. Stored performance metrics and previously published
-report files can be read independently. Volume returns and missing timestamps remain
+on historical observation reads. Published run metrics read the performance bundle
+independently. [Partial optimization metrics](run_artifacts.md#optimization-trial-results)
+also decode the selected trial. Volume returns and missing timestamps remain
 `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
-arrays. Open marks are separate from executed exits. Raw observations are readable
-through artifact lookup without Python pickle.
+arrays. Open marks are separate from executed exits. [Raw artifact text](run_artifacts.md#reading-artifact-text)
+returns the registered content without interpreting its timestamps.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,
@@ -287,8 +289,9 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-An older bundle provides selection evidence only when its full scopes and original
-observations verify against the saved manifest. Read-time verification leaves the
+`PublishedSelectionEvidence` verifies an embedded summary from the performance
+bundle. Reconstructing selection for an older bundle also requires its full scopes
+and observations to verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 
