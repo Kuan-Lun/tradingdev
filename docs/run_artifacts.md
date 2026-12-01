@@ -930,7 +930,8 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its original source disappears or changes, and
+Reads retain the snapshot when its original source disappears, changes or fails
+[current observation-file validation](performance_artifacts.md#performance-scopes-and-provenance), and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on

@@ -22,7 +22,10 @@ from tradingdev.domain.performance.artifacts import build_artifacts
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tradingdev.domain.performance.artifacts import PerformanceArtifacts
+    from tradingdev.domain.performance.artifacts import (
+        ObservationsBundle,
+        PerformanceArtifacts,
+    )
 
 
 def _save_fold_run(
@@ -169,4 +172,25 @@ def test_unselected_relative_time_invalidates_registered_observations(
     with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
         history.load_scope("old", "fold/0/test")
     assert exc.value.code == "performance_artifact_invalid"
+    assert "get_run_metrics" in str(exc.value)
     assert sha256_file(path) == digest
+
+
+def test_changed_performance_file_preserves_its_own_history_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    manifest, artifacts = _artifacts(_EXPLICIT)
+    _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=False)
+    read_observations = PerformanceStore.load_observations
+
+    def change_performance(store: PerformanceStore, run_id: str) -> ObservationsBundle:
+        (jobs.workspace.runs / run_id / "performance.json").write_bytes(b"{}")
+        return read_observations(store, run_id)
+
+    monkeypatch.setattr(PerformanceStore, "load_observations", change_performance)
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    with pytest.raises(HistoryReadError, match="valid performance artifact") as exc:
+        history.load_scope("old", "fold/0/test")
+    assert exc.value.code == "performance_artifact_invalid"
+    assert "get_run_metrics" not in str(exc.value)

@@ -158,7 +158,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         rankable counts finite objectives. The leader is among observed trials.
         Out-of-range objectives are null with reason metric_outside_numeric_range.
         Follow trials.next_offset. Read values with get_run_metrics(job ID, explicit
-        scope). search_complete requires every trial to be observed.
+        scope). A listed completed trial can fail detailed observation validation.
+        search_complete requires every trial to be observed.
         Use get_job_status for lifecycle.
         """
         try:
@@ -237,8 +238,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Returns a summary, breakeven and available Sharpe inference using frozen
-        settings. Set save_artifact to publish an immutable Markdown analysis.
+        All saved observation scopes must verify before selection. Query failures give
+        recovery guidance. Returns summary, breakeven and available Sharpe inference
+        using frozen settings. Set save_artifact to publish an immutable Markdown
+        analysis.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

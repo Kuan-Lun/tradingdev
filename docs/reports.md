@@ -27,6 +27,9 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
+Each successful child’s saved bar labels must match the shared market snapshot’s
+ordered ISO strings. An equivalent UTC spelling can pass an individual history
+read and still yield `comparison_report_invalid` for the fixed comparison.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -316,7 +319,7 @@ ledger; a reversal can close one paired trade and open another in a single fill.
 For runs, `generate_report` and `get_run_diagnostics` validate the
 [complete observation file](performance_artifacts.md#performance-scopes-and-provenance).
 A malformed or out-of-order saved label yields `performance_artifact_invalid`
-even with a matching hash or omitted section. A structurally valid file outside
+even with a matching hash or omitted section. For a run with recorded approved research, a structurally valid file outside
 its [approved scope](run_artifacts.md#research-evidence-records) yields
 `research_evidence_invalid`. Scalar observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than

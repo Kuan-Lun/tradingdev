@@ -19,7 +19,9 @@ metric definitions. The derived artifact freezes that chosen definition.
 [`plateau_sources`](../src/tradingdev/app/plateau_sources.py) owns source adapters:
 
 - Optimization loads one integrity-checked `TradeHistoryService.load_run`
-  snapshot and verifies its manifest, complete trial grid, scope conditions and
+  snapshot. The [whole observation file](performance_artifacts.md#performance-scopes-and-provenance)
+  must verify even for held-out scopes that supply no grid cells. It verifies
+  the manifest, complete trial grid, scope conditions and
   selected training scope and observations using `verify_research_scopes`. Only
   `trial/<index>/train` contributes cells. The selected test and fold summaries
   never become grid points. Axes must exactly cover the declared saved search;

@@ -560,11 +560,11 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The complete UTC days must fit inside the requested research period; preparation
-rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
-[Saved scope verification](run_artifacts.md#research-evidence-records) also enforces that
-exact outer end, so a bar one nanosecond later falls outside it.
+Preparation checks that the research period contains those UTC days through the
+final microsecond of the test end day. A date-only research end means midnight.
+The fold ends at the following midnight exclusively. For [approved saved runs](run_artifacts.md#research-evidence-records),
+the exact research end is also inclusive: an end of `23:59:59.999999` passes
+preparation but excludes a bar one nanosecond later.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

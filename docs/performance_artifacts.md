@@ -182,7 +182,8 @@ also decode the selected trial. Volume returns and missing timestamps remain
 `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. [Raw artifact text](run_artifacts.md#reading-artifact-text)
-returns the registered content without interpreting its timestamps.
+reads the file at its registered path without interpreting timestamps. Pass the
+registered SHA-256 as `expected_sha256` starting with the first page to verify its bytes.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,

@@ -13,6 +13,7 @@ import pandas as pd
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.performance import (
+    InvalidObservationsError,
     PerformanceArtifactError,
     PerformanceStore,
 )
@@ -113,6 +114,13 @@ class TradeHistoryService:
         try:
             performance = self._performance.load(run_id)
             observations = self._performance.load_observations(run_id)
+        except InvalidObservationsError as exc:
+            raise HistoryReadError(
+                exc.code,
+                f"{exc}. Saved observations must verify for all scopes. "
+                "Select another run for observations, or use get_run_metrics "
+                "to read independently saved performance values.",
+            ) from exc
         except PerformanceArtifactError as exc:
             raise HistoryReadError(exc.code, str(exc)) from exc
         manifest = None
