@@ -50,14 +50,14 @@ MCP 工具 `analyze_run_statistics` 的說明列出來源限制，`outputSchema`
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若於重建母體時才遇到無法讀取的訓練 trial，DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。須有績效檔內嵌的選擇紀錄，才能依原始嘗試數與各 trial 的觀察值重建 Sharpe 母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若於重建母體時才遇到無法讀取的訓練 trial，DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
+選定範圍及 DSR 使用的每個 trial 都會核對。若已核驗的 UTC 時刻無法用奈秒索引表示，依賴該索引的摘要或推論可能不可用；損益兩平仍可按有效端點計算經過時間。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-MCP 的 `structuredContent.result` 與 CLI 的頂層 JSON 都以 `success` 表示整項查詢是否成功。CLI 成功以 0 結束，失敗以 1 結束。成功回覆中的個別區塊仍可能有 `unavailable`。失敗回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
+服務回覆以 `success` 表示整項查詢結果。CLI 印出該 JSON，成功時退出碼為 0，查詢失敗為 1。CLI 用法錯誤會先印出 usage 並以 2 結束；MCP 請求格式錯誤則由協定回報。成功查詢中的個別區塊仍可能有 `unavailable`。服務的失敗回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
 個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
@@ -72,7 +72,7 @@ MCP 的 `structuredContent.result` 與 CLI 的頂層 JSON 都以 `success` 表�
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
-artifact 工具查到。只需查詢時可關閉儲存選項。排除錯誤後以相同 run、scope 與設定再次保存，服務會核對完整 SHA-256 後重用檔案。
+artifact 工具查到。只需查詢時可關閉儲存選項。排除錯誤後可再次保存；僅在產生的內容完全相同時才會重用原檔。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)

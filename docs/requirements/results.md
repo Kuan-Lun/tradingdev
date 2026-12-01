@@ -21,7 +21,7 @@
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
 - **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選。選用紀錄缺少時，章節明示缺項。所選回測（含固定比較的成功子回測）任一範圍的必要觀察值失驗，即使未選顯示明細的章節也不得出版。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
-- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
+- **驗證**：[未選範圍失驗](../../tests/app/test_saved_walk_forward.py)涵蓋省略章節的單一回測，[固定比較證據](../../tests/app/test_comparison_report.py)涵蓋成功子回測；[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
 
 ## FR-RES-004 研究解讀與最終交付
 
@@ -63,7 +63,7 @@
 - **需求**：使用者可從已保存且完整性已核驗的單一 run/scope 取得描述摘要、可用的推論及其限制；MCP 與 CLI 都可取得這份分析，並可交付衍生且不可變的可讀分析檔。
 - **驗收**：分析預設或指定 scope 的原始觀察值與凍結設定，保留原始報告與指標，無須重跑或下載行情。缺期保留為缺期，volume 不計算報酬型 Sharpe，DSR 須有選定訓練範圍的完整試驗母體。整份觀察檔失驗時查詢失敗。通過來源核驗後，若重建母體時無法讀取其他訓練 trial，僅 DSR 不可用，並指出該 trial 與原因。查詢本身若失敗，須識別所請求的 run 與範圍並提供復原步驟。成功分析識別已核驗的來源，可計算的數值須有限，個別指標不可用時保留缺值、原因與下一步。同一來源與設定在相同演算法及執行環境（含套件版本）可重現。衍生檔記錄版本、設定、結果、限制與來源。
 - **契約**：[統計分析契約](../statistics_analysis.md)。
-- **驗證**：[統計分析 service](../../tests/app/test_statistics_analysis.py)、[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[CLI 入口](../../tests/adapters/test_statistics_cli.py) 核對共用入口、不可用語意與衍生檔。
+- **驗證**：[未選範圍失驗](../../tests/app/test_saved_walk_forward.py)、[統計分析 service](../../tests/app/test_statistics_analysis.py)、[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[CLI 入口](../../tests/adapters/test_statistics_cli.py) 核對共用入口、不可用語意與衍生檔。
 
 ## FR-RES-010 保存集合的參數平臺分析
 

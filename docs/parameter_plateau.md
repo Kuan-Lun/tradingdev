@@ -20,9 +20,10 @@ metric definitions. The derived artifact freezes that chosen definition.
 
 - Optimization loads one integrity-checked `TradeHistoryService.load_run`
   snapshot. The [whole observation file](performance_artifacts.md#performance-scopes-and-provenance)
-  must verify even for held-out scopes that supply no grid cells. It verifies
-  the manifest, complete trial grid, scope conditions and
-  selected training scope and observations using `verify_research_scopes`. Only
+  must verify. `verify_research_scopes` checks the manifest, complete grid, selected
+  training scope and recorded UTC bounds of every training trial and the held-out test.
+  An invalid source blocks new analysis; an already-published result remains available
+  through `get_parameter_plateau`. Only
   `trial/<index>/train` contributes cells. The selected test and fold summaries
   never become grid points. Axes must exactly cover the declared saved search;
   missing or additional levels are rejected. A partial, unpublished or historical

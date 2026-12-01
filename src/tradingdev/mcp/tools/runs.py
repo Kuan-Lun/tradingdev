@@ -183,8 +183,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> SelectionEvidencePage | ErrorResponse:
         """Page the saved training trials behind a ranked optimization run.
 
-        Use selection_evidence.reference and follow trials.next_offset. Both sources
-        verify performance against the manifest; reconstruction also needs observations.
+        Use run_id/performance_sha256 from selection_evidence.reference; follow
+        trials.next_offset. Embedded records need verified performance and manifest;
+        reconstructing missing records also needs verified observations.
         Returns parameters, objective, Sharpe, settings and null reasons. Trial
         independence is unknown; training scores cannot establish test DSR.
         """
@@ -210,9 +211,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Published metrics read performance independently; omit scope for its default.
-        Partial jobs verify the ledger and selected scope from get_optimization_trials.
-        Unknown IDs/scopes return choices. Fold summaries describe distributions.
+        Omit scope for a published run's default; its metrics read performance
+        independently. Before publication, pass the job ID as run_id and an explicit
+        scope from get_optimization_trials. The selected trial's observations must
+        verify. Fold summaries describe distributions over folds.
         Use display_metrics as formatted. For published rolling traces, use
         artifact_id and json_pointer with get_artifact for details.
         """
@@ -238,10 +240,9 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        All saved observation scopes must verify before selection. Query failures give
-        recovery guidance. Returns summary, breakeven and available Sharpe inference
-        using frozen settings. Set save_artifact to publish an immutable Markdown
-        analysis.
+        All scopes must verify. Structured failures give unavailable.next_step.
+        Summary, breakeven and Sharpe inference use frozen settings. save_artifact
+        publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

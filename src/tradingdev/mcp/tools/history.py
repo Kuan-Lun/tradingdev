@@ -64,9 +64,9 @@ def register(
     ) -> FindRunsResponse | HistoryQueryError:
         """Find saved run/scopes by historical effective parameter subsets.
 
-        Each trial is a match. Check complete and issues for unreadable runs.
-        Select run_id and scope: equal parameters can have different dates, costs,
-        revisions and datasets. limit is 1..500. No strategy is rerun.
+        One row per matching published scalar scope. Unreadable runs appear in issues
+        with complete=false. For unpublished optimizations use get_optimization_trials.
+        Select run_id/scope: equal parameters can differ in dates, costs or data.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -245,8 +245,9 @@ def register(
         overview is first when selected. Result switching requires a detail section.
         Even [] embeds all loaded scopes/config/trades/equity. Sections do not redact
         data. An invalid saved bar label in any scope of a selected run blocks the
-        report. Use get_run_metrics for published values or open a verified existing
-        report. Supply analysis with summary, evidence-based
+        report. Fixed-comparison child labels must also match the shared snapshot
+        exactly. Read published values via get_run_metrics or open a verified report.
+        Supply analysis with summary, evidence-based
         observations, hypotheses_and_limits, next_steps and exact backtest run/scope
         references. ML-only: empty references; name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims

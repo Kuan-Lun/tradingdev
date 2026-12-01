@@ -140,7 +140,8 @@ The publisher also verifies optimization scopes without recorded approval.
 Representative capture and optimization plateau analysis independently check their
 manifest-bound scopes. Approved ordinary backtests and walk-forward runs require
 recorded bars between the exact outer start and end instants, both inclusive. A
-date-only outer end is midnight at the start of that UTC date. Optimization binds each training trial to its Cartesian search position, including duplicate-valued
+date-only outer end is midnight at the start of that UTC date. [Optimization trials](#optimization-trial-results)
+use their own train/test windows. Each training trial binds to its Cartesian search position, including duplicate-valued
 options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Verification requires the complete numbered fold set and summary, nonempty train
@@ -782,6 +783,8 @@ complete observations or an attributable candidate failure in the workspace SQLi
 ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
+Each trial’s recorded bars must fall within its split’s UTC dates, from the first
+midnight inclusive to the midnight after the end day exclusive, including the held-out test.
 
 With a valid ledger, `list_jobs` derives completed and total counts from it.
 `get_job_status` exposes the full `optimization` projection defined by
@@ -1040,8 +1043,9 @@ Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
 The reference also identifies the saved manifest. An embedded `trial_ledger`
 summary uses performance verified against the manifest. Reconstructing a
-`verified_historical_bundle` also needs the saved observations. Failure leaves
-otherwise readable ranking metrics available and direct evidence lookup fails.
+`verified_historical_bundle` also needs the saved observations. A malformed observation in that file leaves
+otherwise readable direct run/scope rankings available; direct evidence lookup then
+returns `selection_evidence_invalid`. Saved representatives with an invalid source are skipped.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid
