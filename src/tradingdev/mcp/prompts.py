@@ -104,13 +104,13 @@ Strategy development workflow
    - Inspect each successful comparison child. Retain failed, cancelled or unexecuted
      candidates and their reasons. Never infer zero returns.
    - Saved pairs: compare_saved_series or compare_signal_series. save_artifact=true
-     only for requested paired files (else false). Verify each published hash using
-     all local bytes or get_artifact (also for copies). Find IDs via list_artifacts.
+     only for requested files. Verify each published hash via all local bytes or
+     get_artifact (also for copies). Find IDs via list_artifacts.
      In the final reply link each verified file the reader can open; name failed files
-     and steps (lookup/verify/save/share). Steps 8–9 need separate requests.
+     and steps (lookup/verify/save/share). Pair alone: stop. Notes by separate request.
 
 8. Deliver the result report.
-   - Except for saved pairs, performance/risk interpretation includes offline HTML
+   - Deliver offline HTML for performance/risk interpretation, even alongside a pair,
      unless the user asks for metrics/summary only or no report.
      Read get_report_sections. After inspection, call generate_report; omit sections
      for the standard report unless the user selects them.

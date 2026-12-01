@@ -13,10 +13,12 @@ import pytest
 
 from tests.app.test_paired_comparison import _publish_run, _publish_series, _timestamps
 from tests.e2e.conversation import links_to_file, visible_text
+from tests.e2e.report_delivery import verify_report_delivery
 from tests.e2e.test_llm_comparison import _run
 from tests.integration.mcp_harness import temporary_mcp_workspace
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.domain.presentation.reports import REPORT_RECIPES
 
 if TYPE_CHECKING:
     from tests.e2e.conversation import ModelTurn
@@ -34,8 +36,10 @@ REQUEST = (
 
 
 @pytest.mark.live_llm
+@pytest.mark.parametrize("interpret_run", [False, True], ids=["pair-only", "with-risk"])
 def test_natural_request_uses_saved_paired_comparison(
     pytestconfig: pytest.Config,
+    interpret_run: bool,
 ) -> None:
     with temporary_mcp_workspace() as harness:
         workspace = WorkspacePaths(harness.workspace)
@@ -49,10 +53,18 @@ def test_natural_request_uses_saved_paired_comparison(
             print(turn.text, flush=True)
             turns.append(turn)
 
-        readonly = asyncio.run(_run(harness, pytestconfig, receive, calls, REQUEST))
+        request = REQUEST
+        allowed_writes = {"compare_saved_series"}
+        if interpret_run:
+            request += (
+                "另外我也想了解 run-a 本身的績效與風險。"
+                "請解讀其損益與回撤，並說明保存資料的限制。"
+            )
+            allowed_writes.add("generate_report")
+        readonly = asyncio.run(_run(harness, pytestconfig, receive, calls, request))
         assert len(turns) == 1
         assert all(
-            call.name in readonly | {"compare_saved_series"} and call.name != "predict"
+            call.name in readonly | allowed_writes and call.name != "predict"
             for call in calls
         ), calls
         results = [
@@ -105,6 +117,15 @@ def test_natural_request_uses_saved_paired_comparison(
             assert path.is_relative_to(workspace.root)
             assert hashlib.sha256(path.read_bytes()).hexdigest() == reference["sha256"]
             assert links_to_file(response, path), response
+        if interpret_run:
+            verify_report_delivery(
+                workspace,
+                turns[0],
+                "run-a",
+                expected_sections=list(REPORT_RECIPES["standard"]),
+                expected_commentary=None,
+                required_analysis_refs={("run-a", "full")},
+            )
     assert not harness.root.exists()
 
 
