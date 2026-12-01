@@ -19,8 +19,8 @@ from tradingdev.adapters.storage.performance import (
 )
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.execution import ManifestError
-from tradingdev.domain.performance.observation_dates import observation_time_index
 from tradingdev.domain.research_scope import (
     effective_scope_parameters,
     scope_parameter_sources,

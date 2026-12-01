@@ -170,12 +170,12 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, bar timestamps and normalized trades.
-The [writer](../src/tradingdev/domain/performance/artifacts.py) rejects numeric and boolean array dtypes and converts supported dates to UTC ISO strings.
-[`observation_time_index`](../src/tradingdev/domain/performance/observation_dates.py) parses the stored labels.
-Saved labels can use any accepted fixed ISO date or timestamp, including `20240101` and
-offset-bearing times. Offset-free labels mean UTC. Each scope’s instants must increase
-strictly. A saved execution or account timestamp must exactly match its bar’s label.
-Publication and observation reads validate the entire bundle and preserve label spelling.
+Bar times are stored as UTC timestamps such as `2024-02-01T00:00:00.000000001+00:00`.
+The [input parser](../src/tradingdev/domain/data/observation_dates.py) requires a full calendar day.
+A date alone means midnight UTC; a timestamp without an offset also uses UTC. Offsets are converted
+before publication, with precision up to nanoseconds. A year or month alone cannot identify a bar.
+Each scope’s times must increase strictly and fit one datetime resolution without loss. Orders,
+account records and benchmark coverage use the same UTC format. Publication and reads validate the complete bundle.
 An invalid label such as `today` in an unselected scope also blocks structured history
 with `performance_artifact_invalid`. Independently verified published metrics remain readable.
 Volume returns and missing timestamps remain `null`. Available equity,

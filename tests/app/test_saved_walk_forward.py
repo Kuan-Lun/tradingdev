@@ -147,9 +147,12 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
     assert manifest.model_dump(mode="json") == frozen
 
 
-@pytest.mark.parametrize(("approved", "relative"), [(True, "today"), (False, "now")])
-def test_unselected_relative_time_invalidates_registered_observations(
-    tmp_path: Path, approved: bool, relative: str
+@pytest.mark.parametrize(
+    ("approved", "invalid"),
+    [(True, "today"), (False, "2024-02"), (False, "2024-02-01T00:00:00Z")],
+)
+def test_unselected_invalid_bar_time_blocks_structured_reads(
+    tmp_path: Path, approved: bool, invalid: str
 ) -> None:
     jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
     manifest, artifacts = _artifacts(_EXPLICIT)
@@ -160,7 +163,7 @@ def test_unselected_relative_time_invalidates_registered_observations(
     # Simulate registered historical bytes from before fixed dates were required.
     path = jobs.workspace.runs / "old" / "observations.json"
     saved = json.loads(path.read_bytes())
-    saved["scopes"]["fold/0/train"]["timestamps"][-1] = relative
+    saved["scopes"]["fold/0/train"]["timestamps"][-1] = invalid
     path.write_text(json.dumps(saved), encoding="utf-8")
     digest = sha256_file(path)
     with jobs.store.connection() as connection:
@@ -170,7 +173,7 @@ def test_unselected_relative_time_invalidates_registered_observations(
         )
         assert updated.rowcount == 1
 
-    with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
+    with pytest.raises(HistoryReadError, match="fixed ISO date|canonical UTC") as exc:
         history.load_scope("old", "fold/0/test")
     assert exc.value.code == "performance_artifact_invalid"
     assert "get_run_metrics" in str(exc.value)

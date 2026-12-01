@@ -28,6 +28,7 @@ from tradingdev.domain.backtest.schemas import BacktestConfig
 from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
 from tradingdev.domain.data.crawlers.registry import create_crawler, describe_sources
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.data.processor import DataProcessor
 from tradingdev.domain.data.requirements import (
     DataRequirement,
@@ -239,7 +240,7 @@ class DataService:
             start=request.start_date,
             end=request.end_date,
         ).copy()
-        raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+        raw["timestamp"] = observation_time_index(raw["timestamp"])
         frame = DataProcessor().process(raw)
         return frame.loc[
             frame["timestamp"].between(request.start_date, request.end_date)

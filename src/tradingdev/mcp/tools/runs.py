@@ -238,7 +238,7 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         """Analyze a saved default or specified scope: summary, breakeven and Sharpe.
         All observations must verify. If a scope error lists available_scopes, choose
         a scalar. DSR needs the selected training scope, embedded selection and usable
-        trials. Equivalent UTC spellings compute alike; raw labels affect source_hash.
+        trials. Statistics use the verified UTC bar times.
         See unavailable.next_step on failure. save_artifact saves immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

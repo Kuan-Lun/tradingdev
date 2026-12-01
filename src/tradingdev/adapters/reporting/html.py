@@ -34,7 +34,7 @@ from tradingdev.adapters.reporting.research import (
     render_research_documents,
 )
 from tradingdev.adapters.reporting.tables import render_table
-from tradingdev.domain.performance.observation_dates import observation_time_index
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.presentation.reports import (
     REPORT_SECTIONS,
     SCOPED_REPORT_SECTIONS,

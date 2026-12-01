@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from tradingdev.adapters.presentation.html import escape, json_text
-from tradingdev.domain.performance.observation_dates import observation_time_index
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.performance.sampling import daily_observation_unavailable_reason
 
 if TYPE_CHECKING:

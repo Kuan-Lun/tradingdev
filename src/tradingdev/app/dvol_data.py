@@ -8,14 +8,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pandas as pd
-
 from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import observation_time_index
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    import pandas as pd
 
     from tradingdev.domain.data.crawlers.base import BaseCrawler
     from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
@@ -82,7 +83,7 @@ class DVOLData:
                     start=request.start_date,
                     end=request.end_date,
                 ).copy()
-                raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+                raw["timestamp"] = observation_time_index(raw["timestamp"])
                 frame = raw.loc[
                     raw["timestamp"].between(request.start_date, request.end_date)
                 ].reset_index(drop=True)

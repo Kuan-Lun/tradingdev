@@ -320,7 +320,7 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
-The embedded evidence preserves saved labels; displayed tables normalize times to UTC. Scalar
+The embedded evidence and displayed tables use the same saved UTC instants. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

@@ -1001,7 +1001,11 @@ def test_table_exports_preserve_nanosecond_times_after_utc_conversion(
     assert row["start"] == "2024-01-01T00:00:00.123456789+00:00"
     assert row["end"] == "2024-01-01T00:00:00.123456791+00:00"
     scope = payload["runs"][0]["scopes"][0]
-    assert scope["observations"]["timestamps"] == list(timestamps)
+    assert scope["observations"]["timestamps"] == [
+        row["start"],
+        "2024-01-01T00:00:00.123456790+00:00",
+        row["end"],
+    ]
     trade = scope["tables"]["trades"]["rows"][0]
     assert trade["entry_time"] == row["start"] and trade["mark_time"] == row["end"]
     csv_trade = _csv_rows(path.read_text(), "trades-0-0")[0]
@@ -1555,7 +1559,7 @@ def test_overview_distinguishes_disjoint_submicrosecond_observations(
     assert "的觀測日期重疊" not in Path(result["path"]).read_text()
 
 
-def test_utc_labels_convert_offsets_without_changing_original_timestamps(
+def test_report_uses_the_same_utc_instants_for_plot_table_and_embedded_evidence(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
 ) -> None:
     _, _, service = context
@@ -1572,9 +1576,9 @@ def test_utc_labels_convert_offsets_without_changing_original_timestamps(
     assert ">2024-01-03 00:00 UTC</text>" in text
     assert ">2024-01-03T08:00:00</text>" not in text
     assert "<td>2024-01-01T00:00:00+00:00</td>" in text
-    assert _payload(path)["runs"][0]["scopes"][0]["observations"]["timestamps"] == list(
-        stamps
-    )
+    assert _payload(path)["runs"][0]["scopes"][0]["observations"]["timestamps"] == [
+        f"2024-01-{day:02}T00:00:00+00:00" for day in (1, 2, 3)
+    ]
 
 
 @pytest.mark.parametrize("scope_count", [1, 35])
@@ -1722,6 +1726,18 @@ def _benchmark(**changes: Any) -> BenchmarkScope:
             **changes,
         }
     )
+
+
+def test_benchmark_coverage_uses_the_same_stored_time_format_as_bars() -> None:
+    baseline = _benchmark()
+    assert baseline.coverage and baseline.timestamps
+    assert (
+        baseline.coverage.start == baseline.timestamps[0] == "2024-01-01T00:00:00+00:00"
+    )
+    data = baseline.model_dump()
+    data["coverage"]["end"] = "2024-01"
+    with pytest.raises(ValueError, match="fixed ISO date"):
+        BenchmarkScope.model_validate_json(json.dumps(data))
 
 
 @pytest.mark.parametrize("asset_class", ["crypto", "tw_equity"])

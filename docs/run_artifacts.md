@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Scope bounds use UTC, including for offset-free labels. An explicit fold includes
+Scope bounds use UTC. An explicit fold includes
 its start midnight and excludes midnight after its end day. For approved backtest and walk-forward runs, recorded bars must also
 fit the inclusive outer research bounds. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
@@ -854,7 +854,7 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity filters refer to bar time. Rows return UTC timestamps even for compact saved labels.
+time; equity filters refer to bar time. Rows return the saved UTC timestamps.
 Supply filter dates as `YYYY-MM-DD`. A date-only end excludes the following UTC midnight;
 an explicit timestamp end includes the specified instant. Naive
 times are UTC. When the scope has a timestamp array, individual trades with an

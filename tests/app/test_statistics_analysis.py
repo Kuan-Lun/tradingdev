@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from pathlib import Path
 from typing import Any
@@ -441,6 +442,7 @@ def test_equivalent_saved_utc_labels_give_the_same_statistics(
     _publish(workspace, store, run_id="mixed", timestamps=mixed, optimization=True)
     observations = workspace.runs / "mixed" / "observations.json"
     original = observations.read_bytes()
+    assert json.loads(original)["scopes"][scope]["timestamps"] == timestamps
     baseline = StatisticsAnalysisResponse.model_validate(service.analyze("utc", scope))
     result = StatisticsAnalysisResponse.model_validate(service.analyze("mixed", scope))
 

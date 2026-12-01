@@ -12,6 +12,7 @@ from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.domain.data.cache import DataIdentity
 from tradingdev.domain.data.crawlers.registry import create_crawler
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.data.processor import DataProcessor
 
 if TYPE_CHECKING:
@@ -71,7 +72,7 @@ class DataManager:
                         end=end,
                     )
                     raw = raw.copy()
-                    raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+                    raw["timestamp"] = observation_time_index(raw["timestamp"])
                     frame = DataProcessor().process(raw)
                     frame = frame.loc[
                         frame["timestamp"].between(start, end)
