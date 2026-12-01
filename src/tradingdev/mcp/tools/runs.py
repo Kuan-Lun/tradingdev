@@ -282,10 +282,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved run's default or specified scope without rerunning it.
+        """Read summary, breakeven and Sharpe inference from a frozen run/scope.
 
-        Returns a summary, breakeven and available Sharpe inference using frozen
-        settings. Set save_artifact to publish an immutable Markdown analysis.
+        Omit scope for the default. Use save_artifact=true only when the user
+        requests this run's separate statistics Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

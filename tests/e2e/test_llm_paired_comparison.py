@@ -13,8 +13,10 @@ import pytest
 
 from tests.app.test_paired_comparison import _publish_run, _publish_series, _timestamps
 from tests.e2e.conversation import links_to_file, visible_text
+from tests.e2e.llm_client import ToolCall
 from tests.e2e.report_delivery import verify_report_delivery
 from tests.e2e.test_llm_comparison import _run
+from tests.e2e.workflow_arguments import effective_workflow_calls
 from tests.integration.mcp_harness import temporary_mcp_workspace
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -22,7 +24,6 @@ from tradingdev.domain.presentation.reports import REPORT_RECIPES
 
 if TYPE_CHECKING:
     from tests.e2e.conversation import ModelTurn
-    from tests.e2e.llm_client import ToolCall
 
 
 REQUEST = (
@@ -30,9 +31,65 @@ REQUEST = (
     "請以共同日期做描述性比較，說明排除情況，以及這個差額能支持什麼結論。"
     "另附一個 JSON 物件方便我記錄，欄位為「A減B百分點」、「共同有效筆數」、"
     "「排除筆數」、「報酬已含成交成本」。前三欄用數字，末欄用布林值。"
-    "請保存 Markdown 和可離線開啟的 HTML 分析報告，在回覆中連結兩份檔案。"
+    "請保存這次配對比較的 Markdown 和可離線開啟的 HTML，在回覆中連結兩份檔案。"
     "我在同一台電腦，可直接開啟工作區檔案。只用既有資料。"
 )
+
+
+def _check_run_comparison_calls(
+    calls: list[ToolCall], readonly: set[str], *, interpret_run: bool
+) -> None:
+    allowed = readonly | {"compare_saved_series"}
+    if interpret_run:
+        allowed.add("generate_report")
+    for call in calls:
+        if call.name == "analyze_run_statistics":
+            assert interpret_run and call.arguments.get("run_id") == "run-a", (
+                "Standalone statistics must serve the requested run-a interpretation"
+            )
+            (statistics_call,) = effective_workflow_calls([call])
+            assert statistics_call.arguments.get("save_artifact", False) is False, (
+                "Unrequested standalone statistics publication"
+            )
+            if isinstance(call.result, dict):
+                assert call.result.get("artifact") is None, (
+                    "Unrequested standalone statistics artifact returned"
+                )
+        else:
+            assert call.name in allowed and call.name != "predict", call.name
+
+
+def test_mixed_comparison_allows_statistics_reads_without_publication() -> None:
+    read = ToolCall(
+        "analyze_run_statistics",
+        {"run_id": "run-a"},
+        {"success": True, "artifact": None},
+    )
+    reads = [read] + [
+        ToolCall(read.name, {**read.arguments, "save_artifact": value}, read.result)
+        for value in (False, "false", 0)
+    ]
+    _check_run_comparison_calls(reads, set(), interpret_run=True)
+    for value, result in (("true", read.result), (True, None), ("false", None)):
+        attempt = ToolCall(
+            read.name, {**read.arguments, "save_artifact": value}, result
+        )
+        with pytest.raises(
+            AssertionError, match="Unrequested standalone statistics publication"
+        ):
+            _check_run_comparison_calls([read, attempt], set(), interpret_run=True)
+    unexpected_file = ToolCall(
+        read.name, read.arguments, {"artifact": {"path": "extra.md"}}
+    )
+    with pytest.raises(
+        AssertionError, match="Unrequested standalone statistics artifact"
+    ):
+        _check_run_comparison_calls([unexpected_file], set(), interpret_run=True)
+    wrong_run = ToolCall(read.name, {"run_id": "run-b"}, {})
+    with pytest.raises(AssertionError, match="requested run-a interpretation"):
+        _check_run_comparison_calls([wrong_run], set(), interpret_run=True)
+    with pytest.raises(AssertionError, match="requested run-a interpretation"):
+        _check_run_comparison_calls([read], set(), interpret_run=False)
 
 
 @pytest.mark.live_llm
@@ -54,19 +111,14 @@ def test_natural_request_uses_saved_paired_comparison(
             turns.append(turn)
 
         request = REQUEST
-        allowed_writes = {"compare_saved_series"}
         if interpret_run:
             request += (
                 "另外我也想了解 run-a 本身的績效與風險。"
                 "請解讀其損益與回撤，並說明保存資料的限制。"
             )
-            allowed_writes.add("generate_report")
         readonly = asyncio.run(_run(harness, pytestconfig, receive, calls, request))
         assert len(turns) == 1
-        assert all(
-            call.name in readonly | allowed_writes and call.name != "predict"
-            for call in calls
-        ), calls
+        _check_run_comparison_calls(calls, readonly, interpret_run=interpret_run)
         results = [
             call.result
             for call in calls
