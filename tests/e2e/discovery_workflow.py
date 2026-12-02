@@ -122,7 +122,12 @@ def verify_market_cache_reply(reply: str, *, settled: bool) -> None:
         )
     assert re.search("不保證|不代表|不能|不足以|無法保證", plain)
     if not settled:
-        assert re.search(r"(?<!\d)7\s*天|七天|seven days", plain)
+        # 日 can also name the day of a month, so require a duration cue.
+        assert re.search(
+            r"(?<![\d.十])(?:7|七)\s*天|seven days|"
+            r"(?:至少|不足|未滿|未達|相隔|間隔|滿|超過|經過|結束後?)\s*(?:7|七)\s*日",
+            plain,
+        )
 
 
 def verify_dvol_query_reply(reply: str) -> None:
