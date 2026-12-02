@@ -119,12 +119,14 @@ def _scope(values: dict[str, float | None]) -> PerformanceScope:
     )
 
 
-def _observations() -> ScopeObservations:
+def _observations(timestamps: list[str] | None = None) -> ScopeObservations:
     return ScopeObservations(
         init_cash=1000.0,
         equity_curve=[1000.0, 1100.0],
         returns=[0.0, 0.1],
-        timestamps=["2024-01-01T00:00:00Z", "2024-03-01T00:00:00Z"],
+        timestamps=timestamps
+        if timestamps is not None
+        else ["2024-01-01T00:00:00Z", "2024-03-01T00:00:00Z"],
         trades=[],
     )
 

@@ -23,6 +23,7 @@ from tradingdev.domain.ml.leaderboard import (
 )
 from tradingdev.domain.ml.market_evidence import raw_market_series
 from tradingdev.domain.ml.registry.leaderboard_store import LeaderboardStore
+from tradingdev.domain.performance.artifacts import ScopeObservations
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -820,8 +821,9 @@ def _publish_custom_optimization(
     if different_grid:
         for scope_id, values in list(observed.items()):
             if scope_id.endswith("/train"):
-                observed[scope_id] = values.model_copy(
-                    update={
+                observed[scope_id] = ScopeObservations.model_validate(
+                    {
+                        **values.model_dump(),
                         "equity_curve": [1000.0, 1050.0, 1100.0],
                         "returns": [0.0, 0.05, 1100.0 / 1050.0 - 1.0],
                         "timestamps": [
@@ -832,8 +834,9 @@ def _publish_custom_optimization(
                     }
                 )
     if different_grid or timezone_alias:
-        observed["trial/2/train"] = observed["trial/2/train"].model_copy(
-            update={
+        observed["trial/2/train"] = ScopeObservations.model_validate(
+            {
+                **observed["trial/2/train"].model_dump(),
                 "timestamps": (
                     [
                         "2024-01-01T00:00:00Z",
@@ -842,15 +845,16 @@ def _publish_custom_optimization(
                     ]
                     if different_grid
                     else ["2023-12-31T19:00:00-05:00", "2024-01-01T19:00:00-05:00"]
-                )
+                ),
             }
         )
     if wrong_dates:
         for scope_id, values in list(observed.items()):
             if scope_id.endswith("/train"):
-                observed[scope_id] = values.model_copy(
-                    update={
-                        "timestamps": ["2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"]
+                observed[scope_id] = ScopeObservations.model_validate(
+                    {
+                        **values.model_dump(),
+                        "timestamps": ["2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"],
                     }
                 )
     ExecutionManifestStore(workspace).publish("custom-grid", manifest)

@@ -66,7 +66,7 @@ def _raw(features: list[dict[str, Any]]) -> dict[str, Any]:
 
 @pytest.mark.parametrize("feature_type", ["custom", "funding_rate", "dvol"])
 @pytest.mark.parametrize(
-    "storage", ["naive", "UTC", "America/New_York", "strings", "integers"]
+    "storage", ["naive", "UTC", "America/New_York", "strings", "nanoseconds"]
 )
 def test_feature_cache_reads_projected_batches_and_only_sample_matches(
     tmp_path: Path,
@@ -82,8 +82,8 @@ def test_feature_cache_reads_projected_batches_and_only_sample_matches(
         frame["timestamp"] = stored.tz_localize(None)
     elif storage == "strings":
         frame["timestamp"] = stored.astype(str)
-    elif storage == "integers":
-        frame["timestamp"] = stored.as_unit("ns").astype("int64")
+    elif storage == "nanoseconds":
+        frame["timestamp"] = stored.as_unit("ns")
     else:
         frame["timestamp"] = stored.tz_convert(storage)
     path = tmp_path / "feature.parquet"
@@ -144,9 +144,36 @@ def test_feature_cache_reads_projected_batches_and_only_sample_matches(
     assert observations[0]["batch_size"] == 64
     assert observations[0]["batch_readahead"] == 0
     assert observations[0]["fragment_readahead"] == 0
-    assert (observations[0]["filter"] is None) == (storage in {"strings", "integers"})
+    assert (observations[0]["filter"] is None) == (storage == "strings")
     assert batches and max(batches) <= 64
     assert path.read_bytes() == before
+
+
+def test_feature_sample_rejects_integer_timestamps_without_units(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timestamps = pd.date_range("2024-01-01", periods=3, freq="h", tz="UTC")
+    service, config = _service(tmp_path, monkeypatch, timestamps)
+    path = tmp_path / "feature.parquet"
+    pd.DataFrame(
+        {"timestamp": timestamps.as_unit("ns").astype("int64"), "value": 42.0}
+    ).to_parquet(path, index=False)
+    with pytest.raises(ValueError, match="fixed ISO date with a day"):
+        service.load_sample(
+            _raw(
+                [
+                    {
+                        "type": "custom",
+                        "source": "local",
+                        "column": "value",
+                        "path": str(path),
+                    }
+                ]
+            ),
+            config,
+            max_rows=3,
+            output_dir=tmp_path / "sample",
+        )
 
 
 @pytest.mark.parametrize("preferred_column", [False, True])
