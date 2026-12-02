@@ -772,7 +772,7 @@ uv run --locked python -m tradingdev --config \
 之後可由助手查詢，或在 Dashboard 選取。
 若要調整內建範例，先複製 YAML 作為自己的執行設定，再修改交易對、日期與參數。
 行情的 `backtest` 與 `data.requirements.market` 設定請保持一致；
-一般回測的日期欄位是時間邊界，僅填日期會解析為當日 00:00:00，不會自動包含終日。
+要讀取 2024 年 12 月的行情，起訖都可填 `"2024-12"`；只填日期則涵蓋整天。年份與含小數秒的時間請加引號。
 含 `validation` 的設定必須加上 `--walk-forward`，例如：
 
 ```bash

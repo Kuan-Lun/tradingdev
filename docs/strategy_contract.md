@@ -352,9 +352,17 @@ For new research, send `kind: "new"` and all five fields:
 }
 ```
 
-Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
-and interpret a missing timezone as UTC. A date without a time means midnight;
-ordinary backtest bounds do not automatically expand to cover the final day.
+Preserve the user's calendar unit at both bounds. For December 2024, supply
+`"2024-12"` as both start and end. The interval begins on December 1 and
+ends immediately before January 1. A year, day, hour or minute works the
+same way. Ask for the year when the conversation leaves it ambiguous.
+Calendar boundaries use the supplied offset, defaulting to UTC.
+An ISO timestamp through seconds denotes an exact instant. To name one
+whole second, use an interval such as `2024-12-31T23:59:59Z/PT1S`.
+The [bounds parser](../src/tradingdev/domain/data/calendar_periods.py) accepts
+representable fractions of up to nine digits with a decimal point. Convert
+numeric epochs and offsets containing seconds into supported timestamps first.
+MCP captures the resolved bounds in UTC.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -420,6 +428,7 @@ intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
 
+Quote year labels and fractional timestamps in YAML to preserve their text.
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
 with the required `research` input.
@@ -562,7 +571,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 The complete UTC days must fit inside the requested research period; preparation
 rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
+backtest period at `23:59:59.999999`. A calendar date as the research end includes that entire day.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

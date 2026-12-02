@@ -98,23 +98,8 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
-bounds with an offset are converted to UTC. Rows are selected with
-`start_date <= timestamp <= end_date`, including both endpoints. A date-only
-`end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the
-end of January 31. For all hourly bars dated within January, use explicit bounds,
-for example these `build_dataset` arguments:
-
-```json
-{
-  "symbol": "BTC/USDT",
-  "timeframe": "1h",
-  "start_date": "2024-01-01T00:00:00Z",
-  "end_date": "2024-01-31T23:59:59.999999Z",
-  "feature_set": "returns",
-  "horizon": 1
-}
-```
+`DataService.load_cached`. Use the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy).
+For every available bar in January, pass `"2024-01"` as both start and end.
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
@@ -126,8 +111,8 @@ then discard the time of day; the range is
 For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
 The confirmation document displays these effective UTC boundaries, including
 the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+Optimization uses four `YYYY-MM-DD` split dates. Direct Python preparation derives the outer
+period. MCP requires a matching [research interval](strategy_contract.md#research-inputs-and-simulation-policy).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -549,7 +534,9 @@ so candidates with different horizons can share the same row coordinates.
 
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
-feature code and the saved data bytes all participate in identity. Rebuilding
+feature code and saved data bytes all participate in identity. The manifest keeps
+the original date strings. Equivalent offsets can therefore share the normalized
+market request ID while giving different ML dataset IDs. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and
 does not change dataset identity.

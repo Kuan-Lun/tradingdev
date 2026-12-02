@@ -198,14 +198,13 @@ def _market_fields(
     fields = [
         _field("回測商品", backtest["symbol"]),
         _field("回測 K 線週期", _timeframe(backtest["timeframe"])),
-        _field("回測開始", backtest["start_date"]),
-        _field("回測結束", backtest["end_date"]),
-        _field("時間邊界", "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）"),
+        _field("回測開始", str(backtest["start_date"]).replace("+00:00", "Z")),
+        _field("回測結束", str(backtest["end_date"]).replace("+00:00", "Z")),
+        _field("時間邊界", "依 K 棒時間戳記，起訖均含"),
         _field(
             "時間基準",
             "UTC（世界協調時間）",
-            "未附時區的時間依 UTC 解讀；純日期代表當日 00:00:00，"
-            "結束日期不自動延伸至當日最後一刻。",
+            "未指定時區時採 UTC。只寫年月代表整月，只寫日期代表整天。",
         ),
         _field("本次行情來源", _source(market["source"])),
         _field("行情商品", market["symbol"], detail=True),

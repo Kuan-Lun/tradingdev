@@ -265,7 +265,7 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
         "10000",
         "0.06%",
         "0.05%",
-        "時間邊界：依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）",
+        "時間邊界：依 K 棒時間戳記，起訖均含",
         "完整 HTML",
         "於對話回覆",
         "訊號延後一根 K 棒",
@@ -286,9 +286,8 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
     assert "每月虧損限制：" not in summary
     assert "停損停利後進場：" not in summary
     assert "閱讀本頁不會啟動回測" in html
-    assert "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）" in html
-    assert "純日期代表當日 00:00:00" in html
-    assert "結束日期不自動延伸至當日最後一刻" in html
+    assert "依 K 棒時間戳記，起訖均含" in html
+    assert "只寫年月代表整月，只寫日期代表整天" in html
     for detail in (
         "合成訊號檢查筆數",
         "實際可用日期、筆數與資料缺口尚未驗證",

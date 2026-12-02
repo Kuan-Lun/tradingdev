@@ -4,18 +4,38 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+import pandas as pd
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    field_validator,
+    model_validator,
+)
 
 from tradingdev.domain.data.crawlers.registry import describe_sources
+from tradingdev.domain.data.observation_dates import (
+    MarketQueryTime,
+    last_bar_instant,
+    utc_instant,
+)
 
 if TYPE_CHECKING:
     from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 # A reuse boundary, not a guarantee about exchange corrections or missing bars.
 SETTLEMENT_DELAY = timedelta(days=7)
+
+
+def year_query_end(year: int, limit: datetime) -> datetime:
+    """Return the last representable bar instant within this UTC year and limit."""
+    utc_limit = utc_instant(limit)
+    if year >= utc_limit.year:
+        return utc_limit
+    return last_bar_instant(date(year, 12, 31))
 
 
 class DataIdentity(BaseModel):
@@ -60,9 +80,18 @@ class CacheReceipt(BaseModel):
     version: Literal[2] = 2
     identity: DataIdentity
     generation: str
-    query_start: datetime
-    query_end: datetime
-    fetched_at: datetime
+    query_start: MarketQueryTime
+    query_end: MarketQueryTime
+    fetched_at: MarketQueryTime
+
+    @field_validator("query_start", "query_end", "fetched_at", mode="before")
+    @classmethod
+    def recorded_instant(cls, value: object) -> object:
+        if isinstance(value, str) and not re.search(
+            r"[T ](?:[0-9]{2}:[0-9]{2}:|[0-9]{4})[0-9]{2}", value
+        ):
+            raise ValueError("Receipt timestamps must include seconds and a timezone")
+        return value
 
     @field_validator("generation")
     @classmethod
@@ -76,7 +105,7 @@ class CacheReceipt(BaseModel):
     def aware_utc(cls, value: datetime) -> datetime:
         if value.utcoffset() is None:
             raise ValueError("Cache query times must have a timezone")
-        return value.astimezone(UTC)
+        return utc_instant(value)
 
     @model_validator(mode="after")
     def ordered(self) -> Self:
@@ -88,4 +117,9 @@ class CacheReceipt(BaseModel):
         return self.query_start <= start <= end <= self.query_end
 
     def reusable(self, start: datetime, end: datetime) -> bool:
-        return self.covers(start, end) and end <= self.fetched_at - SETTLEMENT_DELAY
+        if not self.covers(start, end):
+            return False
+        acquired, upper = pd.Timestamp(self.fetched_at), pd.Timestamp(end)
+        # Subtract in microseconds so the cutoff can precede pandas' nanosecond range.
+        cutoff = acquired.as_unit("us") - SETTLEMENT_DELAY
+        return (upper.as_unit("us"), upper.nanosecond) <= (cutoff, acquired.nanosecond)

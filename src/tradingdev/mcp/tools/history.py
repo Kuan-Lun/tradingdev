@@ -95,8 +95,8 @@ def register(
         """Read saved position/trade records with UTC dates and stable pagination.
 
         Open positions have a final mark, not an executed exit. These are paired
-        trades, not individual orders. Filter dates refer to entry time; date-only
-        end includes that entire UTC day, timestamps are inclusive instants.
+        trades, not individual orders. Filter entry time by whole calendar units
+        (e.g. 2024-12) or inclusive timestamps with seconds. Naive means UTC.
         Omitted scope selects the saved default; aggregate fold scopes have no
         individual trades. limit is 1..500. Never recalculates or reruns a strategy.
         """
@@ -125,9 +125,8 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Date-only end includes that entire UTC day; timestamps are inclusive
-        instants. limit is 1..500. Volume mode has no initial capital and its
-        observed values must not be described as account balances.
+        Use whole calendar units or inclusive timestamps with seconds. limit 1..500.
+        Volume mode reports cumulative PnL without initial capital.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -155,8 +154,8 @@ def register(
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
         availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. limit 1..500; inclusive UTC dates, a date-only
-        end includes the whole day. side filters filled orders only.
+        reconstructs absent records. limit 1..500; whole calendar units or
+        inclusive timestamps with seconds. side filters filled orders only.
         """
         result = history.get_run_executions(
             run_id,
@@ -186,8 +185,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay or reconstruction. limit 1..500. Date-only end
-        includes the entire UTC day; timestamp bounds are inclusive instants.
+        account ledger. limit 1..500. Filter by whole calendar units or inclusive
+        timestamps with seconds.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

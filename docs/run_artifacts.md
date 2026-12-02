@@ -492,6 +492,7 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
+User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) resolve to exact query instants. The receipt records timestamps with seconds and a timezone.
 Load, cached-only ML reads, sampling, availability and inspection share this
 identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
@@ -847,9 +848,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
-bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. When the scope has a timestamp array, individual trades with an
+time; equity filters refer to bar time. Time filters use the same
+[calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) as research requests. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an

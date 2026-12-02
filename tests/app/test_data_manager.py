@@ -24,7 +24,7 @@ from tradingdev.domain.research import NewResearchSpec
 @pytest.mark.parametrize(
     ("start", "end", "first", "last", "rows"),
     [
-        ("2024-01-01", "2024-01-08", "2024-01-01", "2024-01-08", 169),
+        ("2024-01-01", "2024-01-08", "2024-01-01", "2024-01-08T23:00", 192),
         (
             "2024-01-01T08:00:00+08:00",
             "2024-01-08T08:00:00+08:00",
@@ -40,7 +40,7 @@ from tradingdev.domain.research import NewResearchSpec
             168,
         ),
     ],
-    ids=["date-only-midnight", "equivalent-offset", "no-exact-boundary-candle"],
+    ids=["complete-end-day", "explicit-offset", "no-exact-boundary-candle"],
 )
 def test_research_period_filters_candle_timestamps_inclusively(
     tmp_path: Path, start: str, end: str, first: str, last: str, rows: int
@@ -106,7 +106,7 @@ def _manager(
     now: list[datetime],
     *,
     start: str = "2026-01-01",
-    end: str = "2026-01-02",
+    end: str = "2026-01-02T00:00:00Z",
 ) -> DataManager:
     return DataManager(
         DataConfig(
@@ -122,6 +122,40 @@ def _manager(
     )
 
 
+def test_entire_december_is_loaded_and_cached_without_querying_january(
+    tmp_path: Path,
+) -> None:
+    times = pd.to_datetime(
+        [
+            "2024-11-30T23:59:59.999999999Z",
+            "2024-12-01T00:00:00Z",
+            "2024-12-31T23:59:59.999999999Z",
+            "2025-01-01T00:00:00Z",
+        ],
+        format="ISO8601",
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = pd.DataFrame(
+        {
+            "timestamp": times,
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 100.0),
+        }
+    )
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2025, 2, 1, tzinfo=UTC)],
+        start="2024-12",
+        end="2024-12",
+    )
+    for _ in range(2):
+        selected, _path = manager.load()
+        assert selected.timestamp.tolist() == times[1:3].tolist()
+    crawler.fetch.assert_called_once()
+    assert crawler.fetch.call_args.kwargs["end"] == times[2]
+
+
 def test_extended_and_still_forming_intervals_refresh_until_settled(
     tmp_path: Path,
 ) -> None:
@@ -130,7 +164,7 @@ def test_extended_and_still_forming_intervals_refresh_until_settled(
     first, old_path = _manager(tmp_path, crawler, now).load()
     assert first.timestamp.max() == pd.Timestamp("2026-01-02", tz=UTC)
     now[0] = datetime(2026, 1, 3, tzinfo=UTC)
-    manager = _manager(tmp_path, crawler, now, end="2026-01-03")
+    manager = _manager(tmp_path, crawler, now, end="2026-01-03T00:00:00Z")
     later, path = manager.load()
     assert later.timestamp.max() == pd.Timestamp("2026-01-03", tz=UTC)
     assert crawler.fetch.call_count == 2 and path != old_path
@@ -210,15 +244,48 @@ def test_empty_success_records_query_coverage_and_reuses_history(
     frame, _ = manager.load()
     assert frame.empty
     receipt = manager.cache.receipt("2025")
-    assert receipt is not None and receipt.query_end == datetime(
-        2025, 12, 31, 23, 59, 59, 999999, tzinfo=UTC
+    assert receipt is not None and receipt.query_end == pd.Timestamp(
+        "2025-12-31T23:59:59.999999999Z"
     )
     manager.load()
     assert crawler.fetch.call_count == 1
 
 
+def test_year_end_keeps_submicrosecond_bars_without_querying_january(
+    tmp_path: Path,
+) -> None:
+    end = "2024-12-31T23:59:59.999999999Z"
+    timestamps = pd.to_datetime(
+        ["2024-12-31T23:59:59.999999000Z", end, "2025-01-01T00:00:00Z"],
+        format="ISO8601",
+    )
+    bars = pd.DataFrame(
+        {
+            "timestamp": timestamps,
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = bars
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2025, 1, 10, tzinfo=UTC)],
+        start="2024-12-30",
+        end=end,
+    )
+    for _ in range(2):
+        selected, path = manager.load()
+        assert selected["timestamp"].tolist() == list(timestamps[:2])
+    assert pd.read_parquet(path)["timestamp"].tolist() == list(timestamps[:2])
+    crawler.fetch.assert_called_once()
+    assert crawler.fetch.call_args.kwargs["end"] == timestamps[1]
+    assert manager.cache.receipt("2025") is None
+
+
 def test_year_boundary_refresh_keeps_previous_readable_version(tmp_path: Path) -> None:
-    now = [datetime(2025, 12, 31, tzinfo=UTC)]
+    now = [datetime(2026, 1, 1, tzinfo=UTC)]
     crawler = _crawler()
     manager = _manager(tmp_path, crawler, now, start="2025-01-01", end="2025-12-31")
     _, old = manager.load()
@@ -308,7 +375,7 @@ def test_concurrent_requests_do_not_publish_out_of_order_or_lose_coverage(
 
     first.fetch.side_effect = blocked
     manager = _manager(tmp_path, first, now, end="2026-01-02")
-    later = _manager(tmp_path, second, now, end="2026-01-03")
+    later = _manager(tmp_path, second, now, end="2026-01-03T00:00:00Z")
 
     def load_later() -> tuple[pd.DataFrame, Path]:
         second_started.set()

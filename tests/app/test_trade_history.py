@@ -330,6 +330,21 @@ def test_equity_is_saved_aligned_and_has_explicit_capital_basis(
         assert trade["record"]["entry_slippage"] == 0.1
 
 
+def test_equity_filter_selects_whole_month_or_minute(
+    storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService],
+) -> None:
+    _publish(storage)
+    service = storage[2]
+    month = RunEquityResponse.model_validate(
+        service.get_run_equity("run", start="2024-01", end="2024-01")
+    )
+    assert [point.bar_index for point in month.points] == [0, 1, 2, 3]
+    minute = RunEquityResponse.model_validate(
+        service.get_run_equity("run", start="2024-01-02T23:59", end="2024-01-02T23:59")
+    )
+    assert [point.bar_index for point in minute.points] == [2]
+
+
 def test_summary_requires_scalar_scope_and_missing_times_are_not_invented(
     storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService],
 ) -> None:

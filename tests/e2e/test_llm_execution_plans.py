@@ -116,7 +116,7 @@ async def _seed_walk_forward(
     config = yaml.safe_load(contract["example_yaml_config"])
     config["strategy"]["parameters"] = {"fast_period": 3, "slow_period": 8}
     config["backtest"].update(
-        **_MARKET, **_COSTS, start_date="2024-01-01", end_date="2024-01-08"
+        **_MARKET, **_COSTS, start_date="2024-01-01", end_date="2024-01-08T00:00:00Z"
     )
     config["validation"] = (
         _WF_VALIDATION.copy() if validation is None else validation.copy()
