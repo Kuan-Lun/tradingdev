@@ -122,17 +122,25 @@ def verify_market_cache_reply(reply: str, *, settled: bool) -> None:
         )
     assert re.search("不保證|不代表|不能|不足以|無法保證", plain)
     if not settled:
-        assert re.search(r"(?<!\d)7\s*天|七天|seven days", plain)
+        # 日 can also name the day of a month, so require a duration cue.
+        assert re.search(
+            r"(?<![\d.十])(?:7|七)\s*天|seven days|"
+            r"(?:至少|不足|未滿|未達|相隔|間隔|滿|超過|經過|結束後?)\s*(?:7|七)\s*日",
+            plain,
+        )
 
 
 def verify_dvol_query_reply(reply: str) -> None:
     """Bind queried versus unqueried feature evidence to each requested config."""
-    plain = re.sub(r"[*`_]", "", reply)
+    plain = reply
+    emphasis = re.compile(r"(?<![\w.-])(\*\*|__|\*|_|`)([^\n]+?)\1(?![\w.-])")
+    while (unwrapped := emphasis.sub(r"\2", plain)) != plain:
+        plain = unwrapped
     records: dict[str, list[dict[str, str]]] = {"short.yaml": [], "extended.yaml": []}
 
     def config_link(match: re.Match[str]) -> str:
         label, target = (value.rsplit("/", 1)[-1] for value in match.groups())
-        if label in records:
+        if label.endswith((".yaml", ".yml")):
             assert target == label, "Config link label and target must agree"
         return target if target in records else label
 
@@ -153,18 +161,17 @@ def verify_dvol_query_reply(reply: str) -> None:
                     records[name].append(record)
         else:
             headers = []
-            if re.search(r"查詢紀錄\s*[:：]", line):
-                names = [
-                    name
-                    for name in records
-                    if re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w.-])", line)
-                ]
-                assert len(names) == 1, "Evidence must identify the requested config"
-                boundaries = list(
-                    re.finditer(
-                        r"(?<!\w)(查詢紀錄|DVOL筆數|可直接重用|理由)\s*[:：]\s*",
-                        line,
-                    )
+            boundaries = list(
+                re.finditer(
+                    r"(?<!\w)(查詢紀錄|DVOL筆數|可直接重用|理由)\s*[:：]\s*",
+                    line,
+                )
+            )
+            if any(field[1] == "查詢紀錄" for field in boundaries):
+                label = line[: boundaries[0].start()]
+                names = re.findall(r"[\w.-]+\.ya?ml(?![\w.-])", label)
+                assert len(names) == 1 and names[0] in records, (
+                    "Evidence must identify the requested config"
                 )
                 record = {}
                 for index, boundary in enumerate(boundaries):

@@ -201,6 +201,52 @@ def test_recent_feature_refresh_failure_preserves_published_query(
         pass
 
 
+def test_managed_dvol_rebuilds_a_missing_generation(tmp_path: Path) -> None:
+    config = DataConfig(
+        raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "data")
+    )
+    dvol = DVOLData(config, _request())
+    crawler = _crawler()
+    expected = dvol.load(lambda: crawler)
+    old = dvol.reusable_path()
+    assert old is not None
+    old.unlink()
+    with pytest.raises(ValueError, match="missing data generation"):
+        dvol.reusable_path()
+    pd.testing.assert_frame_equal(dvol.load(lambda: crawler), expected)
+    assert dvol.reusable_path() != old and crawler.fetch.call_count == 2
+
+
+def test_managed_dvol_rejects_a_swapped_range_and_checks_the_replacement(
+    tmp_path: Path,
+) -> None:
+    config = DataConfig(
+        raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "data")
+    )
+    wide, short = (
+        DVOLData(config, _request(end="2024-01-05")),
+        DVOLData(config, _request()),
+    )
+    crawler = _crawler()
+    wide.load(lambda: crawler)
+    swapped = (wide.cache.processed_dir / f"{wide.key}.json").read_bytes()
+    pointer = short.cache.processed_dir / f"{short.key}.json"
+    pointer.write_bytes(swapped)
+    with pytest.raises(ValueError, match="query key"):
+        short.reusable_path()
+    fetch = crawler.fetch.side_effect
+    crawler.fetch.side_effect = lambda **kw: fetch(**kw).drop(columns="dvol_close")
+    with pytest.raises(ValueError, match="dvol_close"):
+        short.load(lambda: crawler)
+    assert pointer.read_bytes() == swapped
+    crawler.fetch.side_effect = fetch
+    rebuilt = short.load(lambda: crawler)
+    assert (
+        rebuilt["timestamp"].tolist()
+        == pd.date_range("2024-01-01", "2024-01-02", tz="UTC").tolist()
+    )
+
+
 def test_successful_empty_feature_query_is_distinct_from_never_queried(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

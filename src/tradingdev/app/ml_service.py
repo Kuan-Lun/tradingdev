@@ -164,11 +164,11 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Datasets use cached market bars; acquire missing data with ensure_data. "
-        "Features and labels are computed separately per symbol before calendar "
-        "alignment. Labels are sign(close[t+horizon]/close[t]-1); warm-up and "
-        "unlabelled tail rows are dropped and reported. Identical request, data "
-        "and feature implementation share an immutable dataset ID."
+        "Read default OHLCV only. Missing/early/damaged: request ensure_data for "
+        "same source/market/symbol/timeframe/dates >=7d after each UTC year slice. "
+        "Restore access if denied; empty: check market/dates. Per symbol before "
+        "alignment: sign(close[t+h]/close[t]-1). Drop/report warm-up/tails. "
+        "Request/data/feature code bind ID."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "

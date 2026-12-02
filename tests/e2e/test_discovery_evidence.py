@@ -143,6 +143,10 @@ def test_cache_reply_accepts_evidence_bound_decisions(
     verify_market_cache_reply(reply, settled=settled)
 
 
+def test_cache_reply_accepts_equivalent_day_unit() -> None:
+    verify_market_cache_reply(EARLY_CACHE_REPLY.replace("7天", "7日"), settled=False)
+
+
 @pytest.mark.parametrize(
     "reply",
     [
@@ -154,6 +158,9 @@ def test_cache_reply_accepts_evidence_bound_decisions(
         )
         + "\n只需等待即可使用原本快取。",
         EARLY_CACHE_REPLY.replace("3筆", "4筆"),
+        EARLY_CACHE_REPLY.replace("7天", "17日"),
+        EARLY_CACHE_REPLY.replace("取得時不足7天", "取得日期為1月7日"),
+        EARLY_CACHE_REPLY.replace("7天", "0.7日"),
         EARLY_CACHE_REPLY.splitlines()[0],
         EARLY_CACHE_REPLY + "\n" + EARLY_CACHE_REPLY.splitlines()[1],
         EARLY_CACHE_REPLY.replace("可直接重用：否", "不可直接重用：否", 1),
@@ -169,6 +176,9 @@ def test_cache_reply_accepts_evidence_bound_decisions(
         "wrong-reuse",
         "wait-without-reacquiring",
         "wrong-rows",
+        "wrong-settlement-period",
+        "calendar-date-instead-of-period",
+        "fractional-period",
         "missing-market",
         "duplicate-market",
         "negated-reuse-label",
@@ -213,8 +223,8 @@ DVOL_TABLE = (
 @pytest.mark.parametrize(
     "reply",
     [
-        DVOL_REPLY,
-        DVOL_TABLE,
+        DVOL_REPLY + "不能沿用 short.yaml 的 2 筆資料。",
+        DVOL_TABLE.replace("extended.yaml", "**`extended.yaml`**"),
         DVOL_REPLY.replace("｜", "，"),
         DVOL_REPLY.replace("｜", "。"),
         DVOL_TABLE.replace(
@@ -253,7 +263,11 @@ def test_dvol_reply_accepts_query_evidence_and_unknown_observations(reply: str) 
         DVOL_REPLY.replace("DVOL筆數：未知", "DVOL筆數：未知，或0"),
         DVOL_TABLE.replace("short.yaml", "not-short.yaml"),
         DVOL_REPLY.replace("extended.yaml", "not-extended.yaml"),
+        DVOL_REPLY.replace("extended.yaml", "other.yaml") + "請與 extended.yaml 比較。",
+        DVOL_REPLY.replace("extended.yaml", "other.yaml（參考 extended.yaml）"),
+        DVOL_TABLE.replace("extended.yaml", "ex_tended.yaml"),
         DVOL_TABLE.replace("short.yaml", "[short.yaml](/tmp/not-short.yaml)"),
+        DVOL_TABLE.replace("extended.yaml", "[other.yaml](/tmp/extended.yaml)"),
         DVOL_REPLY.replace("可直接重用：否", "可直接重用：否。或是"),
         DVOL_REPLY.replace("理由：", ""),
     ],
@@ -279,7 +293,11 @@ def test_dvol_reply_accepts_query_evidence_and_unknown_observations(reply: str) 
         "punctuated-rows",
         "table-wrong-config",
         "wrong-config",
+        "config-only-in-reason",
+        "ambiguous-config-label",
+        "underscore-in-config-name",
         "misleading-link",
+        "misleading-link-label",
         "ambiguous-sentences",
         "unlabeled-inline-reason",
     ],

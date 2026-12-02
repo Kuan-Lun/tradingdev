@@ -518,8 +518,12 @@ Formal and cached-only loads check every requested year's slice. Each needs cove
 evidence obtained at least seven days after the slice ended. Recent loads refresh;
 waiting does not change the original acquisition time. Future load endpoints fail.
 An empty or sparse successful query can be reused. ML requires a nonempty selection.
-With an invalid receipt, `data_available` reports false. Loads, sampling and inventory
-can raise a validation error, including the inventory step of `inspect_dataset`.
+A cached-only reader validates each selected annual generation and stops on damage.
+Formal acquisition can rebuild a recognized invalid receipt, missing or unreadable
+Parquet, or invalid bars; access errors propagate. Sampling and inventory can
+raise a validation error, including the inventory step of `inspect_dataset`.
+With an invalid receipt, `data_available` reports false. A valid receipt alone cannot
+prove the stored prices match their original download.
 
 Inspection exposes recorded query bounds separately from observed rows. Whole readable
 annual generations contribute to `market.rows`, which can be partial, zero when empty,
@@ -547,7 +551,8 @@ Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
-to cover any automatic query.
+to cover any automatic query. Formal acquisition can rebuild a damaged receipt or
+processed generation for the requested interval. Sampling and inspection never repair it.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an

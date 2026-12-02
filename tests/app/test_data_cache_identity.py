@@ -156,6 +156,51 @@ def test_request_identity_preserves_utc_intraday_bounds_and_effective_market(
     assert first != read("2024-01-01T02:00Z", "2024-01-01T03:00Z", "spot")
 
 
+def test_cached_only_checks_each_year_before_concatenating_its_columns(
+    tmp_path: Path,
+) -> None:
+    from tests.data_cache import seed_market_cache
+
+    workspace = WorkspacePaths(tmp_path)
+    for year in (2024, 2025):
+        frame = pd.DataFrame(
+            {
+                "timestamp": [pd.Timestamp(year=year, month=1, day=1, tz="UTC")],
+                **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+            }
+        )
+        path = seed_market_cache(workspace.processed_data, frame, year=year)
+        if year == 2024:
+            frame.drop(columns="open").to_parquet(path, index=False)
+    with pytest.raises(ValueError, match="open"):
+        DataService(workspace).load_cached(
+            symbol="BTC/USDT",
+            timeframe="1h",
+            start_date="2024-01-01",
+            end_date="2025-01-01",
+        )
+
+
+def test_settled_query_with_no_bars_directs_reader_to_check_the_market(
+    tmp_path: Path,
+) -> None:
+    from tests.data_cache import seed_market_cache
+
+    workspace = WorkspacePaths(tmp_path)
+    service = DataService(workspace)
+    empty = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+    empty["timestamp"] = pd.DatetimeIndex([], tz="UTC")
+    seed_market_cache(workspace.processed_data, empty)
+    assert service.data_available("BTC/USDT", "1h", "2024-01-01", "2024-01-02")
+    with pytest.raises(ValueError, match="check the market and period"):
+        service.load_cached(
+            symbol="BTC/USDT",
+            timeframe="1h",
+            start_date="2024-01-01",
+            end_date="2024-01-02",
+        )
+
+
 def test_legacy_flat_cache_is_preserved_but_never_advertised_as_identified(
     tmp_path: Path,
 ) -> None:
