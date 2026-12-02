@@ -400,7 +400,7 @@ docker compose up -d --build
 > 訓練標籤使用未來 5 根 K 線，請做三段淨化（purged）驗證，另留 2 根 K 線的間隔。
 
 一般分段不會自動排除標籤重疊；實際資料不足或無法形成有效分段時，正式執行仍可能失敗。
-研究終點的精度會影響哪些 K 棒可用、明確分段的結果能否保存，詳見
+研究終點的精度會影響哪些 K 棒可用，詳見
 [策略 walk-forward 設定](docs/strategy_contract.md#strategy-walk-forward-settings)。
 
 **參數最佳化** 在訓練期間逐組回測指定的候選值，依目標指標選出參數，

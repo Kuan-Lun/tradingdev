@@ -140,10 +140,8 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-For explicit folds, the saved-evidence check accepts each UTC end day through
-`23:59:59.999999`. Execution can select later nanoseconds on that day when the
-outer period includes them. Research publication and subsequent evidence reads
-reject such observations. Automatic
+For explicit folds, splitting and saved-evidence verification include the start
+day’s UTC midnight and exclude midnight after the end day. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables

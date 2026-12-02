@@ -567,8 +567,9 @@ MCP preparation and direct YAML backtests both require the UTC days to fit insid
 the outer backtest period at microsecond precision.
 The splitter selects loaded bars before midnight following each end day. The outer data
 request still limits available bars: ending at `23:59:59.999999` omits the final 999 ns
-of that day. A later outer cutoff can admit them for execution, but the
-[saved evidence check](run_artifacts.md#research-evidence-records) rejects them.
+of the outer end day. Earlier training days can include those bars. The
+[saved evidence check](run_artifacts.md#research-evidence-records) uses the
+same exclusive next midnight as the splitter.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
