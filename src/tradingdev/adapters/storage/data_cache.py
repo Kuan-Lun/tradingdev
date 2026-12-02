@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from stat import S_ISREG
 from tempfile import TemporaryDirectory
@@ -18,10 +19,33 @@ from tradingdev.domain.data.cache import (
 from tradingdev.domain.data.loader import DataLoader
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from datetime import datetime
 
     import pandas as pd
+
+
+@contextmanager
+def _allow_cache_repair() -> Iterator[None]:
+    """Allow repair of recognized damage and propagate storage access errors."""
+    try:
+        yield
+    except FileNotFoundError, LookupError, OverflowError, TypeError, ValueError:
+        pass
+    except OSError as error:
+        # Arrow can report damaged pages and codec failures as plain OSError.
+        diagnostic = str(error).lower()
+        if error.errno is not None or not any(
+            marker in diagnostic
+            for marker in (
+                "deserializ",
+                "decompress",
+                "corrupt",
+                "page header",
+                "codec failed",
+            )
+        ):
+            raise
 
 
 class DataCache:
@@ -66,33 +90,17 @@ class DataCache:
         self, key: str, start: datetime, end: datetime
     ) -> tuple[pd.DataFrame, Path] | None:
         """Under the writer lock, reuse readable bars or allow one fresh query."""
-        try:
+        with _allow_cache_repair():
             receipt = self.receipt(key)
-            if receipt is None or not receipt.reusable(start, end):
-                return None
-            path = self.processed_path(receipt)
-            frame = DataLoader().load_parquet(path)
-            receipt.validate_bars(frame)
-            return frame, path
-        except FileNotFoundError, KeyError, OverflowError, TypeError, ValueError:
-            # Invalid metadata, missing generation or undecodable stored bars.
-            # Storage access and provider failures must remain visible.
-            return None
-        except OSError as error:
-            # Arrow reports some damaged pages and codec failures as plain OSError.
-            diagnostic = str(error).lower()
-            if error.errno is not None or not any(
-                marker in diagnostic
-                for marker in (
-                    "deserializ",
-                    "decompress",
-                    "corrupt",
-                    "page header",
-                    "codec failed",
-                )
-            ):
-                raise
-            return None
+            if receipt is not None and receipt.reusable(start, end):
+                path = self.processed_path(receipt)
+                try:
+                    frame = DataLoader().load_parquet(path)
+                except AttributeError:
+                    return None  # pandas could not decode the saved column metadata.
+                receipt.validate_bars(frame)
+                return frame, path
+        return None
 
     def processed_path(self, receipt: CacheReceipt) -> Path:
         return self.processed_dir / f"{receipt.generation}.parquet"

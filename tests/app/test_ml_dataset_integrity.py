@@ -38,6 +38,48 @@ def _seed(tmp_path: Path, frame: pd.DataFrame) -> tuple[WorkspacePaths, Path]:
     return workspace, path
 
 
+def test_builders_select_inclusive_utc_bounds_before_filtering_labels(
+    tmp_path: Path, sample_ohlcv_df: pd.DataFrame
+) -> None:
+    bars = sample_ohlcv_df.copy()
+    bars["timestamp"] = bars["timestamp"].dt.as_unit("ns")
+    midnight = pd.Timestamp("2024-01-04", tz="UTC")
+    bars.loc[73, "timestamp"] = midnight + pd.Timedelta(1, unit="ns")
+    bars.loc[74, "timestamp"] = midnight + pd.Timedelta(2, unit="ns")
+    workspace, _ = _seed(tmp_path, bars)
+    seed_market_cache(workspace.processed_data, bars, symbol="ETH/USDT")
+    service = MLService(workspace)
+    end = "2024-01-04T08:00:00.000000001+08:00"
+    single = service.build_dataset(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        start_date="2024-01-02",
+        end_date=end,
+        feature_set="returns",
+    )["dataset"]
+    panel = service.build_panel(
+        symbols=["BTC/USDT", "ETH/USDT"],
+        timeframe="1h",
+        start_date="2024-01-02",
+        end_date=end,
+        feature_set="returns",
+    )["panel"]
+    for built, symbols in ((single, {"BTC/USDT"}), (panel, {"BTC/USDT", "ETH/USDT"})):
+        scored = pd.read_parquet(built["path"])
+        assert scored["timestamp"].max() == midnight
+        assert scored["label_end"].max() == midnight + pd.Timedelta(1, unit="ns")
+        series = built["raw_market"]["series"]
+        assert {item["symbol"] for item in series} == symbols
+        for item in series:
+            assert item["rows"] == 50
+            assert pd.Timestamp(item["first_utc"]) == pd.Timestamp(
+                "2024-01-02", tz="UTC"
+            )
+            assert pd.Timestamp(item["last_utc"]) == midnight + pd.Timedelta(
+                1, unit="ns"
+            )
+
+
 def test_rebuild_preserves_old_dataset_and_evaluation(
     tmp_path: Path,
     sample_ohlcv_df: pd.DataFrame,

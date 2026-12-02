@@ -22,7 +22,7 @@ from tradingdev.app.contracts.data import (
     EnsureDataResponse,
 )
 from tradingdev.domain.data.crawlers.registry import available_sources, describe_sources
-from tradingdev.domain.data.schemas import MarketDataRequest
+from tradingdev.domain.data.schemas import FutureMarketRequestError, MarketDataRequest
 from tradingdev.mcp.tools.input_errors import invalid_arguments
 
 if TYPE_CHECKING:
@@ -50,11 +50,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """List cached OHLCV identities: source, market, symbol, timeframe.
-
-        Exact filters, sorted in that order. A broken receipt anywhere in the
-        default root can fail inventory before filtering. Legacy files excluded.
-        Follow next_offset; restart after changes. For custom roots use inspect_dataset.
+        """Page default-root OHLCV by exact source/market/symbol/timeframe, sorted.
+        Invalid annual receipts/missing files can abort before filters. No legacy
+        files. Follow next_offset; restart after changes. Custom roots: inspect_dataset.
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -74,11 +72,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def list_data_sources() -> list[DataSourceDescription]:
-        """Discover sources, assets, symbols, intervals and market settings.
-
-        Set data.requirements.market.source in YAML. null timeframes means upstream-
-        dependent. Discovery and preparation check local capabilities offline;
-        execution checks historical data after approval.
+        """Discover providers, assets, symbols, intervals and markets offline. YAML:
+        data.requirements.market.source. null timeframes: upstream-dependent.
+        Preparation needs no cache; approved execution may fetch.
         """
         return [
             DataSourceDescription.model_validate(item) for item in describe_sources()
@@ -93,10 +89,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches offline. A run YAML selects roots/dates. One broken
-        inventory entry can fail the call. market_available checks receipt coverage;
-        market.rows counts readable annual bars, possibly partial. Check exists/errors.
-        Gaps are possible. Preparation needs no cache; approved runs may fetch.
+        """Offline. No config_path: default inventory. With existing server YAML: its
+        roots/dates. Invalid annual/DVOL receipts or missing files can abort.
+        market_available: all year slices covered, files present, fetched >=7d
+        after each slice; gaps/read errors
+        possible. market.rows: whole readable years, possibly partial (null: none
+        read; 0: read empty). Managed DVOL: exact query, same 7d rule; no receipt =
+        unknown rows, readable empty = 0. See market.errors and feature rows.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -119,13 +118,14 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. See list_data_sources.
-        Inclusive ISO dates (UTC midnight) or timestamps; naive/offsets to UTC,
-        up to 9 representable decimals. Invalid dates/order/source get input errors;
-        future bounds or retrieval/access can raise MCP errors. Reuse needs coverage
-        fetched >=7d after each UTC year slice ends. Missing/early/damaged cache
-        triggers an annual fetch. rows counts requested bars (possibly zero/gaps);
-        processed_path is the first annual file.
+        """Download OHLCV to default ML roots only on explicit request. Sources:
+        list_data_sources.
+        Inclusive ISO date (UTC midnight) or timestamp; naive/offset to UTC,
+        <=9 representable decimals. Invalid dates/order/source or future end: input
+        error. Reuse coverage fetched >=7d after each year slice, even empty.
+        Missing/early/recognized damage: fetch Jan 1 to available UTC year end.
+        No force; restore access. rows: requested bars (gaps/zero); processed_path:
+        first annual file.
         """
         try:
             MarketDataRequest.model_validate(
@@ -143,14 +143,17 @@ def register(mcp: MCPServer, service: DataService) -> None:
             raise ToolError(
                 f"Unknown data source {source!r}. Known sources: {', '.join(sources)}"
             )
-        dataset = service.ensure(
-            symbol=symbol,
-            timeframe=timeframe,
-            start_date=start_date,
-            end_date=end_date,
-            source=source,
-            market_type=market_type,
-        )
+        try:
+            dataset = service.ensure(
+                symbol=symbol,
+                timeframe=timeframe,
+                start_date=start_date,
+                end_date=end_date,
+                source=source,
+                market_type=market_type,
+            )
+        except FutureMarketRequestError as exc:
+            raise ToolError("end_date must not be in the future") from exc
         return EnsureDataResponse(
             success=True,
             rows=len(dataset.frame),

@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 import pytest
+from pyarrow import parquet
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.data_manager import DataManager
@@ -240,6 +241,8 @@ def test_acquisition_rebuilds_damaged_cache_only_after_a_successful_fetch(
         "duplicate_time",
         "invalid_time",
         "outside_receipt",
+        "index_hides_close",
+        "invalid_column_metadata",
     ],
 )
 def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
@@ -248,7 +251,18 @@ def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
 ) -> None:
     manager = _manager(tmp_path, _crawler(), [datetime(2026, 2, 1, tzinfo=UTC)])
     original, path = manager.load()
-    if damage == "thrift_page":
+    if damage in {"index_hides_close", "invalid_column_metadata"}:
+        table = parquet.read_table(path)
+        metadata = json.loads(table.schema.metadata[b"pandas"])
+        if damage == "index_hides_close":
+            metadata["index_columns"] = ["close"]
+        else:
+            metadata["columns"] = [None]
+        table = table.replace_schema_metadata(
+            {b"pandas": json.dumps(metadata).encode()}
+        )
+        parquet.write_table(table, path)
+    elif damage == "thrift_page":
         encoded = path.read_bytes()
         path.write_bytes(encoded[:4] + encoded[16:])
     elif damage == "gzip_page":
@@ -275,6 +289,8 @@ def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
         )
         is None
     )
+    rebuilt, replacement = manager.load()
+    assert replacement != path and rebuilt["close"].tolist() == [100.0, 100.0]
 
 
 def test_cache_access_error_preserves_the_generation_without_downloading(

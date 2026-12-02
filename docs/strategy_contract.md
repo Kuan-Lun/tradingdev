@@ -352,12 +352,13 @@ For new research, send `kind: "new"` and all five fields:
 }
 ```
 
-Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
-and interpret a missing timezone as UTC. A date without a time means midnight;
+Text must be nonempty. Research dates accept ISO dates or timestamps and treat a missing timezone as UTC.
+Research text input truncates fractional seconds to microseconds before comparing the UTC bounds. A date without a time means midnight;
 ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
-final candle's close or execution time.
+final candle's close or execution time. Direct market queries support finer bounds
+under the [market data cache contract](run_artifacts.md#market-data-cache).
 `end_date` must follow `start_date`. Unknown fields and explicit `null` choices
 are rejected. Optional fields must be omitted to request their defaults.
 
@@ -412,9 +413,11 @@ policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
-training/test calendar dates, and the resolved research period must equal
+training/test dates as `YYYY-MM-DD` strings with
+`train_start < train_end < test_start < test_end`. The resolved research period must equal
 `train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected, not silently expanded. CLI and direct Python execution with a complete
+is rejected. The optimizer’s input ends at that cutoff even if the annual cache contains later bars. It excludes the final 999 ns of the test day.
+CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
@@ -560,10 +563,12 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The UTC days must fit inside the research period at microsecond precision.
-Preparation rejects a mismatch. Bundled examples and optimization use the end
-`23:59:59.999999`: the loader omits that final day’s last 999 nanoseconds before
-the splitter runs. A date-only research end means midnight.
+MCP preparation and direct YAML backtests both require the UTC days to fit inside
+the outer backtest period at microsecond precision.
+The splitter selects loaded bars before midnight following each end day. The outer data
+request still limits available bars: ending at `23:59:59.999999` omits the final 999 ns
+of that day. A later outer cutoff can admit them for execution, but the
+[saved evidence check](run_artifacts.md#research-evidence-records) rejects them.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

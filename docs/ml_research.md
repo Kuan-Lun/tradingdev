@@ -37,13 +37,14 @@ receipt acquired at least seven days after each requested UTC year slice ends.
 Each annual generation must pass the [market cache checks](run_artifacts.md#market-data-cache)
 before selection or panel alignment. An empty year can contribute if the symbol
 has bars elsewhere in its requested interval. An empty selection for any symbol,
-or no usable rows after feature and label filtering, fails the whole build.
+or no usable rows after feature and label filtering, fails the whole build. A panel
+also requires at least one timestamp that every symbol can supply under its alignment policy.
 For missing or early coverage or recognized damage, explicitly request `ensure_data`
 for each affected symbol, source, market, frequency and interval after settlement.
-It reuses qualifying data and offers no forced refresh. Invalid dates or content can
-return `invalid_dataset_request` or `invalid_panel_request`. A Parquet decode failure
-can also surface as an MCP error. For a permissions failure, restore access. MCP input guidance is available
-from `get_ml_contract.guidance.datasets`.
+It reuses qualifying data and offers no forced refresh. The builders return
+`invalid_dataset_request` or `invalid_panel_request` for `ValueError` or `KeyError` raised by the service.
+Other failures, including denied access and some Parquet decode errors, surface as MCP
+errors. Restore access before retrying a permission failure. See `get_ml_contract.guidance.datasets`.
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature
@@ -123,17 +124,10 @@ for example these `build_dataset` arguments:
 ```
 
 The selected end bounds the source bars, so trailing rows whose forward label
-needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+needs later prices are dropped. Reversed bounds fail. Equal bounds select at most
+one bar per symbol, which cannot supply a positive-horizon label for either builder.
+Use the [explicit fold rules](strategy_contract.md#strategy-walk-forward-settings) for
+walk-forward and the [research period rules](strategy_contract.md#research-inputs-and-simulation-policy) for optimization dates.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -511,9 +505,10 @@ supply `raw_market` evidence and therefore write schema 3. Direct store callers
 that omit `raw_market` write schema 2 without that evidence. The schema 3 manifest
 records:
 
-- The single symbol or ordered panel symbols, timeframe, requested date range,
+- The single symbol or ordered panel symbols, timeframe, submitted date strings,
   source, effective `market_type` (`null` when the provider ignores it) and dataset
-  kind. The effective market is also returned in dataset and panel summaries.
+  kind. Equivalent UTC spellings can select the same bars and yield different ML dataset IDs.
+  The effective market is also returned in dataset and panel summaries.
 - Feature-set name, ordered feature columns, build-time feature-code fingerprint,
   label column, label horizon and dropped-row count.
 - `raw_market` records the pre-feature, pre-label input for each symbol,
