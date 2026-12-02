@@ -176,8 +176,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare training/validation using synthetic program checks only.
 
-        validation_config replaces the complete validation section; omission keeps
-        the selected configuration. Choose mode=automatic folds, mode=explicit
+        validation_config replaces validation. Omit to use the selected settings
+        or bundled walk-forward preset. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         Explicit splits use UTC dates (convert offsets first; naive = UTC), excluding
         next midnight. Outer research must cover all split days and may be longer;

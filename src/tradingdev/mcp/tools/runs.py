@@ -238,7 +238,9 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         """Analyze a saved run's default or specified scope without rerunning it.
 
         Returns a summary, breakeven and available Sharpe inference using frozen
-        settings. Set save_artifact to publish an immutable Markdown analysis.
+        settings. To save Markdown for a comparison child, first verify that the
+        parent get_job_status lists the candidate as succeeded. Until then use
+        read-only.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

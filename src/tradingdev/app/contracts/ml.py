@@ -440,11 +440,7 @@ class LeaderboardPageResponse(LeaderboardResponse):
 
 
 class CalendarCoverageEntry(ContractModel):
-    """How much of the requested calendar one symbol could supply.
-
-    Measured before unusable dates were dropped, so it explains the drop
-    rather than reporting full coverage after the fact.
-    """
+    """Symbol coverage on the union or intersection of labelled dates before drops."""
 
     symbol: str
     n_present: int
@@ -457,12 +453,8 @@ class CalendarCoverageEntry(ContractModel):
 
 
 class CalendarSummary(ContractModel):
-    """The shared calendar a panel was built on, and what it cost.
-
-    ``n_dates`` counts the calendar the panel actually uses; a coverage
-    entry's ``n_calendar_dates`` counts the calendar that was *requested*
-    before unusable dates were removed. The two differ by
-    ``n_dropped_dates``.
+    """Start, end and n_dates describe the retained panel dates. Coverage uses
+    the union or intersection of labelled dates before dropping unusable dates.
     """
 
     mode: str

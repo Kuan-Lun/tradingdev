@@ -2,6 +2,8 @@
 
 from typing import Literal
 
+from pydantic import Field
+
 from tradingdev.app.contracts.common import ContractModel
 
 
@@ -119,6 +121,10 @@ class EnsureDataResponse(ContractModel):
     """A successful market query was cached; zero observations remain possible."""
 
     success: Literal[True]
-    rows: int
-    processed_path: str
+    rows: int = Field(
+        description="Bars within the requested interval across all UTC years."
+    )
+    processed_path: str = Field(
+        description="First UTC year's full cached Parquet file."
+    )
     dataset_id: str
