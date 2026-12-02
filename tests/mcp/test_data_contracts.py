@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
@@ -182,6 +184,33 @@ _ENSURE_ARGUMENTS = {
     "start_date": "2024-01-01",
     "end_date": "2024-01-31",
 }
+
+
+def test_unpublished_vision_day_returns_retry_message(tmp_path: Path) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    server = StrictMCPServer("unpublished-archive")
+    data.register(server, DataService(workspace))
+    today = "2026-01-01"
+
+    async def check() -> None:
+        async with Client(server) as client:
+            result = await client.call_tool(
+                "ensure_data",
+                _ENSURE_ARGUMENTS
+                | {"start_date": today, "end_date": today + "T18:00:00Z"},
+            )
+            assert result.is_error
+            assert any(
+                isinstance(item, TextContent)
+                and f"{today} UTC" in item.text
+                and "Retry" in item.text
+                for item in result.content
+            )
+
+    with patch("tradingdev.app.data_manager.datetime", wraps=datetime) as clock:
+        clock.now.return_value = datetime(2026, 1, 1, 12, tzinfo=UTC)
+        asyncio.run(check())
+    assert not list(workspace.processed_data.rglob("*.json"))
 
 
 def test_future_market_download_identifies_the_invalid_end(tmp_path: Path) -> None:

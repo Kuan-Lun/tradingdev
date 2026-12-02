@@ -516,7 +516,7 @@ naive times use UTC and offsets are converted. Direct queries require start ≤ 
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable precision through nanoseconds and rejects numeric epochs. Receipts
 require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) identifies invalid
-input dates, an unknown source or a future end. Unexpected retrieval or storage failures
+input dates, an unknown source or a future end, and reports when a Vision day is unpublished. Unexpected retrieval or storage failures
 can surface as generic MCP execution errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
 and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
 microsecond precision and require the end to follow the start. In backtest YAML,
@@ -525,7 +525,10 @@ market request normalization. Research intake normalizes first.
 
 A refresh requests January 1 through the earlier of the pre-fetch UTC clock
 and the year's last nanosecond, or its last microsecond outside the nanosecond
-range ([`year_query_end`](../src/tradingdev/domain/data/cache.py)). Raw CSV saves the returned candles
+range. For Binance Vision, [annual acquisition](../src/tradingdev/domain/data/cache.py) stops at the end of yesterday UTC.
+A request ending today stops with a retry diagnostic and leaves previously published years available.
+A Vision receipt claiming the UTC day on which it was acquired is invalid; acquisition can replace it.
+Raw CSV saves the returned candles
 with UTC timestamps. [`DataProcessor.process`](../src/tradingdev/domain/data/processor.py)
 sorts and deduplicates timestamps, forward-fills missing OHLC values and zero-fills
 missing volume. Missing timestamps remain gaps. Parquet is clipped to the annual bounds;
