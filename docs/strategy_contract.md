@@ -564,7 +564,10 @@ Preparation requires the inclusive research period to cover the first training
 midnight through at least `23:59:59.999999` UTC on the final test day. The loader
 applies that outer period before splitting. To include bars in the last 999 ns,
 set the outer end to the next UTC midnight. The loader may then include midnight
-itself, which the explicit test fold excludes. A date-only outer end means midnight.
+itself, which the explicit test fold excludes. At New Year, loading this endpoint
+can require a [query for the next year](run_artifacts.md#market-data-cache), which
+must succeed before splitting. A date-only outer end means midnight. Optimization
+has its own [fixed research period](#research-inputs-and-simulation-policy).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

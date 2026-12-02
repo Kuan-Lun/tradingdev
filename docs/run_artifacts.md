@@ -140,11 +140,12 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-For approved walk-forward runs, publication and later reads check each observation
-against the inclusive research period and its fold. An explicit UTC fold includes
-its start midnight and excludes midnight after its end day, just as in execution.
-See [choosing the outer end](strategy_contract.md#strategy-walk-forward-settings).
-Automatic fold checks do not reconstruct the dataset or its split geometry.
+[`verify_research_scopes`](../src/tradingdev/domain/research_scope.py) runs during
+approved walk-forward publication and historical operations that verify provenance.
+All scalar observations must lie within the inclusive research period. Explicit folds
+also check calendar membership from the start midnight up to, excluding, midnight
+after the end day. Automatic and purged layouts verify identities and chronology;
+they do not reconstruct row membership. See [outer bounds](strategy_contract.md#strategy-walk-forward-settings).
 
 ## SQLite Tables
 
@@ -494,11 +495,14 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs also include the normalized request bounds and feature
-requirements. Configured loads and inspection use their configured roots. Standalone
-ML builds and explicit downloads use the default roots.
+requirements. Refreshing the prices can keep this ID; the inspection fingerprint
+includes current file hashes. `list_available_data`, standalone ML builds and
+explicit downloads use the service's default roots. `inspect_dataset(config_path)`
+inventories the configured processed root and inspects the requested market and period.
 
 Under `cache-v2/<identity-sha256>/`, a processed `<year>.json` receipt identifies
-the current immutable generation. Its times record application query bounds and
+the current immutable generation. [`DataCache.raw_path` and `processed_path`](../src/tradingdev/adapters/storage/data_cache.py)
+locate its CSV and Parquet within their respective roots. Its times record application query bounds and
 acquisition time. Providers may translate these bounds. Yahoo uses the next whole
 second as its exclusive end and clips observations to the requested interval.
 An empty successful query also has a receipt.
@@ -514,10 +518,12 @@ are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
 Such a receipt can cover an earlier endpoint. A request extending into the next
 year needs coverage through the actual year end.
 
-Formal and cached-only loads check every requested year's slice. Each needs covering
-evidence obtained at least seven days after the slice ended. Recent loads refresh;
-waiting does not change the original acquisition time. Future load endpoints fail.
-An empty or sparse successful query can be reused. ML requires a nonempty selection.
+For reuse, each requested UTC year needs a covering receipt acquired at least
+seven days after that slice ended. Formal loads reject future endpoints. They fetch
+and immediately use any year with missing, narrow or early evidence. Cached-only
+reads fail in those cases. Waiting cannot change the original acquisition time.
+A settled, covering query can be reused even when empty or sparse. ML needs usable
+bars. `ensure_data` reports the selected rows and the first annual Parquet path.
 With an invalid receipt, `data_available` reports false. Loads, sampling and inventory
 can raise a validation error, including the inventory step of `inspect_dataset`.
 
@@ -579,9 +585,11 @@ windows within the requested dates, continuing past empty market-closure windows
 [`load_market_sample`](../src/tradingdev/app/market_sample.py) checks each window's
 portion of a UTC year against the same annual cutoff and seven-day reuse rule.
 An early window can use an older receipt even when the full request would need
-a refresh. An uncovered window fetches its slice without updating the annual cache.
-UTC conversion determines the year for offset timestamps. Reversed intervals fail
-before data access. The data utilities can sample a single instant.
+a refresh. Each slice without reusable evidence, including early acquisition,
+fetches bounded bars without updating the annual cache. The per-call limits and
+output row cap allow multiple windows to be searched. UTC conversion determines
+the year. `load_market_sample` accepts equal bounds in a `MarketDataRequest`;
+`DataService.load_sample` takes a configuration with start strictly before end.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.

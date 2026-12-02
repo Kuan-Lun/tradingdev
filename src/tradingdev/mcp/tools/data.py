@@ -124,9 +124,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
 
         Requires an explicit download request. Preparation uses code/settings and
         synthetic fixtures. Approved backtests fetch independently; no prerequisite.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse needs a query acquired >=7 days after the interval ended. Queries may be
-        empty and do not prove complete candles.
+        Use list_data_sources for markets. Each UTC year slice needs covering data
+        fetched >=7 days after its end for reuse. Missing, narrow or early coverage
+        triggers a fetch. Gaps or zero bars are possible. inspect_dataset(config_path)
+        shows query evidence and read errors.
         """
         try:
             MarketDataRequest.model_validate(
