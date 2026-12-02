@@ -142,7 +142,8 @@ Walk-forward reads require the complete numbered train/test fold set and summary
 ordered disjoint test windows, and training observations before their test window.
 For explicit folds, the saved-evidence check accepts each UTC end day through
 `23:59:59.999999`. Execution can select later nanoseconds on that day when the
-outer period includes them; evidence containing those observations fails verification. Automatic
+outer period includes them. Research publication and subsequent evidence reads
+reject such observations. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
@@ -380,9 +381,11 @@ workspace/version when its historical manifest readers are still needed.
 Optimization fixes candidate ranges, objective/direction, calendar train/test
 bounds and the timeout for each training trial and the held-out test. The worker
 selects each window from the loaded data, from its first UTC midnight up to but
-excluding midnight after its end day. Saved scope endpoints use the final microsecond.
-Training can therefore select later nanoseconds on its end day; the outer MCP research cutoff
-excludes those instants on the final test day. An empty window fails before the first trial. This
+excluding midnight after its end day. Saved observations are verified against those same
+bounds. The end recorded in `metadata.execution_context.end_date` is the final
+microsecond of the scope’s end day. Later nanoseconds on the training end day
+can pass verification. The outer optimization input ends at the test day’s final
+microsecond in both MCP and direct preparation. An empty window fails before the first trial. This
 timeout is separate from MCP preflight's total process budget. The first training
 trial provides the estimate when it completes. A known failure in that first trial
 leaves the estimate unavailable and the search continues with the approved resource
@@ -512,7 +515,7 @@ therefore need not be visible to a standalone ML build.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 use immutable generation IDs. The processed `<year>.json` binds that generation to
-its identity, inclusive application query bounds and acquisition time. Older v2 readers truncate submicrosecond bounds.
+its identity, inclusive application query bounds and acquisition time.
 Both bounds must fall in the UTC year named by the receipt file
 ([`CacheReceipt.validate_key`](../src/tradingdev/domain/data/cache.py)).
 Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
@@ -520,8 +523,9 @@ naive times use UTC and offsets are converted. Direct queries require start ≤ 
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable precision through nanoseconds and rejects numeric epochs. Receipts
 require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) identifies invalid
-input dates, an unknown source or a future end, and reports when a Vision day is unpublished. Unexpected retrieval or storage failures
-can surface as generic MCP execution errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
+input dates, an unknown source or a future end, and reports an unpublished Vision day. Unsupported market settings and
+unexpected retrieval or storage failures can surface as generic MCP errors.
+Use `list_data_sources` to check supported settings. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
 and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
 microsecond precision and require the end to follow the start. In backtest YAML,
 use two offset-bearing endpoints or two naive endpoints: ordering is checked before
@@ -621,7 +625,7 @@ A receipt whose own bounds produce a different filename is invalid.
 [`DeribitDVOLCrawler.fetch`](../src/tradingdev/domain/data/crawlers/deribit_dvol.py) queries inclusive
 millisecond bounds, even for one converted instant. Backward pagination includes
 a continuation at the start. An empty page ends the fetch; a stalled cursor on a nonempty page fails it. Clipping to
-the exact request can leave zero rows.
+the exact request can leave zero rows. Bounded sampling skips targets between whole milliseconds.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply to each exact query. Failure before
 publication preserves its previous receipt; old year-only files are retained but not inferred
