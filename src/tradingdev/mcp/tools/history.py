@@ -191,7 +191,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. A recorded ledger without times returns timestamps_unavailable
+        account ledger; absent records stay unavailable without replay. A recorded
+        ledger without times returns timestamps_unavailable
         for date filters. Either inclusive bound alone or equal instants are valid.
         Calendar syntax: get_strategy_contract(section="research"). limit 1..500.
         """

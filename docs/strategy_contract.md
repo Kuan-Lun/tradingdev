@@ -354,7 +354,7 @@ For new research, send `kind: "new"` and all five fields:
 
 For ordinary research, preserve the user's calendar unit at both bounds. For December 2024, supply
 `"2024-12"` as both start and end. The interval begins on December 1 and
-ends immediately before January 1. A year, day, hour or minute works the
+ends immediately before January 1. An unfinished unit can end in the future. For [managed market loading](run_artifacts.md#market-data-cache), agree on an elapsed exact cutoff to request part of it. A year, day, hour or minute works the
 same way. Ask for the year when the conversation leaves it ambiguous.
 An omitted offset means UTC for every unit or exact time. Only time-bearing labels accept an offset. For a UTC+08:00 December, use `2024-12-01T00:00:00+08:00` through `2024-12-31T23:59+08:00` (the whole final minute).
 A timestamp through seconds with an explicit calendar year, month and day denotes an exact instant. Convert ISO week dates to calendar dates first. To name one
@@ -405,7 +405,7 @@ resolver requires an applicable market policy or an explicit new choice.
 Saving uses the shared builder to produce a complete YAML from authoring settings
 and research choices. Research owns its outline, symbol, timeframe, dates, capital,
 costs and annualization factor; duplicate owned fields in authoring YAML must
-agree after dates resolve to UTC instants. Preparing from a revision's date-only YAML end includes the whole day. An exact midnight end retains that cutoff and conflicts with a whole-day end on the same date. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
+agree after dates resolve to UTC instants. During saving, duplicate YAML and research ends conflict if one resolves to midnight and the other to the end of that day. Preparation uses the revision’s date-only end as a whole day only when inheriting the selected revision and omitting `end_date`; an explicit end takes precedence. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
 controls remain authoring settings. Execution preparation uses the same resolver
 to replace template research values without modifying the base revision.
 `backtest_overrides` is for other engine controls; research-owned keys are rejected
@@ -418,7 +418,7 @@ policy and selected revision without duplicating the effective values.
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization takes four `YYYY-MM-DD` dates defining two splits with `train_start < train_end < test_start < test_end`. Each split spans at least two dates. The resolved MCP research period must equal
 `train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected. For example, training from January 1 through testing on June 30, 2024 requires `2024-01-01T00:00:00Z` through `2024-06-30T23:59:59.999999Z`. A June 30 date-only research end reaches `.999999999Z` and fails that match. Split days select only bars inside the outer load, so the final test day's later nanosecond bars are excluded. Python `OptimizationService.prepare_optimization` derives the outer interval from the splits before applying overrides. See [saved optimization scopes](run_artifacts.md#optimization-trial-results) for how split boundaries are recorded and verified. CLI and direct Python execution with a complete
+is rejected. For example, training from January 1 through testing on June 30, 2024 requires `2024-01-01T00:00:00Z` through `2024-06-30T23:59:59.999999Z`. A June 30 date-only research end reaches `.999999999Z` and fails that match. Split days select only bars inside the outer load, so the final test day's later nanosecond bars are excluded. Python `OptimizationService.prepare_optimization` derives the outer interval from the splits; `backtest_overrides` rejects date keys. See [saved optimization scopes](run_artifacts.md#optimization-trial-results) for how split boundaries are recorded and verified. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 

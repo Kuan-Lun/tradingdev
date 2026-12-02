@@ -241,7 +241,11 @@ def strategy_contract_payload(
                 "Preserve the requested calendar unit. For December 2024 pass "
                 "2024-12 for both bounds. Year, month, day, hour and minute "
                 "labels include the whole named unit. Ask which year if unclear. "
-                "No offset means UTC. Only time-bearing labels accept offsets. "
+                "No offset means UTC. Expand a time-bearing label in its offset, "
+                "then convert "
+                "to UTC. An unfinished unit can end in the future; agree on an "
+                "elapsed exact "
+                "cutoff before requesting part of it. "
                 "Seconds denote an instant (up to nine fractional digits). "
                 "For a whole second use 2024-12-31T23:59:59Z/PT1S. "
                 "Convert offsets containing seconds to UTC first. "
@@ -270,7 +274,9 @@ def strategy_contract_payload(
         content = {
             "config_schema": BacktestRunConfig.model_json_schema(),
             "notes": [
-                "This is the complete saved execution schema. For save_strategy, "
+                "Fresh YAML accepts calendar labels; saved bounds are resolved "
+                "instants. "
+                "For save_strategy, "
                 "research supplies market/date/capital/cost/annualization fields; "
                 "you can omit them in YAML. Quote year labels and fractional "
                 "timestamps. A date-only end includes that day. For bounds, read the "

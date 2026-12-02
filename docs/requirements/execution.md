@@ -7,7 +7,7 @@
 - **需求**：MCP 正式回測、固定比較、walk-forward 及最佳化須先固定設定、研究說明與離線檢查證據，交付白話摘要及完整確認文件，再等待後續明確同意。
 - **驗收**：準備不取得真實行情、不訓練、不執行回測，也不建立正式 job；適用的生成程式檢查使用合成資料；固定比較的每個候選（包含 bundled）均須通過兩組合成 fixture 檢查。最初請求、提問與沉默不是同意；拒絕不啟動，修改須重新準備及確認。直接回測 CLI 命令不採用對話確認，Codex 對話入口仍遵循 MCP 確認流程；獨立 ML 研究不適用此計畫流程。摘要及完整確認單須在核准前顯示解析後的 UTC 行情起訖，兩端均含；實際首末 K 棒在載入後才可確認。確認單以固定產物身分與雜湊供客戶端取得；HTTP 提供綁定該身分與雜湊的短效閱讀連結；無 HTTP 交付時由客戶端交付完整且經核對的副本，只呈現使用者可讀的閱讀連結，不附上不可存取的伺服器路徑。客戶端無法交付時須明示限制，不宣稱使用者可讀或請其核准未交付文件；讀取與傳輸不啟動工作，也不延長計畫期限。
 - **契約**：[執行計畫與確認](../execution_plans.md#execution-plans-and-confirmation-documents)、[研究說明保存與綁定](../run_artifacts.md#research-evidence-records)。
-- **驗證**：[確認單呈現](../../tests/domain/test_confirmation_presentation.py)核對摘要與完整文件的起訖；[preflight service](../../tests/app/test_preflight_service.py) 檢查離線邊界；[HTTP 確認單傳輸](../../tests/mcp/test_http_execution_confirmation.py) 檢查分頁與完整性；[短效閱讀連結](../../tests/mcp/test_artifact_downloads.py) 檢查實際 HTTP、失效與不啟動工作；[交付證據](../../tests/e2e/test_conversation_user.py) 拒絕不完整副本與失效原始連結；[真實模型確認流程](../../tests/e2e/test_llm_execution_plans.py) 及[遠端交付情境](../../tests/e2e/test_llm_research_delivery.py) 檢查跨回合互動與交付選擇，須另啟模型測試。
+- **驗證**：[單次確認單](../../tests/domain/test_confirmation_presentation.py)與[固定比較確認單](../../tests/domain/test_comparison_confirmation.py)核對摘要及完整文件的起訖；[preflight service](../../tests/app/test_preflight_service.py) 檢查離線邊界；[HTTP 確認單傳輸](../../tests/mcp/test_http_execution_confirmation.py) 檢查分頁與完整性；[短效閱讀連結](../../tests/mcp/test_artifact_downloads.py) 檢查實際 HTTP、失效與不啟動工作；[交付證據](../../tests/e2e/test_conversation_user.py) 拒絕不完整副本與失效原始連結；[真實模型確認流程](../../tests/e2e/test_llm_execution_plans.py) 及[遠端交付情境](../../tests/e2e/test_llm_research_delivery.py) 檢查跨回合互動與交付選擇，須另啟模型測試。
 
 ## FR-EXEC-002 提交完整性與重複請求
 
@@ -32,16 +32,16 @@
 
 ## FR-EXEC-005 分段訓練與樣本外評估
 
-- **需求**：Walk-forward 須在核准前固定訓練／測試切分設定，依策略能力訓練或分段回測，並依宣告的標籤 horizon 與淨化模式檢查時間重疊。
-- **驗收**：日期換算、研究期間包含關係及互斥選項依契約檢查；不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。確認單列出明確指定的 UTC 分段；自動切分的實際分折須待載入行情後確認。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
+- **需求**：Walk-forward 須固定訓練／測試切分設定，MCP 須在核准前呈現這些設定，依策略能力訓練或分段回測，並依宣告的標籤 horizon 與淨化模式檢查時間重疊。
+- **驗收**：日期換算、研究期間包含關係及互斥選項依契約檢查；不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。MCP 確認單列出明確指定的 UTC 分段。每種切分都須待載入行情才能確認分折可用，包含明確區間有無 K 棒及淨化後的資料是否足夠。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
 - **契約**：[Walk-forward 設定](../strategy_contract.md#strategy-walk-forward-settings)。
 - **驗證**：[日期包含](../../tests/domain/validation/test_explicit_dates.py)、[標籤洩漏檢查](../../tests/domain/validation/test_leakage_gate.py)、[保存分折](../../tests/app/test_saved_walk_forward.py) 分別檢查設定、時間邊界與讀回。[確認單](../../tests/domain/test_confirmation_presentation.py)與[保存分折邊界](../../tests/domain/test_research_walk_forward.py)核對明確日期；[整月自然語言情境](../../tests/e2e/test_llm_automatic_walk_forward.py)另以真實模型核對自動切分的末折。
 
 ## FR-EXEC-006 參數最佳化
 
 - **需求**：最佳化先固定候選、目標方向、互不重疊的訓練／測試期間及單次執行時限。經同意後才搜尋，按固定索引保存可核驗的個別試驗及測試期狀態。
-- **驗收**：核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。舊版僅限制估時的規格保留歷史讀取；再次執行須重新準備並核准計畫。
-- **契約**：[最佳化執行規格](../run_artifacts.md#execution-manifest)、[最佳化試驗產物](../run_artifacts.md#optimization-trial-results)。
+- **驗收**：MCP 準備拒絕與訓練及測試日期不符的行情起訖。核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。舊版僅限制估時的規格保留歷史讀取；再次執行須重新準備並核准計畫。
+- **契約**：[研究期間](../strategy_contract.md#research-inputs-and-simulation-policy)、[最佳化執行規格](../run_artifacts.md#execution-manifest)、[最佳化試驗產物](../run_artifacts.md#optimization-trial-results)。
 - **驗證**：[最佳化 service](../../tests/app/test_optimization_service.py)、[試驗及故障保存](../../tests/mcp/test_optimization_manifest.py)、[真實 MCP 最佳化](../../tests/integration/test_mcp_optimization.py)、[歷史規格相容性](../../tests/domain/test_execution_manifest.py)。
 
 ## FR-EXEC-007 工作狀態與取消

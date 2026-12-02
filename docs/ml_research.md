@@ -35,7 +35,7 @@ metadata and participates in its identity.
 Each requested year slice requires a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
-Use `ensure_data` with the same source/market when a download is needed. For recent
+Report missing or unsettled coverage. Use `ensure_data` with matching request inputs only when the user asks to download. For recent
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
@@ -98,7 +98,7 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. For January's source bars, pass `"2024-01"` at both bounds. For a cutoff at midnight, pass an exact time such as `2024-01-31T00:00:00Z`. Equal exact bounds can select at most one bar per symbol. Both builders then fail because no later bar is available for the label. Both builders clip source bars before computing features and forward labels. A row whose label needs a bar beyond the cutoff is dropped even if that bar is cached. Each symbol loses its unlabelled tail before panel alignment. Warm-up can further reduce the usable rows. See `get_strategy_contract(section="research")` or the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) for accepted units and offsets.
+`DataService.load_cached`. For January's source bars, pass `"2024-01"` at both bounds. For a cutoff at midnight, pass an exact time such as `2024-01-31T00:00:00Z`. Both builders include bars matching either endpoint and reject reversed bounds. Equal exact bounds can select at most one bar per symbol, insufficient for a forward label. Both builders clip source bars before computing features and forward labels. A row whose label needs a bar beyond the cutoff is dropped even if that bar is cached. Each symbol loses its unlabelled tail before panel alignment. Warm-up can further reduce the usable rows. See `get_strategy_contract(section="research")` or the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) for accepted units and offsets.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -521,7 +521,7 @@ so candidates with different horizons can share the same row coordinates.
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
 feature code and saved data bytes all participate in identity. The manifest keeps
-the original date strings. Reading an existing ID preserves its saved rows and labels. Rebuilding a former midnight cutoff from a date-only end now includes the entire day and can yield a different ID. Use saved observations to establish historical coverage. Equivalent offsets can therefore share the normalized
+the original date strings. Reading an existing ID preserves its saved rows and labels. A rebuilt date-only or minute-only end now includes the whole day or minute and may change the labels and ID. Add seconds to preserve an exact cutoff (e.g. `12:34:00Z` on the selected date). Schema 3 `raw_market` records the input bounds and counts; Parquet contains retained labelled rows. Neither guarantees gap-free candles. Equivalent offsets can therefore share the normalized
 market request ID while giving different ML dataset IDs. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and

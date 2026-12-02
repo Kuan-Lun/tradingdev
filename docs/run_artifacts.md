@@ -492,7 +492,7 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) select bars within the resolved interval. A receipt records the exact UTC interval passed to the crawler. Yahoo maps it to whole seconds with an exclusive upper endpoint. The loader trims returned bars to the requested interval.
+User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) select bars within the resolved interval. A receipt records the exact UTC interval passed to the crawler. [Yahoo](../src/tradingdev/domain/data/crawlers/yahoo_finance.py) floors the inclusive end to a whole UTC second, then adds one second for its exclusive wire endpoint. The loader trims returned bars to the requested interval.
 Load, cached-only ML reads, sampling, availability and inspection share this
 identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
@@ -513,7 +513,7 @@ time, whichever is earlier. A receipt is reusable only if it covers the requeste
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. An older receipt ending at `23:59:59.999999Z` cannot cover a slice through the last nanosecond of December 31, including a December or cross-year request. Availability returns `false`, formal loading refreshes, and cached-only loading fails. Sampling fetches a window only if it reaches the affected slice and still needs bars. Receipt timestamps require seconds and a timezone. An invalid receipt also makes availability `false`. Loading or sampling fails upon reaching an invalid receipt. Inventory can fail on an invalid receipt or missing generation before inspection returns a per-dataset report. See `year_query_end` and `CacheReceipt` in [the cache contract](../src/tradingdev/domain/data/cache.py).
-Application-level loading and sampling reject future endpoints, including the end of an unfinished calendar unit. Give an elapsed cutoff to select its available portion. Successful
+Managed OHLCV loading and application sampling reject future endpoints, including the end of an unfinished calendar unit. Use an elapsed cutoff for its available portion. Supplementary `DataService.fetch_market` delegates to the provider. Cached-only ML checks coverage and settlement for each requested year. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Cached-only reads require reusable evidence and fail without downloading when it
 is absent; empty observations cannot serve as ML input.
@@ -553,7 +553,7 @@ local files may use another source label; they are read without downloading.
 
 Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
-a successful empty query has zero rows and its receipt. Explicit local files
+a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
@@ -767,7 +767,7 @@ metadata; held-out evaluation preserves its corresponding test frame too.
 
 ### Optimization trial results
 
-Each split's execution context records its last date at the final microsecond. The worker selects loaded bars up to the next UTC midnight (exclusive), and saved-scope verification uses those same days. Earlier training splits can therefore contain a final-nanosecond bar. The outer research cutoff limits the final test day.
+Each split's execution context records its last date at the final microsecond. The worker selects loaded bars up to the next UTC midnight (exclusive), and saved-scope verification uses those same days. Earlier training splits can therefore contain a final-nanosecond bar. The outer research cutoff limits bars loaded for the final test day. A saved observation's membership in a split does not independently establish that it met that outer cutoff.
 
 Each approved combination keeps its zero-based Cartesian position, including
 duplicate parameter values. The worker records its start and atomically commits

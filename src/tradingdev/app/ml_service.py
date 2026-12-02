@@ -164,20 +164,18 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Report missing/early cached UTC year slices. Only on download request, "
-        "use ensure_data with matching inputs >=7d past slice end. Before "
-        "alignment, compute features and "
-        "sign(close[t+horizon]/close[t]-1) per symbol. Report warm-up/tail drops. "
-        "Request (including literal bounds), data and feature code bind dataset ID. "
-        "Equivalent bounds can yield different IDs."
+        'Calendar syntax: get_strategy_contract(section="research"). Report cache '
+        "failure for the request. Only on download request use matching ensure_data "
+        ">=7d after each UTC year slice. Builders clip bars first (int64 ns), then "
+        "compute features and sign(close[t+h]/close[t]-1) per symbol. Warm-up and "
+        "out-of-range labels drop before alignment, even if later bars are cached. "
+        "Literal bounds, data and feature code bind dataset ID."
     ),
     "panels": (
-        "intersection keeps dates all symbols traded; union includes every date "
-        "and applies missing_policy: drop, forward_fill or error. Forward fill "
-        "carries prior observations for at most max_staleness dates (None means "
-        "unbounded). Inspect coverage, dropped dates and forward-filled counts. "
-        "Forward-filled panels cannot use purged validation; use intersection "
-        "or missing_policy=drop."
+        "intersection keeps shared dates; union uses missing_policy: drop, "
+        "forward_fill or error. Forward fill carries prior observations up to "
+        "max_staleness dates (None: unbounded). Inspect coverage, drops and fills. "
+        "Purged validation rejects rows carried from an earlier timestamp."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "
