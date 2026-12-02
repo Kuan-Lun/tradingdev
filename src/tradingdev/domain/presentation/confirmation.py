@@ -525,9 +525,10 @@ def _optimization_section(
             "direction",
             "trial_timeout_seconds",
             "timeout_scope",
+            "day_end",
         },
         "optimization",
-        complete=search.timeout_scope is not None,
+        complete=search.timeout_scope is not None and search.day_end is not None,
     )
     fields = [
         _field("搜尋目標", _metric(search.optimization_metric)),
@@ -537,7 +538,13 @@ def _optimization_section(
         _field("訓練開始日", search.train_start),
         _field("訓練結束日", search.train_end, "包含當日。"),
         _field("保留測試開始日", search.test_start),
-        _field("保留測試結束日", search.test_end, "包含當日；不拿測試結果選參數。"),
+        _field(
+            "保留測試結束日",
+            search.test_end,
+            "包含 UTC 末日的最後一根 K 棒，排除次日零時。保留測試結果不用於選參數。"
+            if search.day_end
+            else "行情載入至當日 23:59:59.999999 UTC。保留測試結果不用於選參數。",
+        ),
         _field("參數組合總數", search.total_combinations, unit="組"),
         _field(
             "單次試驗與保留測試時限" if search.timeout_scope else "第一組估時計算時限",

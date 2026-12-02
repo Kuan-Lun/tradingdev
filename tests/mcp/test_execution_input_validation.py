@@ -61,7 +61,7 @@ def _arguments(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     return arguments | {
         "research": {
             **arguments["research"],
-            "end_date": "2024-01-08T23:59:59.999999",
+            "end_date": "2024-01-08T23:59:59.999999999",
         },
         "param_ranges": {"k_period": [9, 14]},
         "optimization_metric": "sharpe_ratio",

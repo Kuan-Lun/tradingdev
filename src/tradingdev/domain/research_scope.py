@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import itertools
 import re
+from datetime import datetime, time
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.data.observation_dates import last_bar_instant
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.optimization.grid_search import (
     finite_metric_value,
@@ -26,8 +28,6 @@ from tradingdev.domain.validation.config import (
 from tradingdev.domain.validation.date_windows import inclusive_day_window
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from pydantic import JsonValue
 
     from tradingdev.domain.approved_research import ApprovedResearch
@@ -386,11 +386,17 @@ def optimization_backtest(
         raise ManifestError("Missing optimization policy")
     start = search.test_start if split == "test" else search.train_start
     end = search.test_end if split == "test" else search.train_end
+    # Read each saved result using the endpoint policy bound to its manifest.
+    cutoff = (
+        last_bar_instant(end).tz_localize(None)
+        if search.day_end == "last_bar_instant"
+        else datetime.combine(end, time.max)
+    )
     return BacktestConfig.model_validate(
         {
             **manifest.config_copy()["backtest"],
             "start_date": start.isoformat(),
-            "end_date": f"{end.isoformat()}T23:59:59.999999",
+            "end_date": cutoff.isoformat(),
         }
     )
 

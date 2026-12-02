@@ -382,8 +382,10 @@ trial provides the estimate when it completes. A known failure in that first tri
 leaves the estimate unavailable and the search continues with the approved resource
 policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
-Older optimization manifests with an estimation-only timeout retain their
-historical identity. Prepare and approve a new plan to execute those settings.
+The manifest also fixes the UTC day-end rule used to load bars and record each
+split. Results from manifests with a microsecond cutoff or an estimation-only
+timeout retain their historical identity. Prepare and approve a new plan to
+execute those settings.
 Parameter names are
 sorted while each caller-supplied option order is preserved. User approval occurs
 before worker launch, not inside the worker.

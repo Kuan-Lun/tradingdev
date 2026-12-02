@@ -71,6 +71,7 @@ def test_second_financial_setting_channel_cannot_replace_research(
         ("start_date", "2023-12-01"),
         ("end_date", "2024-02-02"),
         ("end_date", "2024-01-31"),
+        ("end_date", "2024-01-31T23:59:59.999999Z"),
         ("end_date", "2024-02-01T00:00:00Z"),
     ],
 )

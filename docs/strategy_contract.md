@@ -413,10 +413,16 @@ policy and selected revision without duplicating the effective values.
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
 training/test calendar dates, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
+`train_start` at 00:00:00 UTC through the last representable instant of `test_end`
+(23:59:59.999999999 UTC on nanosecond dates, otherwise 23:59:59.999999 UTC).
+The next day's midnight is excluded. A mismatch
 is rejected, not silently expanded. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
+
+Quote timestamps with fractional seconds in handwritten YAML to preserve every
+digit before validation. For previously prepared optimizations, see the
+[manifest's recorded bounds](run_artifacts.md#execution-manifest).
 
 ## YAML Contract
 

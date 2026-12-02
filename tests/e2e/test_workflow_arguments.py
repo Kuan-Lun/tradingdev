@@ -65,7 +65,7 @@ def _samples() -> list[tuple[str, dict[str, Any]]]:
             prepare
             | {
                 "research": json.dumps(
-                    research_input(end_date="2024-01-08T23:59:59.999999", fees=0)
+                    research_input(end_date="2024-01-08T23:59:59.999999999", fees=0)
                 ),
                 "param_ranges": '{"period": [10, 20]}',
                 "optimization_metric": "total_return",

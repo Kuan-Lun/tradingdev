@@ -87,7 +87,7 @@ def _arguments(kind: PlanKind, revision_id: str | None) -> dict[str, Any]:
                     "strategy_outline": "比較 KD 指標不同週期的買賣規則",
                     **_MARKET,
                     "start_date": "2024-01-01",
-                    "end_date": "2024-01-08T23:59:59.999999Z",
+                    "end_date": "2024-01-08T23:59:59.999999999Z",
                     "init_cash": 10000,
                     "fees": 0,
                     "slippage": 0,

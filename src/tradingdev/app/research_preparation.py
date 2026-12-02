@@ -20,6 +20,7 @@ from tradingdev.app.prepared_execution import PreparedComparison, PreparedExecut
 from tradingdev.app.research import SelectedResearchRevision, resolve_research_config
 from tradingdev.domain.backtest.schemas import BacktestRunConfig
 from tradingdev.domain.comparison import ComparisonCandidate, ComparisonManifest
+from tradingdev.domain.data.observation_dates import last_bar_instant, utc_instant
 from tradingdev.domain.execution import ExecutionManifest, ManifestError
 from tradingdev.domain.strategies.capabilities import ensure_execution_mode
 from tradingdev.domain.strategies.contract import (
@@ -205,24 +206,16 @@ class ResearchPreparationService:
         config: dict[str, object], optimization: OptimizationSpec
     ) -> None:
         backtest = BacktestRunConfig.model_validate(config).backtest
-        start = (
-            backtest.start_date.replace(tzinfo=UTC)
-            if backtest.start_date.tzinfo is None
-            else backtest.start_date.astimezone(UTC)
-        )
-        end = (
-            backtest.end_date.replace(tzinfo=UTC)
-            if backtest.end_date.tzinfo is None
-            else backtest.end_date.astimezone(UTC)
-        )
+        start = utc_instant(backtest.start_date)
+        end = utc_instant(backtest.end_date)
         expected_start = datetime.combine(
             optimization.train_start, time.min, tzinfo=UTC
         )
-        expected_end = datetime.combine(optimization.test_end, time.max, tzinfo=UTC)
+        expected_end = last_bar_instant(optimization.test_end)
         if (start, end) != (expected_start, expected_end):
             raise ManifestError(
                 "Optimization uses inclusive UTC calendar days. Research start_date "
                 "must equal train_start at 00:00:00 UTC and research end_date must "
-                "equal test_end at 23:59:59.999999 UTC; explicitly revise the research "
+                f"equal {expected_end.isoformat()}; explicitly revise the research "
                 "period or search windows instead of changing the requested period."
             )

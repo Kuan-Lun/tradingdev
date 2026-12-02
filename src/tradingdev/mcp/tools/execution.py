@@ -211,7 +211,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
         Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
-        Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
+        Research spans UTC train_start 00:00 through the final instant of test_end
+        (23:59:59.999999999 when nanoseconds are representable).
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,

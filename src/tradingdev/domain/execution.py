@@ -80,6 +80,9 @@ class OptimizationSpec(BaseModel):
     timeout_scope: Literal["each_trial"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    day_end: Literal["last_bar_instant"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -200,7 +203,9 @@ class ExecutionManifest(BaseModel):
         """Persist every policy field, even when a new request uses defaults."""
         if isinstance(value, dict):
             missing = (
-                OptimizationSpec.model_fields.keys() - value.keys() - {"timeout_scope"}
+                OptimizationSpec.model_fields.keys()
+                - value.keys()
+                - {"timeout_scope", "day_end"}
             )
             if missing:
                 raise ManifestError(
@@ -235,6 +240,7 @@ class ExecutionManifest(BaseModel):
                     {
                         **optimization.model_dump(mode="python"),
                         "timeout_scope": "each_trial",
+                        "day_end": "last_bar_instant",
                     }
                 )
                 if optimization is not None
@@ -312,6 +318,11 @@ class ExecutionManifest(BaseModel):
         if self.optimization is not None and self.optimization.timeout_scope is None:
             raise ManifestError(
                 "Saved optimization uses the former estimation-only timeout. "
+                "Prepare and approve a new optimization plan."
+            )
+        if self.optimization is not None and self.optimization.day_end is None:
+            raise ManifestError(
+                "Saved optimization uses a microsecond end date. "
                 "Prepare and approve a new optimization plan."
             )
         resolved = _resolve_config(self.config)

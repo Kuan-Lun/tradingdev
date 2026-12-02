@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 from tests.domain.test_comparison_confirmation import comparison_fixture
@@ -11,6 +11,7 @@ from tests.domain.test_research_evidence import evidence_draft
 
 from tradingdev.domain.approved_research import ApprovedResearch
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.execution import ExecutionManifest, ManifestError
 from tradingdev.domain.optimization.grid_search import parameter_grid
 from tradingdev.domain.performance.artifacts import (
     PerformanceArtifacts,
@@ -27,9 +28,6 @@ from tradingdev.domain.research_scope import (
     scope_parameter_sources,
     verify_research_scopes,
 )
-
-if TYPE_CHECKING:
-    from tradingdev.domain.execution import ExecutionManifest
 
 
 @pytest.mark.parametrize("kind", ["backtest", "optimization", "comparison"])
@@ -69,7 +67,7 @@ def test_approval_detects_wrong_binding_and_unsafe_policy_mutation() -> None:
 
 
 def optimization_fixture(
-    *, bundled: bool = False
+    *, bundled: bool = False, historical: bool = False
 ) -> tuple[ExecutionManifest, ApprovedResearch, PerformanceArtifacts]:
     base = {"period": 20, "nested": {"low": 5, "high": 80}, "unchanged": 0}
     target = _manifest(
@@ -78,6 +76,12 @@ def optimization_fixture(
         parameters={"config": base, "fit_config": {"seed": 7}} if bundled else base,
         param_ranges={"period": [10, 10], "nested": [{"low": 2}, {}]},
     )
+    if historical:
+        saved = target.model_dump(mode="json", exclude={"manifest_hash"})
+        del saved["optimization"]["day_end"]
+        target = ExecutionManifest.model_validate(
+            {**saved, "manifest_hash": ExecutionManifest._digest(saved)}
+        )
     draft = evidence_draft(target).model_dump(mode="json")
     for declaration in draft["parameter_provenance"]:
         if declaration["target_ids"] == ["search_2_2"]:
@@ -105,7 +109,8 @@ def optimization_fixture(
             {
                 **config["backtest"],
                 "start_date": start.isoformat(),
-                "end_date": f"{end.isoformat()}T23:59:59.999999",
+                "end_date": f"{end.isoformat()}T23:59:59."
+                + ("999999" if historical else "999999999"),
             }
         ).model_dump(mode="json")
         scopes[scope_id] = PerformanceScope(
@@ -138,6 +143,14 @@ def optimization_fixture(
         selected_train_scope="trial/3/train",
     )
     return target, evidence, artifacts
+
+
+def test_saved_microsecond_search_remains_readable_and_requires_new_approval() -> None:
+    manifest, _, artifacts = optimization_fixture(historical=True)
+    restored = ExecutionManifest.model_validate_json(manifest.model_dump_json())
+    verify_research_scopes(restored, artifacts.performance, artifacts.observations)
+    with pytest.raises(ManifestError, match="approve a new optimization"):
+        restored.config_for_execution()
 
 
 @pytest.mark.parametrize("bundled", [False, True])
