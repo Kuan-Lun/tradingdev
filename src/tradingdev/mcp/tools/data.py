@@ -50,11 +50,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """List cached OHLCV identities: source, market, symbol, timeframe.
-
-        Exact filters, sorted in that order. A broken receipt anywhere in the
-        default root can fail inventory before filtering. Legacy files excluded.
-        Follow next_offset; restart after changes. For custom roots use inspect_dataset.
+        """List OHLCV by source/market/symbol/timeframe (exact, sorted). Invalid
+        annual receipts or missing files can fail the default-root scan before
+        filters. Legacy files excluded. Follow next_offset; restart after changes.
+        See inspect_dataset for custom roots.
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -93,10 +92,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches offline. A run YAML selects roots/dates. One broken
-        inventory entry can fail the call. market_available checks receipt coverage;
-        market.rows counts readable annual bars, possibly partial. Check exists/errors.
-        Gaps are possible. Preparation needs no cache; approved runs may fetch.
+        """No YAML: inventory only. With YAML, inspect its roots/dates. Broken
+        annual inventory can fail first.
+        market_available: all year slices covered, files present, fetched >=7d
+        after each slice. market.rows counts whole readable years, possibly partial:
+        null = none read, 0 = none observed. Check exists/errors. DVOL query_reusable:
+        exact query, not rows. Preparation needs no cache; approved runs may fetch.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -119,13 +120,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. See list_data_sources.
-        Inclusive ISO dates (UTC midnight) or timestamps; naive/offsets to UTC,
-        up to 9 representable decimals. Invalid dates/order/source get input errors;
-        future bounds or retrieval/access can raise MCP errors. Reuse needs coverage
-        fetched >=7d after each UTC year slice ends. Missing/early/damaged cache
-        triggers an annual fetch. rows counts requested bars (possibly zero/gaps);
-        processed_path is the first annual file.
+        """Explicit OHLCV download to default ML roots. Inclusive ISO day (UTC
+        midnight) or time with date; naive/offset to UTC, up to 9 decimals.
+        Invalid dates/order/source: input errors. Future end: rejected before fetch.
+        Coverage fetched >=7d after each UTC year slice is reused, even empty; no
+        force. Missing/early/recognized damage: annual fetch. Restore denied access.
+        rows: requested bars (gaps/zero possible); processed_path: first annual file.
         """
         try:
             MarketDataRequest.model_validate(

@@ -164,25 +164,26 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Default cache, read only. Inclusive ISO day (UTC midnight) or dated time, "
-        "naive/offsets to UTC, <=9 decimals if representable. Bars: int64 UTC ns. "
-        "Missing/early/damaged: explicitly request ensure_data per "
-        "symbol/source/market/timeframe/bounds >=7d after each requested UTC year "
-        "slice ends. Settled empty: check market/dates. I/O may fail via MCP. Per "
-        "symbol before alignment: sign(close[t+h]/close[t]-1); report warm-up/tail "
-        "drops. ID binds inputs/data/feature code."
+        "Save from read-only default OHLCV. Inclusive ISO day (UTC midnight) or "
+        "timestamp; naive/offset to UTC, <=9 representable decimals. "
+        "Bars: int64 UTC ns. Each UTC year slice needs coverage fetched >=7d past end; "
+        "waiting won't help. "
+        "Missing/early/recognized damage: request ensure_data after settlement, same "
+        "source/market/symbol/timeframe/bounds. No force; restore access. Empty: check "
+        "market/dates. Per symbol before alignment: sign(close[t+h]/close[t]-1); "
+        "warm-up/tail drops. ID binds inputs/data/feature code."
     ),
     "panels": (
-        "Feature/label-valid row times: intersection shared, union all. "
-        "error rejects gaps, drop omits. forward_fill carries prior rows for "
-        "max_staleness calendar steps (None unlimited); omit unfilled dates. "
-        "Carried rows block purging; use intersection/drop."
+        "Valid feature/label row times: intersection shared; union all. Gaps: error "
+        "rejects, drop omits, forward_fill carries up to max_staleness calendar steps "
+        "(None unlimited); omit unfilled dates. Carried rows block purging: use "
+        "intersection/drop."
     ),
     "training": (
-        "Model parameters override the selected kind's declared defaults; unknown "
+        "Parameters override model defaults; unknown "
         "names are rejected. Artifact identity binds parameters, ordered features "
         "and model bytes. Native feature-importance scales differ by framework. "
-        "The saved artifact is fitted on all dataset rows; in_sample_accuracy "
+        "The saved model fits all dataset rows; in_sample_accuracy "
         "does not measure out-of-sample performance."
     ),
     "validation": (

@@ -505,6 +505,8 @@ therefore need not be visible to a standalone ML build.
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 use immutable generation IDs. The processed `<year>.json` binds that generation to
 its identity, inclusive application query bounds and acquisition time.
+Both bounds must fall in the UTC year named by the receipt file
+([`CacheReceipt.validate_key`](../src/tradingdev/domain/data/cache.py)).
 Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
 naive times use UTC and offsets are converted. Direct queries require start ≤ end; equal bounds select one instant.
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
@@ -513,7 +515,9 @@ require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) reports
 input dates or an unknown source before retrieval. The service rejects future endpoints;
 unexpected retrieval or storage failures surface as MCP errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
 and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
-microsecond precision and require the end to follow the start.
+microsecond precision and require the end to follow the start. In backtest YAML,
+use two offset-bearing endpoints or two naive endpoints: ordering is checked before
+market request normalization. Research intake normalizes first.
 
 A refresh requests January 1 through the earlier of the pre-fetch UTC clock
 and the year's last nanosecond, or its last microsecond outside the nanosecond
@@ -524,11 +528,13 @@ midnight bar belongs to the new year. Receipts describe these application bounds
 Upstream, [YahooFinanceCrawler.fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py)
 skips future starts and caps the end at its current UTC time. It floors both bounds
 to seconds, sends an exclusive end one second later, then clips locally. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
-paginates by start millisecond and page size without sending the end. It clips locally.
-A page can include the end bar; when both bounds convert to the same millisecond, ordinary fetch sends no page.
+converts floating-point seconds to integer milliseconds. The last nanosecond of a year
+can round to the next midnight. A page is requested only while the cursor precedes
+the converted end; it can return an endpoint bar. The annual clip still excludes the next midnight.
 An equal-bound direct query can still select a bar from a wider annual fetch. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
 reads monthly archives for completed months and daily archives through yesterday UTC
-for the current month, even past the requested end. Missing archives can leave gaps after clipping.
+for the current month, even past the requested end. HTTP 404 skips an archive and
+can leave gaps or an empty year. Other download failures abort publication.
 Historical bars use milliseconds, newer spot bars use microseconds.
 These provider limits also apply to [independent benchmark fetches](performance_artifacts.md#benchmarks)
 without an annual receipt. Annual queries, including successful empty ones, publish a
@@ -553,15 +559,16 @@ receipt, or recognized content damage. Access failures propagate. The raw CSV
 is not required for reuse. Cached-only ML validates each selected annual generation
 before joining them and never repairs it. Bounded sampling checks only the slices
 it reaches and does not validate or repair an entire annual generation.
-`data_available` is false for invalid receipts or missing processed generations.
+`data_available` is false for invalid receipts, missing processed generations or storage access errors.
 Inventory validates all matching entries before filtering or inspecting a config;
 a broken entry for another market can abort either tool. In a returned report,
 `market_available` checks reusable coverage and Parquet file
 presence for every requested year. It can be true for empty or unreadable data.
 The separate `market.rows` counts bars across readable annual files, including rows outside the
 request. It can be partial even when `exists` is true. Zero describes readable empty
-files; null means none could be read. Inspection counts decodable rows without validating their
-columns, uniqueness or receipt bounds. Reading the files for fingerprinting can itself fail on access.
+files; null means none could be read. Counting requires a UTC-convertible timestamp
+column. Files failing that check add a read error; other OHLCV columns, uniqueness
+and receipt bounds are checked only during validated loading. Reading the files for fingerprinting can itself fail on access.
 
 A per-identity/year file lock serializes refreshes. If the fresh raw CSV matches
 the saved bytes and the validated Parquet contains the same columns, rows and
@@ -582,8 +589,12 @@ queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
 either bound, including within one year, cannot reuse an unqueried interval.
-Deribit accepts millisecond bounds. Returned rows are clipped to the exact request,
-which can have no matching observations. Bounded sampling can match only millisecond-aligned targets.
+A receipt whose own bounds produce a different filename is invalid.
+[Deribit](../src/tradingdev/domain/data/crawlers/deribit_dvol.py) queries inclusive
+millisecond bounds, even for one converted instant. Backward pagination includes
+a continuation at the start; a stalled continuation fails the query. Clipping to
+the exact request can leave zero rows. The bounded sampler requires bounds and
+targets in the signed 64-bit UTC nanosecond range and matches only whole milliseconds.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply to each exact query. Failure before
 publication preserves its previous receipt; old year-only files are retained but not inferred
@@ -611,7 +622,8 @@ have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses a qualifying receipt for the original interval. Missing or
 unsettled coverage triggers a bounded fetch for the selected timestamps into the
 sample directory. An invalid receipt or missing referenced generation fails managed
-inspection or sampling. The fallback writes only to the sample directory and
+inspection or sampling. An unreadable generation selected for sampling fails the read.
+The fallback writes only to the sample directory and
 publishes no receipt for the full research interval.
 
 ## Bounded Historical Sampling

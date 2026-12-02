@@ -37,7 +37,8 @@ receipt acquired at least seven days after each requested UTC year slice ends.
 Each annual generation must pass the [market cache checks](run_artifacts.md#market-data-cache)
 before selection or panel alignment. An empty year can contribute if the symbol
 has bars elsewhere in its requested interval. An empty selection for any symbol,
-or no usable rows after feature and label filtering, fails the whole build.
+or no usable rows after feature and label filtering, fails the whole build. A panel
+also requires at least one timestamp that every symbol can supply under its alignment policy.
 For missing or early coverage or recognized damage, explicitly request `ensure_data`
 for each affected symbol, source, market, frequency and interval after settlement.
 It reuses qualifying data and offers no forced refresh. Invalid dates or content can
