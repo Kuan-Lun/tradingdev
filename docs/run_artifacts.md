@@ -134,7 +134,8 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Historical scope reads verify parameter membership before attaching provenance.
+Reads that attach approved research provenance verify parameter membership.
+Published metric lookup can read saved values without loading observations.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
@@ -384,12 +385,17 @@ trial provides the estimate when it completes. A known failure in that first tri
 leaves the estimate unavailable and the search continues with the approved resource
 policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
-The saved `optimization.day_end` rule fixes the final bar eligible for selection
-and the recorded endpoint of each split. New runs include the last representable instant of each UTC end day
-and exclude the following midnight. When the rule is absent, historical reads
-retain the original microsecond cutoff, execution context and manifest hash.
-These plans and those with estimation-only timeouts require fresh preparation and
-approval to run the same grid and dates under current rules.
+Direct Python preparation derives the outer interval from the split dates. MCP requires
+the [research interval](strategy_contract.md#research-inputs-and-simulation-policy) to match.
+The saved `optimization.day_end` rule sets the outer data-selection endpoint and
+the end recorded in each split's execution context. New plans use each UTC end
+day's last representable instant. Older manifests without the rule keep their hash
+and recorded microsecond endpoints. Their outer input stopped at the final test
+microsecond, but a training day inside that period could supply later nanoseconds.
+Both versions select and verify split observations from their first UTC midnight
+up to, excluding, midnight after the last day.
+Prepare a fresh manifest for a legacy day-end or estimation-only timeout policy.
+An unsubmitted MCP plan also requires a new confirmation.
 Parameter names are
 sorted while each caller-supplied option order is preserved. User approval occurs
 before worker launch, not inside the worker.
@@ -498,8 +504,10 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-Direct downloads and standalone ML builds use the default roots. Configured
-loads and config inspection use the configured roots. [MarketDataRequest](../src/tradingdev/domain/data/schemas.py)
+Direct downloads, `list_available_data` and standalone ML builds use the default roots.
+Configured loads, sampling and availability use the roots in the supplied configuration.
+`inspect_dataset(config_path)` inventories that configured root and inspects its
+backtest interval, which requires the end to follow the start. [MarketDataRequest](../src/tradingdev/domain/data/schemas.py)
 takes inclusive UTC instants. Text must specify a complete ISO date or timestamp
 with representable precision (up to nine fractional digits). Dates mean midnight,
 naive values use UTC, and numeric epochs require explicit conversion.
@@ -507,9 +515,9 @@ naive values use UTC, and numeric epochs require explicit conversion.
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds record the application’s annual provider query, which can extend
-beyond the selected research interval. Yahoo uses an exclusive whole-second
-upper bound and clips returned rows to the original inclusive interval. Empty successful queries have receipts too. Inspection
+and acquisition time. These are the annual provider query bounds, which can extend beyond the research
+interval. Yahoo sends the next whole second after the inclusive end and clips
+returned rows to the original interval. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
@@ -517,20 +525,24 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. Each UTC year retains its last representable
-instant, including nanoseconds when supported. A receipt ending at the last
-microsecond leaves a coverage miss whenever the requested slice ends later, even
-if no candle exists there. A request through January 1 midnight includes a new
-year slice. Formal loads fetch uncovered years. Cached-only reads fail and
-[bounded sampling](#bounded-historical-sampling) leaves the annual cache untouched.
+The annual query ends at acquisition time or the year's last representable instant,
+whichever comes first. Older v2 receipts can stop at the final microsecond. Even
+an unchanged cross-year request can need another query for that year's final 999 ns.
+A request through January 1 midnight also includes the new year's slice.
+Formal loads fetch uncovered years.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
-download does not make it reusable. Future request endpoints fail. Successful
+download does not make it reusable. Formal loads reject future endpoints. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Cached-only reads require reusable evidence and fail without downloading when it
-is absent; empty observations cannot serve as ML input.
+is absent. Empty observations cannot serve as ML input. `ensure_data` returns
+the selected row count (possibly zero) and the first annual Parquet path.
+Invalid receipts or missing files can stop a load. Inspection can fail during inventory.
+A returned `market_available` describes reusable coverage. `market.exists` reports
+whether every requested annual generation was located. Check `market.rows` and
+`market.errors` for actual reads. The inspection fingerprint hashes the request,
+feature requirements and available market-file paths and bytes, including partial coverage.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
@@ -548,7 +560,8 @@ queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
 either bound creates a separate request even when the two bounds map to the same
-Deribit millisecond. Bounded provider sampling matches only whole-millisecond targets.
+Deribit millisecond. Deribit receives millisecond bounds and the application clips
+results to the inclusive interval. Bounded provider sampling matches whole-millisecond targets.
 Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
@@ -582,6 +595,8 @@ that the full research interval was queried.
 utilities; MCP confirmation preparation does not call them. Sampling uses the
 selected market-data pipeline and effective settings and searches bounded calendar
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
+Each visited UTC year slice uses a covering, settled receipt or a bounded provider query;
+the latter leaves annual files untouched. An older receipt can still serve earlier slices.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
@@ -852,6 +867,11 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
+Trade-history reads, and reports or statistics that use them, verify any declared
+approved research before selecting a scalar scope. Invalid evidence returns
+`research_evidence_invalid`. [Research evidence records](#research-evidence-records)
+describes the time checks.
+
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
 the saved manifest are recursively overlaid with optimization trial parameters.
@@ -1035,7 +1055,8 @@ Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 The reference also identifies the saved manifest. Its `source` is `trial_ledger`
 for the summary published from committed trial records, or
 `verified_historical_bundle` for a historical bundle verified against its manifest
-and saved observations.
+and saved observations. A published selection record can be checked from saved
+scope settings. The historical fallback also checks the recorded observation dates.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

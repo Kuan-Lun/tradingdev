@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from tradingdev.domain.data.observation_dates import MarketQueryTime
+from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
 from tradingdev.domain.data.requirements import FeatureSpec, MarketDataSpec
 from tradingdev.domain.data.schemas import DataConfig
 from tradingdev.domain.research import ResearchMetadata
@@ -70,7 +70,7 @@ class BacktestConfig(BaseModel):
     @model_validator(mode="after")
     def end_after_start(self) -> Self:
         """Validate that end_date is after start_date."""
-        if self.end_date <= self.start_date:
+        if utc_instant(self.end_date) <= utc_instant(self.start_date):
             msg = "end_date must be after start_date"
             raise ValueError(msg)
         return self

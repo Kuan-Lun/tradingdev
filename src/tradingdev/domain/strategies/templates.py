@@ -238,15 +238,16 @@ def strategy_contract_payload(
                 "identified generated revision; it is not a missing-value fallback. "
                 "Supply that exact revision_id when preparing, or expected_revision_id "
                 "when repairing. Bundled sample dates cannot supply missing choices.",
-                "Use a complete ISO date or timestamp. Preserve up to nine fractional "
-                "digits where representable. "
+                "Use a complete ISO date or timestamp. Use a decimal point for up to "
+                "nine representable digits; convert offsets with seconds to UTC. "
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
                 "when matching candles exist. Dates without timezone are interpreted "
                 "as UTC; explicit offsets convert to UTC. Date-only values mean "
                 "00:00:00 UTC, not the whole final day. Review these exact resolved "
                 "bounds with the user. No history is read before approval, so actual "
-                "available bars and gaps are still unverified.",
+                "available bars and gaps are still unverified. For the required period "
+                "see prepare_optimization or prepare_walk_forward for your task.",
                 "Use annualization='market' only when a supported market policy "
                 "applies. Otherwise propose and disclose a justified positive daily "
                 "factor, or obtain an explicit choice to proceed with annualization "
@@ -269,7 +270,8 @@ def strategy_contract_payload(
             "notes": [
                 "This is the complete saved execution schema. For save_strategy, "
                 "research supplies market/date/capital/cost/annualization fields; "
-                "they may be omitted from the authored YAML. The backend adds "
+                "you can omit them in YAML. Quote fractional timestamps. "
+                "See prepare_walk_forward for explicit windows. The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "

@@ -355,7 +355,9 @@ For new research, send `kind: "new"` and all five fields:
 Text must be nonempty. Supply a complete ISO calendar date or timestamp.
 [MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable fractions through nine digits and rejects unsupported precision.
-Offsets convert to UTC. Naive dates use UTC. A date without a time means midnight;
+Use a decimal point for fractions and minute-precision offsets. Convert an
+offset containing seconds to UTC before sending it. Numeric epochs require an
+explicit conversion. Naive dates use UTC. A date without a time means midnight;
 ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
@@ -427,7 +429,8 @@ For previously prepared optimizations, see the
 
 ## YAML Contract
 
-Quote timestamps with fractional seconds so the YAML reader preserves every digit.
+CLI and Python backtests use the [shared research date syntax](#research-inputs-and-simulation-policy)
+for outer bounds. Quote fractional timestamps in YAML to preserve their digits.
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
 with the required `research` input.
@@ -570,7 +573,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Preparation rejects an outer period that starts after the first training midnight
 or ends before the final test day's last microsecond. Only bars loaded within that period may enter
-a fold. Use the final nanosecond to include later bars on that day. A date-only
+a fold. For full-day coverage use the last representable instant of the day. A date-only
 research end means midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.

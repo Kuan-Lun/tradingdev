@@ -150,8 +150,10 @@ serialize transitions; only one submission reservation can be active. The plan
 stays `ready` while the user reads it. On approval, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
 and again before submitting. A policy change requires a newly prepared plan;
-historical plan lookup keeps the saved wording. This also applies to an unexpired
-optimization plan whose [manifest](run_artifacts.md#execution-manifest) predates the UTC day-end rule.
+`get_execution_plan` retains the saved wording. An unsubmitted optimization
+with the [former day-end rule](run_artifacts.md#execution-manifest) requires
+fresh preparation and approval even before expiry. Already submitted plans
+continue to identify the existing job.
 An internal server-owned challenge binds the submission to the same plan content;
 the client is responsible for truthfully relaying user consent. Repeating a
 successful submission returns its original job ID rather than launching twice.

@@ -122,8 +122,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Cache queried OHLCV for the requested interval.
 
-        Explicit download only. Approved runs fetch independently. Inclusive ISO dates
-        or timestamps (up to 9 fractional digits); dates alone mean UTC midnight.
+        Explicit download only. Runs fetch separately. Use complete ISO dates (UTC
+        midnight) or timestamps with up to 9 fractional digits; bounds are inclusive.
         Choose source/market via list_data_sources. Recent ranges refresh each load;
         reuse needs a query acquired >=7 days after the interval ended. Queries may be
         empty and do not prove complete candles.

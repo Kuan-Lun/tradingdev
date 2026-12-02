@@ -549,7 +549,9 @@ so candidates with different horizons can share the same row coordinates.
 
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
-feature code and the saved data bytes all participate in identity. Rebuilding
+feature code and saved data bytes all participate in identity. The manifest keeps
+the original date strings. Equivalent offsets can therefore share the normalized
+market request ID while giving different ML dataset IDs. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and
 does not change dataset identity.
