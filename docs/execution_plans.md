@@ -29,7 +29,7 @@ does not change an existing plan. Binding rejection returns
 and parameter binding checks, generated signal-contract checks, and manifest
 serialization. Process cleanup has its own deadline. The request contains only
 `kind` and `arguments`. MCP and the worker share research-bound request DTOs;
-`arguments.research` preserves explicit choices and always includes its `kind`. Supplied date bounds reach the worker as resolved UTC instants.
+`arguments.research` preserves explicit choices and always includes its `kind`. Supplied `research.start_date` and `research.end_date` reach the worker as resolved UTC instants. Optimization split dates and explicit walk-forward windows retain their separate calendar-day rules.
 Omitted optional choices are not serialized as `null`. The worker resolves the
 research against the selected strategy before capturing the manifest; it cannot
 inherit bundled example dates or silently change an optimization's requested
@@ -67,7 +67,7 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-The confirmation shows the proposed research interval, inclusive at both candle timestamps. For an explicit walk-forward split it shows each training and test window from the first UTC midnight (inclusive) to the midnight after its last date (exclusive). The approved research interval must cover those complete days. Windows select the observations available inside them. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings) and [optimization bounds](strategy_contract.md#research-inputs-and-simulation-policy). Actual first and last observations depend on the data loaded after approval.
+The confirmation shows the proposed research interval, inclusive at both candle timestamps. For an explicit walk-forward split it shows each training and test window from the first UTC midnight (inclusive) to the midnight after its last date (exclusive). The approved research interval must cover those complete days. Windows select the observations available inside them. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings) and [optimization bounds](strategy_contract.md#research-inputs-and-simulation-policy). Actual first and last observations depend on the data loaded after approval. Offline preparation can display an unfinished unit's future end. Managed market loading rejects it while it is still in the future. To use an elapsed portion, prepare and approve that revised cutoff.
 The confirmation explicitly states that data availability,
 actual folds, model training, execution costs and performance remain unverified
 until the user approves formal execution. Data or execution failures may therefore
@@ -87,9 +87,7 @@ Host-worker termination alone is insufficient cleanup evidence when it owned
 containers.
 
 The plan schema is version 3; the confirmation-document schema remains version 2.
-Older confirmation
-plans must be prepared and approved again; they are not automatically migrated
-or deleted. Existing run results and reports do not need to be recomputed.
+Reading a compatible saved plan uses its stored confirmation and exact bounds. Submission revalidates its fixed settings. An expired plan, an unsupported schema or a failed revalidation requires fresh preparation and approval. New calendar bounds apply during preparation. Existing results and reports retain their recorded settings.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured

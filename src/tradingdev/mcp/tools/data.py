@@ -122,11 +122,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Ensure OHLCV only on an explicit download request.
 
-        Approved runs fetch independently. See list_data_sources for markets and
-        get_strategy_contract(section="research") for calendar syntax. Equal exact
-        bounds select one instant. Future ends fail: use an elapsed cutoff for a
-        partial day or month. Reuse each covered UTC year slice fetched >=7 days
-        after its end; otherwise fetch. Success can include gaps or zero bars.
+        Approved runs fetch independently. Markets: list_data_sources. Dates:
+        get_strategy_contract(section="research"). Equal instants select one time.
+        Future end: use an elapsed cutoff. Fetch missing, narrow or early coverage
+        (settled >=7d after each UTC year slice). Invalid receipts or missing
+        referenced data fail. Success can include gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(

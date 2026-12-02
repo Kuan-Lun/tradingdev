@@ -164,18 +164,18 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        'Calendar syntax: get_strategy_contract(section="research"). Report cache '
-        "failure for the request. Only on download request use matching ensure_data "
-        ">=7d after each UTC year slice. Builders clip bars first (int64 ns), then "
-        "compute features and sign(close[t+h]/close[t]-1) per symbol. Warm-up and "
-        "out-of-range labels drop before alignment, even if later bars are cached. "
-        "Literal bounds, data and feature code bind dataset ID."
+        'Dates: get_strategy_contract(section="research"). Equal labels span a unit; '
+        "one instant cannot label. Report cache failure; on download request use "
+        "matching ensure_data >=7d after each UTC year slice. Select bars in range "
+        "(times must fit int64 ns), then per-symbol features and sign(close[t+h]/"
+        "close[t]-1). Drop warm-up/tails before alignment. Saved IDs keep labels. "
+        "Rebuilding an expanded end can change rows, labels and ID; literal bounds, "
+        "data and feature code bind it."
     ),
     "panels": (
-        "intersection keeps shared dates; union uses missing_policy: drop, "
-        "forward_fill or error. Forward fill carries prior observations up to "
-        "max_staleness dates (None: unbounded). Inspect coverage, drops and fills. "
-        "Purged validation rejects rows carried from an earlier timestamp."
+        "Intersection keeps shared dates. Union gaps: drop, error or forward_fill "
+        "up to max_staleness dates (None: unlimited). Check coverage/drops/fills. "
+        "Any carried row blocks purged validation; rebuild with intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

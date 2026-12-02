@@ -49,6 +49,19 @@ def test_request_selects_the_complete_named_unit(
         )
 
 
+@pytest.mark.parametrize("label", ["2024-12+08:00", "2024-12-31+08:00"])
+def test_offset_requires_a_clock_time(label: str) -> None:
+    with pytest.raises(ValueError, match="ISO calendar unit"):
+        MarketDataRequest.model_validate(
+            {
+                "symbol": "BTC/USDT",
+                "timeframe": "1h",
+                "start_date": label,
+                "end_date": label,
+            }
+        )
+
+
 @pytest.mark.parametrize("label", ["2024-12", "20241201T2359Z", "2024-12-01T23:59Z"])
 def test_calendar_labels_cannot_supply_a_saved_receipt_timestamp(label: str) -> None:
     receipt = {

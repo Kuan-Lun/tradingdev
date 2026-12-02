@@ -496,7 +496,7 @@ warm-up rows, labelling or aligning panels. The SHA-256 input starts with
 UTF-8 `tradingdev.ml.raw_market.v1` and a NUL byte. Each row then contributes
 48 little-endian bytes in order: `timestamp` as signed 64-bit UTC epoch
 nanoseconds, then `open, high, low, close, volume` as IEEE-754 binary64.
-Actual bar and label timestamps must fit the signed nanosecond range. Naive times are interpreted as UTC; missing or duplicate timestamps fail.
+The request bounds may resolve at microsecond precision outside this range. Actual selected bar and label timestamps must fit signed 64-bit nanoseconds; an out-of-range selected timestamp fails the build. Naive times are interpreted as UTC; missing or duplicate timestamps fail.
 Missing numeric values use the bit pattern `0x7ff8000000000000`. The hash
 preserves bar order and excludes the DataFrame index, provider metadata and
 file encoding. Provider and market type are compared as separate identity

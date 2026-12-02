@@ -336,11 +336,10 @@ and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
-with its reason. A baseline is captured when the run executes. When the benchmark symbol equals the traded
-symbol, the already loaded frame is reused. Its `source` records the requested
+with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` identifies the acquisition request, including source, effective market and the run's full resolved UTC bounds. Equivalent calendar labels or offsets give the same bounds. Scopes that reach alignment record its coverage.
+that ignore it. `dataset_id` identifies the acquisition request, including source, effective market and the run's full resolved UTC bounds. Equivalent calendar labels or offsets give the same bounds. A scalar scope records alignment coverage even if benchmark calculation then fails. A successfully computed scope also saves its aligned benchmark series. The fixed comparison's strategy dataset SHA-256 covers the shared strategy data; the benchmark evidence is captured separately.
 Otherwise the baseline is fetched and processed in memory, without creating
 temporary dataset files. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one
