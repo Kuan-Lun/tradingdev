@@ -35,10 +35,11 @@ metadata and participates in its identity.
 Each requested year slice requires a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
-Use `ensure_data` with the same source/market when a download is needed. For recent
-intervals, wait until the seven-day boundary before querying again: an immediate
-retry cannot make recent observations reusable. Legacy unidentified flat files
-are preserved but excluded. Builds never download, refresh or remove market data.
+For missing or early coverage, use `ensure_data` with the same source/market
+after the slice's seven-day boundary. For a settled empty query, check the
+market and period; retrying can reuse the same empty result. For an invalid cache,
+inspect the reported error. Builds only read identified cache files.
+MCP clients can retrieve these input rules from `get_ml_contract.guidance.datasets`.
 See [Market Data Cache](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
@@ -98,7 +99,9 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` require complete ISO dates or timestamps
-with representable precision, as defined by the [market cache](run_artifacts.md#market-data-cache). Bounds without a timezone are interpreted as UTC;
+at the [market cache's precision](run_artifacts.md#market-data-cache). Every
+selected bar must also fit the [dataset's signed 64-bit nanosecond format](#immutable-datasets).
+Bounds without a timezone are interpreted as UTC;
 bounds with an offset are converted to UTC. Rows are selected with
 `start_date <= timestamp <= end_date`, including both endpoints. A date-only
 `end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the

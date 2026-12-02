@@ -164,19 +164,19 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Datasets use cached market bars; acquire missing data with ensure_data. "
-        "Features and labels are computed separately per symbol before calendar "
-        "alignment. Labels are sign(close[t+horizon]/close[t]-1); warm-up and "
-        "unlabelled tail rows are dropped and reported. Identical request, data "
-        "and feature implementation share an immutable dataset ID."
+        "Inclusive ISO day (UTC midnight) or timestamp with a day; naive = UTC. "
+        "Up to 9 representable fractional digits. Cache only: for missing/early "
+        "coverage, ensure_data on the same source/market >=7 days after the UTC "
+        "year slice ends. Empty: check symbol/period. Invalid: inspect the error. "
+        "Per symbol before alignment: label=sign(close[t+h]/close[t]-1); warm-up "
+        "and unlabelled tails drop with counts. Request, data and feature code "
+        "fix the immutable ID."
     ),
     "panels": (
-        "intersection keeps dates all symbols traded; union includes every date "
-        "and applies missing_policy: drop, forward_fill or error. Forward fill "
-        "carries prior observations for at most max_staleness dates (None means "
-        "unbounded). Inspect coverage, dropped dates and forward-filled counts. "
-        "Forward-filled panels cannot use purged validation; use intersection "
-        "or missing_policy=drop."
+        "intersection keeps shared dates; union keeps all with missing_policy "
+        "drop, forward_fill or error. Forward fill carries prior values up to "
+        "max_staleness dates (None: unlimited). Check coverage/drop/fill counts. "
+        "For purged validation use intersection or drop; no forward-filled panels."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

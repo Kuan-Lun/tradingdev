@@ -122,11 +122,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Download OHLCV on explicit request. See list_data_sources. Preparation uses
         synthetic bars; approved runs fetch independently.
-        Inclusive ISO start <= end <= now. Full dates mean 00:00 UTC that day;
-        use representable timestamps (naive = UTC).
-        Each UTC year slice needs coverage fetched >=7 days after its end. Missing
-        or early coverage refreshes; invalid receipts fail. inspect_dataset(config_path)
-        shows bounds. Queries can miss bars or return none.
+        Inclusive ISO bounds with calendar day, start <= end <= now. Date = UTC
+        midnight; naive = UTC; up to 9 fractional digits where representable.
+        Reuse needs coverage fetched >=7 days after each UTC year slice. Else
+        refresh; invalid receipts fail. Bars may be missing. See inspect_dataset.
         """
         try:
             MarketDataRequest.model_validate(
