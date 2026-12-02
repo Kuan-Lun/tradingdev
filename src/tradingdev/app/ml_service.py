@@ -164,19 +164,19 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Inclusive ISO day (UTC midnight) or dated timestamp, up to 9 "
-        "representable decimals; naive/offsets to UTC. Bars: int64 UTC ns. Default "
-        "cache per symbol. Missing/early/damaged: ensure_data, same inputs, >=7d "
-        "after each requested UTC year slice ends. Empty: check market/dates. I/O "
-        "may raise MCP errors. Per symbol before alignment: "
-        "label=sign(close[t+h]/close[t]-1); report warm-up/tail drops. ID binds "
-        "request, data and feature code."
+        "Default cache, read only. Inclusive ISO day (UTC midnight) or dated time, "
+        "naive/offsets to UTC, <=9 decimals if representable. Bars: int64 UTC ns. "
+        "Missing/early/damaged: explicitly request ensure_data per "
+        "symbol/source/market/timeframe/bounds >=7d after each requested UTC year "
+        "slice ends. Settled empty: check market/dates. I/O may fail via MCP. Per "
+        "symbol before alignment: sign(close[t+h]/close[t]-1); report warm-up/tail "
+        "drops. ID binds inputs/data/feature code."
     ),
     "panels": (
-        "intersection: shared dates. union: all dates then drop gaps, error or "
-        "forward_fill prior bars (max_staleness dates; None: unlimited). Drop "
-        "unfilled gaps. Inspect coverage/drop/fill counts. Carried rows block "
-        "purged validation; rebuild with intersection or drop."
+        "intersection: shared label dates; union: all. error rejects gaps, drop "
+        "omits them. forward_fill carries prior rows for max_staleness calendar "
+        "steps (None: unlimited); omit gaps. Carried rows block purging; use "
+        "intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

@@ -509,7 +509,9 @@ Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
 naive times use UTC and offsets are converted. Direct queries require start ≤ end; equal bounds select one instant.
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable precision through nanoseconds and rejects numeric epochs. Receipts
-require offsets. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
+require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) reports invalid
+input dates or an unknown source before retrieval. The service rejects future endpoints;
+unexpected retrieval or storage failures surface as MCP errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
 and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
 microsecond precision and require the end to follow the start.
 
@@ -522,13 +524,15 @@ midnight bar belongs to the new year. Receipts describe these application bounds
 Upstream, [YahooFinanceCrawler.fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py)
 skips future starts and caps the end at its current UTC time. It floors both bounds
 to seconds, sends an exclusive end one second later, then clips locally. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
-sends a millisecond start and page limit, then clips locally. It retains an end bar
-if already returned but starts no page at the converted end (including equal millisecond bounds). [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
+paginates from `int(timestamp() * 1000)` and a page limit, then clips to the original bounds.
+A returned page can include the end bar, but no page starts at the converted end.
+An equal-bound direct query can still select a bar from a wider annual fetch. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
 reads monthly archives for completed months and daily archives through yesterday UTC
 for the current month. Historical bars use milliseconds, newer spot bars use microseconds.
 These provider limits also apply to [independent benchmark fetches](performance_artifacts.md#benchmarks)
-without an annual receipt. All successful annual queries, including successful empty ones,
-publish a receipt. Coverage cannot guarantee an endpoint bar or a gap-free series.
+without an annual receipt. Annual queries, including successful empty ones, publish a
+receipt only after processing, validation and storage succeed. Coverage cannot guarantee
+an endpoint bar or a gap-free series.
 
 [`CacheReceipt.reusable`](../src/tradingdev/domain/data/cache.py) checks coverage
 for each requested UTC year slice. Its `fetched_at`, recorded after fetching and
@@ -540,26 +544,28 @@ cached-only reads fail. Settled empty coverage can return zero rows on `ensure_d
 Cached-only ML rejects an empty selected interval (check the market and period) or
 duplicate timestamps. Managed loads and application-level sampling reject future endpoints.
 
-A normal load or explicit download rebuilds a damaged annual entry by querying the
-configured source. It checks that the receipt belongs to its annual or exact-range key
-and that processed bars decode with the required columns and unique, nonmissing timestamps.
-Missing files or failed content checks trigger a fresh query; access errors propagate. The raw CSV
-is not required for reuse. Existing generation files survive publication, and a failed
-fetch leaves the old receipt untouched. Cached-only reads and sampling never repair annual files.
+Before clipping to the user's dates, [`CacheReceipt.validate_bars`](../src/tradingdev/domain/data/cache.py)
+checks the entire processed generation: required columns, unique nonmissing timestamps
+and bounds within its receipt. A bad row outside the selected interval still fails.
+Acquisition attempts a fresh query for a missing Parquet, an invalid or misplaced
+receipt, or recognized content damage. Access failures propagate. The raw CSV
+is not required for reuse. Cached-only ML validates each selected annual generation
+before joining them and never repairs it. Bounded sampling checks only the slices
+it reaches and does not validate or repair an entire annual generation.
 `data_available` is false for invalid receipts or missing processed generations.
 Inventory validates all matching entries before filtering or inspecting a config;
 a broken entry for another market can abort either tool. In a returned report,
 `market_available` checks reusable coverage and Parquet file
 presence for every requested year. It can be true for empty or unreadable data.
-The separate `market.rows` sums readable annual files, including rows outside
-the request. It is zero for readable empty files and null if none can be read.
-Check `exists` for missing years and `errors` for read failures.
+The separate `market.rows` counts bars across readable annual files, including rows outside the
+request. It can be partial even when `exists` is true. Zero describes readable empty
+files; null means none could be read. Check `exists` and `errors` together.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failures leave the previous receipt and generation readable and
-remove unpublished attempt files; older or narrower query evidence cannot
-replace newer evidence. Published generations remain available to concurrent
+the receipt. A failure leaves the previous pointer and any surviving generation files
+as they were and removes unpublished attempt files. Valid prior metadata, even when
+its Parquet is missing, cannot be replaced by older or narrower evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
 proven; fetching again creates v2 data without relabeling or deleting them.
@@ -592,7 +598,8 @@ local files may use another source label; they are read without downloading.
 
 Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
-a successful empty query has zero rows and its receipt. Explicit local files
+a successfully read empty query has zero rows and its receipt. A file that exists
+but fails to decode can yield `query_reusable: true` with unknown rows. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses a qualifying receipt for the original interval. Missing or
 unsettled coverage triggers a bounded fetch for the selected timestamps into the

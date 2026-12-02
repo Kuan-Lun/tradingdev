@@ -93,11 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches, optionally against an existing run config.
-
-        No downloads. Missing caches do not block preparation; approved backtests
-        fetch independently. ensure_data requires an explicit download request.
-        Query coverage does not prove complete candles.
+        """Inspect local caches without downloading. An existing run YAML selects
+        its roots and dates. Compare reusable coverage with market.rows (bar count
+        across readable annual files, possibly partial); check exists/errors.
+        Gaps are possible. Preparation needs no cache; approved runs may fetch.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -121,13 +120,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
         """Download OHLCV on explicit request. See list_data_sources.
-        Preparation uses synthetic bars; approved runs fetch independently.
-        Inclusive ISO day or timestamp with day: start <= end <= now, UTC midnight
-        for dates, naive = UTC. Convert offsets to UTC; up to 9 fractional digits
-        where representable. Reuse needs coverage fetched >=7d after each UTC year
-        slice ends. Missing, early or damaged cache refreshes. Gaps/zero bars
-        possible. rows counts the request; processed_path is the first year's file.
-        inspect_dataset(config_path) compares coverage with observed rows.
+        Inclusive ISO day or timestamp with day, start <= end <= now.
+        Date = UTC midnight; naive/offsets to UTC. Up to 9 representable decimals.
+        Reuse needs coverage fetched >=7d after each UTC year slice ends.
+        Missing/early coverage or recognized damage triggers a fetch attempt;
+        access errors surface. Zero/gaps possible. rows counts the request;
+        processed_path is the first annual file. See inspect_dataset for YAML.
         """
         try:
             MarketDataRequest.model_validate(

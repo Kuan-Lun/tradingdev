@@ -336,8 +336,8 @@ and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
-with its reason. A baseline is captured when the run executes. When the benchmark symbol equals the traded
-symbol, the already loaded frame is reused. Its `source` records the requested
+with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded
+market, the baseline uses the already loaded run frame and records `reused_run_frame`. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
 that ignore it. `dataset_id` includes source, effective market and full UTC bounds.

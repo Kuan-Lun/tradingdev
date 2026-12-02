@@ -32,17 +32,18 @@ because its name appears in discovery.
 and also accepts `spot`; providers that ignore market type store it as `null`.
 The effective source/market is returned in the build summary, saved in dataset
 metadata and participates in its identity.
-Before panel alignment, every symbol in every requested UTC year slice requires
-a covering successful query acquired at least
-seven days after that slice ended. Missing coverage, unsettled acquisition or an
-empty selected period fails; success does not establish complete bar coverage.
-For missing or early coverage, use `ensure_data` with the same source/market
-after the slice's seven-day boundary. For a settled empty query, check the
-market and period; retrying can reuse the same empty result. For a damaged cache, explicitly request fresh data for the affected market.
-Builds read identified files from the default data roots shared with `ensure_data`.
-Storage access failures can surface as MCP errors.
-MCP clients can retrieve these input rules from `get_ml_contract.guidance.datasets`.
-See [Market Data Cache](run_artifacts.md#market-data-cache).
+Both builders only read the default OHLCV cache. Every symbol needs a covering
+receipt acquired at least seven days after each requested UTC year slice ends.
+Each annual generation must pass the [market cache checks](run_artifacts.md#market-data-cache)
+before selection or panel alignment. An empty year can contribute if the symbol
+has bars elsewhere in its requested interval. A settled empty interval calls
+for checking the symbol, market and dates.
+For missing or early coverage or recognized damage, explicitly request `ensure_data`
+for each affected symbol, source, market, frequency and interval after settlement.
+It reuses qualifying data and offers no forced refresh. Invalid dates or content can
+return `invalid_dataset_request` or `invalid_panel_request`; storage access failures
+can surface as MCP errors and require restoring access. MCP input guidance is available
+from `get_ml_contract.guidance.datasets`.
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature
