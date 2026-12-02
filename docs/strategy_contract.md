@@ -353,7 +353,7 @@ For new research, send `kind: "new"` and all five fields:
 ```
 
 Text must be nonempty. Research dates accept ISO dates or timestamps and treat a missing timezone as UTC.
-Research intake truncates fractional seconds to microseconds before comparing the UTC bounds. A date without a time means midnight;
+Research text input truncates fractional seconds to microseconds before comparing the UTC bounds. A date without a time means midnight;
 ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
@@ -567,7 +567,8 @@ MCP preparation and direct YAML backtests both require the UTC days to fit insid
 the outer backtest period at microsecond precision.
 The splitter selects loaded bars before midnight following each end day. The outer data
 request still limits available bars: ending at `23:59:59.999999` omits the final 999 ns
-of that day; a request extending through the following midnight can include them.
+of that day. A later outer cutoff can admit them for execution, but the
+[saved evidence check](run_artifacts.md#research-evidence-records) rejects them.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

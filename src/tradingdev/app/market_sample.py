@@ -19,6 +19,19 @@ if TYPE_CHECKING:
     from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 
+def _window_end(start: pd.Timestamp, end: pd.Timestamp, seconds: int) -> pd.Timestamp:
+    # Calendar endpoints can be centuries apart. A nanosecond Timedelta cannot
+    # represent that span, even when each timestamp is individually valid.
+    begin = start.to_pydatetime(warn=False)
+    remaining = end.to_pydatetime(warn=False) - begin
+    if seconds > remaining.days * 86400 + remaining.seconds:
+        return end
+    stop = pd.Timestamp(begin + timedelta(seconds=seconds))
+    if start.nanosecond:
+        stop += pd.Timedelta(start.nanosecond, unit="ns")
+    return min(stop, end)
+
+
 def load_market_sample(
     request: MarketDataRequest,
     config: DataConfig,
@@ -45,10 +58,8 @@ def load_market_sample(
     seconds = int(match[1]) * units[match[2]]
     if seconds <= 0:
         raise ValueError("Sample timeframe must be positive")
-    start = request.start_date
-    start = start.replace(tzinfo=UTC) if start.tzinfo is None else start.astimezone(UTC)
-    end = request.end_date
-    end = end.replace(tzinfo=UTC) if end.tzinfo is None else end.astimezone(UTC)
+    start = pd.Timestamp(request.start_date)
+    end = pd.Timestamp(request.end_date)
     cache = DataCache(
         Path(config.raw_dir),
         Path(config.processed_dir),
@@ -58,12 +69,7 @@ def load_market_sample(
     cursor = start
     width = seconds * max_rows * 3
     while cursor <= end:
-        # Compare the requested range before constructing a timedelta or adding it.
-        stop = (
-            end
-            if width >= (end - cursor).total_seconds()
-            else cursor + timedelta(seconds=width)
-        )
+        stop = _window_end(cursor, end, width)
         for year in range(cursor.year, stop.year + 1):
             year_start = max(cursor, datetime(year, 1, 1, tzinfo=UTC))
             year_end = year_query_end(year, stop)

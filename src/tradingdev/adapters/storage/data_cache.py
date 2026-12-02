@@ -147,12 +147,12 @@ class DataCache:
             if not saved.drop(["timestamp"]).equals(fresh.drop(["timestamp"])):
                 return False
             try:
-                observed = saved.to_pandas()
+                observed = DataLoader().load_parquet(data_path)
             except AttributeError:
                 # Malformed pandas metadata, e.g. a null column descriptor.
                 return False
             times = expected["timestamp"]
-            if not times.eq(observed["timestamp"]).all():
+            if not times.eq(observed["timestamp"]).fillna(False).all():
                 return False
             if not observed.assign(timestamp=times).equals(expected):
                 return False
