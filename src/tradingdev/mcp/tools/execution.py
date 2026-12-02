@@ -179,7 +179,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit windows must fit the research period. Supply saved evidence_id.
+        Explicit windows need research through the final test microsecond.
+        For all final-day bars, use the day's last representable instant.
+        Explicit folds exclude next midnight. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -211,8 +213,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
         Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
-        Research spans UTC train_start 00:00 through the final instant of test_end
-        (23:59:59.999999999 when nanoseconds are representable).
+        Research must match train_start 00:00 UTC through test_end 23:59:59.999999999
+        UTC (23:59:59.999999 if nanoseconds are unrepresentable). Exclude next midnight.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,

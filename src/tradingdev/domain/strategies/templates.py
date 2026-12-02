@@ -238,6 +238,8 @@ def strategy_contract_payload(
                 "identified generated revision; it is not a missing-value fallback. "
                 "Supply that exact revision_id when preparing, or expected_revision_id "
                 "when repairing. Bundled sample dates cannot supply missing choices.",
+                "Use a complete ISO date or timestamp. Preserve up to nine fractional "
+                "digits where representable. "
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
                 "when matching candles exist. Dates without timezone are interpreted "

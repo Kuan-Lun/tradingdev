@@ -110,7 +110,7 @@ for example these `build_dataset` arguments:
   "symbol": "BTC/USDT",
   "timeframe": "1h",
   "start_date": "2024-01-01T00:00:00Z",
-  "end_date": "2024-01-31T23:59:59.999999Z",
+  "end_date": "2024-01-31T23:59:59.999999999Z",
   "feature_set": "returns",
   "horizon": 1
 }
@@ -126,8 +126,8 @@ then discard the time of day; the range is
 For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
 The confirmation document displays these effective UTC boundaries, including
 the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+Optimization uses `YYYY-MM-DD` for its four split dates and a separate exact
+[research interval](strategy_contract.md#research-inputs-and-simulation-policy).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled

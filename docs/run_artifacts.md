@@ -140,7 +140,9 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
+Explicit folds include observations from their first UTC midnight through the instant
+before the midnight following their last day. All observations must also fit the
+[approved outer period](strategy_contract.md#strategy-walk-forward-settings). Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
@@ -382,10 +384,12 @@ trial provides the estimate when it completes. A known failure in that first tri
 leaves the estimate unavailable and the search continues with the approved resource
 policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
-The manifest also fixes the UTC day-end rule used to load bars and record each
-split. Results from manifests with a microsecond cutoff or an estimation-only
-timeout retain their historical identity. Prepare and approve a new plan to
-execute those settings.
+The saved `optimization.day_end` rule fixes the final bar eligible for selection
+and the recorded endpoint of each split. New runs include the last representable instant of each UTC end day
+and exclude the following midnight. When the rule is absent, historical reads
+retain the original microsecond cutoff, execution context and manifest hash.
+These plans and those with estimation-only timeouts require fresh preparation and
+approval to run the same grid and dates under current rules.
 Parameter names are
 sorted while each caller-supplied option order is preserved. User approval occurs
 before worker launch, not inside the worker.
@@ -494,15 +498,18 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-Load, cached-only ML reads, sampling, availability and inspection share this
-identity and honor configured raw/processed roots. The inventory tool uses the
-default root; config inspection inventories the configured root.
+Direct downloads and standalone ML builds use the default roots. Configured
+loads and config inspection use the configured roots. [MarketDataRequest](../src/tradingdev/domain/data/schemas.py)
+takes inclusive UTC instants. Text must specify a complete ISO date or timestamp
+with representable precision (up to nine fractional digits). Dates mean midnight,
+naive values use UTC, and numeric epochs require explicit conversion.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Empty successful queries have receipts too. Inspection
+and acquisition time. These bounds record the application’s annual provider query, which can extend
+beyond the selected research interval. Yahoo uses an exclusive whole-second
+upper bound and clips returned rows to the original inclusive interval. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
@@ -513,7 +520,10 @@ the requested interval has complete observations.
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. Each UTC year retains its last representable
 instant, including nanoseconds when supported. A receipt ending at the last
-microsecond can cover earlier requests but requires a refresh for a later bar.
+microsecond leaves a coverage miss whenever the requested slice ends later, even
+if no candle exists there. A request through January 1 midnight includes a new
+year slice. Formal loads fetch uncovered years. Cached-only reads fail and
+[bounded sampling](#bounded-historical-sampling) leaves the annual cache untouched.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -537,7 +547,8 @@ Without an explicit feature `path`, `app/dvol_data.py` manages Deribit DVOL
 queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
-either bound, including within one year, cannot reuse an unqueried interval.
+either bound creates a separate request even when the two bounds map to the same
+Deribit millisecond. Bounded provider sampling matches only whole-millisecond targets.
 Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
