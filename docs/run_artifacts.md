@@ -383,10 +383,8 @@ leaves the estimate unavailable and the search continues with the approved resou
 policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
 Older optimization manifests with an estimation-only timeout retain their
-historical identity. Prepare and approve a new plan to execute those settings.
-Parameter names are
-sorted while each caller-supplied option order is preserved. User approval occurs
-before worker launch, not inside the worker.
+historical identity. Fresh execution needs a new specification. MCP requires approval of its new plan before launching the worker; Python callers can start a newly prepared optimization directly.
+Parameter names are sorted while each caller-supplied option order is preserved.
 
 `manifest_hash` covers canonical JSON including schema version and excluding the
 hash itself. Job IDs and creation times are outside this specification.
@@ -492,7 +490,7 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) select bars within the resolved interval. A receipt records the exact UTC interval passed to the crawler. [Yahoo](../src/tradingdev/domain/data/crawlers/yahoo_finance.py) floors both UTC endpoints to seconds and adds one second to the inclusive end for its exclusive wire endpoint. Returned bars are clipped to the effective interval.
+User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) select bars within the resolved interval. A receipt records the exact UTC interval passed to the crawler. [Yahoo full fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py) floors both UTC endpoints to seconds and adds one second to the inclusive end for its exclusive wire endpoint. Returned bars are clipped to the effective interval.
 Load, cached-only ML reads, sampling, availability and inspection share this
 identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
@@ -515,8 +513,7 @@ intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. An older receipt ending at `23:59:59.999999Z` cannot cover a slice through the last nanosecond of December 31, including a December or cross-year request. The year and its readable rows can still appear in inventory or inspection. For the longer request, availability is false, formal loading refreshes and cached-only loading fails. An earlier exact cutoff can still reuse the receipt when settled. Sampling fetches a window only if it reaches the affected slice and still needs bars. Receipt timestamps require seconds and a timezone. An invalid receipt also makes availability `false`. Loading or sampling fails upon reaching an invalid receipt. Inventory can fail on an invalid receipt or missing generation before inspection returns a per-dataset report. See `year_query_end` and `CacheReceipt` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed OHLCV loading and application sampling reject future endpoints, including the end of an unfinished calendar unit. Use an elapsed cutoff for its available portion. Supplementary `DataService.fetch_market` delegates to the provider. Yahoo fetch clamps a future end to now and returns an empty frame for a future start. Cached-only ML checks coverage and settlement for each requested year. Successful
 queries do not prove complete observations or prevent later provider corrections.
-Cached-only reads require reusable evidence and fail without downloading when it
-is absent; empty observations cannot serve as ML input.
+Inventory lists annual generations. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
@@ -532,7 +529,7 @@ proven; fetching again creates v2 data without relabeling or deleting them.
 Without an explicit feature `path`, `app/dvol_data.py` manages Deribit DVOL
 queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
-`query-<sha256>.json` receipt records exact UTC bounds. Its filename hashes them. A day- or minute-only end expands through that unit and can select a different key. To reuse a settled receipt, supply both original instants, including any fractional seconds. Deribit receives millisecond query bounds and returned rows are clipped to the resolved interval. Deribit samples can exactly match only millisecond-aligned bars. Sampled Parquet values retain their stored timestamp precision.
+`query-<sha256>.json` receipt records exact UTC bounds. Its filename hashes them. A day- or minute-only end expands through that unit and can select a different key. A settled receipt matches only the same resolved UTC bounds. Equivalent labels or offsets work if both instants, including fractions, match. To reuse an older midnight cutoff, specify it through seconds. Deribit receives millisecond query bounds and returned rows are clipped to the resolved interval. Deribit samples can exactly match only millisecond-aligned bars. Sampled Parquet values retain their stored timestamp precision.
 Successful empty queries are recorded independently of observed timestamps.
 A reusable DVOL query was acquired at least seven days after the end of its entire interval. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
@@ -555,7 +552,7 @@ interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses only a receipt for the original requested interval that satisfies
-the reuse policy. Otherwise it fetches bounded selected timestamps into the
+the reuse policy. A malformed receipt or missing referenced generation fails the read. Absent or unsettled evidence triggers a bounded fetch into the
 sample directory, leaving source caches unchanged and publishing no evidence
 that the full research interval was queried.
 
@@ -567,7 +564,7 @@ selected market-data pipeline and effective settings and searches bounded calend
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
-the preceding or following UTC year. Direct market requests and bounded crawler samples accept equal exact bounds; configured `DataService.load_sample` requires a strictly later end. The same month at both bounds selects a whole month. Provider fetches have their own timestamp range and wire precision. The Binance API, Yahoo and Deribit samplers require nanosecond-representable bounds for an uncached provider window. Cached Parquet sampling also needs both bounds to fit the stored timestamp type. A microsecond date outside the nanosecond range can pass request validation but fail for these providers or a nanosecond Parquet column. Direct Yahoo sampling clamps a future end to the current time.
+the preceding or following UTC year. Direct market requests and bounded crawler samples accept equal exact bounds; configured `DataService.load_sample` requires a strictly later end. The same month at both bounds selects a whole month. Provider fetches have their own timestamp range and wire precision. The Binance API, Yahoo and Deribit samplers require nanosecond-representable bounds for an uncached provider window. For a native Arrow timestamp column, cached reads require bounds representable in its type; other columns are converted and filtered in batches. Yahoo samples ceil the start and floor the end to whole seconds, and clamp a future end to now. Binance API and Deribit sample on millisecond ticks. An equal fractional point between provider ticks can return no rows without a network request.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
@@ -842,6 +839,8 @@ the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
 Unreadable runs produce `issues` with `complete: false` alongside readable matches.
+
+Historical detail and single-scope statistics require a saved run and its verified performance and observations. Publication in progress can return `performance_artifact_busy`; retry after publication. If a declared manifest or research artifact fails verification, restore its recorded evidence. Reads do not wait for a terminal job status.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.

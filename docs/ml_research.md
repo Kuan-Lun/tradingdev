@@ -106,7 +106,7 @@ frames. `intersection` keeps common timestamps. `union` uses `missing_policy`:
 `drop` removes dates that any symbol cannot supply, `error` rejects gaps, and
 `forward_fill` carries prior observations up to `max_staleness` shared calendar
 positions (`null` leaves that carry unbounded). Leading gaps cannot be filled
-from future observations. Read coverage and drops against the labelled frames: warm-up or a missing forward label can remove a cached bar. Dates absent from every frame never enter the calendar or its gap counts. Filled rows carry prior observations.
+from future observations. Read coverage and drops against the labelled frames: warm-up or a missing forward label can remove a cached bar. Dates absent from every frame never enter the calendar or its gap counts. An empty intersection or a union with no usable common date fails the build. Intersection coverage describes only dates shared by all labelled frames. Forward-fill counts are calculated before discarding a date another symbol cannot supply; fold validation checks only saved rows.
 `calendar.dropped_dates` and each `calendar.coverage[].missing` list contain at
 most the first 50 dates; `n_dropped_dates` and each `n_missing` remain exact.
 The saved manifest uses the same bounded calendar summary.

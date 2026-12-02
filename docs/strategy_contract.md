@@ -405,7 +405,7 @@ resolver requires an applicable market policy or an explicit new choice.
 Saving uses the shared builder to produce a complete YAML from authoring settings
 and research choices. Research owns its outline, symbol, timeframe, dates, capital,
 costs and annualization factor; duplicate owned fields in authoring YAML must
-agree after dates resolve to UTC instants. During saving, duplicate YAML and research ends conflict if one resolves to midnight and the other to the end of that day. Preparation uses the revision’s date-only end as a whole day only when inheriting the selected revision and omitting `end_date`; an explicit end takes precedence. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
+agree after dates resolve to UTC instants. During saving, duplicate YAML and research ends conflict if one resolves to midnight and the other to the end of that day. When inheriting a selected revision and omitting `end_date`, its stored date label expands through that day; a stored timestamp, including midnight, keeps its instant. An explicit request end takes precedence. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
 controls remain authoring settings. Execution preparation uses the same resolver
 to replace template research values without modifying the base revision.
 `backtest_overrides` is for other engine controls; research-owned keys are rejected
@@ -565,9 +565,9 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. New plans must cover the first training midnight through the last representable instant of the final test day. Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
+Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. Fresh CLI YAML, Python and MCP requests through `BacktestService.capture_execution` must cover the first training midnight through the last representable instant of the final test day. The day after the split must have a representable UTC midnight. An already captured execution uses its [fixed settings](execution_plans.md). Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`. Direct Python `run_fold` needs nonmissing datetime values in the first and last `timestamp` of each training and test frame. Text, numeric or missing endpoints raise `ValueError` before fitting that fold. Its result retains the actual endpoint precision, including nanoseconds.
+train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`. Direct `WalkForwardValidator.validate` splits the supplied frame. Its `run_fold` also accepts caller-supplied folds: both frames must be nonempty and have a `timestamp` column. Text, numeric or null values at the first or last row raise `ValueError` before fitting that fold. Its result retains the actual endpoint precision, including nanoseconds.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

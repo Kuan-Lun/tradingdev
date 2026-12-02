@@ -1,7 +1,7 @@
 # 單一 run/scope 統計分析契約
 
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
-MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
+MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 都使用所選 scope 的全部保存觀測；歷史明細查詢的日期篩選不改變統計樣本。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。

@@ -94,12 +94,11 @@ def register(
     ) -> RunTradesResponse | HistoryQueryError:
         """Read saved position/trade records with UTC dates and stable pagination.
 
-        Open positions have a final mark, not an executed exit. These are paired
-        trades, not individual orders. Entry-time filters are inclusive: either bound
-        alone or equal exact instants are valid. For calendar syntax see
-        get_strategy_contract(section="research"). Entry-time filters need timestamps.
-        Omitted scope selects the saved default; aggregate fold scopes have no
-        individual trades. limit is 1..500. Never recalculates or reruns a strategy.
+        Paired trades; open positions have a final mark. Inclusive entry-time bounds
+        work alone or at one instant. Dates: get_strategy_contract(section="research").
+        With bounds, a missing time array gives timestamps_unavailable; unknown
+        entries are skipped. Without bounds they remain. Default: saved scope;
+        aggregate folds have no trades. limit 1..500. Reads saved results only.
         """
         result = history.get_run_trades(
             run_id,
@@ -126,10 +125,10 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Bar-time filters are inclusive: either bound alone or equal exact instants
-        are valid. Filtering needs recorded timestamps. For calendar syntax see
-        get_strategy_contract(section="research").
-        limit 1..500. Volume mode reports cumulative PnL without initial capital.
+        Inclusive bar-time bounds work alone or at one instant. No matching rows:
+        empty page. Missing time array with a bound: timestamps_unavailable.
+        Dates: get_strategy_contract(section="research"). limit 1..500.
+        Volume mode reports cumulative PnL without initial capital.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

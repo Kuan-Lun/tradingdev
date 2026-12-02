@@ -351,11 +351,28 @@ def test_inspection_distinguishes_missing_observations_from_empty_query(
         manager._request, service._market_cache(manager._request, config)
     )
     assert before["rows"] is None and before["queries"] == []
-    manager.load()
+    _, path = manager.load()
     after = service._inspection.market(
         manager._request, service._market_cache(manager._request, config)
     )
     assert after["rows"] == 0 and len(after["queries"]) == 1
+
+    query = {
+        "symbol": "BTC/USDT",
+        "timeframe": "1d",
+        "start_date": "2026-01-01",
+        "end_date": "2026-01-02T00:00:00Z",
+    }
+    raw = {"data": config.model_dump(mode="json")}
+    assert service.data_available(**query, raw_config=raw)
+    with pytest.raises(
+        ValueError, match="no cached market data in the requested interval"
+    ):
+        service.load_cached(**query, raw_config=raw)
+    path.unlink()
+    assert not service.data_available(**query, raw_config=raw)
+    with pytest.raises(ValueError, match="missing data generation"):
+        service.load_cached(**query, raw_config=raw)
 
 
 def test_concurrent_requests_do_not_publish_out_of_order_or_lose_coverage(

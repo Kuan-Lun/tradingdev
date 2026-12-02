@@ -270,7 +270,7 @@ summary against the approved grid and saved objectives. It determines the winnin
 trial from the saved training objectives using the manifest's search direction
 and verifies that `selected_train_scope` identifies that winner. It checks that
 `test` uses the winner's parameters and that the saved observations fall within
-their approved training or test ranges.
+their approved training or test UTC days. This membership check is separate from the worker’s [outer market-data cutoff](run_artifacts.md#optimization-trial-results).
 Trial values and calculation settings stay in their original scopes. The same
 hashed bundle preserves metric definition snapshots from the committed evidence.
 The selected training scope and `test` use the same grid overrides in distinct
@@ -339,7 +339,7 @@ run still completes and saves, and the baseline is recorded as `unavailable`
 with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` identifies the acquisition request, including source, effective market and the run's full resolved UTC bounds. Equivalent calendar labels or offsets give the same bounds. A scalar scope records alignment coverage even if benchmark calculation then fails. A successfully computed scope also saves its aligned benchmark series. The fixed comparison's strategy dataset SHA-256 covers the shared strategy data; the benchmark evidence is captured separately.
+that ignore it. `dataset_id` identifies the acquisition request, including source, effective market and the run's full resolved UTC bounds. Equivalent calendar labels or offsets give the same bounds. Once a scalar scope reaches timestamp alignment, it records coverage, including zero matches or a later calculation failure. Earlier failures can leave coverage absent. A successfully computed scope also saves its aligned benchmark series. The fixed comparison's strategy dataset SHA-256 covers the shared strategy data; the benchmark evidence is captured separately.
 Otherwise the baseline is fetched and processed in memory, without creating
 temporary dataset files. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one

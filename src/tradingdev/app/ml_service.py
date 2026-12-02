@@ -164,19 +164,20 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        'Dates: get_strategy_contract(section="research"). Equal calendar labels span '
-        "a unit; equal instants yield at most one bar/symbol, too few for a label. "
-        "Report cache failures; use matching ensure_data only on user request. "
-        "Clip bars before per-symbol features and sign(close[t+h]/close[t]-1). "
-        "Selected bar/label times "
-        "must fit int64 ns. Wider ends can change labels. Literal bounds, data and "
-        "feature code bind the ID; load the saved ID for original rows and labels."
+        'Cached only. Dates: get_strategy_contract(section="research"). Equal calendar '
+        "labels span a unit; one instant cannot label. Report failures; ensure_data "
+        "only on request. Bounds echo input; raw_market describes bars. "
+        "Bar/label times: int64 ns. Features and sign(close[t+h]/close[t]-1) "
+        "use in-range bars. dropped_rows: warm-up/unlabelled tails. Empty symbols "
+        "fail. rows: retained labels. Bound strings, data and feature code bind "
+        "the ID; reload it for original labels."
     ),
     "panels": (
-        "Intersection keeps shared dates. Union gaps: drop, error or forward_fill "
-        "up to max_staleness dates (None: unlimited). After warm-up/tail removal, "
-        "dates absent for every symbol are outside all gap counts. "
-        "Any carried row blocks purged validation; rebuild with intersection or drop."
+        "Intersection: shared labelled dates. Union: drop, error or forward_fill "
+        "to max_staleness calendar positions (None: unlimited). Check calendar "
+        "coverage, "
+        "drops and fills. Dates absent for all go uncounted. Retained fills "
+        "block purged validation; rebuild with intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

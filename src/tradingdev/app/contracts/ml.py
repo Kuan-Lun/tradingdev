@@ -451,8 +451,9 @@ class CalendarCoverageEntry(ContractModel):
     n_calendar_dates: int
     n_missing: int
     coverage: float
-    missing: list[str]
-    """ISO dates without a bar; capped, so ``n_missing`` is the true count."""
+    missing: list[str] = Field(
+        description="Dates missing a labelled row; list capped, n_missing exact."
+    )
 
 
 class CalendarSummary(ContractModel):
@@ -474,8 +475,10 @@ class CalendarSummary(ContractModel):
     dropped_dates: list[str]
     """Dates removed because some symbol could not supply them."""
     coverage: list[CalendarCoverageEntry]
-    forward_filled: dict[str, int]
-    """Per symbol, how many rows were carried from an earlier bar."""
+    forward_filled: dict[str, int] = Field(
+        description="Carried positions per symbol, including dates another symbol "
+        "could not supply and the panel dropped."
+    )
 
 
 class PanelSummary(ContractModel):
