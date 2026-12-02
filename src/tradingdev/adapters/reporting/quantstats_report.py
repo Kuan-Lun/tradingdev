@@ -115,7 +115,9 @@ def _daily_returns(scope: dict[str, Any], settings: dict[str, Any]) -> pd.Series
     if not all(isinstance(stamp, str) for stamp in timestamps):
         raise _UnavailableInputError("invalid_timestamps")
     try:
-        dates = pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True, errors="raise"))
+        dates = pd.DatetimeIndex(
+            pd.to_datetime(timestamps, format="ISO8601", utc=True, errors="raise")
+        )
     except (ValueError, TypeError) as error:
         raise _UnavailableInputError("invalid_timestamps") from error
     if dates.hasnans or dates.has_duplicates or not dates.is_monotonic_increasing:

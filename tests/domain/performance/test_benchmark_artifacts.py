@@ -149,6 +149,21 @@ def test_scope_records_the_baseline_priced_with_the_runs_own_costs(
     assert "total_return" in artifacts.performance.definitions
 
 
+def test_benchmark_aligns_whole_seconds_and_the_last_nanosecond() -> None:
+    final = STAMPS[2] - pd.Timedelta(1, unit="ns")
+    times = pd.DatetimeIndex([STAMPS[0], STAMPS[1], final])
+    pipeline, projection = _pipeline(_available([100.0, 110.0, 121.0], times))
+    assert pipeline.backtest_result is not None
+    pipeline.backtest_result.timestamps = times.to_numpy()
+
+    benchmark = bundles_from_pipeline(
+        "run", pipeline, projection
+    ).performance.benchmarks["full"]
+    assert benchmark.status == "available"
+    assert benchmark.coverage is not None and benchmark.coverage.aligned_bars == 3
+    assert benchmark.coverage.end == final.isoformat()
+
+
 def test_baseline_without_initial_capital_uses_one_normalized_unit() -> None:
     pipeline, projection = _pipeline(_available([100.0, 121.0, 110.0]), init_cash=None)
     artifacts = bundles_from_pipeline("run-b", pipeline, projection)
