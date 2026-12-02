@@ -165,18 +165,18 @@ _MAX_REPORTED_DATES = 50
 _ML_GUIDANCE = {
     "datasets": (
         "Default OHLCV read-only. Inclusive ISO day (UTC midnight)/timestamp; "
-        "naive/offset to UTC, <=9 representable decimals. Bars: int64 UTC ns. "
-        "Validate years first. Each slice needs covering data fetched >=7d past "
-        "end. Waiting leaves its receipt unchanged. Missing/early/recognized "
-        "damage: request ensure_data then, same "
-        "source/market/symbol/timeframe/bounds. No force; fix access. Empty: check "
-        "dates/market. Per symbol before alignment: sign(close[t+h]/close[t]-1); "
-        "drop warm-up/tail. ID binds inputs/data/feature code."
+        "naive/offset to UTC, <=9 representable decimals. Bars: int64 UTC ns. Per "
+        "year slice: valid file + covering receipt fetched >=7d past end. Waiting "
+        "keeps receipt time. Missing/early/recognized damage: ask to download via "
+        "ensure_data then, same source/market/symbol/timeframe/bounds. No force; "
+        "fix access. Empty: check market/dates; no labels: widen history. Per "
+        "symbol then align: sign(close[t+h]/close[t]-1); drop warm-up/tail. ID "
+        "binds inputs/data/feature code."
     ),
     "panels": (
-        "Valid feature/label row times: intersection shared; union all. Gaps: error "
+        "Feature/label times: intersection shared, union all. Gaps: error "
         "rejects, drop omits, forward_fill carries up to max_staleness calendar steps "
-        "(None unlimited); omit unfilled dates. Carried rows block purging: use "
+        "(None unlimited). Omit unfilled dates. Carry blocks purging: use "
         "intersection/drop."
     ),
     "training": (

@@ -89,9 +89,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Offline. No YAML: inventory; YAML: config roots/dates. Invalid annual/DVOL
-        receipts or missing files can abort. market_available: all year slices
-        covered, files present, fetched >=7d after each slice; gaps/read errors
+        """Offline. No config_path: default inventory. With existing server YAML: its
+        roots/dates. Invalid annual/DVOL receipts or missing files can abort.
+        market_available: all year slices covered, files present, fetched >=7d
+        after each slice; gaps/read errors
         possible. market.rows: whole readable years, possibly partial (null: none
         read; 0: read empty). Managed DVOL: exact query, same 7d rule; no receipt =
         unknown rows, readable empty = 0. See market.errors and feature rows.
@@ -117,7 +118,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """On user request, download OHLCV to default ML roots. See list_data_sources.
+        """Download OHLCV to default ML roots only on explicit request. Sources:
+        list_data_sources.
         Inclusive ISO date (UTC midnight) or timestamp; naive/offset to UTC,
         <=9 representable decimals. Invalid dates/order/source or future end: input
         error. Reuse coverage fetched >=7d after each year slice, even empty.

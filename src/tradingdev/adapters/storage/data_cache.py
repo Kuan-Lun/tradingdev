@@ -181,7 +181,7 @@ class DataCache:
         query_end: datetime,
         fetched_at: datetime,
     ) -> CacheReceipt:
-        """Call under lock; a failed refresh never changes the previous pointer.
+        """Publish under lock. The old pointer survives failures before replacement.
 
         Readers can retain old immutable paths after dropping the lock. Published
         generations are retained; only this attempt's unpublished files are removed.
