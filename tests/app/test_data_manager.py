@@ -11,6 +11,7 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import pandas as pd
+import pyarrow as pa
 import pytest
 from pyarrow import parquet
 
@@ -248,6 +249,7 @@ def test_acquisition_rebuilds_damaged_cache_only_after_a_successful_fetch(
         "outside_receipt",
         "index_hides_close",
         "invalid_column_metadata",
+        "unreadable_attrs",
     ],
 )
 def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
@@ -256,7 +258,12 @@ def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
 ) -> None:
     manager = _manager(tmp_path, _crawler(), [datetime(2026, 2, 1, tzinfo=UTC)])
     original, path = manager.load()
-    if damage in {"index_hides_close", "invalid_column_metadata"}:
+    if damage == "unreadable_attrs":
+        table = parquet.read_table(path)
+        metadata = dict(table.schema.metadata or {})
+        metadata[b"PANDAS_ATTRS"] = b"invalid JSON"
+        parquet.write_table(table.replace_schema_metadata(metadata), path)
+    elif damage in {"index_hides_close", "invalid_column_metadata"}:
         table = parquet.read_table(path)
         metadata = json.loads(table.schema.metadata[b"pandas"])
         if damage == "index_hides_close":
@@ -451,6 +458,25 @@ def test_refresh_extends_annual_coverage_without_rewriting_equal_data(
     assert [p.stat().st_mtime_ns for p in (raw, old)] == original_stats
     manager.load()
     assert crawler.fetch.call_count == 2
+
+
+def test_identical_refresh_replaces_generation_with_missing_arrow_timestamp(
+    tmp_path: Path,
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    manager = _manager(tmp_path, _crawler(), now)
+    expected, original = manager.load()
+    broken = pd.read_parquet(original)
+    broken["timestamp"] = pd.Series(
+        [None, broken.timestamp.iloc[1]],
+        dtype=pd.ArrowDtype(pa.timestamp("us", tz="UTC")),
+    )
+    broken.to_parquet(original, index=False)
+    now[0] = now[0].replace(hour=12)
+    actual, current = manager.load()
+    assert current != original
+    pd.testing.assert_frame_equal(actual, expected)
+    assert pd.read_parquet(original).timestamp.isna().tolist() == [True, False]
 
 
 @pytest.mark.parametrize("opening", [[100.0, 100.0], [None, 100]])

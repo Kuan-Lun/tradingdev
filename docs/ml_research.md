@@ -42,7 +42,7 @@ also requires at least one timestamp that every symbol can supply under its alig
 For missing or early coverage or recognized damage, explicitly request `ensure_data`
 for each affected symbol, source, market, frequency and interval after settlement.
 It reuses qualifying data and offers no forced refresh. The builders return
-`invalid_dataset_request` or `invalid_panel_request` for value or lookup errors.
+`invalid_dataset_request` or `invalid_panel_request` for `ValueError` or `KeyError` raised by the service.
 Other failures, including denied access and some Parquet decode errors, surface as MCP
 errors. Restore access before retrying a permission failure. See `get_ml_contract.guidance.datasets`.
 The feature builder preserves rows and emits unavailable values
@@ -505,9 +505,10 @@ supply `raw_market` evidence and therefore write schema 3. Direct store callers
 that omit `raw_market` write schema 2 without that evidence. The schema 3 manifest
 records:
 
-- The single symbol or ordered panel symbols, timeframe, requested date range,
+- The single symbol or ordered panel symbols, timeframe, submitted date strings,
   source, effective `market_type` (`null` when the provider ignores it) and dataset
-  kind. The effective market is also returned in dataset and panel summaries.
+  kind. Equivalent UTC spellings can select the same bars and yield different ML dataset IDs.
+  The effective market is also returned in dataset and panel summaries.
 - Feature-set name, ordered feature columns, build-time feature-code fingerprint,
   label column, label horizon and dropped-row count.
 - `raw_market` records the pre-feature, pre-label input for each symbol,

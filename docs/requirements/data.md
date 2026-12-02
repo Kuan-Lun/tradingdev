@@ -12,9 +12,9 @@
 ## FR-DATA-002 查詢證據與快取保存
 
 - **需求**：OHLCV 依來源、市場、原始代號及頻率識別，受管 DVOL 依幣別、頻率及精確查詢區間識別。成功重查時，若有效收據指向的原始與處理後行情均與本次相符，只更新收據；其餘成功重查發布新版本。
-- **驗收**：OHLCV 的成功收據須分別涵蓋請求的各 UTC 年度切片，受管 DVOL 須有起訖時刻完全相同的查詢。僅當資料在所需區間結束至少七天後成功取得，該收據才可重用。Binance Vision 若請求終點落在尚未結束的 UTC 日期，正式載入或明確下載須停止並提示稍後重試；該日不列入成功收據。可查詢的近期區間每次正式載入都會重新查詢，舊下載的取得時間不隨等待改變。正式載入可重取損壞的 OHLCV 年度或受管 DVOL 區間，明確下載可修復 OHLCV。取得行情遇到權限錯誤會回報失敗。明示 cached-only 載入遇到證據不足或行情失驗即失敗。來源不明的舊快取不參與新研究。每個年度或 DVOL 區間獨立發布，收據替換前失敗會保留該筆原收據及既存檔案；已發布且仍完整的版本可繼續讀取。
+- **驗收**：OHLCV 的成功收據須分別涵蓋請求的各 UTC 年度切片，受管 DVOL 須有起訖時刻完全相同的查詢。僅當資料在所需區間結束至少七天後成功取得，該收據才可重用。Binance Vision 若請求終點落在目前的 UTC 日期（含今日稍後），正式載入或明確下載須停止並提示稍後重試；該日不列入成功收據。可查詢的近期區間每次正式載入都會重新查詢，舊下載的取得時間不隨等待改變。正式載入可重取損壞的 OHLCV 年度或受管 DVOL 區間，明確下載可修復 OHLCV。取得行情遇到權限錯誤會回報失敗。明示 cached-only 載入遇到證據不足或行情失驗即失敗。來源不明的舊快取不參與新研究。每個年度或 DVOL 區間獨立發布，收據替換前失敗會保留該筆原收據及既存檔案；已發布且仍完整的版本可繼續讀取。
 - **契約**：[行情快取](../run_artifacts.md#market-data-cache)、[DVOL 查詢](../run_artifacts.md#automatic-dvol-queries)。
-- **驗證**：[快取身分](../../tests/app/test_data_cache_identity.py)、[年度行情重用與修復](../../tests/app/test_data_manager.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py) 核對重用、區間及失敗保存。
+- **驗證**：[快取身分](../../tests/app/test_data_cache_identity.py)、[年度行情重用與修復](../../tests/app/test_data_manager.py)、[封存日換日重試](../../tests/domain/data/crawlers/test_binance_vision.py)、[MCP 日期診斷](../../tests/mcp/test_data_contracts.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py) 核對重用、區間及失敗保存。
 
 ## FR-DATA-003 有界取樣與特徵對齊
 

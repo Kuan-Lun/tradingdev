@@ -338,7 +338,8 @@ acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
 with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded
 market, the baseline uses the loaded run frame and records `reused_run_frame`.
-An independent fetch queries the run bounds directly. Provider endpoint rules
+An independent benchmark queries the provider directly; it does not use the managed
+Vision retry check or publish an annual receipt. Provider endpoint rules
 can therefore yield different coverage from an annual [market cache](run_artifacts.md#market-data-cache) fetch.
 Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.

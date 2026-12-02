@@ -122,14 +122,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV to default ML roots only on explicit request. Sources:
-        list_data_sources.
-        Inclusive ISO date (UTC midnight) or timestamp; naive/offset to UTC,
-        <=9 representable decimals. Invalid dates/order/source or future end: input
-        error. Reuse coverage fetched >=7d after each year slice, even empty.
-        Missing/early/recognized damage: fetch Jan 1 to available UTC year end.
-        No force; restore access. rows: requested bars (gaps/zero); processed_path:
-        first annual file.
+        """OHLCV download to default ML roots on request. Limits:
+        list_data_sources. Inclusive ISO day (UTC midnight)/timestamp; naive/offset
+        to UTC, <=9 decimals if representable. Invalid input/future end fail.
+        Vision today: retry after UTC midnight. Annual reuse: coverage
+        fetched >=7d past slice end, even empty. Missing/early/recognized damage:
+        fetch Jan 1 to available year end. No force; fix access. rows: requested
+        bars (gaps/zero); processed_path: first annual file.
         """
         try:
             MarketDataRequest.model_validate(
