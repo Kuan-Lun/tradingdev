@@ -537,7 +537,11 @@ def _optimization_section(
         _field("訓練開始日", search.train_start),
         _field("訓練結束日", search.train_end, "包含當日。"),
         _field("保留測試開始日", search.test_start),
-        _field("保留測試結束日", search.test_end, "包含當日；不拿測試結果選參數。"),
+        _field(
+            "保留測試結束日",
+            search.test_end,
+            "分段包含當日，觀測以行情截止時刻為限；不拿測試結果選參數。",
+        ),
         _field("參數組合總數", search.total_combinations, unit="組"),
         _field(
             "單次試驗與保留測試時限" if search.timeout_scope else "第一組估時計算時限",

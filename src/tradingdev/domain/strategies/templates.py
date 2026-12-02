@@ -278,8 +278,8 @@ def strategy_contract_payload(
         content = {
             "config_schema": BacktestRunConfig.model_json_schema(),
             "notes": [
-                "Fresh YAML accepts calendar labels; saved bounds are resolved "
-                "instants. "
+                "Fresh outer backtest bounds accept calendar labels. The execution "
+                "manifest fixes their resolved instants. "
                 "For save_strategy, "
                 "research supplies market/date/capital/cost/annualization fields; "
                 "you can omit them in YAML. Quote year labels and fractional "

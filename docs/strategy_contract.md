@@ -524,8 +524,7 @@ Only MCP `prepare_walk_forward` accepts optional
 `validation_config: WalkForwardConfig`. When supplied, it replaces the complete
 validation mapping for that execution, using schema defaults for omitted settings;
 it does not merge with the selected configuration. Omission or `null` preserves
-the selected validation settings, including a bundled walk-forward template where
-applicable. `prepare_backtest` and `prepare_optimization` reject this argument.
+the selected validation settings. Python preparation uses a matching bundled walk-forward template if the bundled main configuration lacks validation. The CLI reads its specified YAML. `prepare_backtest` and `prepare_optimization` reject this argument.
 The effective mapping is captured in the manifest without modifying the source
 revision, its validation evidence or current pointer.
 
@@ -567,7 +566,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. Fresh CLI YAML, Python and MCP requests through `BacktestService.capture_execution` must cover the first training midnight through the last representable instant of the final test day. The day after the split must have a representable UTC midnight. An already captured execution uses its [fixed settings](execution_plans.md). Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Direct `WalkForwardValidator.validate` splits the supplied frame. Explicit splitting compares ordered, timezone-aware timestamps against UTC boundaries. Each mode then calls `run_fold`, which also accepts caller-supplied folds. Both frames need rows and a `timestamp` column with valid datetime endpoints. Invalid endpoints raise `ValueError` before fitting that fold. Its result retains the actual endpoint precision, including nanoseconds.
+train/test bars. Direct `WalkForwardValidator.validate` splits the supplied frame. Explicit splitting compares ordered, timezone-aware timestamps against UTC boundaries. Unordered timestamps, empty windows or overlapping selected observations raise `WalkForwardSplitError`. Each mode then calls `run_fold`, which also accepts caller-supplied folds. Both frames need rows and a `timestamp` column with valid datetime endpoints. Invalid endpoints raise `ValueError` before fitting that fold. Its result retains the actual endpoint precision, including nanoseconds.
 
 With a positive horizon, `validate` audits its selected windows before fitting or scoring any fold. Callers supplying folds directly to `run_fold` own the window and label-overlap checks.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

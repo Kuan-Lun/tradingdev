@@ -3,8 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
-開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
+`analyze_run_statistics.outputSchema` 說明回覆結構與主要指標。完整摘要與損益兩平欄位分別見[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `PerformanceSummaryRecord` 與 `BreakevenSummaryRecord`。
 
 ## 輸入與來源綁定
 
@@ -65,8 +64,8 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 
 ## 衍生 artifact
 
-比較任務的子 run 可先做唯讀分析。保存前，以父任務的 `get_job_status` 確認該候選已為 `succeeded`，以免干擾中斷復原。
-`save_artifact=true` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
+比較任務的子 run 可先做唯讀分析。寫檔前，呼叫端須以父任務的 `get_job_status`（或請工作區管理者）確認該候選已為 `succeeded`。提前寫檔可能使中斷復原將候選標為失敗。
+MCP 的 `save_artifact=true` 或 CLI 的 `--save-artifact` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
 內容相同時重用原檔，內容改變會產生新 ID；已登錄的路徑或完整 SHA-256 不符時，保存失敗。
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 

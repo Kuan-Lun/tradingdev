@@ -700,7 +700,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 
 首次執行可能需要下載行情，請預留等待時間與磁碟空間。正式回測按年度取得資料，
 即使只回測一個月，也可能需要下載該年度的行情。
-系統逐年核對快取。每個 UTC 年度內所需的期間結束至少 7 天後取得的資料才可重用，近期區間每次載入都會重新查詢。今天或本月尚未結束時，正式載入會拒絕仍在未來的截止時間。要取得已過的部分，請指定到秒，例如若要查到 2024 年 12 月 1 日 UTC 中午 12 點 34 分 30 秒，請填 `2024-12-01T12:34:30Z`。
+系統逐年核對快取。每個 UTC 年度內所需的期間結束至少 7 天後取得的資料才可重用，近期區間每次載入都會重新查詢。今天或本月尚未結束時，正式載入會拒絕仍在未來的截止時間。直接下載已過的部分時，請指定到秒，例如若要查到 2024 年 12 月 1 日 UTC 中午 12 點 34 分 30 秒，請填 `2024-12-01T12:34:30Z`。
 已有快取或資料檢查通過，不保證每根 K 棒齊全，也不排除來源日後修正資料。
 
 重跑舊請求時，日期、小時和分鐘都涵蓋整個單位。要保留原本的截止時刻，請寫到秒，例如把 `2024-12-31T12:34Z` 寫成 `2024-12-31T12:34:00Z`。系統保留缺少來源身分的舊檔，只有這類檔案時須重新取得行情。已有來源身分的快取若只涵蓋舊的截止時刻，重跑到完整年末仍須補抓。離線 ML 缺少可重用行情時，請先[要求補抓行情](#研究機器學習訊號)。
@@ -826,16 +826,15 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 
 ### 分析已保存的單一結果
 
-從終端機讀取已保存的回測並另存 Markdown 分析檔：
+從終端機分析已保存的回測：
 
 ```bash
 uv run --locked tradingdev-statistics \
   --workspace /absolute/path/to/tradingdev-workspace \
-  --run-id YOUR_RUN_ID \
-  --save-artifact
+  --run-id YOUR_RUN_ID
 ```
 
-命令輸出 JSON，沿用已保存的資料與設定。省略 `--save-artifact` 可只看結果。
+命令沿用已保存的資料與設定，輸出 JSON。另存 Markdown 時，請依[統計分析檔保存說明](docs/statistics_analysis.md#衍生-artifact)使用 `--save-artifact`。
 預設分析該 run 的預設範圍，也可指定個別回測，例如 `--scope trial/1/train`。
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。

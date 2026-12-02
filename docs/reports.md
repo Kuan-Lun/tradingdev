@@ -312,7 +312,7 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. In template 24, the actual observation endpoints shown in settings and used for overlap warnings have microsecond precision. The overview compares observed ranges across runs and between train and test scopes of a run. A warning can appear even without a shared bar. Check exact endpoints in the overview table or successful fixed-comparison rows, and use embedded timestamps to identify shared bars. Scalar
+All saved scopes are validated, including sources of omitted sections. In template 24, the actual observation endpoints shown in settings and used for overlap warnings have microsecond precision. The overview compares observed ranges across runs and between train and test scopes of a run. Two disjoint ranges within the same microsecond can trigger a warning. Show the UTC endpoints in the overview table or successful fixed-comparison rows, and use embedded timestamps to identify shared bars. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

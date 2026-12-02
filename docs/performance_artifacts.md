@@ -339,9 +339,8 @@ run still completes and saves, and the baseline is recorded as `unavailable`
 with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` identifies the requested source, effective market and full resolved UTC bounds, including when the existing frame is reused. Equivalent calendar labels or offsets give the same bounds. Coverage starts and ends at the first and last matched timestamps, both null for zero matches. A later calculation failure retains this coverage. Earlier failures can leave coverage absent. A successfully computed scope also saves its aligned benchmark series. The fixed comparison's strategy dataset SHA-256 covers the shared strategy data; the benchmark evidence is captured separately.
-Otherwise the baseline is fetched and processed in memory, without creating
-temporary dataset files. Acquisition requires its provider to be available; no
+that ignore it. `dataset_id` identifies the requested source, effective market and full resolved UTC bounds, including when the existing frame is reused. Equivalent calendar labels or offsets give the same bounds. Coverage starts and ends at the first and last matched timestamps, both null for zero matches. Handled execution or metric errors retain this coverage. Earlier failures can leave coverage absent. A successfully computed scope also saves its aligned benchmark series. The fixed comparison's strategy dataset SHA-256 covers the shared strategy data; the benchmark evidence is captured separately.
+When the symbol or provider differs, the service fetches the baseline over the full backtest interval at its configured timeframe. Each scope aligns its saved timestamps to that baseline in memory. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one
 baseline before the candidate loop and shares that evidence with all candidates;
 each derives its own aligned scalar-scope values. Other eligible executions

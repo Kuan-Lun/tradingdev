@@ -138,7 +138,7 @@ Historical scope reads verify parameter membership before attaching provenance.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
-Walk-forward reads require the complete numbered train/test fold set and summary,
+For runs with saved approved research evidence, walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
 Saved walk-forward observations must fall within the manifest's exact outer bounds. An explicit fold also has to include them within its UTC split days, up to the following midnight (exclusive). Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
@@ -760,7 +760,7 @@ metadata; held-out evaluation preserves its corresponding test frame too.
 
 ### Optimization trial results
 
-Each split's execution context records its last date at the final microsecond. The worker selects loaded bars up to the next UTC midnight (exclusive), and saved-scope verification uses those same days. Earlier training splits can therefore contain a final-nanosecond bar. The outer research cutoff limits bars loaded for the final test day. A saved observation's membership in a split does not independently establish that it met that outer cutoff.
+Each split's execution context records its last date at the final microsecond. The worker selects loaded bars up to the next UTC midnight (exclusive), and saved-scope verification uses those same days. Earlier training splits can therefore contain a final-nanosecond bar. Job dates identify the split days. Use `manifest.config.backtest` for the exact load cutoff on the final test day. A saved observation's membership in a split does not independently establish that it met that outer cutoff.
 
 Each approved combination keeps its zero-based Cartesian position, including
 duplicate parameter values. The worker records its start and atomically commits
@@ -837,7 +837,7 @@ Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
 Unreadable runs produce `issues` with `complete: false` alongside readable matches.
 
-Historical detail and single-scope statistics require a registered run and verified performance and observations. Before registration a lookup can return `run_not_found`. If publication is busy, retry after it finishes. If interrupted, the workspace operator must check the publication state before recovery. A missing registration leaves detail unavailable. A missing or damaged registered file, or research evidence inconsistent with its declaration, needs operator verification. See [publication and recovery](performance_artifacts.md#performance-scopes-and-provenance) for the stored evidence. Reads do not wait for a terminal job status. Before saving a comparison child's derived report, check the [statistics saving instructions](statistics_analysis.md#衍生-artifact).
+Historical detail and single-scope statistics require a registered run and verified performance and observations. Before registration a lookup can return `run_not_found`. If publication is busy, retry after it finishes. If interrupted, the workspace operator must check the publication state before recovery. A missing performance or observations registration leaves detail unavailable. A missing or damaged registered file, or research evidence inconsistent with its declaration, needs operator verification. See [publication and recovery](performance_artifacts.md#performance-scopes-and-provenance) for the stored evidence. Reads do not wait for a terminal job status. Before saving a comparison child's statistics Markdown, check the [statistics saving instructions](statistics_analysis.md#衍生-artifact).
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). `total` counts the saved rows, `matched` counts rows after filtering and `next_offset` continues that filtered sequence.
