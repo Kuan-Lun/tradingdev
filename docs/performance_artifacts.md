@@ -332,7 +332,7 @@ the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
 Bars align on shared UTC timestamps only:
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
-and a missing bar is never back-filled. An unavailable baseline carries a
+with complete coverage when each saved scope timestamp has a match. Both series can have gaps in the requested interval. Missing bars remain missing. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`

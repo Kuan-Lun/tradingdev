@@ -5,7 +5,7 @@
 ## FR-RES-001 歷史探索與執行設定
 
 - **需求**：以穩定身分查詢保存的策略、工作、run 與 artifact，提供摘要、篩選、分頁及明細入口；查詢依當次保存的設定與來源。
-- **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。歷史觀測的日曆篩選只展開查詢邊界，精確時刻沿用原精度，回傳原有時間與列身分。有效篩選可以沒有命中；缺少必要時間證據時回報不可用。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
+- **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。歷史觀測的日曆篩選只展開查詢邊界，精確時刻沿用原精度，以 UTC 回傳同一時刻並保留列身分。時間篩選會略過個別缺進場時間的交易；已記錄的序列缺整組時間時，帶時間條件回報不可用。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
 - **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[歷史觀察值](../run_artifacts.md#historical-observation-queries)、[保存設定與來源](../run_artifacts.md#research-settings-and-provenance)、[提交研究說明](../run_artifacts.md#research-evidence-records)、[執行身分與固定設定](../run_artifacts.md#execution-manifest)。
 - **驗證**：[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[真實 MCP 分頁](../../tests/integration/test_list_pagination.py) 核對呼叫端與保存資料；[歷史篩選](../../tests/app/test_trade_history.py)驗證整月、整分鐘及缺少時間的結果。
 

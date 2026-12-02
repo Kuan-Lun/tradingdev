@@ -496,8 +496,9 @@ class PanelSummary(ContractModel):
     rows: int
     n_symbols: int
     n_dates: int
-    dropped_rows: int
-    """Per-symbol warm-up and label-tail rows dropped before alignment."""
+    dropped_rows: int = Field(
+        description="Incomplete feature or label rows dropped before panel alignment."
+    )
     n_features: int
     feature_columns: list[str]
     label_column: str

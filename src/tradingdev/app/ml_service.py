@@ -164,13 +164,13 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        'Cached only. Dates: get_strategy_contract(section="research"). Equal calendar '
-        "labels span a unit; one instant cannot label. Report failures; ensure_data "
-        "only on request. Bounds echo input; raw_market describes bars. "
-        "Bar/label times: int64 ns. Features and sign(close[t+h]/close[t]-1) "
-        "use in-range bars. dropped_rows: warm-up/unlabelled tails. Empty symbols "
-        "fail. rows: retained labels. Bound strings, data and feature code bind "
-        "the ID; reload it for original labels."
+        'Cache only. Dates: get_strategy_contract(section="research"). Equal labels '
+        "span a unit; one instant fails. Report errors. ensure_data only "
+        "on request. Bounds echo input; raw_market describes bars. Bar/label times: "
+        "int64 ns. Features and sign(close[t+h]/close[t]-1) use in-range bars. "
+        "dropped_rows: incomplete features/labels. rows: retained labels. Empty "
+        "symbols fail. Bound strings, data and feature code bind dataset_id. Pass "
+        "it to train_model or evaluate_signal."
     ),
     "panels": (
         "Intersection: shared labelled dates. Union: drop, error or forward_fill "
