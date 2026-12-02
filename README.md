@@ -712,7 +712,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 查詢紀錄或已處理行情遺失，或辨識出檔案損壞，會嘗試向原來源重取；若是權限錯誤，請先恢復存取。
 [ML 建置](#研究機器學習訊號)只讀快取。
 舊版未記錄來源的快取仍會保留，新研究須重新下載行情。
-每次成功重查都會發布新的行情檔並保留過去的版本，重查會增加磁碟用量。詳見
+歷次發布的行情檔會保留。即使選取期間的 K 棒相同，更新整個年度也可能增加磁碟用量。詳見
 [行情快取契約](docs/run_artifacts.md#market-data-cache)。
 
 DVOL 未指定檔案路徑時，會依完整研究期間從 Deribit 取得，並使用上述 7 天重用政策；
