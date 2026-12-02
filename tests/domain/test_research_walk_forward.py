@@ -91,6 +91,22 @@ def test_valid_fold_membership_and_active_windows(validation: dict[str, Any]) ->
     verify_research_scopes(manifest, artifacts.performance, artifacts.observations)
 
 
+def test_explicit_fold_includes_the_last_nanosecond_of_the_utc_end_day() -> None:
+    manifest, artifacts = _artifacts({**_EXPLICIT, "train_end": "2024-06-29"})
+    scopes = artifacts.observations.scopes
+    train = scopes["fold/0/train"]
+    scopes["fold/0/train"] = train.model_copy(
+        update={"timestamps": ["2024-06-30T07:59:59.999999999+08:00"]}
+    )
+    verify_research_scopes(manifest, artifacts.performance, artifacts.observations)
+
+    scopes["fold/0/train"] = train.model_copy(
+        update={"timestamps": ["2024-06-30T08:00:00+08:00"]}
+    )
+    with pytest.raises(ValueError, match="outside the approved scope range"):
+        verify_research_scopes(manifest, artifacts.performance, artifacts.observations)
+
+
 @pytest.mark.parametrize(
     "change",
     [

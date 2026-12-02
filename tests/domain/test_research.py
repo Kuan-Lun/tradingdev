@@ -74,6 +74,19 @@ def test_zero_costs_and_explicit_timezone_are_preserved() -> None:
     assert "fees" in spec.model_fields_set
 
 
+def test_research_roundtrip_keeps_representable_nanoseconds_across_offsets() -> None:
+    spec = NewResearchSpec.model_validate(
+        new_inputs(
+            start_date="1677-09-20T19:12:43.145224193-05:00",
+            end_date="2262-04-12T07:47:16.854775807+08:00",
+        )
+    )
+    payload = research_payload(spec)
+    assert payload["start_date"] == "1677-09-21T00:12:43.145224193Z"
+    assert payload["end_date"] == "2262-04-11T23:47:16.854775807Z"
+    assert NewResearchSpec.model_validate_json(json.dumps(payload)) == spec
+
+
 @pytest.mark.parametrize("value", [0, False, None, "", "2024-02-02", "2024-02-01"])
 def test_invalid_or_reversed_period_is_rejected(value: object) -> None:
     with pytest.raises(ValidationError):

@@ -560,9 +560,10 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The complete UTC days must fit inside the requested research period; preparation
-rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
+The outer research period must cover training midnight through at least the final
+test day's last microsecond. Only bars loaded within that approved period may enter
+a fold. Use the final nanosecond to include later bars on that day. A date-only
+research end means midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

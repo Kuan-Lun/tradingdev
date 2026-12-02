@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt  # noqa: TC003
 from typing import Any, Literal, Self
 
 from pydantic import (
@@ -14,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from tradingdev.domain.data.observation_dates import MarketQueryTime
 from tradingdev.domain.data.requirements import FeatureSpec, MarketDataSpec
 from tradingdev.domain.data.schemas import DataConfig
 from tradingdev.domain.research import ResearchMetadata
@@ -30,8 +30,8 @@ class BacktestConfig(BaseModel):
 
     symbol: str
     timeframe: str
-    start_date: dt.datetime
-    end_date: dt.datetime
+    start_date: MarketQueryTime
+    end_date: MarketQueryTime
     init_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     fees: float = DEFAULT_FEES
     slippage: float = DEFAULT_SLIPPAGE

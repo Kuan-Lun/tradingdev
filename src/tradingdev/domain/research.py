@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import (
@@ -16,7 +15,15 @@ from pydantic import (
     model_validator,
 )
 
+from tradingdev.domain.data.observation_dates import (
+    MarketQueryTime,
+    parse_market_time,
+    utc_instant,
+)
+
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pydantic import GetJsonSchemaHandler
     from pydantic.json_schema import JsonSchemaValue
     from pydantic_core import CoreSchema
@@ -51,19 +58,8 @@ RESEARCH_FIELD_PATHS = frozenset(
 
 def research_datetime(value: object) -> datetime:
     """Accept explicit ISO dates/timestamps, interpreting a missing timezone as UTC."""
-    if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, date):
-        parsed = datetime.combine(value, datetime.min.time())
-    elif isinstance(value, str) and value.strip():
-        try:
-            parsed = datetime.fromisoformat(value.strip())
-        except ValueError as exc:
-            raise ValueError("Research dates must be ISO dates or timestamps") from exc
-    else:
-        raise ValueError("Research dates must be explicit ISO dates or timestamps")
-    return (
-        parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    return utc_instant(
+        parse_market_time(value.strip() if isinstance(value, str) else value)
     )
 
 
@@ -161,8 +157,8 @@ class NewResearchSpec(_ResearchFields):
     kind: Literal["new"] = "new"
     strategy_outline: ResearchText
     symbol: ResearchText
-    start_date: datetime
-    end_date: datetime
+    start_date: MarketQueryTime
+    end_date: MarketQueryTime
     timeframe: ResearchText
     init_cash: float | None = Field(default=None, gt=0)
     fees: float | None = Field(default=None, ge=0)
@@ -176,8 +172,8 @@ class InheritResearchSpec(_ResearchFields):
     kind: Literal["inherit_selected_revision"] = "inherit_selected_revision"
     strategy_outline: ResearchText | None = None
     symbol: ResearchText | None = None
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: MarketQueryTime | None = None
+    end_date: MarketQueryTime | None = None
     timeframe: ResearchText | None = None
     init_cash: float | None = Field(default=None, gt=0)
     fees: float | None = Field(default=None, ge=0)

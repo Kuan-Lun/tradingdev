@@ -509,7 +509,10 @@ a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
 The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. A receipt is reusable only if it covers the requested
+time, whichever is earlier. Each UTC year retains its last representable
+instant, including nanoseconds when supported. A receipt ending at the last
+microsecond can cover earlier requests but requires a refresh for a later bar.
+A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful
