@@ -93,9 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches offline. An existing server-side backtest YAML checks
-        its own roots, query coverage and actual bars. YAML requires distinct
-        endpoints at microsecond precision. Preparation can use synthetic data.
+        """No YAML: default inventory. Existing server YAML: its market/roots and
+        microsecond start < end (both naive or both offset-aware). market_available
+        checks reuse; bars may be missing or unreadable. market.rows totals readable
+        years (partial, null or zero); see market.errors. Preparation needs no cache.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -123,7 +124,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         UTC, dates at midnight, up to 9 decimals; start <= end <= now. Reuse if
         acquired >=7 days after each covered UTC year slice, even if empty.
         Gaps possible. rows counts requested bars; processed_path is the first
-        annual file. Inspect coverage and bars via inspect_dataset(config_path).
+        annual file. inspect_dataset uses YAML bounds, which can only enclose
+        a single instant or submicrosecond request; match market and roots.
         """
         try:
             MarketDataRequest.model_validate(

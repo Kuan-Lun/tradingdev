@@ -337,13 +337,13 @@ reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
 with its reason. A baseline is captured when the run executes. An exact match
-on symbol string and resolved provider reuses the loaded run frame and its
-provenance (`reused_run_frame`). Otherwise the provider is queried directly
+on symbol string and resolved provider reuses the loaded bars (`reused_run_frame`). Otherwise the provider is queried directly
 over the run bounds and the result processed in memory, without annual cache
 files. Provider endpoint rules can yield different coverage from an
 [annual query](run_artifacts.md#market-data-cache). The saved `source` is the
 requested provider, `market_type` its effective market (null when inapplicable),
-and `dataset_id` includes both and the UTC bounds. A fixed comparison captures one
+and `dataset_id` identifies the benchmark request. Frame reuse does not capture
+the run’s receipt or independently verify its price bytes. A fixed comparison captures one
 baseline before the candidate loop and shares that evidence with all candidates;
 each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline

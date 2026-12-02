@@ -164,13 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Inclusive ISO dates (UTC midnight) or timestamps; naive UTC, offsets "
-        "converted, up to 9 decimals. Bars need int64 ns. Default cache only. "
-        "Missing/early: ensure_data with same market/source >=7 days after each "
-        "year slice. Empty: check dates/market. Per symbol before alignment: "
-        "sign(close[t+h]/close[t]-1); one instant cannot label. Warm-up/tails "
-        "drop with counts. Date spellings, data and feature code bind ID; date "
-        "spellings also affect comparison."
+        "Inclusive ISO day (UTC midnight)/timestamp, naive UTC, offsets converted; "
+        "<=9 representable decimals. Bars: int64 ns. Both builders only read "
+        "ensure_data's default cache. Missing/early: request download >=7d past "
+        "each slice end. Damaged: inspect error. Settled empty can recur; check "
+        "market/dates. Per symbol then align: sign(close[t+h]/close[t]-1); one "
+        "instant cannot label. Drop/report warm-up/tails. ID binds request/data/code."
     ),
     "panels": (
         "intersection: shared dates. union: drop or error on gaps, or carry "
@@ -292,13 +291,11 @@ _ML_GUIDANCE = {
         "feature_set and family, or metric='run.<name>' with "
         "runs=[{run_id, scope}] for saved backtest scopes; a null scope selects "
         "that run's default. Bare, empty and unknown prefixes are refused. "
-        "get_ml_contract.ranking.sources lists signal ids with direction, unit "
-        "and full definition text in description from the signal catalog; "
-        "get_metric_catalog "
-        "is the source of "
-        "truth for run ids, directions and units - prefix a run id with run. "
-        "instead of copying the catalog here. Direction decides order; never "
-        "assume higher is better. signal.sharpe is a cost-free simulated book "
+        "Signal IDs, definitions, direction and units: "
+        "get_ml_contract.ranking.sources. "
+        "Run metrics: get_metric_catalog; add run. Direction decides order. Default "
+        "and parameter-axis signals need identical saved date strings. "
+        "signal.sharpe is a cost-free simulated book "
         "over holding intervals, not the cost-bearing backtest "
         "run.sharpe_ratio; never read one as the other. One call ranks one "
         "source: signal filters and run selections are exclusive. A response "

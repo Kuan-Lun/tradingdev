@@ -38,7 +38,7 @@ empty selected period fails; success does not establish complete bar coverage.
 For missing or early coverage, use `ensure_data` with the same source/market
 after the slice's seven-day boundary. For a settled empty query, check the
 market and period; retrying can reuse the same empty result. For an invalid cache,
-inspect the reported error. Standalone builders read the same default roots as
+inspect the reported error. Neither builder downloads or refreshes prices. They read the same default roots as
 `ensure_data`. Checking a strategy’s custom cache does not make it available here.
 MCP clients can retrieve these input rules from `get_ml_contract.guidance.datasets`.
 See [Market Data Cache](run_artifacts.md#market-data-cache).
@@ -272,7 +272,9 @@ legacy-source handling and candidate replacement are defined in the
 requires, by default, only matching measurement contexts; its optional `dataset_id`
 filter selects a verified dataset version and checks that recorded data context
 matches its manifest; differences in evaluation settings still require compatible
-context.
+context. Both default and parameter-axis ranking compare the saved start and end
+strings exactly. Reuse identical date spellings across candidates, including in
+fixed ML reports. Equivalent instants and matching bars alone cannot satisfy this check.
 `allow_parameter_axes=True` permits window, horizon and quantile-count variations
 under the [parameter-surface rules](ml_research.md#recorded-signal-evaluations);
 it does not make those measurements comparable. `allow_mixed=True` opts into

@@ -423,6 +423,10 @@ intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
 
+Backtest YAML compares its microsecond-precision endpoints before normalizing to UTC.
+Use two offset-bearing timestamps or two naive ones with end strictly after start.
+MCP research intake normalizes both endpoints before comparing them.
+
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
 with the required `research` input.
