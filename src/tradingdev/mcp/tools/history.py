@@ -95,8 +95,9 @@ def register(
         """Read saved position/trade records with UTC dates and stable pagination.
 
         Open positions have a final mark, not an executed exit. These are paired
-        trades, not individual orders. For inclusive entry-time bounds see
-        get_strategy_contract(section="research").
+        trades, not individual orders. Entry-time filters are inclusive: either bound
+        alone or equal exact instants are valid. For calendar syntax see
+        get_strategy_contract(section="research"). Entry-time filters need timestamps.
         Omitted scope selects the saved default; aggregate fold scopes have no
         individual trades. limit is 1..500. Never recalculates or reruns a strategy.
         """
@@ -125,7 +126,9 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        For inclusive bar-time bounds see get_strategy_contract(section="research").
+        Bar-time filters are inclusive: either bound alone or equal exact instants
+        are valid. Filtering needs recorded timestamps. For calendar syntax see
+        get_strategy_contract(section="research").
         limit 1..500. Volume mode reports cumulative PnL without initial capital.
         """
         result = history.get_run_equity(
@@ -154,8 +157,11 @@ def register(
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
         availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. limit 1..500. For inclusive bar-time bounds see
-        get_strategy_contract(section="research"). side filters fills only.
+        reconstructs absent records. A recorded ledger without times returns
+        timestamps_unavailable for date filters. Either inclusive bound alone or
+        equal instants are valid.
+        Calendar syntax: get_strategy_contract(section="research").
+        limit 1..500. side filters fills only.
         """
         result = history.get_run_executions(
             run_id,
@@ -185,8 +191,9 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay or reconstruction. limit 1..500. For bar-time
-        bounds see get_strategy_contract(section="research").
+        account ledger. A recorded ledger without times returns timestamps_unavailable
+        for date filters. Either inclusive bound alone or equal instants are valid.
+        Calendar syntax: get_strategy_contract(section="research"). limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

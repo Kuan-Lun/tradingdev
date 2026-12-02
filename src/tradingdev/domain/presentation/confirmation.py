@@ -204,7 +204,8 @@ def _market_fields(
         _field(
             "時間基準",
             "UTC（世界協調時間）",
-            "未指定時區時採 UTC。只寫年月代表整月，只寫日期代表整天。",
+            "未指定時區時採 UTC。一般研究只寫年月代表整月，只寫日期代表整天。"
+            "各分段只使用上述行情起訖內的 K 棒。",
         ),
         _field("本次行情來源", _source(market["source"])),
         _field("行情商品", market["symbol"], detail=True),

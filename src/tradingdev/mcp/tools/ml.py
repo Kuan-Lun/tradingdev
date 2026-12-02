@@ -145,8 +145,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         """Build a saved single-symbol feature/label dataset from cached bars.
 
         Use get_ml_contract for features, list_data_sources for markets and
-        get_strategy_contract(section="research") for bounds. Each UTC year slice needs
-        cached coverage fetched >=7 days after its end; never downloads.
+        get_strategy_contract(section="research") for calendar syntax. Equal exact
+        bounds cannot supply a forward label. Each UTC year slice needs cached
+        coverage fetched >=7 days after its end; never downloads.
         Returns dropped rows and dataset_id for training/evaluation.
         """
         try:
@@ -184,7 +185,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Every symbol needs settled cached coverage. For bounds see
+        Each symbol uses build_dataset's per-year cache and label rules. No downloads.
+        Equal exact bounds cannot supply labels. For calendar syntax see
         get_strategy_contract(section="research"); for alignment see get_ml_contract.
         Inspect coverage/drop/fill counts before training.
         Evaluation of a panel-trained model requires a single-symbol dataset.

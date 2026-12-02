@@ -29,7 +29,7 @@ does not change an existing plan. Binding rejection returns
 and parameter binding checks, generated signal-contract checks, and manifest
 serialization. Process cleanup has its own deadline. The request contains only
 `kind` and `arguments`. MCP and the worker share research-bound request DTOs;
-`arguments.research` preserves explicit choices and always includes its `kind`.
+`arguments.research` preserves explicit choices and always includes its `kind`. Supplied date bounds reach the worker as resolved UTC instants.
 Omitted optional choices are not serialized as `null`. The worker resolves the
 research against the selected strategy before capturing the manifest; it cannot
 inherit bundled example dates or silently change an optimization's requested
@@ -67,7 +67,7 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-The confirmation shows the proposed research interval, inclusive at both candle timestamps. For an explicit walk-forward split it shows each training and test window from the first UTC midnight (inclusive) to the midnight after its last date (exclusive). Actual first and last observations depend on the data loaded after approval.
+The confirmation shows the proposed research interval, inclusive at both candle timestamps. For an explicit walk-forward split it shows each training and test window from the first UTC midnight (inclusive) to the midnight after its last date (exclusive). These windows filter only the bars loaded within the approved interval. A cutoff at the final microsecond excludes any later bars that day. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings) and [optimization bounds](strategy_contract.md#research-inputs-and-simulation-policy). Actual first and last observations depend on the data loaded after approval.
 The confirmation explicitly states that data availability,
 actual folds, model training, execution costs and performance remain unverified
 until the user approves formal execution. Data or execution failures may therefore
