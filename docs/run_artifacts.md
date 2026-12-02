@@ -140,11 +140,11 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-For explicit folds, the saved-evidence check accepts each UTC end day through
-`23:59:59.999999`. Execution can select later nanoseconds on that day when the
-outer period includes them. Research publication and subsequent evidence reads
-reject such observations. Automatic
-fold checks do not reconstruct the original dataset or prove its split geometry.
+For approved walk-forward runs, publication and later reads check each observation
+against the inclusive research period and its fold. An explicit UTC fold includes
+its start midnight and excludes midnight after its end day, just as in execution.
+See [choosing the outer end](strategy_contract.md#strategy-walk-forward-settings).
+Automatic fold checks do not reconstruct the dataset or its split geometry.
 
 ## SQLite Tables
 
@@ -379,13 +379,7 @@ prepared again. Existing files are not migrated or deleted; preserve the origina
 workspace/version when its historical manifest readers are still needed.
 
 Optimization fixes candidate ranges, objective/direction, calendar train/test
-bounds and the timeout for each training trial and the held-out test. The worker
-selects each window from the loaded data, from its first UTC midnight up to but
-excluding midnight after its end day. Saved observations are verified against those same
-bounds. The end recorded in `metadata.execution_context.end_date` is the final
-microsecond of the scope’s end day. Later nanoseconds on the training end day
-can pass verification. The outer optimization input ends at the test day’s final
-microsecond in both MCP and direct preparation. An empty window fails before the first trial. This
+bounds and the timeout for each training trial and the held-out test. This
 timeout is separate from MCP preflight's total process budget. The first training
 trial provides the estimate when it completes. A known failure in that first trial
 leaves the estimate unavailable and the search continues with the approved resource
@@ -499,108 +493,49 @@ database and workspace files.
 OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
-`data.source`. Request IDs additionally hash the full UTC start/end instants
-and feature requirements. Inputs denoting the same instants use the same UTC
-serialization. Bounds differing by a nanosecond can select the same rows and have
-distinct request IDs. The ID identifies the request independently of file contents.
-Normal loads, cached-only reads, sampling and availability checks use the configured
-cache roots. Standalone MCP dataset builders read the default roots.
-`ensure_data` downloads on explicit request using the default data roots
-(`TRADINGDEV_DATA_ROOT` can override them). Its `rows` counts the requested
-interval across all years; `processed_path` points to the first annual Parquet.
-`list_available_data` inventories four-digit year receipts with existing processed files in the
-default root, including early or narrow receipts and files that fail decoding. `inspect_dataset(config_path)` inventories the configured
-root and checks the specific request without downloading. A cache in a custom root
-therefore need not be visible to a standalone ML build.
+`data.source`. Request IDs also include the normalized request bounds and feature
+requirements. Configured loads and inspection use their configured roots. Standalone
+ML builds and explicit downloads use the default roots.
 
-Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
-use immutable generation IDs. The processed `<year>.json` binds that generation to
-its identity, inclusive application query bounds and acquisition time.
-Both bounds must fall in the UTC year named by the receipt file
-([`CacheReceipt.validate_key`](../src/tradingdev/domain/data/cache.py)).
-Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
-naive times use UTC and offsets are converted. Direct queries require start ≤ end; equal bounds select one instant.
-[`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
-representable precision through nanoseconds and rejects numeric epochs. Receipts
-require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) identifies invalid
-input dates, an unknown source or a future end. Unsupported market settings and
-unexpected retrieval or storage failures can surface as generic MCP errors.
-Use `list_data_sources` to check supported settings. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
-and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
-microsecond precision and require the end to follow the start. In backtest YAML,
-use two offset-bearing endpoints or two naive endpoints: ordering is checked before
-market request normalization. Research intake normalizes first.
+Under `cache-v2/<identity-sha256>/`, a processed `<year>.json` receipt identifies
+the current immutable generation. Its times record application query bounds and
+acquisition time. Providers may translate these bounds. Yahoo uses the next whole
+second as its exclusive end and clips observations to the requested interval.
+An empty successful query also has a receipt.
 
-A refresh requests January 1 through the earlier of the pre-fetch UTC clock
-and the year's last nanosecond, or its last microsecond outside the nanosecond
-range ([`year_query_end`](../src/tradingdev/domain/data/cache.py)). Raw CSV saves the returned candles
-with UTC timestamps. [`DataProcessor.process`](../src/tradingdev/domain/data/processor.py)
-sorts and deduplicates timestamps, forward-fills missing OHLC values and zero-fills
-missing volume. Missing timestamps remain gaps. Parquet is clipped to the annual bounds;
-the joined frame is clipped again to the requested interval. A New Year's
-midnight bar belongs to the new year. Receipts describe these application bounds.
-Upstream, [YahooFinanceCrawler.fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py)
-skips future starts and caps the end at its current UTC time. It floors both bounds
-to seconds, sends an exclusive end one second later, and clips locally. Rows lacking
-a numeric close are dropped before the crawler returns the frame. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
-converts floating-point seconds to integer milliseconds. The last nanosecond of a year
-can round to the next midnight. A page is requested only while the cursor precedes
-the converted end; it can return an endpoint bar. The annual clip still excludes the next midnight.
-Equal millisecond bounds send no full Binance API request. When an annual fetch converts
-both bounds to the same millisecond on January 1, its empty receipt describes an
-application attempt without an exchange request. An equal-bound
-`ensure_data` request can still select a bar from a wider annual fetch. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
-reads monthly archives for completed months and daily archives through yesterday UTC
-for the current month, even past the requested end. HTTP 404 skips an archive and
-can leave gaps or an empty year. Other download failures abort publication.
-Historical bars use milliseconds, newer spot bars use microseconds.
-These provider limits also apply to [independent benchmark fetches](performance_artifacts.md#benchmarks)
-without an annual receipt. Annual queries, including successful empty ones, publish a
-receipt only after processing, validation and storage succeed. Coverage cannot guarantee
-an endpoint bar or a gap-free series.
+[`CacheReceipt` and `year_query_end`](../src/tradingdev/domain/data/cache.py) govern
+reuse. Receipt timestamps require an offset and a complete calendar date. JSON stores
+them in UTC with `Z` and preserves representable nanoseconds
+([`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)).
+String bounds in the current market request and backtest configuration resolve
+to microsecond datetimes. A refresh starts January 1 UTC and ends at the earlier of
+the acquisition clock or the last representable instant of the year. Where nanoseconds
+are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
+Such a receipt can cover an earlier endpoint. A request extending into the next
+year needs coverage through the actual year end.
 
-[`CacheReceipt.reusable`](../src/tradingdev/domain/data/cache.py) checks coverage
-for each requested UTC year slice. Its `fetched_at`, recorded after fetching and
-processing, must be at least seven days past that slice's end. Waiting does not
-change an existing receipt. Providers can revise bars even after settlement. An old receipt ending at the year's last microsecond
-can cover shorter requests but require a refresh for the same cross-year request.
-Missing, insufficient or early coverage triggers a fetch on normal load;
-cached-only reads fail. A normal market load or `ensure_data` can reuse settled empty coverage and return zero rows.
-Cached-only ML rejects an empty selected interval (check the market and period) or
-duplicate timestamps. Managed loads and application-level sampling reject future endpoints.
+Formal and cached-only loads check every requested year's slice. Each needs covering
+evidence obtained at least seven days after the slice ended. Recent loads refresh;
+waiting does not change the original acquisition time. Future load endpoints fail.
+An empty or sparse successful query can be reused. ML requires a nonempty selection.
+A cached-only reader validates each selected annual generation and stops on damage.
+Formal acquisition can rebuild a recognized invalid receipt, missing or unreadable
+Parquet, or invalid bars; access errors propagate. Sampling and inventory can
+raise a validation error, including the inventory step of `inspect_dataset`.
+With an invalid receipt, `data_available` reports false. A valid receipt alone cannot
+prove the stored prices match their original download.
 
-For cached loads, [`CacheReceipt.validate_bars`](../src/tradingdev/domain/data/cache.py)
-checks the entire decoded generation before clipping it to the request: required columns, unique nonmissing timestamps
-and bounds within its receipt. Fresh acquisition clips the processed frame to its query
-and validates it before publication. A defect outside the requested slice can reject a cached year.
-Acquisition attempts a fresh query for a missing Parquet, an invalid or misplaced
-receipt, or recognized content damage. Access failures propagate. The raw CSV
-is not required for reuse. Cached-only ML validates each selected annual generation
-before joining them and never repairs it. Bounded sampling checks only the slices
-it reaches and does not validate or repair an entire annual generation.
-`data_available` returns false on invalid receipts, missing generations or errors checking their metadata or presence.
-Inventory validates all matching entries before filtering or inspecting a config;
-a broken entry for another market can abort either tool. In a returned report,
-`market_available` checks reusable coverage and Parquet file
-presence for every requested year. It can be true for empty or unreadable data.
-The separate `market.rows` counts bars across readable annual files, including rows outside the
-request. `market.exists` means all requested years have a receipt pointing to an existing file,
-regardless of settlement or decoding. The count can still be partial. Zero describes readable empty
-files; null means none could be read. Counting requires a UTC-convertible timestamp
-column. Files failing that check add a read error; other OHLCV columns, uniqueness
-and receipt bounds are checked during validated loading. [`DatasetInspection.fingerprint`](../src/tradingdev/app/dataset_inspection.py)
-hashes the request ID, feature declarations and referenced OHLCV file paths and bytes.
-Feature file contents are outside this fingerprint.
-An empty file list still yields a digest. The receipt has no expected content
-digest, so a structurally valid price edit can pass bar validation. Reading a file for hashing can fail.
+Inspection exposes recorded query bounds separately from observed rows. Whole readable
+annual generations contribute to `market.rows`, which can be partial, zero when empty,
+or null when none were read. Check `market.exists`, `market.errors` and the receipt bounds
+for each requested year. Available coverage does not guarantee gap-free bars.
 
-A per-identity/year lock serializes refreshes. [`DataCache.publish`](../src/tradingdev/adapters/storage/data_cache.py)
-publishes new immutable CSV and Parquet files before atomically replacing the receipt.
-Failure before replacement preserves the previous pointer. Cleanup attempts to remove
-unpublished files; a cleanup error can leave them on disk.
-A subsequent cleanup, readback or later year's failure
-can fail a load after earlier receipts have advanced. Valid prior metadata, even when
-its Parquet is missing, cannot be replaced by older or narrower evidence. Published generations remain available to concurrent
+A per-identity/year file lock serializes refreshes. The storage adapter stages
+CSV, Parquet and metadata, publishes immutable files, then atomically replaces
+the receipt. A failure before receipt replacement preserves the previous pointer.
+A later Parquet read can fail after publication. On cleanup the adapter removes
+unpublished attempt files; older or narrower query evidence cannot
+replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
 proven; fetching again creates v2 data without relabeling or deleting them.
@@ -612,15 +547,12 @@ queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
 either bound, including within one year, cannot reuse an unqueried interval.
-A receipt whose own bounds produce a different filename is invalid.
-[`DeribitDVOLCrawler.fetch`](../src/tradingdev/domain/data/crawlers/deribit_dvol.py) queries inclusive
-millisecond bounds, even for one converted instant. Backward pagination includes
-a continuation at the start. An empty page ends the fetch; a stalled cursor on a nonempty page fails it. Clipping to
-the exact request can leave zero rows. Bounded sampling skips targets between whole milliseconds.
+Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
-immutable atomic publication used for OHLCV apply to each exact query. Failure before
-publication preserves its previous receipt; old year-only files are retained but not inferred
-to cover any automatic query.
+immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
+the previous query and data; old year-only files are retained but not inferred
+to cover any automatic query. Formal acquisition can rebuild a damaged receipt or
+processed generation for the requested interval. Sampling and inspection never repair it.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
@@ -628,8 +560,7 @@ automatic query into an unchecked local file. Explicit feature paths remain loca
 file inputs when present, with existing exact-join/forward-fill behavior; they
 are not refreshed merely because a requested period changes. Missing explicit
 DVOL files can be downloaded from Deribit to the specified path. A `raw_path`
-requires an explicit `path`; omit both to use managed caching. Normal managed DVOL
-loads can rebuild a damaged receipt or processed Parquet for the same exact interval.
+requires an explicit `path`; omit both to use managed caching.
 
 All automatic DVOL downloads require `source: deribit`, including pathless
 managed queries and downloads to missing explicit paths. Existing explicit
@@ -637,16 +568,12 @@ local files may use another source label; they are read without downloading.
 
 Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
-a successfully read empty query has zero rows and its receipt. A file that exists
-but fails to decode can yield `query_reusable: true` with unknown rows. A positive count
-describes readable rows; formal loading still validates the generation. Explicit local files
+a successful empty query has zero rows and its receipt. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
-Sampling reuses a qualifying receipt for the original interval. Missing or
-unsettled coverage triggers a bounded fetch for the selected timestamps into the
-sample directory. An invalid receipt or missing referenced generation fails managed
-inspection or sampling. An unreadable generation selected for sampling fails the read.
-The fallback writes only to the sample directory and
-publishes no receipt for the full research interval.
+Sampling reuses only a receipt for the original requested interval that satisfies
+the reuse policy. Otherwise it fetches bounded selected timestamps into the
+sample directory, leaving source caches unchanged and publishing no evidence
+that the full research interval was queried.
 
 ## Bounded Historical Sampling
 
@@ -654,23 +581,12 @@ publishes no receipt for the full research interval.
 utilities; MCP confirmation preparation does not call them. Sampling uses the
 selected market-data pipeline and effective settings and searches bounded calendar
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
-Within each window, [`load_market_sample`](../src/tradingdev/app/market_sample.py)
-checks only the UTC year slices reached before the distinct-bar budget is met.
-A reusable slice takes priority even if empty. Missing, narrow or unsettled
-coverage fetches bounded bars into memory. The service writes merged `sample.parquet`
-and any fetched DVOL feature files to the sample directory; no annual receipt is published.
-An invalid receipt or missing
-generation fails immediately; an unreadable Parquet fails when selected for reuse.
-A successful sample confirms the selected rows were readable. If no window yields bars, sampling fails. A cached bar at the final nanosecond
-can be selected; provider samples are limited to eligible seconds (Yahoo), milliseconds
-(Binance API) or available Vision archives with microsecond cutoffs. Yahoo and Binance
-API sampling require effective bounds representable as signed 64-bit UTC nanoseconds.
-Yahoo caps its own end at the current UTC time before conversion; the Binance API sampler can query one eligible millisecond.
-Deribit bounded sampling follows a continuation even on an empty page, rejects a stalled
-cursor, and matches whole-millisecond targets within signed 64-bit nanosecond bounds.
-Offsets can move a slice across New Year.
-Direct market requests can sample one instant; configured sampling uses the
-stricter [backtest dates](#market-data-cache).
+[`load_market_sample`](../src/tradingdev/app/market_sample.py) checks each window's
+portion of a UTC year against the same annual cutoff and seven-day reuse rule.
+An early window can use an older receipt even when the full request would need
+a refresh. An uncovered window fetches its slice without updating the annual cache.
+UTC conversion determines the year for offset timestamps. Reversed intervals fail
+before data access. The data utilities can sample a single instant.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.

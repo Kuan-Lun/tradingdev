@@ -1,11 +1,9 @@
 """Domain schemas for market data."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Self
 
 from pydantic import BaseModel, field_validator, model_validator
-
-from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
 
 
 class DVOLBar(BaseModel):
@@ -56,23 +54,21 @@ class DataConfig(BaseModel):
     processed_dir: str = "workspace/data/processed"
 
 
-class FutureMarketRequestError(ValueError):
-    """An acquisition request ends after the acquisition clock."""
-
-
 class MarketDataRequest(BaseModel):
     """A concrete market data slice to fetch, independent of backtesting."""
 
     symbol: str
     timeframe: str
-    start_date: MarketQueryTime
-    end_date: MarketQueryTime
+    start_date: datetime
+    end_date: datetime
 
     @field_validator("start_date", "end_date")
     @classmethod
-    def query_utc_instant(cls, value: datetime) -> datetime:
+    def utc_instant(cls, value: datetime) -> datetime:
         """Select cache years and provider bounds using the same UTC instants."""
-        return utc_instant(value)
+        return (
+            value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        )
 
     @model_validator(mode="after")
     def ordered_interval(self) -> Self:

@@ -164,26 +164,25 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Default OHLCV cache only. Inclusive ISO days (UTC midnight)/timestamps, "
-        "naive/offset to UTC, <=9 representable decimals. Bars: int64 ns. Each "
-        "year needs valid file and coverage fetched >=7d past slice end. Missing, "
-        "early or damaged: request ensure_data then, same source/market/symbol/"
-        "timeframe/bounds. No force; fix access. Empty: check dates/market. One "
-        "instant cannot label. Per symbol before alignment: sign(close[t+h]/"
-        "close[t]-1); drop warm-up/tails. Date spellings affect ID/comparison; "
-        "inputs, data and feature code bind ID."
+        "Read default OHLCV only. Missing/early/damaged: request ensure_data for "
+        "same source/market/symbol/timeframe/dates >=7d after each UTC year slice. "
+        "Restore access if denied; empty: check market/dates. Per symbol before "
+        "alignment: sign(close[t+h]/close[t]-1). Drop/report warm-up/tails. "
+        "Request/data/feature code bind ID."
     ),
     "panels": (
-        "Feature/label times: intersection shared, union all. Gaps: error "
-        "rejects, drop omits, forward_fill carries up to max_staleness calendar steps "
-        "(None unlimited). Omit unfilled dates. Carry blocks purging: use "
-        "intersection/drop."
+        "intersection keeps dates all symbols traded; union includes every date "
+        "and applies missing_policy: drop, forward_fill or error. Forward fill "
+        "carries prior observations for at most max_staleness dates (None means "
+        "unbounded). Inspect coverage, dropped dates and forward-filled counts. "
+        "Forward-filled panels cannot use purged validation; use intersection "
+        "or missing_policy=drop."
     ),
     "training": (
-        "Parameters override model defaults; unknown "
+        "Model parameters override the selected kind's declared defaults; unknown "
         "names are rejected. Artifact identity binds parameters, ordered features "
         "and model bytes. Native feature-importance scales differ by framework. "
-        "The saved model fits all dataset rows; in_sample_accuracy "
+        "The saved artifact is fitted on all dataset rows; in_sample_accuracy "
         "does not measure out-of-sample performance."
     ),
     "validation": (

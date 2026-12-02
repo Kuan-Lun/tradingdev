@@ -365,7 +365,7 @@ def test_yearly_files_keep_the_last_nanosecond_and_own_their_midnight(
         "BTC/USDT",
         "1d",
         "2024-12-31",
-        "2024-12-31T23:59:59.999999999Z",
+        "2025-01-01",
         raw_config={
             "data": {
                 "source": "binance_api",
@@ -403,6 +403,15 @@ def test_annual_query_uses_the_utc_year_of_acquisition(
     manager.load()
     receipt = manager.cache.receipt("2024")
     assert receipt is not None and receipt.query_end == pd.Timestamp(last)
+
+
+def test_early_year_cache_receipt_keeps_its_representable_end(tmp_path: Path) -> None:
+    from tests.data_cache import seed_market_cache
+
+    frame = pd.DataFrame({"timestamp": [pd.Timestamp("1600-01-01", tz="UTC")]})
+    path = seed_market_cache(tmp_path, frame, year=1600)
+    receipt = CacheReceipt.model_validate_json((path.parent / "1600.json").read_bytes())
+    assert receipt.query_end == datetime(1600, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
 
 
 def test_cache_settlement_is_exact_near_the_nanosecond_limit() -> None:

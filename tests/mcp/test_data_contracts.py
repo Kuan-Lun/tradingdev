@@ -184,33 +184,11 @@ _ENSURE_ARGUMENTS = {
 }
 
 
-def test_future_market_download_identifies_the_invalid_end(tmp_path: Path) -> None:
-    workspace = WorkspacePaths(tmp_path / "workspace")
-    server = StrictMCPServer("future-market-request")
-    data.register(server, DataService(workspace))
-
-    async def check() -> None:
-        async with Client(server) as client:
-            result = await client.call_tool(
-                "ensure_data", _ENSURE_ARGUMENTS | {"end_date": "9999-01-01"}
-            )
-            assert result.is_error
-            assert any(
-                isinstance(item, TextContent)
-                and "end_date must not be in the future" in item.text
-                for item in result.content
-            )
-
-    asyncio.run(check())
-    assert not list(workspace.processed_data.iterdir())
-
-
 @pytest.mark.parametrize("protocol_mode", ["legacy", "auto"])
 @pytest.mark.parametrize(
     ("changes", "diagnostic"),
     [
         ({"start_date": "invalid-start-date"}, "start_date"),
-        ({"start_date": "2023-02-29"}, "start_date"),
         ({"end_date": "invalid-end-date"}, "end_date"),
         ({"source": "unknown_source"}, "Unknown data source 'unknown_source'"),
     ],
@@ -246,7 +224,7 @@ def test_ensure_data_reports_invalid_inputs_before_data_access(
                 assert "Known sources:" in text
                 assert "binance_vision" in text
             else:
-                assert "ISO date with a day" in text
+                assert "valid datetime or date" in text
                 assert changes[diagnostic] not in text
 
     asyncio.run(check())
