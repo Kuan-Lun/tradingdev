@@ -145,7 +145,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
         """Build a saved single-symbol feature/label dataset from cached bars.
 
         Choose features via get_ml_contract; source/market via list_data_sources.
-        Reads cached bars only. See ensure_data for per-year coverage and download.
+        Requires reusable annual queries and usable bars. Never downloads. For recovery
+        see ensure_data.
         Returns dropped rows and dataset_id for training/evaluation.
         """
         try:
@@ -183,9 +184,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Each symbol needs cached bars (see ensure_data). Read get_ml_contract for
-        calendar_mode, missing_policy and
-        max_staleness. Inspect returned coverage/drop/fill counts before training.
+        Every symbol needs reusable annual queries and usable bars. Never downloads.
+        For recovery see ensure_data. Read get_ml_contract for calendar_mode,
+        missing_policy and max_staleness. Inspect coverage/drop/fill before training.
         Evaluation of a panel-trained model requires a single-symbol dataset.
         """
         try:

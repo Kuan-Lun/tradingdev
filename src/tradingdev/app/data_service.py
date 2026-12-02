@@ -295,7 +295,8 @@ class DataService:
         ].reset_index(drop=True)
         if frame.empty:
             raise ValueError(
-                "no cached market data in the requested interval; run ensure_data first"
+                "no cached market data in the requested interval; "
+                "check the market and period"
             )
         if frame["timestamp"].duplicated().any():
             raise ValueError("cached market data has duplicate timestamps")

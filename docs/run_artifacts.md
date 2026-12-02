@@ -138,14 +138,14 @@ Historical scope reads verify parameter membership before attaching provenance.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
-Walk-forward reads require the complete numbered train/test fold set and summary,
-ordered disjoint test windows, and training observations before their test window.
 [`verify_research_scopes`](../src/tradingdev/domain/research_scope.py) runs during
-approved walk-forward publication and historical operations that verify provenance.
-All scalar observations must lie within the inclusive research period. Explicit folds
+approved walk-forward publication, trade-history reads with recorded research evidence,
+and capture or revalidation of representatives. Reading saved metrics alone skips
+this check. Walk-forward verification requires the complete set of folds and summary,
+ordered disjoint tests, and training before testing. Scalar walk-forward observations
+must lie within the inclusive outer research period. Explicit folds
 also check calendar membership from the start midnight up to, excluding, midnight
-after the end day. Automatic and purged layouts verify identities and chronology;
-they do not reconstruct row membership. See [outer bounds](strategy_contract.md#strategy-walk-forward-settings).
+after the end day. Automatic and purged layouts verify identities and chronology without reconstructing row membership. See [outer bounds](strategy_contract.md#strategy-walk-forward-settings).
 
 ## SQLite Tables
 
@@ -380,7 +380,9 @@ prepared again. Existing files are not migrated or deleted; preserve the origina
 workspace/version when its historical manifest readers are still needed.
 
 Optimization fixes candidate ranges, objective/direction, calendar train/test
-bounds and the timeout for each training trial and the held-out test. This
+bounds and the timeout for each training trial and the held-out test. Each split
+excludes the following midnight. The loader stops at the final test day's last
+microsecond, excluding its last 999 ns. This outer cutoff is fixed during preparation. This
 timeout is separate from MCP preflight's total process budget. The first training
 trial provides the estimate when it completes. A known failure in that first trial
 leaves the estimate unavailable and the search continues with the approved resource
@@ -495,8 +497,10 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs also include the normalized request bounds and feature
-requirements. Refreshing the prices can keep this ID; the inspection fingerprint
-includes current file hashes. `list_available_data`, standalone ML builds and
+requirements. A request ID can remain the same after prices change. The inspection
+fingerprint includes the processed OHLCV files read by the inspector, the request ID
+and feature requirements. It excludes raw CSV and feature-file contents.
+The MCP tool `list_available_data`, standalone ML builds and
 explicit downloads use the service's default roots. `inspect_dataset(config_path)`
 inventories the configured processed root and inspects the requested market and period.
 
@@ -511,19 +515,20 @@ An empty successful query also has a receipt.
 reuse. Receipt timestamps require an offset and a complete calendar date. JSON stores
 them in UTC with `Z` and preserves representable nanoseconds
 ([`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)).
-String bounds in the current market request and backtest configuration resolve
-to microsecond datetimes. A refresh starts January 1 UTC and ends at the earlier of
+Market request bounds select inclusive UTC instants. Naive inputs use UTC and date-only
+bounds mean midnight. Equal endpoints select one instant and reversed bounds fail.
+String bounds in market requests and backtest configurations resolve to microseconds. A refresh starts January 1 UTC and ends at the earlier of
 the acquisition clock or the last representable instant of the year. Where nanoseconds
 are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
 Such a receipt can cover an earlier endpoint. A request extending into the next
-year needs coverage through the actual year end.
+year needs coverage through the actual year end and for midnight in the following year.
 
 For reuse, each requested UTC year needs a covering receipt acquired at least
 seven days after that slice ended. Formal loads reject future endpoints. They fetch
 and immediately use any year with missing, narrow or early evidence. Cached-only
 reads fail in those cases. Waiting cannot change the original acquisition time.
-A settled, covering query can be reused even when empty or sparse. ML needs usable
-bars. `ensure_data` reports the selected rows and the first annual Parquet path.
+Availability can be true and a download can succeed with zero selected bars.
+A cached-only read rejects an empty selection or duplicate timestamps. `ensure_data` reports the selected rows and the first annual Parquet path.
 With an invalid receipt, `data_available` reports false. Loads, sampling and inventory
 can raise a validation error, including the inventory step of `inspect_dataset`.
 
@@ -535,6 +540,7 @@ for each requested year. Available coverage does not guarantee gap-free bars.
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
 the receipt. A failure before receipt replacement preserves the previous pointer.
+Publication is atomic per identity and year. Failure in a later year leaves earlier publications in place.
 A later Parquet read can fail after publication. On cleanup the adapter removes
 unpublished attempt files; older or narrower query evidence cannot
 replace newer evidence. Published generations remain available to concurrent
@@ -588,7 +594,7 @@ An early window can use an older receipt even when the full request would need
 a refresh. Each slice without reusable evidence, including early acquisition,
 fetches bounded bars without updating the annual cache. The per-call limits and
 output row cap allow multiple windows to be searched. UTC conversion determines
-the year. `load_market_sample` accepts equal bounds in a `MarketDataRequest`;
+the year. Future endpoints fail before searching. `load_market_sample` accepts equal bounds in a `MarketDataRequest`;
 `DataService.load_sample` takes a configuration with start strictly before end.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp

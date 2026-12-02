@@ -413,7 +413,9 @@ policy and selected revision without duplicating the effective values.
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
 training/test calendar dates, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
+`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC.
+The optimizer's half-open calendar splits can only use these loaded observations,
+so the last 999 ns of the test end day fall outside its input. A mismatch
 is rejected, not silently expanded. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
@@ -566,7 +568,9 @@ applies that outer period before splitting. To include bars in the last 999 ns,
 set the outer end to the next UTC midnight. The loader may then include midnight
 itself, which the explicit test fold excludes. At New Year, loading this endpoint
 can require a [query for the next year](run_artifacts.md#market-data-cache), which
-must succeed before splitting. A date-only outer end means midnight. Optimization
+must succeed before splitting. Changing the outer endpoint also changes the
+[managed DVOL query](run_artifacts.md#automatic-dvol-queries), which is keyed by its
+exact period. A date-only outer end means midnight. Optimization
 has its own [fixed research period](#research-inputs-and-simulation-policy).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
