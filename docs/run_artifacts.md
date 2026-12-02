@@ -135,7 +135,7 @@ legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
 Reads that attach approved research provenance verify parameter membership.
-Published metric lookup can read saved values without loading observations.
+Published metric lookup reads the performance bundle independently of the manifest and observations.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
@@ -387,13 +387,14 @@ policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
 Direct Python preparation derives the outer interval from the split dates. MCP requires
 the [research interval](strategy_contract.md#research-inputs-and-simulation-policy) to match.
-The saved `optimization.day_end` rule sets the outer data-selection endpoint and
-the end recorded in each split's execution context. New plans use each UTC end
-day's last representable instant. Older manifests without the rule keep their hash
-and recorded microsecond endpoints. Their outer input stopped at the final test
-microsecond, but a training day inside that period could supply later nanoseconds.
-Both versions select and verify split observations from their first UTC midnight
-up to, excluding, midnight after the last day.
+The worker loads the captured `config.backtest` bounds. The `optimization.day_end` marker
+records the expected split endpoint. Low-level manifest writers must supply matching outer
+bounds. Current plans use the last representable instant of each UTC end day. Older
+manifests keep their hash, actual outer bounds and recorded microsecond split endpoints.
+Standard preparation used the final test microsecond as the outer cutoff. Earlier training
+days in that period could still supply later nanoseconds.
+Split observation checks in both versions use the UTC days up to, excluding, the next midnight.
+Passing that check alone does not prove a row was loaded under the original outer cutoff.
 Prepare a fresh manifest for a legacy day-end or estimation-only timeout policy.
 An unsubmitted MCP plan also requires a new confirmation.
 Parameter names are
@@ -507,7 +508,7 @@ and feature requirements; they identify requests, not immutable data contents.
 Direct downloads, `list_available_data` and standalone ML builds use the default roots.
 Configured loads, sampling and availability use the roots in the supplied configuration.
 `inspect_dataset(config_path)` inventories that configured root and inspects its
-backtest interval, which requires the end to follow the start. [MarketDataRequest](../src/tradingdev/domain/data/schemas.py)
+backtest interval, which requires the end to follow the start. Quote fractional bounds in [YAML](strategy_contract.md#yaml-contract). [MarketDataRequest](../src/tradingdev/domain/data/schemas.py)
 takes inclusive UTC instants. Text must specify a complete ISO date or timestamp
 with representable precision (up to nine fractional digits). Dates mean midnight,
 naive values use UTC, and numeric epochs require explicit conversion.
@@ -525,14 +526,14 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The annual query ends at acquisition time or the year's last representable instant,
-whichever comes first. Older v2 receipts can stop at the final microsecond. Even
+The annual query ends at the earlier of the clock before the download and the year's last
+representable instant. The receipt records a later acquisition time after processing. Older v2 receipts can stop at the final microsecond. Even
 an unchanged cross-year request can need another query for that year's final 999 ns.
 A request through January 1 midnight also includes the new year's slice.
 Formal loads fetch uncovered years.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
-intervals refresh on every load; merely waiting seven days after an earlier
+slices refresh on each download-capable load. Waiting seven days after an earlier
 download does not make it reusable. Formal loads reject future endpoints. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Cached-only reads require reusable evidence and fail without downloading when it
@@ -546,8 +547,9 @@ feature requirements and available market-file paths and bytes, including partia
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failures leave the previous receipt and generation readable and
-remove unpublished attempt files; older or narrower query evidence cannot
+the receipt. A failure before replacement preserves the previous pointer and removes
+unpublished attempt files. Each year is published separately. Earlier successful years are retained.
+Older or narrower query evidence cannot
 replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -599,8 +601,8 @@ Each visited UTC year slice uses a covering, settled receipt or a bounded provid
 the latter leaves annual files untouched. An older receipt can still serve earlier slices.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
-the preceding or following UTC year. Reversed intervals fail before data access;
-one inclusive instant remains valid for the data utilities.
+the preceding or following UTC year. Reversed and future bounds fail before sampling. A direct market request may select one
+instant. A configured `DataService.load_sample` requires the end to follow the start.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
@@ -612,7 +614,8 @@ Sampling does not rewrite source market or feature caches.
 
 Custom crawlers must implement `fetch_sample(..., max_rows=...)` with bounds
 enforced before frame materialization, including inclusive single-instant requests.
-API sampling uses bounded pages/windows; streamed responses reject redirects and
+DVOL supplies millisecond observations. Yahoo queries
+whole seconds and clips the response to the requested interval. API sampling uses bounded pages/windows. Streamed responses reject redirects and
 extra HTTP compression before body reads. Binance Vision prefers daily archives,
 falls back to monthly on missing daily files, and scans bounded CSV batches while
 retaining earliest requested bars even if stored rows are unordered. It stops
@@ -844,7 +847,9 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. The response
+with an explicit scope from the ledger, such as `trial/0/train`. Listing the ledger verifies committed
+evidence hashes. A single result also checks the saved split context and the UTC days
+of its observations as described in [Execution Manifest](#execution-manifest). The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -867,10 +872,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
-Trade-history reads, and reports or statistics that use them, verify any declared
-approved research before selecting a scalar scope. Invalid evidence returns
-`research_evidence_invalid`. [Research evidence records](#research-evidence-records)
-describes the time checks.
+For the split-date checks applied to approved research, see [Research Evidence Records](#research-evidence-records).
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
@@ -1055,8 +1057,7 @@ Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 The reference also identifies the saved manifest. Its `source` is `trial_ledger`
 for the summary published from committed trial records, or
 `verified_historical_bundle` for a historical bundle verified against its manifest
-and saved observations. A published selection record can be checked from saved
-scope settings. The historical fallback also checks the recorded observation dates.
+and saved observations. The [selection contract](performance_artifacts.md#optimization-selection-evidence) distinguishes the two lookups.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

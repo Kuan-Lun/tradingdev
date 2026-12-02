@@ -357,8 +357,8 @@ Text must be nonempty. Supply a complete ISO calendar date or timestamp.
 representable fractions through nine digits and rejects unsupported precision.
 Use a decimal point for fractions and minute-precision offsets. Convert an
 offset containing seconds to UTC before sending it. Numeric epochs require an
-explicit conversion. Naive dates use UTC. A date without a time means midnight;
-ordinary backtest bounds do not automatically expand to cover the final day.
+explicit conversion. MCP captures both naive and offset inputs in UTC. A date without a time means midnight.
+Ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -430,7 +430,8 @@ For previously prepared optimizations, see the
 ## YAML Contract
 
 CLI and Python backtests use the [shared research date syntax](#research-inputs-and-simulation-policy)
-for outer bounds. Quote fractional timestamps in YAML to preserve their digits.
+for outer bounds. They compare UTC instants and can retain the supplied offset in the saved config.
+Quote fractional timestamps in YAML to preserve their digits.
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
 with the required `research` input.

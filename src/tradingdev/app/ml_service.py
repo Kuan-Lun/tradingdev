@@ -164,20 +164,17 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. See ensure_data for inclusive UTC bounds. For missing/early "
-        "coverage repeat the same market query (including timeframe and bounds) "
-        ">=7d after each UTC year slice ends. If empty, check market and dates. "
-        "Before panel alignment each symbol computes features and "
-        "sign(close[t+horizon]/close[t]-1), "
-        "reporting dropped warm-up/tail rows. Request, bars and feature code "
-        "identify the immutable dataset."
+        "Cache only. For each missing/early UTC year slice call ensure_data "
+        ">=7d after its end with the same source, market, symbol, timeframe and "
+        "bounds, then retry the build. If empty, check market/dates. Per symbol before "
+        "alignment: features and sign(close[t+horizon]/close[t]-1). Warm-up/tail "
+        "drops reported. Request, bars and feature code bind the dataset ID."
     ),
     "panels": (
-        "intersection keeps common trading dates; union applies missing_policy "
-        "(drop, forward_fill or error) to all dates. Forward fill carries prior "
-        "observations for up to max_staleness dates (None: unlimited). Inspect "
-        "coverage, drops and fill counts. For purged validation use intersection "
-        "or missing_policy=drop."
+        "intersection keeps shared trading dates. union applies missing_policy "
+        "(drop, forward_fill, error). Forward fill carries at most max_staleness "
+        "dates (None unlimited). Inspect coverage, drops and fills. Forwarded "
+        "rows preclude purged validation. Rebuild using intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

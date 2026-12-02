@@ -93,11 +93,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches, optionally against an existing run config.
-
-        No downloads. Missing caches do not block preparation; approved backtests
-        fetch independently. ensure_data requires an explicit download request.
-        Query coverage does not prove complete candles.
+        """Inspect local caches offline or use a server YAML's roots and period.
+        market_available means settled coverage. market.rows counts readable annual
+        rows (partial/null/zero). See market.errors. Runs can fetch after approval.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -120,13 +118,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache queried OHLCV for the requested interval.
-
-        Explicit download only. Runs fetch separately. Use complete ISO dates (UTC
-        midnight) or timestamps with up to 9 fractional digits; bounds are inclusive.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse needs a query acquired >=7 days after the interval ended. Queries may be
-        empty and do not prove complete candles.
+        """Explicit OHLCV download. See list_data_sources. Runs fetch separately.
+        Inclusive ISO dates (UTC midnight) or timestamps. Naive means UTC. Offsets
+        convert to UTC. For representable fractions/offset syntax see
+        get_strategy_contract(section="research"). Each UTC year slice needs
+        coverage acquired >=7 days after its end for reuse. rows counts selected
+        bars (possibly zero). processed_path points to the first annual Parquet.
         """
         try:
             MarketDataRequest.model_validate(

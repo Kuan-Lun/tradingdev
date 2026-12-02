@@ -179,9 +179,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit dates convert to UTC. Cover the first training midnight through the
-        final test microsecond. For full-day data use the last representable instant.
-        Explicit folds exclude the following midnight. Supply saved evidence_id.
+        Explicit folds use calendar dates after UTC conversion (naive means UTC).
+        Discard the clock time. Outer bounds must cover first training midnight
+        to final test microsecond. For all final-day bars use the last representable
+        instant. Folds exclude next midnight. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -212,7 +213,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
+        UTC dates (YYYY-MM-DD): train_start < train_end < test_start < test_end.
         Research must match train_start 00:00 UTC through test_end 23:59:59.999999999
         UTC (23:59:59.999999 if nanoseconds are unrepresentable). Exclude next midnight.
         evidence_id must cover base and every merged search-axis option;
