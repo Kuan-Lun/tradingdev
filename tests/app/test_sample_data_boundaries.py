@@ -101,8 +101,8 @@ def test_sample_starts_in_first_window_across_centuries(
     request = MarketDataRequest(
         symbol="AAPL",
         timeframe="1m",
-        start_date=start,
-        end_date="2024-01-01T00:00:00.000000001Z",
+        start_date=pd.Timestamp(start),
+        end_date=pd.Timestamp("2024-01-01T00:00:00.000000001Z"),
     )
     config = DataConfig(
         raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "processed")

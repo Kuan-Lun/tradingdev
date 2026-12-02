@@ -54,9 +54,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """Page default-root OHLCV by exact source/market/symbol/timeframe, sorted.
-        Invalid annual receipts/missing files can abort before filters. No legacy
-        files. Follow next_offset; restart after changes. Custom roots: inspect_dataset.
+        """List cached OHLCV identities: source, market, symbol, timeframe.
+
+        Exact filters; sorted in that order. Reads receipts, excluding unidentified
+        legacy files. Follow next_offset; restart at 0 after changes (no snapshot).
+        inspect_dataset(config_path) reads custom roots, query bounds and observations.
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -76,9 +78,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def list_data_sources() -> list[DataSourceDescription]:
-        """Discover sources, assets, symbols, intervals and markets.
-        YAML: data.requirements.market.source. Null timeframes: upstream-dependent.
-        Check local capabilities offline; execution checks data after approval.
+        """Discover sources, assets, symbols, intervals and market settings.
+
+        Set data.requirements.market.source in YAML. null timeframes means upstream-
+        dependent. Discovery and preparation check local capabilities offline;
+        execution checks historical data after approval.
         """
         return [
             DataSourceDescription.model_validate(item) for item in describe_sources()
@@ -93,12 +97,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Offline. No config: default inventory. Existing server YAML: its roots,
-        distinct endpoints to microseconds. Invalid annual/DVOL receipts or missing
-        files may abort. market_available: every slice covered, file present,
-        fetched >=7d past end. Gaps possible. market.rows sums readable years,
-        possibly partial (null if none, zero if empty); see market.errors.
-        Managed DVOL: exact query, same 7d rule, absent receipt: unknown rows.
+        """Inspect local caches, optionally against an existing run config.
+
+        No downloads. Missing caches do not block preparation; approved backtests
+        fetch independently. ensure_data requires an explicit download request.
+        Query coverage does not prove complete candles.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -121,13 +124,15 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """OHLCV download to default ML roots on request. Limits:
-        list_data_sources. Inclusive ISO day (UTC midnight)/timestamp; naive/offset
-        to UTC, <=9 decimals if representable. Invalid input/future end fail.
-        Vision today: retry after UTC midnight. Annual reuse: coverage
-        fetched >=7d past slice end, even empty. Missing/early/recognized damage:
-        fetch Jan 1 to available year end. No force; fix access. rows: requested
-        bars (gaps/zero); processed_path: first annual file.
+        """Cache queried OHLCV for the requested interval.
+
+        Requires an explicit download request. Preparation uses code/settings and
+        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
+        Choose source/market via list_data_sources. Recent ranges refresh each load;
+        reuse requires coverage acquired >=7 days after each annual slice ended.
+        Missing or recognized damaged data is fetched again; restore access on
+        permission errors. Vision data for today requires retrying after UTC midnight.
+        A query may be empty or have gaps.
         """
         try:
             MarketDataRequest.model_validate(

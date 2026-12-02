@@ -5,14 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-import pandas as pd
-
 from tradingdev.adapters.storage.data_cache import DataCache
-from tradingdev.domain.data.cache import DataIdentity
+from tradingdev.domain.data.cache import DataIdentity, year_query_end
 from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pandas as pd
 
 
 def seed_market_cache(
@@ -38,15 +38,15 @@ def seed_market_cache(
         processed_dir,
         DataIdentity.market(config, request),
     )
+    fetched_at = datetime(year + 1, 1, 8, tzinfo=UTC)
     with cache.lock(str(year)):
         receipt = cache.publish(
             str(year),
             raw=frame,
             frame=frame,
             query_start=request.start_date,
-            query_end=pd.Timestamp(year=year + 1, month=1, day=1, tz="UTC")
-            - pd.Timedelta(1, unit="ns"),
-            fetched_at=datetime(year + 1, 1, 8, tzinfo=UTC),
+            query_end=year_query_end(year, fetched_at),
+            fetched_at=fetched_at,
         )
     return cache.processed_path(receipt)
 
