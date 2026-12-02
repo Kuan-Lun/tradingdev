@@ -13,6 +13,7 @@ from tradingdev.domain.data.cache import DataIdentity, year_query_end
 from tradingdev.domain.data.crawlers.registry import create_crawler
 from tradingdev.domain.data.loader import DataLoader
 from tradingdev.domain.data.processor import DataProcessor
+from tradingdev.domain.data.schemas import FutureMarketRequestError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,7 +48,7 @@ class DataManager:
 
     def load(self) -> tuple[pd.DataFrame, Path]:
         if self._request.end_date > self._now_fn():
-            raise ValueError("Market request includes future timestamps")
+            raise FutureMarketRequestError("Market request includes future timestamps")
         frames: list[pd.DataFrame] = []
         paths: list[Path] = []
         for year in range(

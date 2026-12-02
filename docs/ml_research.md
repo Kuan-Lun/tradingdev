@@ -120,17 +120,10 @@ for example these `build_dataset` arguments:
 ```
 
 The selected end bounds the source bars, so trailing rows whose forward label
-needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+needs later prices are dropped. Reversed bounds fail. Equal bounds select at most
+one bar per symbol, which cannot supply a positive-horizon label for either builder.
+Use the [explicit fold rules](strategy_contract.md#strategy-walk-forward-settings) for
+walk-forward and the [research period rules](strategy_contract.md#research-inputs-and-simulation-policy) for optimization dates.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -508,9 +501,10 @@ supply `raw_market` evidence and therefore write schema 3. Direct store callers
 that omit `raw_market` write schema 2 without that evidence. The schema 3 manifest
 records:
 
-- The single symbol or ordered panel symbols, timeframe, requested date range,
+- The single symbol or ordered panel symbols, timeframe, submitted date strings,
   source, effective `market_type` (`null` when the provider ignores it) and dataset
-  kind. The effective market is also returned in dataset and panel summaries.
+  kind. Equivalent UTC spellings can select the same bars and yield different ML dataset IDs.
+  The effective market is also returned in dataset and panel summaries.
 - Feature-set name, ordered feature columns, build-time feature-code fingerprint,
   label column, label horizon and dropped-row count.
 - `raw_market` records the pre-feature, pre-label input for each symbol,

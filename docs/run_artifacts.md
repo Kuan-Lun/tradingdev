@@ -140,7 +140,9 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
+For explicit folds, the saved-evidence check accepts each UTC end day through
+`23:59:59.999999`. Execution can select later nanoseconds on that day when the
+outer period includes them; evidence containing those observations fails verification. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
@@ -376,7 +378,11 @@ prepared again. Existing files are not migrated or deleted; preserve the origina
 workspace/version when its historical manifest readers are still needed.
 
 Optimization fixes candidate ranges, objective/direction, calendar train/test
-bounds and the timeout for each training trial and the held-out test. This
+bounds and the timeout for each training trial and the held-out test. The worker
+selects each window from the loaded data, from its first UTC midnight up to but
+excluding midnight after its end day. Saved scope endpoints use the final microsecond.
+Training can therefore select later nanoseconds on its end day; the outer MCP research cutoff
+excludes those instants on the final test day. An empty window fails before the first trial. This
 timeout is separate from MCP preflight's total process budget. The first training
 trial provides the estimate when it completes. A known failure in that first trial
 leaves the estimate unavailable and the search continues with the approved resource
@@ -491,52 +497,71 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
-and feature requirements; they identify requests, not immutable data contents.
+and feature requirements. Inputs denoting the same instants use the same UTC
+serialization. Bounds differing by a nanosecond can select the same rows and have
+distinct request IDs. The ID identifies the request independently of file contents.
 Normal loads, cached-only reads, sampling and availability checks use the configured
 cache roots. Standalone MCP dataset builders read the default roots.
 `ensure_data` downloads on explicit request using the default data roots
 (`TRADINGDEV_DATA_ROOT` can override them). Its `rows` counts the requested
 interval across all years; `processed_path` points to the first annual Parquet.
-`list_available_data` inventories annual receipts with existing processed files
-in the default root. `inspect_dataset(config_path)` inventories the configured
+`list_available_data` inventories four-digit year receipts with existing processed files in the
+default root, including early or narrow receipts and files that fail decoding. `inspect_dataset(config_path)` inventories the configured
 root and checks the specific request without downloading. A cache in a custom root
 therefore need not be visible to a standalone ML build.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 use immutable generation IDs. The processed `<year>.json` binds that generation to
-its identity, inclusive application query bounds and acquisition time.
+its identity, inclusive application query bounds and acquisition time. Older v2 readers truncate submicrosecond bounds.
 Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
-naive times use UTC and offsets are converted. Equal bounds select one instant.
+naive times use UTC and offsets are converted. Direct queries require start ≤ end; equal bounds select one instant.
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable precision through nanoseconds and rejects numeric epochs. Receipts
-require offsets. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
+require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) identifies invalid
+input dates, an unknown source or a future end. Unexpected retrieval or storage failures
+can surface as generic MCP execution errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
 and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
-microsecond precision and require the end to follow the start.
+microsecond precision and require the end to follow the start. In backtest YAML,
+use two offset-bearing endpoints or two naive endpoints: ordering is checked before
+market request normalization. Research intake normalizes first.
 
 A refresh requests January 1 through the earlier of the pre-fetch UTC clock
 and the year's last nanosecond, or its last microsecond outside the nanosecond
 range ([`year_query_end`](../src/tradingdev/domain/data/cache.py)). Raw CSV saves the returned candles
-with UTC timestamps. Processed Parquet is clipped to those annual bounds;
+with UTC timestamps. [`DataProcessor.process`](../src/tradingdev/domain/data/processor.py)
+sorts and deduplicates timestamps, forward-fills missing OHLC values and zero-fills
+missing volume. Missing timestamps remain gaps. Parquet is clipped to the annual bounds;
 the joined frame is clipped again to the requested interval. A New Year's
 midnight bar belongs to the new year. Receipts describe these application bounds.
 Upstream, [YahooFinanceCrawler.fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py)
-sends whole seconds, flooring the start and making the end exclusive one second
-past its floor, then clips locally. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
-pages while its millisecond cursor precedes the converted end, then clips locally. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
+skips future starts and caps the end at its current UTC time. It floors both bounds
+to seconds, sends an exclusive end one second later, and clips locally. Rows lacking
+a numeric close are dropped before the crawler returns the frame. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
+converts floating-point seconds to integer milliseconds. The last nanosecond of a year
+can round to the next midnight. A page is requested only while the cursor precedes
+the converted end; it can return an endpoint bar. The annual clip still excludes the next midnight.
+Equal millisecond bounds send no full Binance API request. When an annual fetch converts
+both bounds to the same millisecond on January 1, its empty receipt describes an
+application attempt without an exchange request. An equal-bound
+`ensure_data` request can still select a bar from a wider annual fetch. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
 reads monthly archives for completed months and daily archives through yesterday UTC
-for the current month. Historical bars use milliseconds, newer spot bars use microseconds.
+for the current month, even past the requested end. HTTP 404 skips an archive and
+can leave gaps or an empty year. Other download failures abort publication.
+Historical bars use milliseconds, newer spot bars use microseconds.
 These provider limits also apply to [independent benchmark fetches](performance_artifacts.md#benchmarks)
-without an annual receipt. A successful query can contain gaps or no observations.
+without an annual receipt. Annual queries, including successful empty ones, publish a
+receipt only after processing, validation and storage succeed. Coverage cannot guarantee
+an endpoint bar or a gap-free series.
 
 [`CacheReceipt.reusable`](../src/tradingdev/domain/data/cache.py) checks coverage
 for each requested UTC year slice. Its `fetched_at`, recorded after fetching and
 processing, must be at least seven days past that slice's end. Waiting does not
-change an existing receipt. An old receipt ending at the year's last microsecond
+change an existing receipt. Providers can revise bars even after settlement. An old receipt ending at the year's last microsecond
 can cover shorter requests but require a refresh for the same cross-year request.
 Missing, insufficient or early coverage triggers a fetch on normal load;
-cached-only reads fail. Settled empty coverage can return zero rows on `ensure_data`.
+cached-only reads fail. A normal market load or `ensure_data` can reuse settled empty coverage and return zero rows.
 Cached-only ML rejects an empty selected interval (check the market and period) or
-duplicate timestamps. Managed loads and sampling reject future endpoints.
+duplicate timestamps. Managed loads and application-level sampling reject future endpoints.
 
 A malformed receipt, wrong identity or missing referenced generation fails that
 year's read without refreshing it and makes `data_available` false. Inventory

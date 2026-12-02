@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
@@ -10,8 +11,10 @@ from tests.data_cache import cached_market_path, seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.data_service import DataService
+from tradingdev.app.market_sample import load_market_sample
 from tradingdev.domain.backtest.schemas import BacktestConfig
 from tradingdev.domain.data.crawlers.binance_api import BinanceAPICrawler
+from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -89,6 +92,28 @@ def _service(
         init_cash=10000,
     )
     return service, config, calls
+
+
+@pytest.mark.parametrize("start", ["1600-01-01", "1700-01-01T00:00:00.000000002Z"])
+def test_sample_starts_in_first_window_across_centuries(
+    tmp_path: Path, start: str
+) -> None:
+    request = MarketDataRequest(
+        symbol="AAPL",
+        timeframe="1m",
+        start_date=start,
+        end_date="2024-01-01T00:00:00.000000001Z",
+    )
+    config = DataConfig(
+        raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "processed")
+    )
+    crawler = Mock()
+    frame = _frame(pd.DatetimeIndex([pd.Timestamp(request.start_date)]))
+    crawler.fetch_sample.return_value = frame
+    result = load_market_sample(request, config, crawler, max_rows=1)
+    assert result.timestamp.tolist() == [request.start_date]
+    begin, end = crawler.fetch_sample.call_args.args[-2:]
+    assert begin == request.start_date and end - begin == pd.Timedelta(minutes=3)
 
 
 @pytest.mark.parametrize("max_rows", [1024, 4096])

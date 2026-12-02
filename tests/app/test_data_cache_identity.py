@@ -154,6 +154,7 @@ def test_request_identity_preserves_utc_intraday_bounds_and_effective_market(
     first = read("2024-01-01T00:00Z", "2024-01-01T01:00Z", "spot")
     assert first == read("2024-01-01T08:00+08:00", "2024-01-01T09:00+08:00", "ignored")
     assert first != read("2024-01-01T02:00Z", "2024-01-01T03:00Z", "spot")
+    assert first != read("2024-01-01T00:00Z", "2024-01-01T01:00:00.000000001Z", "spot")
 
 
 def test_settled_query_with_no_bars_directs_reader_to_check_the_market(

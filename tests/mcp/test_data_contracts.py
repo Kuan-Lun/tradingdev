@@ -184,6 +184,27 @@ _ENSURE_ARGUMENTS = {
 }
 
 
+def test_future_market_download_identifies_the_invalid_end(tmp_path: Path) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    server = StrictMCPServer("future-market-request")
+    data.register(server, DataService(workspace))
+
+    async def check() -> None:
+        async with Client(server) as client:
+            result = await client.call_tool(
+                "ensure_data", _ENSURE_ARGUMENTS | {"end_date": "9999-01-01"}
+            )
+            assert result.is_error
+            assert any(
+                isinstance(item, TextContent)
+                and "end_date must not be in the future" in item.text
+                for item in result.content
+            )
+
+    asyncio.run(check())
+    assert not list(workspace.processed_data.iterdir())
+
+
 @pytest.mark.parametrize("protocol_mode", ["legacy", "auto"])
 @pytest.mark.parametrize(
     ("changes", "diagnostic"),
