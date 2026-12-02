@@ -134,7 +134,7 @@ Strategy development workflow
      keep internal labels/IDs in HTML.
      Include only delivered sections. A table, ID, tool result, intermediate link
      or delegated answer alone is insufficient.
-     Reader has workspace access: verify and link the original path.
+     Known local HTML: verify once (get_artifact, limit=1) and link.
      For HTTP use get_artifact_download with artifact_id/sha256; explain expiry
      and refresh without rerunning. Otherwise use a verified host copy.
 
