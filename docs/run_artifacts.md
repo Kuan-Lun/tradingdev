@@ -514,6 +514,11 @@ are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
 Such a receipt can cover an earlier endpoint. A request extending into the next
 year needs coverage through the actual year end.
 
+For Binance Vision, the latest managed query end is yesterday UTC. If a requested
+year needs today, acquisition stops and reports when to retry; earlier annual
+publications remain available. A successful query for a completed day can still
+yield zero bars. Bounded samples only consider published days.
+
 Formal and cached-only loads check every requested year's slice. Each needs covering
 evidence obtained at least seven days after the slice ended. Recent loads refresh;
 waiting does not change the original acquisition time. Future load endpoints fail.

@@ -514,6 +514,19 @@ def test_recent_price_revision_uses_a_new_path_only_when_stored_values_change(
     assert pd.read_parquet(revised)["open"].tolist() == [101.0, 101.0]
 
 
+def test_delayed_refresh_reads_clock_after_acquiring_the_annual_lock(
+    tmp_path: Path,
+) -> None:
+    now = datetime(2026, 1, 3, 12, 1, tzinfo=UTC)
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [now])
+    manager.load()
+    # Another caller began before this publication but acquired the lock afterwards.
+    manager._now_fn = Mock(side_effect=[now.replace(minute=0), now, now])
+    manager.load()
+    assert [call.kwargs["end"] for call in crawler.fetch.call_args_list] == [now, now]
+
+
 def test_future_request_fails_before_provider_or_cache_write(tmp_path: Path) -> None:
     crawler = _crawler()
     manager = _manager(tmp_path, crawler, [datetime(2026, 1, 1, tzinfo=UTC)])

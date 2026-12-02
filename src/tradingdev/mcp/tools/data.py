@@ -22,7 +22,11 @@ from tradingdev.app.contracts.data import (
     EnsureDataResponse,
 )
 from tradingdev.domain.data.crawlers.registry import available_sources, describe_sources
-from tradingdev.domain.data.schemas import MarketDataRequest
+from tradingdev.domain.data.schemas import (
+    FutureMarketRequestError,
+    MarketDataRequest,
+    UnpublishedMarketDataError,
+)
 from tradingdev.mcp.tools.input_errors import invalid_arguments
 
 if TYPE_CHECKING:
@@ -127,7 +131,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Choose source/market via list_data_sources. Recent ranges refresh each load;
         reuse requires coverage acquired >=7 days after each annual slice ended.
         Missing or recognized damaged data is fetched again; restore access on
-        permission errors. A query may be empty or have gaps.
+        permission errors. Vision data for today requires retrying after UTC midnight.
+        A query may be empty or have gaps.
         """
         try:
             MarketDataRequest.model_validate(
@@ -145,14 +150,19 @@ def register(mcp: MCPServer, service: DataService) -> None:
             raise ToolError(
                 f"Unknown data source {source!r}. Known sources: {', '.join(sources)}"
             )
-        dataset = service.ensure(
-            symbol=symbol,
-            timeframe=timeframe,
-            start_date=start_date,
-            end_date=end_date,
-            source=source,
-            market_type=market_type,
-        )
+        try:
+            dataset = service.ensure(
+                symbol=symbol,
+                timeframe=timeframe,
+                start_date=start_date,
+                end_date=end_date,
+                source=source,
+                market_type=market_type,
+            )
+        except FutureMarketRequestError as exc:
+            raise ToolError("end_date must not be in the future") from exc
+        except UnpublishedMarketDataError as exc:
+            raise ToolError(str(exc)) from exc
         return EnsureDataResponse(
             success=True,
             rows=len(dataset.frame),
