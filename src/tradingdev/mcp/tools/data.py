@@ -50,10 +50,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """List OHLCV by source/market/symbol/timeframe (exact, sorted). Invalid
-        annual receipts or missing files can fail the default-root scan before
-        filters. Legacy files excluded. Follow next_offset; restart after changes.
-        See inspect_dataset for custom roots.
+        """Page default-root OHLCV by exact source/market/symbol/timeframe, sorted.
+        Invalid annual receipts/missing files can abort before filters. No legacy
+        files. Follow next_offset; restart after changes. Custom roots: inspect_dataset.
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -73,11 +72,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def list_data_sources() -> list[DataSourceDescription]:
-        """Discover sources, assets, symbols, intervals and market settings.
-
-        Set data.requirements.market.source in YAML. null timeframes means upstream-
-        dependent. Discovery and preparation check local capabilities offline;
-        execution checks historical data after approval.
+        """Discover providers, assets, symbols, intervals and markets offline. YAML:
+        data.requirements.market.source. null timeframes: upstream-dependent.
+        Preparation needs no cache; approved execution may fetch.
         """
         return [
             DataSourceDescription.model_validate(item) for item in describe_sources()
@@ -92,12 +89,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """No YAML: inventory only. With YAML, inspect its roots/dates. Broken
-        annual inventory can fail first.
-        market_available: all year slices covered, files present, fetched >=7d
-        after each slice. market.rows counts whole readable years, possibly partial:
-        null = none read, 0 = none observed. Check exists/errors. DVOL query_reusable:
-        exact query, not rows. Preparation needs no cache; approved runs may fetch.
+        """Offline. No YAML: inventory; YAML: config roots/dates. Invalid annual/DVOL
+        receipts or missing files can abort. market_available: all year slices
+        covered, files present, fetched >=7d after each slice; gaps/read errors
+        possible. market.rows: whole readable years, possibly partial (null: none
+        read; 0: read empty). Managed DVOL: exact query, same 7d rule; no receipt =
+        unknown rows, readable empty = 0. See market.errors and feature rows.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -120,12 +117,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Explicit OHLCV download to default ML roots. Inclusive ISO day (UTC
-        midnight) or time with date; naive/offset to UTC, up to 9 decimals.
-        Invalid dates/order/source: input errors. Future end: rejected before fetch.
-        Coverage fetched >=7d after each UTC year slice is reused, even empty; no
-        force. Missing/early/recognized damage: annual fetch. Restore denied access.
-        rows: requested bars (gaps/zero possible); processed_path: first annual file.
+        """On user request, download OHLCV to default ML roots. See list_data_sources.
+        Inclusive ISO date (UTC midnight) or timestamp; naive/offset to UTC,
+        <=9 representable decimals. Invalid dates/order/source: input errors; future
+        end: service error. Reuse coverage fetched >=7d after each year slice, even
+        empty. Missing/early/recognized damage: fetch Jan 1 to available UTC year end.
+        No force; restore access. rows: requested bars (gaps/zero); processed_path:
+        first annual file.
         """
         try:
             MarketDataRequest.model_validate(

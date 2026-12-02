@@ -164,14 +164,14 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Save from read-only default OHLCV. Inclusive ISO day (UTC midnight) or "
-        "timestamp; naive/offset to UTC, <=9 representable decimals. "
-        "Bars: int64 UTC ns. Each UTC year slice needs coverage fetched >=7d past end; "
-        "waiting won't help. "
-        "Missing/early/recognized damage: request ensure_data after settlement, same "
-        "source/market/symbol/timeframe/bounds. No force; restore access. Empty: check "
-        "market/dates. Per symbol before alignment: sign(close[t+h]/close[t]-1); "
-        "warm-up/tail drops. ID binds inputs/data/feature code."
+        "Default OHLCV read-only. Inclusive ISO day (UTC midnight)/timestamp; "
+        "naive/offset to UTC, <=9 representable decimals. Bars: int64 UTC ns. "
+        "Validate years first. Each slice needs covering data fetched >=7d past "
+        "end. Waiting leaves its receipt unchanged. Missing/early/recognized "
+        "damage: request ensure_data then, same "
+        "source/market/symbol/timeframe/bounds. No force; fix access. Empty: check "
+        "dates/market. Per symbol before alignment: sign(close[t+h]/close[t]-1); "
+        "drop warm-up/tail. ID binds inputs/data/feature code."
     ),
     "panels": (
         "Valid feature/label row times: intersection shared; union all. Gaps: error "
