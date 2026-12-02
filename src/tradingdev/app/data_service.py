@@ -287,7 +287,7 @@ class DataService:
             if not receipt.reusable(lower, upper):
                 raise ValueError(
                     "cached-only loading requires a query acquired at least seven "
-                    "days after the requested UTC year slice ended; for recent slices, "
+                    "days after the requested interval ended; for recent intervals, "
                     "wait until that boundary before fetching again"
                 )
             path = cache.processed_path(receipt)
@@ -301,7 +301,8 @@ class DataService:
         ].reset_index(drop=True)
         if frame.empty:
             raise ValueError(
-                "no bars in the covered interval; check the market and period"
+                "no cached market data in the requested interval; "
+                "check the market and period"
             )
         if frame["timestamp"].duplicated().any():
             raise ValueError("cached market data has duplicate timestamps")
