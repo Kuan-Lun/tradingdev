@@ -511,9 +511,9 @@ Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
 naive times use UTC and offsets are converted. Direct queries require start ≤ end; equal bounds select one instant.
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable precision through nanoseconds and rejects numeric epochs. Receipts
-require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) reports invalid
-input dates or an unknown source before retrieval. The service rejects future endpoints;
-this service failure and unexpected retrieval or storage errors can surface as generic MCP execution errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
+require offsets. The [MCP download](../src/tradingdev/mcp/tools/data.py) identifies invalid
+input dates, an unknown source or a future end. Unexpected retrieval or storage failures
+can surface as generic MCP execution errors. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
 and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
 microsecond precision and require the end to follow the start. In backtest YAML,
 use two offset-bearing endpoints or two naive endpoints: ordering is checked before

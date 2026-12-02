@@ -56,6 +56,10 @@ class DataConfig(BaseModel):
     processed_dir: str = "workspace/data/processed"
 
 
+class FutureMarketRequestError(ValueError):
+    """An acquisition request ends after the acquisition clock."""
+
+
 class MarketDataRequest(BaseModel):
     """A concrete market data slice to fetch, independent of backtesting."""
 

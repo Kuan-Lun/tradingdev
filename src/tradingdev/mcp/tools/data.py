@@ -22,7 +22,7 @@ from tradingdev.app.contracts.data import (
     EnsureDataResponse,
 )
 from tradingdev.domain.data.crawlers.registry import available_sources, describe_sources
-from tradingdev.domain.data.schemas import MarketDataRequest
+from tradingdev.domain.data.schemas import FutureMarketRequestError, MarketDataRequest
 from tradingdev.mcp.tools.input_errors import invalid_arguments
 
 if TYPE_CHECKING:
@@ -119,9 +119,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """On user request, download OHLCV to default ML roots. See list_data_sources.
         Inclusive ISO date (UTC midnight) or timestamp; naive/offset to UTC,
-        <=9 representable decimals. Invalid dates/order/source: input errors; future
-        end: service error. Reuse coverage fetched >=7d after each year slice, even
-        empty. Missing/early/recognized damage: fetch Jan 1 to available UTC year end.
+        <=9 representable decimals. Invalid dates/order/source or future end: input
+        error. Reuse coverage fetched >=7d after each year slice, even empty.
+        Missing/early/recognized damage: fetch Jan 1 to available UTC year end.
         No force; restore access. rows: requested bars (gaps/zero); processed_path:
         first annual file.
         """
@@ -141,14 +141,17 @@ def register(mcp: MCPServer, service: DataService) -> None:
             raise ToolError(
                 f"Unknown data source {source!r}. Known sources: {', '.join(sources)}"
             )
-        dataset = service.ensure(
-            symbol=symbol,
-            timeframe=timeframe,
-            start_date=start_date,
-            end_date=end_date,
-            source=source,
-            market_type=market_type,
-        )
+        try:
+            dataset = service.ensure(
+                symbol=symbol,
+                timeframe=timeframe,
+                start_date=start_date,
+                end_date=end_date,
+                source=source,
+                market_type=market_type,
+            )
+        except FutureMarketRequestError as exc:
+            raise ToolError("end_date must not be in the future") from exc
         return EnsureDataResponse(
             success=True,
             rows=len(dataset.frame),
