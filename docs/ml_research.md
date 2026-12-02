@@ -98,7 +98,7 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. For January's source bars, pass `"2024-01"` at both bounds. For a cutoff at midnight, pass an exact time such as `2024-01-31T00:00:00Z`. Equal exact bounds select a single instant. Warm-up and forward labels can leave no usable rows: even the label's later price must be within the selected interval. See `get_strategy_contract(section="research")` or the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) for accepted units and offsets.
+`DataService.load_cached`. For January's source bars, pass `"2024-01"` at both bounds. For a cutoff at midnight, pass an exact time such as `2024-01-31T00:00:00Z`. Equal exact bounds can select at most one bar per symbol. Both builders then fail because no later bar is available for the label. Over longer intervals, warm-up and forward-label filtering can still leave no usable rows. See `get_strategy_contract(section="research")` or the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) for accepted units and offsets.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled

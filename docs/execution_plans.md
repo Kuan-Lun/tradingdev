@@ -67,7 +67,7 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-The confirmation displays the approved UTC research bounds. For explicit walk-forward folds it also displays the midnight after the last split date as an exclusive bound. The actual first and last observations depend on the data loaded after approval.
+The confirmation shows the proposed research interval, inclusive at both candle timestamps. For an explicit walk-forward split it shows each training and test window from the first UTC midnight (inclusive) to the midnight after its last date (exclusive). Actual first and last observations depend on the data loaded after approval.
 The confirmation explicitly states that data availability,
 actual folds, model training, execution costs and performance remain unverified
 until the user approves formal execution. Data or execution failures may therefore

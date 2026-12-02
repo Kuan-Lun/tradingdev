@@ -340,7 +340,7 @@ with its reason. A baseline is captured when the run executes. When the benchmar
 symbol, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` includes source, effective market and full UTC bounds.
+that ignore it. `dataset_id` identifies the acquisition request, including source, effective market and the run's full resolved UTC bounds. Equivalent calendar labels or offsets give the same bounds. Each scope records its own aligned observation coverage.
 Otherwise the baseline is fetched and processed in memory, without creating
 temporary dataset files. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one

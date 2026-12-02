@@ -164,11 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Datasets use cached market bars; acquire missing data with ensure_data. "
-        "Features and labels are computed separately per symbol before calendar "
-        "alignment. Labels are sign(close[t+horizon]/close[t]-1); warm-up and "
-        "unlabelled tail rows are dropped and reported. Identical request, data "
-        "and feature implementation share an immutable dataset ID."
+        "Report missing/early cached UTC year slices. Only on download request, "
+        "use ensure_data with matching inputs >=7d past slice end. Before "
+        "alignment, compute features and "
+        "sign(close[t+horizon]/close[t]-1) per symbol. Report warm-up/tail drops. "
+        "Request (including literal bounds), data and feature code bind dataset ID. "
+        "Equivalent bounds can yield different IDs."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "

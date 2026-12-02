@@ -336,6 +336,8 @@ def test_research_origins_and_name_are_bound_to_html_without_chat_naming(
     fields = {
         field.label: field for section in document.sections for field in section.fields
     }
+    for bound in ("2024-01-01T00:00:00Z", "2024-07-01T23:59:59.999999999Z"):
+        assert bound in summary and bound in html
     assert fields["初始資金"].value_text == "10000.0"
     assert fields["滑價率"].value_text == "0.05%"
     assert "來源" in fields["滑價率"].description

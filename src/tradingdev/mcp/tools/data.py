@@ -125,7 +125,7 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Approved runs fetch independently. See list_data_sources for markets and
         get_strategy_contract(section="research") for calendar bounds. Reuse each UTC
         year slice when coverage was acquired >=7 days after that slice ended;
-        otherwise fetch. A successful query can return zero bars.
+        otherwise fetch. Success can include gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(

@@ -185,8 +185,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. limit 1..500. For inclusive bar-time bounds see
-        get_strategy_contract(section="research").
+        account ledger. No replay or reconstruction. limit 1..500. For bar-time
+        bounds see get_strategy_contract(section="research").
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

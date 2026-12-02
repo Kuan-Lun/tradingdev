@@ -357,7 +357,7 @@ For ordinary research, preserve the user's calendar unit at both bounds. For Dec
 ends immediately before January 1. A year, day, hour or minute works the
 same way. Ask for the year when the conversation leaves it ambiguous.
 An omitted offset means UTC for every unit or exact time. Only time-bearing labels accept an offset. For a UTC+08:00 December, use `2024-12-01T00:00:00+08:00` through `2024-12-31T23:59+08:00` (the whole final minute).
-An ISO timestamp through seconds denotes an exact instant. To name one
+A timestamp through seconds with an explicit calendar year, month and day denotes an exact instant. Convert ISO week dates to calendar dates first. To name one
 whole second, use an interval such as `2024-12-31T23:59:59Z/PT1S`.
 [`calendar_bound`](../src/tradingdev/domain/data/calendar_periods.py) expands a Python `date` as a calendar day and leaves a `datetime` at its exact instant. [`parse_market_time`](../src/tradingdev/domain/data/observation_dates.py) accepts representable fractions of up to nine digits with a decimal point. Backtest configuration can retain an explicit offset; MCP records the resolved bounds in UTC. Convert numeric epochs and offsets containing seconds before submission. Optimization uses the matching interval below.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
@@ -405,7 +405,7 @@ resolver requires an applicable market policy or an explicit new choice.
 Saving uses the shared builder to produce a complete YAML from authoring settings
 and research choices. Research owns its outline, symbol, timeframe, dates, capital,
 costs and annualization factor; duplicate owned fields in authoring YAML must
-agree. Strategy parameters, feature requirements, validation and other engine
+agree after dates resolve to UTC instants. Preparing from a revision's date-only YAML end includes the whole day. An exact midnight end retains that cutoff and conflicts with a whole-day end on the same date. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
 controls remain authoring settings. Execution preparation uses the same resolver
 to replace template research values without modifying the base revision.
 `backtest_overrides` is for other engine controls; research-owned keys are rejected
@@ -419,7 +419,7 @@ The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments 
 not accepted by MCP preparation tools. Optimization still requires its separate
 training/test calendar dates, and the resolved research period must equal
 `train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected. For example, training from January 1 through testing on June 30, 2024 requires `2024-01-01T00:00:00Z` through `2024-06-30T23:59:59.999999Z`. CLI and direct Python execution with a complete
+is rejected. For example, training from January 1 through testing on June 30, 2024 requires `2024-01-01T00:00:00Z` through `2024-06-30T23:59:59.999999Z`. A June 30 date-only research end reaches `.999999999Z` and fails that match. Each split's execution context records the final microsecond. The worker selects loaded bars by UTC day up to the next midnight (exclusive), and saved-scope validation uses those same days. An earlier training day can therefore include its final nanosecond; the outer load cuts off the final test day at its last microsecond. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
@@ -566,7 +566,7 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The split includes bars from its first UTC midnight up to the midnight after its last day (exclusive). Use the last calendar date as the outer research end to include the entire final day. Preparation checks containment to microsecond precision. An exact research end such as `23:59:59.999999` can pass that check while excluding later nanosecond observations from the loaded data.
+The split includes bars from its first UTC midnight up to the midnight after its last day (exclusive). Use the last calendar date as the outer research end to include the entire final day. Preparation rejects windows extending outside the research period, comparing the exact start and requiring the last test microsecond at the end. An exact research end such as `23:59:59.999999` can pass that check while excluding later nanosecond observations from the loaded data.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
