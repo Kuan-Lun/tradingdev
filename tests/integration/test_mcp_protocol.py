@@ -638,10 +638,11 @@ async def test_walk_forward_runs_through_real_worker(
                 run_id=completed["run_id"],
                 scope=f"fold/{fold_count - 1}/test",
             )
-            expected_end = min(
-                sample_ohlcv_with_kd.timestamp.iloc[-1],
-                pd.Timestamp(RUN_ARGUMENTS["end_date"], tz="UTC"),
+            next_day = pd.Timestamp(RUN_ARGUMENTS["end_date"], tz="UTC") + pd.Timedelta(
+                days=1
             )
+            timestamps = sample_ohlcv_with_kd.timestamp
+            expected_end = timestamps[timestamps < next_day].iloc[-1]
             assert (
                 pd.Timestamp(final_fold["metadata"]["observations"]["end_date"])
                 == expected_end

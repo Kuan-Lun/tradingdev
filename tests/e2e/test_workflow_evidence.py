@@ -477,7 +477,7 @@ def test_nonexperiment_preparation_accepts_omitted_or_null_overrides(
         {"fees": 0, "slippage": 0},
         {
             "start_date": "2024-01-01T08:00:00+08:00",
-            "end_date": "2024-01-08",
+            "end_date": "2024-01-08T08:00:00+08:00",
         },
         {
             "strategy_outline": "Saved moving-average fixture rules.",
@@ -512,6 +512,8 @@ def test_repeated_research_is_compared_to_recorded_revision_values(
         ("symbol", "ETH/USDT"),
         ("timeframe", "4h"),
         ("start_date", "2024-01-02"),
+        ("end_date", "2024-01-08"),
+        ("end_date", "2024-01-08T00:00:00.000000001Z"),
         ("end_date", "2024-01-09"),
         ("init_cash", 20000),
         ("fees", 0.0006),
