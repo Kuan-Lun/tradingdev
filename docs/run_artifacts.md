@@ -140,12 +140,13 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 [`verify_research_scopes`](../src/tradingdev/domain/research_scope.py) runs during
 approved walk-forward publication, trade-history reads with recorded research evidence,
-and capture or revalidation of representatives. Reading saved metrics alone skips
-this check. Walk-forward verification requires the complete set of folds and summary,
+and capture or revalidation of representatives. Reports and statistics that load
+trade history inherit this check and can return `research_evidence_invalid`.
+Reading saved metrics alone skips it. Walk-forward verification requires the complete set of folds and summary,
 ordered disjoint tests, and training before testing. Scalar walk-forward observations
 must lie within the inclusive outer research period. Explicit folds
 also check calendar membership from the start midnight up to, excluding, midnight
-after the end day. Automatic and purged layouts verify identities and chronology without reconstructing row membership. See [outer bounds](strategy_contract.md#strategy-walk-forward-settings).
+after the end day. An outer end at the last microsecond excludes later bars on that day. Automatic and purged layouts verify identities and chronology without reconstructing row membership. See [outer bounds](strategy_contract.md#strategy-walk-forward-settings).
 
 ## SQLite Tables
 
@@ -498,11 +499,15 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs also include the normalized request bounds and feature
 requirements. A request ID can remain the same after prices change. The inspection
-fingerprint includes the processed OHLCV files read by the inspector, the request ID
-and feature requirements. It excludes raw CSV and feature-file contents.
+fingerprint includes the request ID, feature requirements and the paths and hashes of
+existing receipt-selected Parquet files, even if decoding failed. A new path changes
+the fingerprint and a hashing error can stop inspection. Raw CSV and feature-file
+contents are excluded. Use `market.rows` and `market.errors` to assess readability.
 The MCP tool `list_available_data`, standalone ML builds and
 explicit downloads use the service's default roots. `inspect_dataset(config_path)`
 inventories the configured processed root and inspects the requested market and period.
+Python callers can supply `raw_config` to `DataService.load_cached`. Configured loads,
+availability and sampling resolve roots through [`DataService.data_config`](../src/tradingdev/app/data_service.py).
 
 Under `cache-v2/<identity-sha256>/`, a processed `<year>.json` receipt identifies
 the current immutable generation. [`DataCache.raw_path` and `processed_path`](../src/tradingdev/adapters/storage/data_cache.py)
@@ -518,17 +523,18 @@ them in UTC with `Z` and preserves representable nanoseconds
 Market request bounds select inclusive UTC instants. Naive inputs use UTC and date-only
 bounds mean midnight. Equal endpoints select one instant and reversed bounds fail.
 String bounds in market requests and backtest configurations resolve to microseconds. A refresh starts January 1 UTC and ends at the earlier of
-the acquisition clock or the last representable instant of the year. Where nanoseconds
+the acquisition clock sampled before fetching or the last representable instant of the year. Where nanoseconds
 are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
-Such a receipt can cover an earlier endpoint. A request extending into the next
+Older readers truncate submicrosecond receipt times. A valid earlier receipt can cover a shorter request. A request extending into the next
 year needs coverage through the actual year end and for midnight in the following year.
 
 For reuse, each requested UTC year needs a covering receipt acquired at least
-seven days after that slice ended. Formal loads reject future endpoints. They fetch
+seven days after that slice ended, using the later `fetched_at` clock sampled for publication.
+Formal loads reject future endpoints. They fetch
 and immediately use any year with missing, narrow or early evidence. Cached-only
 reads fail in those cases. Waiting cannot change the original acquisition time.
 Availability can be true and a download can succeed with zero selected bars.
-A cached-only read rejects an empty selection or duplicate timestamps. `ensure_data` reports the selected rows and the first annual Parquet path.
+A cached-only read rejects an empty selection or duplicate timestamps. `ensure_data` reports the selected row count and the first annual Parquet path.
 With an invalid receipt, `data_available` reports false. Loads, sampling and inventory
 can raise a validation error, including the inventory step of `inspect_dataset`.
 
@@ -590,6 +596,7 @@ selected market-data pipeline and effective settings and searches bounded calend
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
 [`load_market_sample`](../src/tradingdev/app/market_sample.py) checks each window's
 portion of a UTC year against the same annual cutoff and seven-day reuse rule.
+It stops when it has enough bars, so success says nothing about unvisited years.
 An early window can use an older receipt even when the full request would need
 a refresh. Each slice without reusable evidence, including early acquisition,
 fetches bounded bars without updating the annual cache. The per-call limits and
