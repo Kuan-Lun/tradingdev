@@ -140,9 +140,11 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Explicit UTC windows include the start midnight and exclude midnight after the end
-day in both execution and saved-observation checks. Automatic
-fold checks do not reconstruct the original dataset or prove its split geometry.
+For approved walk-forward runs, publication and later reads check each observation
+against the inclusive research period and its fold. An explicit UTC fold includes
+its start midnight and excludes midnight after its end day, just as in execution.
+See [choosing the outer end](strategy_contract.md#strategy-walk-forward-settings).
+Automatic fold checks do not reconstruct the dataset or its split geometry.
 
 ## SQLite Tables
 
@@ -491,36 +493,38 @@ database and workspace files.
 OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
-`data.source`. Request IDs additionally hash the full UTC start/end instants
-and feature requirements; they identify requests, not immutable data contents.
-Load, cached-only ML reads, sampling, availability and inspection share this
-identity and honor configured raw/processed roots. The inventory tool uses the
-default root; config inspection inventories the configured root.
+`data.source`. Request IDs also include the normalized request bounds and feature
+requirements. Configured loads and inspection use their configured roots. Standalone
+ML builds and explicit downloads use the default roots.
 
-Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
-files use immutable generation IDs; `<year>.json` in the processed directory
-points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Yahoo sends the next whole UTC second as its exclusive
-provider end, then clips returned bars to the application bounds. Empty successful queries have receipts too. Inspection
-exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it counts the loaded annual generations,
-including successful empty ones. This count can be partial when other requested
-years are missing or unreadable. Callers must also inspect `exists` and `errors`;
-a known row count does not establish that every requested year was read or that
-the requested interval has complete observations.
+Under `cache-v2/<identity-sha256>/`, a processed `<year>.json` receipt identifies
+the current immutable generation. Its times record application query bounds and
+acquisition time. Providers may translate these bounds. Yahoo uses the next whole
+second as its exclusive end and clips observations to the requested interval.
+An empty successful query also has a receipt.
 
-A refresh starts at January 1 UTC and ends at the earlier of the acquisition
-clock or the year’s last representable instant. Annual storage, reuse and bounded
-sampling use [the same cutoff](../src/tradingdev/domain/data/cache.py). A bar in the
-last nanosecond belongs to December 31, and midnight belongs to the following year.
-A receipt ending in the last microsecond cannot attest to the remaining 999 ns. A receipt is reusable only if it covers the requested
-year slice and was acquired at least seven days after that slice ended. Recent
-intervals refresh on every load; merely waiting seven days after an earlier
-download does not make it reusable. Future request endpoints fail. Successful
-queries do not prove complete observations or prevent later provider corrections.
-Cached-only reads require reusable evidence and fail without downloading when it
-is absent; empty observations cannot serve as ML input.
+[`CacheReceipt` and `year_query_end`](../src/tradingdev/domain/data/cache.py) govern
+reuse. Receipt timestamps require an offset and a complete calendar date. JSON stores
+them in UTC with `Z` and preserves representable nanoseconds
+([`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)).
+String bounds in the current market request and backtest configuration resolve
+to microsecond datetimes. A refresh starts January 1 UTC and ends at the earlier of
+the acquisition clock or the last representable instant of the year. Where nanoseconds
+are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
+Such a receipt can cover an earlier endpoint. A request extending into the next
+year needs coverage through the actual year end.
+
+Formal and cached-only loads check every requested year's slice. Each needs covering
+evidence obtained at least seven days after the slice ended. Recent loads refresh;
+waiting does not change the original acquisition time. Future load endpoints fail.
+An empty or sparse successful query can be reused. ML requires a nonempty selection.
+With an invalid receipt, `data_available` reports false. Loads, sampling and inventory
+can raise a validation error, including the inventory step of `inspect_dataset`.
+
+Inspection exposes recorded query bounds separately from observed rows. Whole readable
+annual generations contribute to `market.rows`, which can be partial, zero when empty,
+or null when none were read. Check `market.exists`, `market.errors` and the receipt bounds
+for each requested year. Available coverage does not guarantee gap-free bars.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
@@ -572,10 +576,12 @@ that the full research interval was queried.
 utilities; MCP confirmation preparation does not call them. Sampling uses the
 selected market-data pipeline and effective settings and searches bounded calendar
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
-Market requests normalize their bounds to UTC before selecting reusable cache receipts
-or provider intervals. An offset timestamp near New Year can therefore select
-the preceding or following UTC year. Reversed intervals fail before data access;
-one inclusive instant remains valid for the data utilities.
+[`load_market_sample`](../src/tradingdev/app/market_sample.py) checks each window's
+portion of a UTC year against the same annual cutoff and seven-day reuse rule.
+An early window can use an older receipt even when the full request would need
+a refresh. An uncovered window fetches its slice without updating the annual cache.
+UTC conversion determines the year for offset timestamps. Reversed intervals fail
+before data access. The data utilities can sample a single instant.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
