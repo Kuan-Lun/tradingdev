@@ -93,11 +93,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches, optionally against an existing run config.
-
-        No downloads. Missing caches do not block preparation; approved backtests
-        fetch independently. ensure_data requires an explicit download request.
-        Query coverage does not prove complete candles.
+        """Inspect local caches offline. An existing server-side backtest YAML checks
+        its own roots, query coverage and actual bars. YAML requires distinct
+        endpoints at microsecond precision. Preparation can use synthetic data.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -120,13 +118,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. See list_data_sources. Preparation uses
-        synthetic bars; approved runs fetch independently.
-        Inclusive ISO bounds with calendar day, start <= end <= now. Date = UTC
-        midnight; naive = UTC; up to 9 fractional digits where representable.
-        Reuse needs coverage fetched >=7 days after each UTC year slice. Else
-        refresh; invalid receipts fail. Settled empty queries can be reused.
-        See inspect_dataset(config_path).
+        """Download OHLCV on explicit request; approved runs fetch independently.
+        Choose via list_data_sources. Inclusive ISO bounds: day required, naive
+        UTC, dates at midnight, up to 9 decimals; start <= end <= now. Reuse if
+        acquired >=7 days after each covered UTC year slice, even if empty.
+        Gaps possible. rows counts requested bars; processed_path is the first
+        annual file. Inspect coverage and bars via inspect_dataset(config_path).
         """
         try:
             MarketDataRequest.model_validate(

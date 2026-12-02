@@ -164,19 +164,19 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Inclusive ISO day (UTC midnight) or timestamp with day, up to 9 "
-        "representable decimals. Naive = UTC; convert offsets to UTC. Bars must "
-        "fit int64 UTC ns. Cache only. For missing/early coverage: ensure_data, "
-        "same source/market, >=7 days after each UTC year slice. Empty: check "
-        "market/dates. Invalid: see error. Per symbol before alignment: "
-        "label=sign(close[t+h]/close[t]-1); drop/report warm-up and unlabelled "
-        "tails. Request, data and feature code fix the immutable ID."
+        "Inclusive ISO dates (UTC midnight) or timestamps; naive UTC, offsets "
+        "converted, up to 9 decimals. Bars need int64 ns. Default cache only. "
+        "Missing/early: ensure_data with same market/source >=7 days after each "
+        "year slice. Empty: check dates/market. Per symbol before alignment: "
+        "sign(close[t+h]/close[t]-1); one instant cannot label. Warm-up/tails "
+        "drop with counts. Date spellings, data and feature code bind ID; date "
+        "spellings also affect comparison."
     ),
     "panels": (
-        "intersection: shared dates. union starts with all dates: drop gaps, error, "
-        "or forward_fill prior bars up to max_staleness dates (None: unlimited). "
-        "Remaining gaps drop. Check coverage/drop/fill counts. Purged validation "
-        "rejects carried rows."
+        "intersection: shared dates. union: drop or error on gaps, or carry "
+        "prior bars up to max_staleness dates (None: unlimited), dropping "
+        "unfilled dates. Check drop/fill counts. Purged validation with carried "
+        "rows: rebuild with intersection or missing_policy=drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "
