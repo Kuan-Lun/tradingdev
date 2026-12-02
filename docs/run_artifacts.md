@@ -532,10 +532,9 @@ proven; fetching again creates v2 data without relabeling or deleting them.
 Without an explicit feature `path`, `app/dvol_data.py` manages Deribit DVOL
 queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
-`query-<sha256>.json` receipt records exact UTC bounds. Its filename hashes them. A day- or minute-only end expands through that unit and can select a different key. Supply the original cutoff through seconds to reuse its exact bounds. Deribit receives millisecond query bounds and returned rows are clipped to the resolved interval. Deribit samples can exactly match only millisecond-aligned bars. Sampled Parquet values retain their stored timestamp precision.
+`query-<sha256>.json` receipt records exact UTC bounds. Its filename hashes them. A day- or minute-only end expands through that unit and can select a different key. To reuse a settled receipt, supply both original instants, including any fractional seconds. Deribit receives millisecond query bounds and returned rows are clipped to the resolved interval. Deribit samples can exactly match only millisecond-aligned bars. Sampled Parquet values retain their stored timestamp precision.
 Successful empty queries are recorded independently of observed timestamps.
-The same seven-day acquisition rule, future-time rejection, file locks and
-immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
+A reusable DVOL query was acquired at least seven days after the end of its entire interval. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
 to cover any automatic query.
 
@@ -568,7 +567,7 @@ selected market-data pipeline and effective settings and searches bounded calend
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
-the preceding or following UTC year. Direct market requests and bounded crawler samples accept equal exact bounds; configured `DataService.load_sample` requires a strictly later end. The same month at both bounds selects a whole month. Provider fetches have their own timestamp range and wire precision. The Binance API, Yahoo and Deribit samplers require nanosecond-representable bounds for an uncached provider window. A broader microsecond date can therefore pass request validation and still fail at sampling. Direct Yahoo sampling clamps a future end to the current time.
+the preceding or following UTC year. Direct market requests and bounded crawler samples accept equal exact bounds; configured `DataService.load_sample` requires a strictly later end. The same month at both bounds selects a whole month. Provider fetches have their own timestamp range and wire precision. The Binance API, Yahoo and Deribit samplers require nanosecond-representable bounds for an uncached provider window. Cached Parquet sampling also needs both bounds to fit the stored timestamp type. A microsecond date outside the nanosecond range can pass request validation but fail for these providers or a nanosecond Parquet column. Direct Yahoo sampling clamps a future end to the current time.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.

@@ -245,7 +245,7 @@ def strategy_contract_payload(
                 "Convert offsets with seconds to UTC first. Unit ends use the last "
                 "nanosecond where representable, otherwise the last microsecond. "
                 "Times through seconds are exact (up to 9 representable fractional "
-                "digits); for a whole second use 2024-12-31T23:59:59Z/PT1S. "
+                "digits); set both bounds to 2024-12-31T23:59:59Z/PT1S for a second. "
                 "An inherited date-only end includes that day: specify T00:00:00Z "
                 "to keep midnight. Managed loads reject future ends even if offline "
                 "preparation succeeds. Agree on an elapsed cutoff for a partial unit. "
@@ -294,7 +294,7 @@ def strategy_contract_payload(
                 "rows into consecutive test folds through the final loaded row; "
                 "test sizes differ by at most one. Rolling keeps the initial "
                 "training length; expanding keeps the first row. Empty train/test "
-                "windows are rejected. Explicit and purged modes are unchanged.",
+                "windows fail. See prepare_walk_forward for explicit day coverage.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "

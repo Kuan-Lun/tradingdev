@@ -106,8 +106,7 @@ frames. `intersection` keeps common timestamps. `union` uses `missing_policy`:
 `drop` removes dates that any symbol cannot supply, `error` rejects gaps, and
 `forward_fill` carries prior observations up to `max_staleness` shared calendar
 positions (`null` leaves that carry unbounded). Leading gaps cannot be filled
-from future observations. Read the returned calendar coverage, dropped dates
-and filled-row counts; filled rows are carried observations, not new trades.
+from future observations. Read coverage and drops against the labelled frames: warm-up or a missing forward label can remove a cached bar. Dates absent from every frame never enter the calendar or its gap counts. Filled rows carry prior observations.
 `calendar.dropped_dates` and each `calendar.coverage[].missing` list contain at
 most the first 50 dates; `n_dropped_dates` and each `n_missing` remain exact.
 The saved manifest uses the same bounded calendar summary.
@@ -521,7 +520,7 @@ so candidates with different horizons can share the same row coordinates.
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
 feature code and saved data bytes all participate in identity. The manifest keeps
-the original date strings. Reading an existing ID preserves its saved rows and labels. A rebuilt date-only or minute-only end now includes the whole day or minute and may change the labels and ID. Add seconds to preserve an exact cutoff (e.g. `12:34:00Z` on the selected date). Schema 3 `raw_market` records the input bounds and counts; Parquet contains retained labelled rows. Neither guarantees gap-free candles. Equivalent offsets can therefore share the normalized
+the original date strings. Reading an existing ID preserves its saved rows and labels. A rebuilt date-only or minute-only end now includes the whole day or minute and may change the labels and ID. Adding seconds can preserve the old cutoff and rows but change the ID because the literal bounds changed. Retrieve the saved ID for the original dataset. Schema 3 `raw_market` records the input bounds and counts; Parquet contains retained labelled rows. Neither guarantees gap-free candles. Equivalent offsets can therefore share the normalized
 market request ID while giving different ML dataset IDs. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and

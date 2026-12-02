@@ -164,17 +164,18 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        'Dates: get_strategy_contract(section="research"). Equal labels span a unit; '
-        "one instant cannot label. Report cache failure; on download request use "
-        "matching ensure_data >=7d after each UTC year slice. Select bars in range "
-        "(times must fit int64 ns), then per-symbol features and sign(close[t+h]/"
-        "close[t]-1). Drop warm-up/tails before alignment. Saved IDs keep labels. "
-        "Rebuilding an expanded end can change rows, labels and ID; literal bounds, "
-        "data and feature code bind it."
+        'Dates: get_strategy_contract(section="research"). Equal calendar labels span '
+        "a unit; equal instants yield at most one bar/symbol, too few for a label. "
+        "Report cache failures; use matching ensure_data only on user request. "
+        "Clip bars before per-symbol features and sign(close[t+h]/close[t]-1). "
+        "Selected bar/label times "
+        "must fit int64 ns. Wider ends can change labels. Literal bounds, data and "
+        "feature code bind the ID; load the saved ID for original rows and labels."
     ),
     "panels": (
         "Intersection keeps shared dates. Union gaps: drop, error or forward_fill "
-        "up to max_staleness dates (None: unlimited). Check coverage/drops/fills. "
+        "up to max_staleness dates (None: unlimited). After warm-up/tail removal, "
+        "dates absent for every symbol are outside all gap counts. "
         "Any carried row blocks purged validation; rebuild with intersection or drop."
     ),
     "training": (

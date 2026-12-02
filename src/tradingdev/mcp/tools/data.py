@@ -124,9 +124,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
 
         Approved runs fetch independently. Markets: list_data_sources. Dates:
         get_strategy_contract(section="research"). Equal instants select one time.
-        Future end: use an elapsed cutoff. Fetch missing, narrow or early coverage
-        (settled >=7d after each UTC year slice). Invalid receipts or missing
-        referenced data fail. Success can include gaps or zero bars.
+        Use an elapsed end. Reuse each UTC year slice only if a covering query was
+        fetched >=7d after the slice ended; refetch earlier queries. Invalid
+        receipts or missing referenced data fail. Success allows gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(

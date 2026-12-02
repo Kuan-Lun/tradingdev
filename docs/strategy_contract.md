@@ -358,7 +358,7 @@ ends immediately before January 1. An unfinished unit can end in the future. For
 same way. Ask for the year when the conversation leaves it ambiguous.
 An omitted offset means UTC for every unit or exact time. Only time-bearing labels accept an offset. For a UTC+08:00 December, use `2024-12-01T00:00:00+08:00` through `2024-12-31T23:59+08:00` (the whole final minute).
 Use uppercase `T` or a space between the date and time when resubmitting a request. A timestamp through seconds with an explicit calendar year, month and day denotes an exact instant. Convert ISO week dates to calendar dates first. To name one
-whole second, use an interval such as `2024-12-31T23:59:59Z/PT1S`.
+whole second, set both bounds to `2024-12-31T23:59:59Z/PT1S`. When resubmitting an older hour or minute cutoff, include seconds to keep the exact instant (for example `2024-12-31T12:34:00Z`).
 Calendar ends resolve to the last nanosecond where representable and otherwise to the last microsecond. [`calendar_bound`](../src/tradingdev/domain/data/calendar_periods.py) expands a Python `date` as a calendar day and leaves a `datetime` at its exact instant. [`parse_market_time`](../src/tradingdev/domain/data/observation_dates.py) accepts representable fractions of up to nine digits with a decimal point. Backtest configuration can retain an explicit offset; MCP records the resolved bounds in UTC. Convert numeric epochs and offsets containing seconds before submission. Optimization uses the matching interval below.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
@@ -565,9 +565,9 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-Supply concrete dates or timestamps for these four fields. Calendar-unit and duration syntax applies to the outer research bounds. MCP and high-level backtest preparation require those bounds to cover the first training midnight through the last representable instant of the final test day. Use the final UTC date as the research end to include that day. The splitter selects the loaded bars in each window, excluding the following midnight. Direct `WalkForwardValidator.validate` checks the supplied frame.
+Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. New plans must cover the first training midnight through the last representable instant of the final test day. Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
+train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`. Direct Python `run_fold` needs nonmissing datetime values in the first and last `timestamp` of each training and test frame. Text, numeric or missing endpoints raise `ValueError` before fitting that fold. Its result retains the actual endpoint precision, including nanoseconds.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes
