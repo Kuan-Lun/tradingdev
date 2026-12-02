@@ -22,7 +22,7 @@ from tradingdev.app.contracts.data import (
     EnsureDataResponse,
 )
 from tradingdev.domain.data.crawlers.registry import available_sources, describe_sources
-from tradingdev.domain.data.schemas import FutureMarketRequestError, MarketDataRequest
+from tradingdev.domain.data.schemas import MarketDataRequest
 from tradingdev.mcp.tools.input_errors import invalid_arguments
 
 if TYPE_CHECKING:
@@ -93,10 +93,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """No YAML: default inventory. Existing server YAML: its market/roots and
-        microsecond start < end (both naive or both offset-aware). market_available
-        checks reuse; bars may be missing or unreadable. market.rows totals readable
-        years (partial, null or zero); see market.errors. Preparation needs no cache.
+        """Inspect local caches, optionally against an existing run config.
+
+        No downloads. Missing caches do not block preparation; approved backtests
+        fetch independently. ensure_data requires an explicit download request.
+        Query coverage does not prove complete candles.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -119,13 +120,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request; approved runs fetch independently.
-        Choose via list_data_sources. Inclusive ISO bounds: day required, naive
-        UTC, dates at midnight, up to 9 decimals; start <= end <= now. Reuse if
-        acquired >=7 days after each covered UTC year slice, even if empty.
-        Gaps possible. rows counts requested bars; processed_path is the first
-        annual file. inspect_dataset uses YAML bounds, which can only enclose
-        a single instant or submicrosecond request; match market and roots.
+        """Cache queried OHLCV for the requested interval.
+
+        Requires an explicit download request. Preparation uses code/settings and
+        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
+        Choose source/market via list_data_sources. Recent ranges refresh each load;
+        reuse needs a query acquired >=7 days after the interval ended. Queries may be
+        empty and do not prove complete candles.
         """
         try:
             MarketDataRequest.model_validate(
@@ -143,17 +144,14 @@ def register(mcp: MCPServer, service: DataService) -> None:
             raise ToolError(
                 f"Unknown data source {source!r}. Known sources: {', '.join(sources)}"
             )
-        try:
-            dataset = service.ensure(
-                symbol=symbol,
-                timeframe=timeframe,
-                start_date=start_date,
-                end_date=end_date,
-                source=source,
-                market_type=market_type,
-            )
-        except FutureMarketRequestError as exc:
-            raise ToolError("end_date must not be in the future") from exc
+        dataset = service.ensure(
+            symbol=symbol,
+            timeframe=timeframe,
+            start_date=start_date,
+            end_date=end_date,
+            source=source,
+            market_type=market_type,
+        )
         return EnsureDataResponse(
             success=True,
             rows=len(dataset.frame),

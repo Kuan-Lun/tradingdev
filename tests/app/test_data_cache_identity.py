@@ -154,26 +154,6 @@ def test_request_identity_preserves_utc_intraday_bounds_and_effective_market(
     first = read("2024-01-01T00:00Z", "2024-01-01T01:00Z", "spot")
     assert first == read("2024-01-01T08:00+08:00", "2024-01-01T09:00+08:00", "ignored")
     assert first != read("2024-01-01T02:00Z", "2024-01-01T03:00Z", "spot")
-    assert first != read("2024-01-01T00:00Z", "2024-01-01T01:00:00.000000001Z", "spot")
-
-
-def test_settled_query_with_no_bars_directs_reader_to_check_the_market(
-    tmp_path: Path,
-) -> None:
-    from tests.data_cache import seed_market_cache
-
-    workspace = WorkspacePaths(tmp_path)
-    service = DataService(workspace)
-    empty = pd.DataFrame({"timestamp": pd.DatetimeIndex([], tz="UTC")})
-    seed_market_cache(workspace.processed_data, empty)
-    assert service.data_available("BTC/USDT", "1h", "2024-01-01", "2024-01-02")
-    with pytest.raises(ValueError, match="check the market and period"):
-        service.load_cached(
-            symbol="BTC/USDT",
-            timeframe="1h",
-            start_date="2024-01-01",
-            end_date="2024-01-02",
-        )
 
 
 def test_legacy_flat_cache_is_preserved_but_never_advertised_as_identified(

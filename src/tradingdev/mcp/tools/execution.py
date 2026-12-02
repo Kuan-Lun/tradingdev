@@ -210,8 +210,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        UTC days: train_start < train_end < test_start < test_end. Train/test
-        slices exclude the following midnight and use only bars inside research.
+        Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
         Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").

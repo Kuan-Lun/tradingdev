@@ -23,7 +23,8 @@ KD、GLFT 與 GLFT ML 的訓練則為可選，各模式仍須符合設定與資�
 本金、成本與年化由共用研究政策解析，明示的有效值優先。
 完整輸入、模擬預設與繼承限制見
 [研究輸入與模擬政策](../strategy_contract.md#research-inputs-and-simulation-policy)。
-含明確驗證日期的範例將回測終點寫到最後一天的 `23:59:59.999999`，以符合[研究期間的微秒界線](../strategy_contract.md#strategy-walk-forward-settings)。改用自己的研究期間時，須選擇期間內的驗證窗口或自動分段；
+含明確驗證日期的範例將回測終點寫到最後一天的 `23:59:59.999999`，以微秒精度涵蓋 UTC
+訓練／測試日。改用自己的研究期間時，須選擇期間內的驗證窗口或自動分段；
 `prepare_walk_forward` 的 `validation_config` 可完整替換當次設定，不會擴大研究期間
 或改動保存的策略版本。
 

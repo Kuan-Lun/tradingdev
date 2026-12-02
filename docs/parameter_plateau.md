@@ -38,7 +38,7 @@ metric definitions. The derived artifact freezes that chosen definition.
   not the full historical search: an absent cell means no record in this selection,
   never proof that no experiment was attempted elsewhere.
 - Non-axis data, method declarations, training dataset and evaluation settings
-  must agree, including [the submitted date strings](ml_research.md#immutable-datasets). A numeric model setting or rule threshold can be an axis. Different
+  must agree. A numeric model setting or rule threshold can be an axis. Different
   dataset IDs can still refer to the same raw bars. For every selected entry,
   verify the recorded raw OHLCV inputs and ordered evaluation rows across all
   datasets, including candidates with the same horizon. Missing evidence or a

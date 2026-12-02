@@ -486,8 +486,7 @@ StrictMCPServer 拒絕未知頂層參數，application DTO 驗證回覆；動態
 明確 JSON 邊界。客戶端按 `tools/list` 的 `outputSchema` 讀取 `structuredContent`：
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 
-預期的應用失敗依工具契約回覆。例如 [ML 建置](docs/ml_research.md#dataset-and-model-inputs)以 `success=false`、`code` 與 `error` 說明日期或快取問題。
-輸入 schema 或工具派送失敗、未攔截的例外與無效回覆使用 MCP error；[`ensure_data`](docs/run_artifacts.md#market-data-cache) 也以此回報無效日期。
+預期應用失敗有穩定 code／diagnostics；參數錯誤、未預期例外與無效回覆使用 MCP error。
 `isError` 不能單獨判斷應用是否成功；未預期內部原因留在 server 日誌。
 可成長的探索清單以 Page 回傳摘要，詳細內容另查；分頁不提供跨寫入的一致快照。
 欄位與排序見[探索分頁](docs/run_artifacts.md#discovery-pages)。

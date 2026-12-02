@@ -241,10 +241,9 @@ def strategy_contract_payload(
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
                 "when matching candles exist. Dates without timezone are interpreted "
-                "as UTC; explicit offsets convert to UTC. Research text truncates to "
-                "microseconds. See ensure_data for direct market precision. Date-only "
-                "values mean 00:00:00 UTC. Review the resolved bounds with the user. "
-                "No history is read before approval, so actual "
+                "as UTC; explicit offsets convert to UTC. Date-only values mean "
+                "00:00:00 UTC, not the whole final day. Review these exact resolved "
+                "bounds with the user. No history is read before approval, so actual "
                 "available bars and gaps are still unverified.",
                 "Use annualization='market' only when a supported market policy "
                 "applies. Otherwise propose and disclose a justified positive daily "
@@ -281,11 +280,7 @@ def strategy_contract_payload(
                 "rows into consecutive test folds through the final loaded row; "
                 "test sizes differ by at most one. Rolling keeps the initial "
                 "training length; expanding keeps the first row. Empty train/test "
-                "windows are rejected.",
-                "Explicit folds use UTC days (convert offsets; naive UTC). The outer "
-                "period must span the first training midnight through the last test "
-                "microsecond. Splitting and verification exclude the next midnight; "
-                "only loaded bars count. See prepare_optimization for its period.",
+                "windows are rejected. Explicit and purged modes are unchanged.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "
