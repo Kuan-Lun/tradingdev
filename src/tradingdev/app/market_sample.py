@@ -11,7 +11,7 @@ import pandas as pd
 
 from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.adapters.storage.market_samples import read_market_sample
-from tradingdev.domain.data.cache import DataIdentity
+from tradingdev.domain.data.cache import DataIdentity, year_query_end
 from tradingdev.domain.data.processor import DataProcessor
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ def load_market_sample(
         )
         for year in range(cursor.year, stop.year + 1):
             year_start = max(cursor, datetime(year, 1, 1, tzinfo=UTC))
-            year_end = min(stop, datetime(year, 12, 31, 23, 59, 59, 999999, tzinfo=UTC))
+            year_end = year_query_end(year, stop)
             receipt = cache.receipt(str(year))
             complete = receipt is not None and receipt.reusable(year_start, year_end)
             if complete and receipt is not None:

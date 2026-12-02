@@ -333,6 +333,27 @@ def test_unsorted_cache_batches_keep_earliest_unique_utc_bars(
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("cached", [False, True])
+def test_last_nanosecond_and_new_year_midnight_are_distinct_sample_bars(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cached: bool
+) -> None:
+    midnight = pd.Timestamp("2025-01-01", tz="UTC")
+    frame = _frame(pd.DatetimeIndex([midnight - pd.Timedelta(1, "ns"), midnight]))
+    service, config, _ = _service(
+        tmp_path,
+        monkeypatch,
+        frame,
+        timeframe="1m",
+        start="2024-12-31 23:59",
+        end="2025-01-01",
+        cached=cached,
+    )
+    result = service.load_sample(
+        {}, config, max_rows=64, output_dir=tmp_path / "sample"
+    )
+    pd.testing.assert_frame_equal(result.frame, frame)
+
+
 def test_cache_sampling_crosses_year_boundary_without_losing_midnight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

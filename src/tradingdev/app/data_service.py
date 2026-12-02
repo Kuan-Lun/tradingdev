@@ -25,7 +25,7 @@ from tradingdev.app.feature_data import FeatureData
 from tradingdev.app.market_sample import load_market_sample
 from tradingdev.app.pagination import paginate
 from tradingdev.domain.backtest.schemas import BacktestConfig
-from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
+from tradingdev.domain.data.cache import CacheReceipt, DataIdentity, year_query_end
 from tradingdev.domain.data.crawlers.registry import create_crawler, describe_sources
 from tradingdev.domain.data.loader import DataLoader
 from tradingdev.domain.data.processor import DataProcessor
@@ -546,9 +546,7 @@ class DataService:
     ) -> tuple[datetime, datetime]:
         return (
             max(request.start_date, datetime(year, 1, 1, tzinfo=UTC)),
-            min(
-                request.end_date, datetime(year, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
-            ),
+            year_query_end(year, request.end_date),
         )
 
     @staticmethod

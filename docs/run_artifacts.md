@@ -508,14 +508,23 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. A receipt is reusable only if it covers the requested
-year slice and was acquired at least seven days after that slice ended. Recent
-intervals refresh on every load; merely waiting seven days after an earlier
-download does not make it reusable. Future request endpoints fail. Successful
-queries do not prove complete observations or prevent later provider corrections.
-Cached-only reads require reusable evidence and fail without downloading when it
-is absent; empty observations cannot serve as ML input.
+Direct market requests accept complete ISO dates or timestamps. A date means UTC
+midnight, naive times use UTC and both endpoints are inclusive. Configuration-based
+requests use the dates already parsed by the backtest configuration. Receipt times
+require an offset. [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)
+retains up to nanosecond precision when recording the query.
+
+The annual query ends at acquisition time or the last representable instant before the
+next UTC year, whichever comes first. A receipt that ends at the last microsecond still
+covers earlier requests. A request through the last nanosecond requires fuller coverage.
+Providers use their native time resolution. Reuse requires coverage of the requested
+year slice and acquisition at least seven days after that slice ended. Loading recent
+intervals refreshes them, and fetching future endpoints fails. Successful queries do
+not prove complete observations or prevent later provider corrections. Cached-only
+reads fail without downloading when coverage is insufficient, while bounded sampling
+can fetch an uncovered window. A malformed receipt fails validation in both paths
+and can prevent inventory or inspection. Availability reports false. Empty
+observations cannot serve as ML input.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces

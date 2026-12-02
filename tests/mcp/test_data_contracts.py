@@ -189,6 +189,7 @@ _ENSURE_ARGUMENTS = {
     ("changes", "diagnostic"),
     [
         ({"start_date": "invalid-start-date"}, "start_date"),
+        ({"start_date": "2023-02-29"}, "start_date"),
         ({"end_date": "invalid-end-date"}, "end_date"),
         ({"source": "unknown_source"}, "Unknown data source 'unknown_source'"),
     ],
@@ -224,7 +225,7 @@ def test_ensure_data_reports_invalid_inputs_before_data_access(
                 assert "Known sources:" in text
                 assert "binance_vision" in text
             else:
-                assert "valid datetime or date" in text
+                assert "ISO date with a day" in text
                 assert changes[diagnostic] not in text
 
     asyncio.run(check())
