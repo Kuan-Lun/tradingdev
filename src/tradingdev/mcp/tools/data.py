@@ -72,9 +72,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def list_data_sources() -> list[DataSourceDescription]:
-        """Discover providers, assets, symbols, intervals and markets offline. YAML:
-        data.requirements.market.source. null timeframes: upstream-dependent.
-        Preparation needs no cache; approved execution may fetch.
+        """Discover sources, assets, symbols, intervals and markets.
+        YAML: data.requirements.market.source. Null timeframes: upstream-dependent.
+        Check local capabilities offline; execution checks data after approval.
         """
         return [
             DataSourceDescription.model_validate(item) for item in describe_sources()
@@ -89,13 +89,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Offline. No config_path: default inventory. With existing server YAML: its
-        roots/dates. Invalid annual/DVOL receipts or missing files can abort.
-        market_available: all year slices covered, files present, fetched >=7d
-        after each slice; gaps/read errors
-        possible. market.rows: whole readable years, possibly partial (null: none
-        read; 0: read empty). Managed DVOL: exact query, same 7d rule; no receipt =
-        unknown rows, readable empty = 0. See market.errors and feature rows.
+        """Offline. No config: default inventory. Existing server YAML: its roots,
+        distinct endpoints to microseconds. Invalid annual/DVOL receipts or missing
+        files may abort. market_available: every slice covered, file present,
+        fetched >=7d past end. Gaps possible. market.rows sums readable years,
+        possibly partial (null if none, zero if empty); see market.errors.
+        Managed DVOL: exact query, same 7d rule, absent receipt: unknown rows.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

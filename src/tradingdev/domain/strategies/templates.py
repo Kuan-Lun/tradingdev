@@ -282,11 +282,11 @@ def strategy_contract_payload(
                 "test sizes differ by at most one. Rolling keeps the initial "
                 "training length; expanding keeps the first row. Empty train/test "
                 "windows are rejected.",
-                "Explicit folds convert offsets to UTC (naive = UTC), then select days "
-                "up to the next midnight. Outer bounds must cover each day through its "
-                "last microsecond. Saved explicit-fold evidence rejects observations "
-                "in the final 999 ns of an end day. See prepare_optimization for its "
-                "period.",
+                "Explicit folds use UTC days (convert offsets; naive UTC), selecting "
+                "loaded bars before the next midnight. The outer period must reach "
+                "each end day's final microsecond. Ending there omits its last 999 ns; "
+                "a later cutoff can admit them, but research publication rejects those "
+                "observations. See prepare_optimization for its period.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "
