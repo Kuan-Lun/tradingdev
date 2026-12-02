@@ -36,13 +36,13 @@ Both builders only read the default OHLCV cache. Every symbol needs a covering
 receipt acquired at least seven days after each requested UTC year slice ends.
 Each annual generation must pass the [market cache checks](run_artifacts.md#market-data-cache)
 before selection or panel alignment. An empty year can contribute if the symbol
-has bars elsewhere in its requested interval. A settled empty interval calls
-for checking the symbol, market and dates.
+has bars elsewhere in its requested interval. An empty selection for any symbol,
+or no usable rows after feature and label filtering, fails the whole build.
 For missing or early coverage or recognized damage, explicitly request `ensure_data`
 for each affected symbol, source, market, frequency and interval after settlement.
 It reuses qualifying data and offers no forced refresh. Invalid dates or content can
-return `invalid_dataset_request` or `invalid_panel_request`; storage access failures
-can surface as MCP errors and require restoring access. MCP input guidance is available
+return `invalid_dataset_request` or `invalid_panel_request`. A Parquet decode failure
+can also surface as an MCP error. For a permissions failure, restore access. MCP input guidance is available
 from `get_ml_contract.guidance.datasets`.
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /

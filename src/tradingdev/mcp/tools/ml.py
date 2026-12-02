@@ -182,8 +182,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Read get_ml_contract guidance.datasets for dates/cache and guidance.panels
-        for alignment. Check coverage/drop/fill counts. Evaluate on single-symbol data.
+        get_ml_contract guidance: datasets for dates/cache, panels for alignment,
+        evaluation for testing a panel model on separate single-symbol data.
+        Check coverage/drop/fill counts.
         """
         try:
             result = service.build_panel(

@@ -52,9 +52,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> Page[CachedDataset]:
         """List cached OHLCV identities: source, market, symbol, timeframe.
 
-        Exact filters; sorted in that order. Reads receipts, excluding unidentified
-        legacy files. Follow next_offset; restart at 0 after changes (no snapshot).
-        inspect_dataset(config_path) reads custom roots, query bounds and observations.
+        Exact filters, sorted in that order. A broken receipt anywhere in the
+        default root can fail inventory before filtering. Legacy files excluded.
+        Follow next_offset; restart after changes. For custom roots use inspect_dataset.
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -93,9 +93,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches without downloading. An existing run YAML selects
-        its roots and dates. Compare reusable coverage with market.rows (bar count
-        across readable annual files, possibly partial); check exists/errors.
+        """Inspect local caches offline. A run YAML selects roots/dates. One broken
+        inventory entry can fail the call. market_available checks receipt coverage;
+        market.rows counts readable annual bars, possibly partial. Check exists/errors.
         Gaps are possible. Preparation needs no cache; approved runs may fetch.
         """
         path = Path(config_path) if config_path else None
@@ -120,12 +120,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
         """Download OHLCV on explicit request. See list_data_sources.
-        Inclusive ISO day or timestamp with day, start <= end <= now.
-        Date = UTC midnight; naive/offsets to UTC. Up to 9 representable decimals.
-        Reuse needs coverage fetched >=7d after each UTC year slice ends.
-        Missing/early coverage or recognized damage triggers a fetch attempt;
-        access errors surface. Zero/gaps possible. rows counts the request;
-        processed_path is the first annual file. See inspect_dataset for YAML.
+        Inclusive ISO dates (UTC midnight) or timestamps; naive/offsets to UTC,
+        up to 9 representable decimals. Invalid dates/order/source get input errors;
+        future bounds or retrieval/access can raise MCP errors. Reuse needs coverage
+        fetched >=7d after each UTC year slice ends. Missing/early/damaged cache
+        triggers an annual fetch. rows counts requested bars (possibly zero/gaps);
+        processed_path is the first annual file.
         """
         try:
             MarketDataRequest.model_validate(

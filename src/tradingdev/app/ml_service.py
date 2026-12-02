@@ -173,10 +173,10 @@ _ML_GUIDANCE = {
         "drops. ID binds inputs/data/feature code."
     ),
     "panels": (
-        "intersection: shared label dates; union: all. error rejects gaps, drop "
-        "omits them. forward_fill carries prior rows for max_staleness calendar "
-        "steps (None: unlimited); omit gaps. Carried rows block purging; use "
-        "intersection or drop."
+        "Feature/label-valid row times: intersection shared, union all. "
+        "error rejects gaps, drop omits. forward_fill carries prior rows for "
+        "max_staleness calendar steps (None unlimited); omit unfilled dates. "
+        "Carried rows block purging; use intersection/drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

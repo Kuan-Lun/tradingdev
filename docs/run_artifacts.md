@@ -524,11 +524,12 @@ midnight bar belongs to the new year. Receipts describe these application bounds
 Upstream, [YahooFinanceCrawler.fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py)
 skips future starts and caps the end at its current UTC time. It floors both bounds
 to seconds, sends an exclusive end one second later, then clips locally. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
-paginates from `int(timestamp() * 1000)` and a page limit, then clips to the original bounds.
-A returned page can include the end bar, but no page starts at the converted end.
+paginates by start millisecond and page size without sending the end. It clips locally.
+A page can include the end bar; when both bounds convert to the same millisecond, ordinary fetch sends no page.
 An equal-bound direct query can still select a bar from a wider annual fetch. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
 reads monthly archives for completed months and daily archives through yesterday UTC
-for the current month. Historical bars use milliseconds, newer spot bars use microseconds.
+for the current month, even past the requested end. Missing archives can leave gaps after clipping.
+Historical bars use milliseconds, newer spot bars use microseconds.
 These provider limits also apply to [independent benchmark fetches](performance_artifacts.md#benchmarks)
 without an annual receipt. Annual queries, including successful empty ones, publish a
 receipt only after processing, validation and storage succeed. Coverage cannot guarantee
@@ -559,12 +560,14 @@ a broken entry for another market can abort either tool. In a returned report,
 presence for every requested year. It can be true for empty or unreadable data.
 The separate `market.rows` counts bars across readable annual files, including rows outside the
 request. It can be partial even when `exists` is true. Zero describes readable empty
-files; null means none could be read. Check `exists` and `errors` together.
+files; null means none could be read. Inspection counts decodable rows without validating their
+columns, uniqueness or receipt bounds. Reading the files for fingerprinting can itself fail on access.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. A failure leaves the previous pointer and any surviving generation files
-as they were and removes unpublished attempt files. Valid prior metadata, even when
+the receipt. Failure before replacement preserves the previous pointer and removes
+this attempt's unpublished files. A subsequent readback or later year's failure
+can fail a load after earlier receipts have advanced. Valid prior metadata, even when
 its Parquet is missing, cannot be replaced by older or narrower evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -577,10 +580,11 @@ queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
 either bound, including within one year, cannot reuse an unqueried interval.
-Successful empty queries are recorded independently of observed timestamps.
+Deribit accepts millisecond bounds. Returned rows are clipped to the exact request,
+which can have no matching observations. Bounded sampling can match only millisecond-aligned targets.
 The same seven-day acquisition rule, future-time rejection, file locks and
-immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
-the previous query and data; old year-only files are retained but not inferred
+immutable atomic publication used for OHLCV apply to each exact query. Failure before
+publication preserves its previous receipt; old year-only files are retained but not inferred
 to cover any automatic query.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
@@ -599,7 +603,8 @@ local files may use another source label; they are read without downloading.
 Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successfully read empty query has zero rows and its receipt. A file that exists
-but fails to decode can yield `query_reusable: true` with unknown rows. Explicit local files
+but fails to decode can yield `query_reusable: true` with unknown rows. A positive count
+describes readable rows; formal loading still validates the generation. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses a qualifying receipt for the original interval. Missing or
 unsettled coverage triggers a bounded fetch for the selected timestamps into the
@@ -616,7 +621,8 @@ windows within the requested dates, continuing past empty market-closure windows
 Within each window, [`load_market_sample`](../src/tradingdev/app/market_sample.py)
 checks only the UTC year slices reached before the distinct-bar budget is met.
 A reusable slice takes priority even if empty. Missing, narrow or unsettled
-coverage fetches that slice from the provider. An invalid receipt or missing
+coverage fetches that slice into the sample output without publishing an annual receipt.
+An invalid receipt or missing
 generation fails immediately; an unreadable Parquet fails when selected for reuse.
 If no window yields bars, sampling fails. A cached bar at the final nanosecond
 can be selected; provider samples are limited to eligible seconds (Yahoo), milliseconds
