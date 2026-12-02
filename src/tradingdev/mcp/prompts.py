@@ -139,14 +139,15 @@ Strategy development workflow
      and refresh without rerunning. Otherwise use a verified host copy.
 
 9. Preserve research.
-   - At requested save/share stages use save_research_note. Record needs, decisions,
-     findings, limits and next steps in the user's language. Attach report HTML by
-     artifact_id. Cite existing paired IDs in text. A note alone does not publish
-     paired files; share them separately.
-     Append later requirement changes as pending, without rewriting executed facts.
-     Notes are editable client summaries, not transcripts or execution evidence.
-   - Discover/read with get_research_notes before replacing a note; retain relevant
-     earlier entries and bind expected_version. On conflict read again and reconcile.
+   - Use save_research_note for requested note edits, new notes or a new archive
+     needing one. Reports end at delivery. Read/export existing notes without writing.
+     Record needs, decisions, findings, limits and next steps in the user's language.
+     Attach report HTML by artifact_id. Cite existing paired IDs in text. Share
+     paired files separately.
+     Append changed needs as pending. Keep executed facts. Editable client notes
+     are neither transcripts nor execution evidence.
+   - Before edits use get_research_notes. Keep relevant entries and bind
+     expected_version. On conflict reread and reconcile.
      export_research_note works at any stage, including before a run. Its ZIP contains
      HTML/JSON and referenced reports. Final delivery explains selected version and
      full extraction/opening index.html. For HTTP link download_url; it expires in
