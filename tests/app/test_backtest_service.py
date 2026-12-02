@@ -500,6 +500,37 @@ def test_manifest_rejects_source_change_before_loading_data(tmp_path: Path) -> N
     assert data.loads == []
 
 
+@pytest.mark.parametrize(
+    ("strategy_id", "filename"),
+    [
+        ("kd_crossover", "walkforward_config.yaml"),
+        ("quantile_volume", "config.yaml"),
+        ("xgboost_direction", "config.yaml"),
+        ("glft_market_making", "config.yaml"),
+        ("glft_ml", "config.yaml"),
+        ("safety_first_volume", "config.yaml"),
+    ],
+)
+def test_bundled_walk_forward_configuration_covers_its_last_test_day(
+    tmp_path: Path, strategy_id: str, filename: str
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    strategies = StrategyService(workspace)
+    config_path = Path(strategies.resolve_executable(strategy_id).config_path)
+    config = load_config(config_path.with_name(filename))
+    service = BacktestService(
+        data_service=DataService(workspace), strategy_gate=strategies
+    )
+    manifest = service.prepare_execution(config, kind="walk_forward")
+    expected_end = pd.Timestamp(
+        config["validation"]["test_end"], tz="UTC"
+    ) + pd.Timedelta(days=1, nanoseconds=-1)
+    assert (
+        pd.Timestamp(manifest.config_for_execution()["backtest"]["end_date"])
+        == expected_end
+    )
+
+
 def test_explicit_walk_forward_requires_the_entire_last_utc_day(tmp_path: Path) -> None:
     service, data, _loader, _strategy = _service(tmp_path)
     config = _raw_config(
