@@ -164,19 +164,19 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Inclusive ISO day (UTC midnight) or timestamp with a day; naive = UTC. "
-        "Up to 9 representable fractional digits. Cache only: for missing/early "
-        "coverage, ensure_data on the same source/market >=7 days after the UTC "
-        "year slice ends. Empty: check symbol/period. Invalid: inspect the error. "
-        "Per symbol before alignment: label=sign(close[t+h]/close[t]-1); warm-up "
-        "and unlabelled tails drop with counts. Request, data and feature code "
-        "fix the immutable ID."
+        "Inclusive ISO day (UTC midnight) or timestamp with day, up to 9 "
+        "representable decimals. Naive = UTC; convert offsets to UTC. Bars must "
+        "fit int64 UTC ns. Cache only. For missing/early coverage: ensure_data, "
+        "same source/market, >=7 days after each UTC year slice. Empty: check "
+        "market/dates. Invalid: see error. Per symbol before alignment: "
+        "label=sign(close[t+h]/close[t]-1); drop/report warm-up and unlabelled "
+        "tails. Request, data and feature code fix the immutable ID."
     ),
     "panels": (
-        "intersection keeps shared dates; union keeps all with missing_policy "
-        "drop, forward_fill or error. Forward fill carries prior values up to "
-        "max_staleness dates (None: unlimited). Check coverage/drop/fill counts. "
-        "For purged validation use intersection or drop; no forward-filled panels."
+        "intersection: shared dates. union starts with all dates: drop gaps, error, "
+        "or forward_fill prior bars up to max_staleness dates (None: unlimited). "
+        "Remaining gaps drop. Check coverage/drop/fill counts. Purged validation "
+        "rejects carried rows."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

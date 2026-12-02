@@ -113,7 +113,7 @@ for example these `build_dataset` arguments:
   "symbol": "BTC/USDT",
   "timeframe": "1h",
   "start_date": "2024-01-01T00:00:00Z",
-  "end_date": "2024-01-31T23:59:59.999999Z",
+  "end_date": "2024-01-31T23:59:59.999999999Z",
   "feature_set": "returns",
   "horizon": 1
 }

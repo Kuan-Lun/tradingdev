@@ -492,13 +492,15 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-Loading, cached-only ML reads, sampling and inspection share this identity.
+Normal loads, cached-only reads, sampling and availability checks use the configured
+cache roots. Standalone MCP dataset builders read the default roots.
 `ensure_data` downloads on explicit request using the default data roots
 (`TRADINGDEV_DATA_ROOT` can override them). Its `rows` counts the requested
 interval across all years; `processed_path` points to the first annual Parquet.
 `list_available_data` inventories annual receipts with existing processed files
 in the default root. `inspect_dataset(config_path)` inventories the configured
-root and checks the specific request without downloading.
+root and checks the specific request without downloading. A cache in a custom root
+therefore need not be visible to a standalone ML build.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 use immutable generation IDs. The processed `<year>.json` binds that generation to
@@ -507,21 +509,24 @@ Direct bounds require a complete ISO calendar day. Date-only means UTC midnight;
 naive times use UTC and offsets are converted. Equal bounds select one instant.
 [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable precision through nanoseconds and rejects numeric epochs. Receipts
-require offsets. Text bounds parsed by [research intake](../src/tradingdev/domain/research.py)
-and [backtest configuration](../src/tradingdev/domain/backtest/schemas.py) have
+require offsets. Text bounds parsed by [`research_datetime`](../src/tradingdev/domain/research.py)
+and [`BacktestConfig`](../src/tradingdev/domain/backtest/schemas.py) have
 microsecond precision and require the end to follow the start.
 
 A refresh requests January 1 through the earlier of the pre-fetch UTC clock
-and the year's last representable instant. Raw CSV saves the returned candles
+and the year's last nanosecond, or its last microsecond outside the nanosecond
+range ([`year_query_end`](../src/tradingdev/domain/data/cache.py)). Raw CSV saves the returned candles
 with UTC timestamps. Processed Parquet is clipped to those annual bounds;
 the joined frame is clipped again to the requested interval. A New Year's
 midnight bar belongs to the new year. Receipts describe these application bounds.
 Upstream, [YahooFinanceCrawler.fetch](../src/tradingdev/domain/data/crawlers/yahoo_finance.py)
 sends whole seconds, flooring the start and making the end exclusive one second
-past its floor. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
-pages from milliseconds and clips locally. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
-selects calendar archives, which can contain millisecond or microsecond bars.
-A successful query can contain gaps or no observations.
+past its floor, then clips locally. [BinanceAPICrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_api.py)
+pages while its millisecond cursor precedes the converted end, then clips locally. [BinanceVisionCrawler.fetch](../src/tradingdev/domain/data/crawlers/binance_vision.py)
+reads monthly archives for completed months and daily archives through yesterday UTC
+for the current month. Historical bars use milliseconds, newer spot bars use microseconds.
+These provider limits also apply to [independent benchmark fetches](performance_artifacts.md#benchmarks)
+without an annual receipt. A successful query can contain gaps or no observations.
 
 [`CacheReceipt.reusable`](../src/tradingdev/domain/data/cache.py) checks coverage
 for each requested UTC year slice. Its `fetched_at`, recorded after fetching and
@@ -529,11 +534,14 @@ processing, must be at least seven days past that slice's end. Waiting does not
 change an existing receipt. An old receipt ending at the year's last microsecond
 can cover shorter requests but require a refresh for the same cross-year request.
 Missing, insufficient or early coverage triggers a fetch on normal load;
-cached-only reads fail. Managed loads and sampling reject future endpoints.
+cached-only reads fail. Settled empty coverage can return zero rows on `ensure_data`.
+Cached-only ML rejects an empty selected interval (check the market and period) or
+duplicate timestamps. Managed loads and sampling reject future endpoints.
 
 A malformed receipt, wrong identity or missing referenced generation fails that
-year's read without refreshing it. An invalid inventory entry can abort inspection.
-In a returned report, `market_available` checks reusable coverage and Parquet file
+year's read without refreshing it and makes `data_available` false. Inventory
+validates all matching entries before listing filters or configured inspection;
+a broken entry for another market can abort either tool. In a returned report, `market_available` checks reusable coverage and Parquet file
 presence for every requested year. It can be true for empty or unreadable data.
 The separate `market.rows` sums readable annual files, including rows outside
 the request. It is zero for readable empty files and null if none can be read.
@@ -580,7 +588,8 @@ have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses a qualifying receipt for the original interval. Missing or
 unsettled coverage triggers a bounded fetch for the selected timestamps into the
 sample directory. An invalid receipt or missing referenced generation fails managed
-inspection or sampling. Sampling leaves source caches unchanged.
+inspection or sampling. The fallback writes only to the sample directory and
+publishes no receipt for the full research interval.
 
 ## Bounded Historical Sampling
 
@@ -592,7 +601,11 @@ Within each window, [`load_market_sample`](../src/tradingdev/app/market_sample.p
 checks only the UTC year slices reached before the distinct-bar budget is met.
 A reusable slice takes priority even if empty. Missing, narrow or unsettled
 coverage fetches that slice from the provider. An invalid receipt or missing
-generation fails immediately; an unreadable Parquet fails when selected for reuse. Offsets can move a slice across New Year.
+generation fails immediately; an unreadable Parquet fails when selected for reuse.
+If no window yields bars, sampling fails. A cached bar at the final nanosecond
+can be selected; provider samples are limited to eligible seconds (Yahoo), milliseconds
+(Binance API) or available Vision archives with microsecond cutoffs.
+Offsets can move a slice across New Year.
 Direct market requests can sample one instant; configured sampling uses the
 stricter [backtest dates](#market-data-cache).
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps

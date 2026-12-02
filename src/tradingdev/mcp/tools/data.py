@@ -125,7 +125,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Inclusive ISO bounds with calendar day, start <= end <= now. Date = UTC
         midnight; naive = UTC; up to 9 fractional digits where representable.
         Reuse needs coverage fetched >=7 days after each UTC year slice. Else
-        refresh; invalid receipts fail. Bars may be missing. See inspect_dataset.
+        refresh; invalid receipts fail. Settled empty queries can be reused.
+        See inspect_dataset(config_path).
         """
         try:
             MarketDataRequest.model_validate(
