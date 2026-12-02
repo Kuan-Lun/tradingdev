@@ -492,39 +492,46 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-Load, cached-only ML reads, sampling, availability and inspection share this
-identity and honor configured raw/processed roots. The inventory tool uses the
-default root; config inspection inventories the configured root.
+Loading, cached-only ML reads, sampling and inspection share this identity.
+`ensure_data` downloads on explicit request. `list_available_data` inventories the
+default processed root; `inspect_dataset(config_path)` inventories the configured
+root and reports its market coverage without downloading.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
-files use immutable generation IDs; `<year>.json` in the processed directory
-points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Empty successful queries have receipts too. Inspection
-exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it counts the loaded annual generations,
-including successful empty ones. This count can be partial when other requested
-years are missing or unreadable. Callers must also inspect `exists` and `errors`;
-a known row count does not establish that every requested year was read or that
-the requested interval has complete observations.
+files use immutable generation IDs. The processed `<year>.json` binds the generation
+to its identity, the application's inclusive query bounds and the time it was fetched.
+Direct queries require a complete calendar day in ISO form: a date means 00:00 UTC
+at the start of that date. Naive times use UTC; offsets are converted. Numeric epochs
+and unrepresentable precision are rejected. Receipt times require an offset.
+[`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py) preserves
+the supplied precision up to nanoseconds. Configured requests receive dates already
+parsed by the backtest configuration.
 
-Direct market requests accept complete ISO dates or timestamps. A date means UTC
-midnight, naive times use UTC and both endpoints are inclusive. Configuration-based
-requests use the dates already parsed by the backtest configuration. Receipt times
-require an offset. [`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)
-retains up to nanosecond precision when recording the query.
+Before fetching a year, the loader caps the query at the earlier of the current
+UTC time and that year's last representable instant. It filters the annual file
+to those bounds, then filters the joined years to the requested interval. Thus
+a New Year's midnight bar belongs to the new year. Receipts record application
+bounds even when the provider uses coarser units: Yahoo sends an exclusive end
+one whole second past the floored end, Binance API pages from milliseconds, and
+Binance Vision reads archives. Their [`fetch` implementations](../src/tradingdev/domain/data/crawlers/)
+define upstream requests. Successful queries can return zero bars or have gaps.
 
-The annual query ends at acquisition time or the last representable instant before the
-next UTC year, whichever comes first. A receipt that ends at the last microsecond still
-covers earlier requests. A request through the last nanosecond requires fuller coverage.
-Providers use their native time resolution. Reuse requires coverage of the requested
-year slice and acquisition at least seven days after that slice ended. Loading recent
-intervals refreshes them, and fetching future endpoints fails. Successful queries do
-not prove complete observations or prevent later provider corrections. Cached-only
-reads fail without downloading when coverage is insufficient, while bounded sampling
-can fetch an uncovered window. A malformed receipt fails validation in both paths
-and can prevent inventory or inspection. Availability reports false. Empty
-observations cannot serve as ML input.
+[`CacheReceipt.reusable`](../src/tradingdev/domain/data/cache.py) checks each
+requested UTC year slice for coverage and requires `fetched_at`, recorded after
+fetching and processing, to be at least seven days past that slice's end. Waiting
+does not change that timestamp. Even a date-only request across New Year can
+exceed an older receipt ending at the last microsecond of the previous year.
+It still covers shorter slices. Missing or unsettled coverage refreshes on normal
+load, fails cached-only reads, and makes availability false. Bounded sampling
+can fetch a window it reaches. Managed loads and sampling reject future endpoints;
+empty observations cannot serve as ML input.
+
+A malformed receipt, wrong identity or missing referenced generation fails that
+year's read without refetching it. Availability is false. An invalid annual entry
+anywhere in the inventoried root can abort inspection before it returns a market
+report. In a returned report, `rows` sums observations in readable annual files.
+It is zero if all readable files are empty, and null if none can be read. Check `exists` and `errors` for
+missing years and unreadable Parquet; row counts do not establish complete coverage.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
