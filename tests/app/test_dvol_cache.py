@@ -188,6 +188,10 @@ def test_recent_feature_refresh_failure_preserves_published_query(
         )
 
     if failure == "parquet":
+        crawler.fetch.side_effect = None
+        crawler.fetch.return_value = pd.DataFrame(
+            {"timestamp": [now[0].replace(day=1)], "dvol_close": [99.0]}
+        )
         monkeypatch.setattr(pd.DataFrame, "to_parquet", fail)
     else:
         crawler.fetch.side_effect = fail
@@ -199,6 +203,36 @@ def test_recent_feature_refresh_failure_preserves_published_query(
     assert not list(tmp_path.rglob(".pending-*"))
     with managed.cache.lock(managed.key).acquire(timeout=0):
         pass
+
+
+def test_dvol_refresh_reuses_equal_files_but_keeps_a_raw_only_revision(
+    tmp_path: Path,
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    managed = DVOLData(
+        DataConfig(raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "data")),
+        _request("2026-01-01", "2026-01-02"),
+        now_fn=lambda: now[0],
+    )
+    crawler = _crawler()
+    first = managed.load(lambda: crawler)
+    original = managed.receipt()
+    assert original is not None
+    now[0] = datetime(2026, 1, 3, tzinfo=UTC)
+    managed.load(lambda: crawler)
+    repeated = managed.receipt()
+    assert repeated is not None and repeated.generation == original.generation
+    assert repeated.fetched_at == now[0] and crawler.fetch.call_count == 2
+
+    # The provider can return an additional row outside the exact interval.
+    extra = pd.DataFrame({"timestamp": [now[0]], "dvol_close": [45.0]})
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = pd.concat([first, extra], ignore_index=True)
+    pd.testing.assert_frame_equal(managed.load(lambda: crawler), first)
+    revised = managed.receipt()
+    assert revised is not None and revised.generation != original.generation
+    assert len(pd.read_csv(managed.cache.raw_path(original))) == 2
+    assert len(pd.read_csv(managed.cache.raw_path(revised))) == 3
 
 
 def test_managed_dvol_rebuilds_a_missing_generation(tmp_path: Path) -> None:

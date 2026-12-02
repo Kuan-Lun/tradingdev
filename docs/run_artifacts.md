@@ -563,9 +563,11 @@ request. It can be partial even when `exists` is true. Zero describes readable e
 files; null means none could be read. Inspection counts decodable rows without validating their
 columns, uniqueness or receipt bounds. Reading the files for fingerprinting can itself fail on access.
 
-A per-identity/year file lock serializes refreshes. The storage adapter stages
-CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failure before replacement preserves the previous pointer and removes
+A per-identity/year file lock serializes refreshes. If the fresh raw CSV matches
+the saved bytes and the validated Parquet contains the same columns, rows and
+UTC instants, only the receipt is replaced, recording the new coverage and acquisition
+time against the same generation. Otherwise the adapter publishes new CSV and
+Parquet files before atomically replacing the receipt. Failure before replacement preserves the previous pointer and removes
 this attempt's unpublished files. A subsequent readback or later year's failure
 can fail a load after earlier receipts have advanced. Valid prior metadata, even when
 its Parquet is missing, cannot be replaced by older or narrower evidence. Published generations remain available to concurrent

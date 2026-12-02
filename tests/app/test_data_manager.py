@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 import pytest
+from pyarrow import parquet
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.data_manager import DataManager
@@ -148,7 +149,8 @@ def test_extended_and_still_forming_intervals_refresh_until_settled(
 
 
 @pytest.mark.parametrize(
-    "failure", ["fetch", "timeout", "process", "raw", "parquet", "publish"]
+    "failure",
+    ["fetch", "timeout", "process", "raw", "parquet", "publish", "receipt_only"],
 )
 def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
@@ -173,13 +175,17 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
             else OSError("injected failure")
         )
 
-    now[0] = datetime(2026, 1, 3, tzinfo=UTC)
+    now[0] = (
+        datetime(2026, 1, 2, 12, tzinfo=UTC)
+        if failure == "receipt_only"
+        else datetime(2026, 1, 3, tzinfo=UTC)
+    )
     if failure in {"fetch", "timeout"}:
         crawler.fetch.side_effect = fail
     elif failure == "process":
         monkeypatch.setattr(DataProcessor, "process", fail)
     elif failure == "raw":
-        crawler.save_raw.side_effect = fail
+        monkeypatch.setattr(pd.DataFrame, "to_csv", fail)
     elif failure == "parquet":
         monkeypatch.setattr(pd.DataFrame, "to_parquet", fail)
     else:
@@ -240,6 +246,8 @@ def test_acquisition_rebuilds_damaged_cache_only_after_a_successful_fetch(
         "duplicate_time",
         "invalid_time",
         "outside_receipt",
+        "index_hides_close",
+        "invalid_column_metadata",
     ],
 )
 def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
@@ -248,7 +256,18 @@ def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
 ) -> None:
     manager = _manager(tmp_path, _crawler(), [datetime(2026, 2, 1, tzinfo=UTC)])
     original, path = manager.load()
-    if damage == "thrift_page":
+    if damage in {"index_hides_close", "invalid_column_metadata"}:
+        table = parquet.read_table(path)
+        metadata = json.loads(table.schema.metadata[b"pandas"])
+        if damage == "index_hides_close":
+            metadata["index_columns"] = ["close"]
+        else:
+            metadata["columns"] = [None]
+        table = table.replace_schema_metadata(
+            {b"pandas": json.dumps(metadata).encode()}
+        )
+        parquet.write_table(table, path)
+    elif damage == "thrift_page":
         encoded = path.read_bytes()
         path.write_bytes(encoded[:4] + encoded[16:])
     elif damage == "gzip_page":
@@ -275,6 +294,8 @@ def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
         )
         is None
     )
+    rebuilt, replacement = manager.load()
+    assert replacement != path and rebuilt["close"].tolist() == [100.0, 100.0]
 
 
 def test_cache_access_error_preserves_the_generation_without_downloading(
@@ -409,16 +430,53 @@ def test_cache_settlement_is_exact_near_the_nanosecond_limit() -> None:
         assert receipt.reusable(end, end) is settled
 
 
-def test_year_boundary_refresh_keeps_previous_readable_version(tmp_path: Path) -> None:
+def test_refresh_extends_annual_coverage_without_rewriting_equal_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     now = [datetime(2025, 12, 31, tzinfo=UTC)]
     crawler = _crawler()
     manager = _manager(tmp_path, crawler, now, start="2025-01-01", end="2025-12-31")
     _, old = manager.load()
+    original = manager.cache.receipt("2025")
+    assert original is not None
+    raw = manager.cache.raw_path(original)
+    original_stats = [p.stat().st_mtime_ns for p in (raw, old)]
     now[0] = datetime(2026, 1, 8, tzinfo=UTC)
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", Mock(side_effect=AssertionError))
     _, latest = manager.load()
-    assert latest != old and latest.is_file() and old.is_file()
+    updated = manager.cache.receipt("2025")
+    assert updated is not None and updated.generation == original.generation
+    assert updated.query_end > original.query_end and updated.fetched_at == now[0]
+    assert latest == old
+    assert [p.stat().st_mtime_ns for p in (raw, old)] == original_stats
     manager.load()
     assert crawler.fetch.call_count == 2
+
+
+@pytest.mark.parametrize("opening", [[100.0, 100.0], [None, 100]])
+def test_recent_price_revision_uses_a_new_path_only_when_stored_values_change(
+    tmp_path: Path,
+    opening: list[float | None],
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    crawler = _crawler()
+    bars = crawler.fetch(
+        "BTC/USDT", "1d", datetime(2026, 1, 1, tzinfo=UTC), now[0]
+    ).assign(open=pd.Series(opening, dtype=object))
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = bars
+    manager = _manager(tmp_path, crawler, now)
+    _, original = manager.load()
+    now[0] = now[0].replace(hour=12)
+    _, repeated = manager.load()
+    assert repeated == original
+    crawler.fetch.return_value = bars.assign(open=101.0)
+    _, revised = manager.load()
+    assert revised != original
+    pd.testing.assert_series_equal(
+        pd.read_parquet(original)["open"], pd.Series(opening, dtype=float, name="open")
+    )
+    assert pd.read_parquet(revised)["open"].tolist() == [101.0, 101.0]
 
 
 def test_future_request_fails_before_provider_or_cache_write(tmp_path: Path) -> None:

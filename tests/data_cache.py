@@ -47,7 +47,6 @@ def seed_market_cache(
             query_end=pd.Timestamp(year=year + 1, month=1, day=1, tz="UTC")
             - pd.Timedelta(1, unit="ns"),
             fetched_at=datetime(year + 1, 1, 8, tzinfo=UTC),
-            save_raw=lambda data, path: data.to_csv(path, index=False),
         )
     return cache.processed_path(receipt)
 
