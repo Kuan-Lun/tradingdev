@@ -199,6 +199,98 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
         pass
 
 
+@pytest.mark.parametrize("damage", ["missing_file", "invalid_receipt", "wrong_year"])
+def test_acquisition_rebuilds_damaged_cache_only_after_a_successful_fetch(
+    tmp_path: Path,
+    damage: str,
+) -> None:
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [datetime(2026, 2, 1, tzinfo=UTC)])
+    original, path = manager.load()
+    pointer = manager.cache.processed_dir / "2026.json"
+    if damage == "invalid_receipt":
+        pointer.write_text("{")
+    elif damage == "wrong_year":
+        receipt = json.loads(pointer.read_bytes())
+        for field in ("query_start", "query_end"):
+            receipt[field] = receipt[field].replace("2026-", "2025-")
+        pointer.write_text(json.dumps(receipt))
+    else:
+        path.unlink()
+    before = pointer.read_bytes()
+    fetch = crawler.fetch.side_effect
+    crawler.fetch.side_effect = TimeoutError("provider unavailable")
+    with pytest.raises(TimeoutError, match="provider unavailable"):
+        manager.load()
+    assert pointer.read_bytes() == before
+    crawler.fetch.side_effect = fetch
+    rebuilt, new_path = manager.load()
+    assert new_path != path and new_path.is_file()
+    pd.testing.assert_frame_equal(rebuilt, original)
+    _, reused = manager.load()
+    assert reused == new_path and crawler.fetch.call_count == 3
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "thrift_page",
+        "gzip_page",
+        "missing_close",
+        "duplicate_time",
+        "invalid_time",
+        "outside_receipt",
+    ],
+)
+def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
+    tmp_path: Path,
+    damage: str,
+) -> None:
+    manager = _manager(tmp_path, _crawler(), [datetime(2026, 2, 1, tzinfo=UTC)])
+    original, path = manager.load()
+    if damage == "thrift_page":
+        encoded = path.read_bytes()
+        path.write_bytes(encoded[:4] + encoded[16:])
+    elif damage == "gzip_page":
+        original.to_parquet(path, index=False, compression="gzip")
+        encoded = path.read_bytes()
+        header = bytes.fromhex("1f 8b 08")
+        assert header in encoded
+        path.write_bytes(encoded.replace(header, b"bad", 1))
+    else:
+        if damage == "missing_close":
+            original = original.drop(columns="close")
+        elif damage == "duplicate_time":
+            original = pd.concat([original, original.iloc[:1]])
+        elif damage == "invalid_time":
+            original["timestamp"] = [[1]] * len(original)
+        else:
+            original["timestamp"] -= pd.Timedelta(days=365)
+        original.to_parquet(path, index=False)
+    assert (
+        manager.cache.load_for_acquisition(
+            "2026",
+            datetime(2026, 1, 1, tzinfo=UTC),
+            datetime(2026, 1, 2, tzinfo=UTC),
+        )
+        is None
+    )
+
+
+def test_cache_access_error_preserves_the_generation_without_downloading(
+    tmp_path: Path,
+) -> None:
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [datetime(2026, 2, 1, tzinfo=UTC)])
+    _, path = manager.load()
+    with (
+        patch("pandas.read_parquet", side_effect=PermissionError("read denied")),
+        pytest.raises(PermissionError, match="read denied"),
+    ):
+        manager.load()
+    assert path.is_file() and crawler.fetch.call_count == 1
+
+
 def test_empty_success_records_query_coverage_and_reuses_history(
     tmp_path: Path,
 ) -> None:

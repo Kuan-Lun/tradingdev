@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from filelock import FileLock
 
-from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
+from tradingdev.domain.data.cache import (
+    CacheReceipt,
+    DataIdentity,
+)
+from tradingdev.domain.data.loader import DataLoader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,16 +38,61 @@ class DataCache:
         self.processed_dir.mkdir(parents=True, exist_ok=True)
         return FileLock(self.processed_dir / f"{key}.lock", timeout=60)
 
-    def receipt(self, key: str) -> CacheReceipt | None:
-        path = self.processed_dir / f"{key}.json"
-        if not path.exists():
+    def _metadata(self, key: str) -> CacheReceipt | None:
+        try:
+            encoded = (self.processed_dir / f"{key}.json").read_bytes()
+        except FileNotFoundError:
             return None
-        receipt = CacheReceipt.model_validate_json(path.read_bytes())
+        receipt = CacheReceipt.model_validate_json(encoded)
         if receipt.identity != self.identity:
             raise ValueError("Cache identity does not match the requested data")
-        if not self.processed_path(receipt).is_file():
+        receipt.validate_key(key)
+        return receipt
+
+    def receipt(self, key: str) -> CacheReceipt | None:
+        receipt = self._metadata(key)
+        if receipt is None:
+            return None
+        path = self.processed_path(receipt)
+        try:
+            exists = S_ISREG(path.stat().st_mode)
+        except FileNotFoundError:
+            exists = False
+        if not exists:
             raise ValueError("Cache receipt references a missing data generation")
         return receipt
+
+    def load_for_acquisition(
+        self, key: str, start: datetime, end: datetime
+    ) -> tuple[pd.DataFrame, Path] | None:
+        """Under the writer lock, reuse readable bars or allow one fresh query."""
+        try:
+            receipt = self.receipt(key)
+            if receipt is None or not receipt.reusable(start, end):
+                return None
+            path = self.processed_path(receipt)
+            frame = DataLoader().load_parquet(path)
+            receipt.validate_bars(frame)
+            return frame, path
+        except FileNotFoundError, KeyError, OverflowError, TypeError, ValueError:
+            # Invalid metadata, missing generation or undecodable stored bars.
+            # Storage access and provider failures must remain visible.
+            return None
+        except OSError as error:
+            # Arrow reports some damaged pages and codec failures as plain OSError.
+            diagnostic = str(error).lower()
+            if error.errno is not None or not any(
+                marker in diagnostic
+                for marker in (
+                    "deserializ",
+                    "decompress",
+                    "corrupt",
+                    "page header",
+                    "codec failed",
+                )
+            ):
+                raise
+            return None
 
     def processed_path(self, receipt: CacheReceipt) -> Path:
         return self.processed_dir / f"{receipt.generation}.parquet"
@@ -73,7 +123,12 @@ class DataCache:
             query_end=query_end,
             fetched_at=fetched_at,
         )
-        previous = self.receipt(key)
+        receipt.validate_key(key)
+        # Keep valid prior coverage even when its Parquet file disappeared.
+        try:
+            previous = self._metadata(key)
+        except ValueError:
+            previous = None
         if previous is not None and (
             receipt.fetched_at < previous.fetched_at
             or not receipt.covers(previous.query_start, previous.query_end)

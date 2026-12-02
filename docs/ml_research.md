@@ -32,13 +32,15 @@ because its name appears in discovery.
 and also accepts `spot`; providers that ignore market type store it as `null`.
 The effective source/market is returned in the build summary, saved in dataset
 metadata and participates in its identity.
-Each requested year slice requires a covering successful query acquired at least
+Before panel alignment, every symbol in every requested UTC year slice requires
+a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
 For missing or early coverage, use `ensure_data` with the same source/market
 after the slice's seven-day boundary. For a settled empty query, check the
-market and period; retrying can reuse the same empty result. For an invalid cache,
-inspect the reported error. Builds only read identified cache files.
+market and period; retrying can reuse the same empty result. For a damaged cache, explicitly request fresh data for the affected market.
+Builds read identified files from the default data roots shared with `ensure_data`.
+Storage access failures can surface as MCP errors.
 MCP clients can retrieve these input rules from `get_ml_contract.guidance.datasets`.
 See [Market Data Cache](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
