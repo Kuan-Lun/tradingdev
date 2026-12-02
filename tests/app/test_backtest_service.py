@@ -250,7 +250,11 @@ def test_serialization_retains_metrics_outside_the_summary(tmp_path: Path) -> No
 
 
 def test_run_raw_config_walk_forward_uses_validation_section(tmp_path: Path) -> None:
-    service, _data_service, _strategy_loader, strategy = _service(tmp_path, rows=40)
+    service, data, _strategy_loader, strategy = _service(tmp_path, rows=40)
+    frame = data.dataset.frame
+    frame["timestamp"] = frame["timestamp"].astype("datetime64[ns, UTC]")
+    last_bar = pd.Timestamp("2024-01-02T15:00:00.000000999Z")
+    frame.loc[frame.index[-1], "timestamp"] = last_bar
     raw_config = _raw_config(
         validation={
             "mode": "automatic",
@@ -272,9 +276,7 @@ def test_run_raw_config_walk_forward_uses_validation_section(tmp_path: Path) -> 
         pd.Timestamp("2024-01-01 13:00", tz="UTC"),
         pd.Timestamp("2024-01-02 02:00", tz="UTC"),
     ]
-    assert run.pipeline.fold_results[-1].test_end == pd.Timestamp(
-        "2024-01-02 15:00", tz="UTC"
-    )
+    assert run.pipeline.fold_results[-1].test_end == last_bar
 
 
 def _gate_service(tmp_path: Path) -> StrategyService:
@@ -495,6 +497,24 @@ def test_manifest_rejects_source_change_before_loading_data(tmp_path: Path) -> N
     with pytest.raises(StrategyNotExecutableError, match="source hash"):
         service.run_manifest(manifest)
 
+    assert data.loads == []
+
+
+def test_explicit_walk_forward_requires_the_entire_last_utc_day(tmp_path: Path) -> None:
+    service, data, _loader, _strategy = _service(tmp_path)
+    config = _raw_config(
+        validation={
+            "mode": "explicit",
+            "train_start": "2024-01-01",
+            "train_end": "2024-01-01",
+            "test_start": "2024-01-02",
+            "test_end": "2024-01-02",
+        }
+    )
+    service.prepare_execution(config, kind="walk_forward")
+    config["backtest"]["end_date"] = "2024-01-02T23:59:59.999999998Z"
+    with pytest.raises(ValueError, match="each complete UTC calendar day"):
+        service.prepare_execution(config, kind="walk_forward")
     assert data.loads == []
 
 

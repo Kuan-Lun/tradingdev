@@ -385,10 +385,18 @@ def test_volume_summary_uses_actual_trade_notional_instead_of_unused_capital(
 
 @pytest.mark.parametrize("kind", ["backtest", "walk_forward", "optimization"])
 def test_every_execution_kind_has_complete_equivalent_human_views(kind: Any) -> None:
-    manifest = _manifest(kind)
+    optimization_end = "2024-12-31T23:59:59.999999Z"
+    requested_end = optimization_end if kind == "optimization" else "2024-12-31"
+    expected_end = (
+        optimization_end if kind == "optimization" else "2024-12-31T23:59:59.999999999Z"
+    )
+    manifest = _manifest(kind, backtest={"end_date": requested_end})
     document = _document(manifest)
     text = render_confirmation_text(document)
     html = unescape(render_confirmation_html(document))
+    summary = render_confirmation_summary(document, mode="signal")
+    for bound in ("2024-01-01T00:00:00Z", expected_end):
+        assert bound in summary and bound in html
     assert tuple(section.id for section in document.sections) == tuple(SECTION_TITLES)
     for section in document.sections:
         assert section.title in text and section.title in html

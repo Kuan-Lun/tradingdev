@@ -565,7 +565,7 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The split includes bars from its first UTC midnight up to the midnight after its last day (exclusive). Use the last calendar date as the outer research end to include the entire final day. Preparation rejects windows extending outside the research period, comparing the exact start and requiring the last test microsecond at the end. An exact research end such as `23:59:59.999999` can pass that check while excluding later nanosecond observations from the loaded data.
+Supply concrete dates or timestamps for these four fields. Calendar-unit and duration syntax applies to the outer research bounds. MCP and high-level backtest preparation require those bounds to cover the first training midnight through the last representable instant of the final test day. Use the final UTC date as the research end to include that day. The splitter selects the loaded bars in each window, excluding the following midnight. Direct `WalkForwardValidator.validate` checks the supplied frame.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
