@@ -98,21 +98,7 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. Use the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy).
-For every available bar in January, pass `"2024-01"` as both start and end.
-
-The selected end bounds the source bars, so trailing rows whose forward label
-needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Optimization uses four `YYYY-MM-DD` split dates. Direct Python preparation derives the outer
-period. MCP requires a matching [research interval](strategy_contract.md#research-inputs-and-simulation-policy).
+`DataService.load_cached`. For January's source bars, pass `"2024-01"` at both bounds. For a cutoff at midnight, pass an exact time such as `2024-01-31T00:00:00Z`. Equal exact bounds select a single instant. Warm-up and forward labels can leave no usable rows: even the label's later price must be within the selected interval. See `get_strategy_contract(section="research")` or the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) for accepted units and offsets.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled

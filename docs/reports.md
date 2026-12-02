@@ -172,8 +172,7 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history query tools and saved observations are
-unchanged. Existing reports retain their original versions and remain untouched.
+or compatibility shim. See [Historical Observation Queries](run_artifacts.md#historical-observation-queries) for querying saved executions and account history. Existing reports retain their original versions.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,

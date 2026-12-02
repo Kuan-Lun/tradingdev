@@ -241,12 +241,14 @@ def strategy_contract_payload(
                 "Preserve the requested calendar unit. For December 2024 pass "
                 "2024-12 for both bounds. Year, month, day, hour and minute "
                 "labels include the whole named unit. Ask which year if unclear. "
-                "A timestamp with seconds is an instant; append /PT1S for a whole "
-                "second. Naive means UTC; convert offsets with seconds to UTC. "
-                "Use a decimal point for up to nine representable fractional digits. "
+                "No offset means UTC. Only time-bearing labels accept offsets. "
+                "Seconds denote an instant (up to nine fractional digits). "
+                "For a whole second use 2024-12-31T23:59:59Z/PT1S. "
+                "Convert offsets containing seconds to UTC first. "
                 "Select start_date <= timestamp <= end_date, including both endpoints. "
                 "Show resolved bounds before approval; actual bars and gaps remain "
-                "unverified. See prepare_optimization or prepare_walk_forward.",
+                "unverified. For optimization match the exact bounds in "
+                "prepare_optimization. See prepare_walk_forward for split dates.",
                 "Use annualization='market' only when a supported market policy "
                 "applies. Otherwise propose and disclose a justified positive daily "
                 "factor, or obtain an explicit choice to proceed with annualization "
@@ -269,7 +271,8 @@ def strategy_contract_payload(
             "notes": [
                 "This is the complete saved execution schema. For save_strategy, "
                 "research supplies market/date/capital/cost/annualization fields; "
-                "you can omit them in YAML. Quote fractional timestamps. "
+                "you can omit them in YAML. Quote year labels and fractional "
+                "timestamps. "
                 "See prepare_walk_forward for explicit windows. The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
                 "Fixed configuration fields reject unknown names; "

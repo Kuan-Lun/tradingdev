@@ -492,7 +492,7 @@ symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
 and feature requirements; they identify requests, not immutable data contents.
-User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) resolve to exact query instants. The receipt records timestamps with seconds and a timezone.
+User-supplied [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) select bars within the resolved interval. The receipt records the annual query coverage with seconds and a timezone. Yahoo translates it to whole-second provider bounds with an exclusive upper endpoint; the loader trims bars to the request.
 Load, cached-only ML reads, sampling, availability and inspection share this
 identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
@@ -513,7 +513,8 @@ The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
-download does not make it reusable. Future request endpoints fail. Successful
+download does not make it reusable. An older year-end receipt through `23:59:59.999999Z` remains readable but falls short of a full year ending at `23:59:59.999999999Z`. Availability then reports no covering evidence, formal loading refreshes, and cached-only loading fails. Sampling fetches the affected window without replacing that receipt. See `year_query_end` and `CacheReceipt` in [the cache contract](../src/tradingdev/domain/data/cache.py).
+Formal loading and sampling reject future endpoints, including the end of an unfinished calendar unit. Give an elapsed cutoff to select its available portion. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Cached-only reads require reusable evidence and fail without downloading when it
 is absent; empty observations cannot serve as ML input.
@@ -533,7 +534,7 @@ Without an explicit feature `path`, `app/dvol_data.py` manages Deribit DVOL
 queries in the configured raw/processed roots. The cache identity separates
 DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
-either bound, including within one year, cannot reuse an unqueried interval.
+either bound, including a date-only end now expanded beyond midnight, selects a different key. A future resolved endpoint is rejected.
 Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
@@ -848,11 +849,10 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity filters refer to bar time. Time filters use the same
-[calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) as research requests. When the scope has a timestamp array, individual trades with an
+time; equity, executions and account history filter by bar time. All four accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Saved times keep their instant, with date-only records read at UTC midnight. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
-any time bound to either query returns `timestamps_unavailable`, rather than an
+a time bound on a recorded series returns `timestamps_unavailable`, rather than an
 empty filtered page. Without time bounds, both queries can return observations
 with unknown timestamps.
 

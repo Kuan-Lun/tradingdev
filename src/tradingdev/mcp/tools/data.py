@@ -120,14 +120,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Explicit OHLCV download for the requested interval.
+        """Ensure OHLCV only on an explicit download request.
 
-        Whole calendar units select matching bars. For accepted bounds see
-        get_strategy_contract(section="research"). Preparation uses code/settings and
-        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse needs a query acquired >=7 days after the interval ended. Queries may be
-        empty and do not prove complete candles.
+        Approved runs fetch independently. See list_data_sources for markets and
+        get_strategy_contract(section="research") for calendar bounds. Reuse each UTC
+        year slice when coverage was acquired >=7 days after that slice ended;
+        otherwise fetch. A successful query can return zero bars.
         """
         try:
             MarketDataRequest.model_validate(
