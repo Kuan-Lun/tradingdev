@@ -224,23 +224,23 @@ def register(
     ) -> ReportResponse | ErrorResponse:
         """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        Choose run_ids or comparison_job_id. ML can join either or stand alone.
-        Select 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>)
-        or evaluate_signal(record=True). Pass the bare name as ml_ranking_metric.
-        ML is cost-free signal research, not a backtest. Never infer model/run links.
-        Unsaved series stay unavailable. Frozen markets and options: get_ml_contract.
-        Select the terminal parent with a complete ledger, even for zero successes.
-        All approved candidates and failure reasons stay visible.
+        Choose run_ids or comparison_job_id. ML may join either or stand alone:
+        select 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>)
+        or evaluate_signal(record=True); use the bare ml_ranking_metric. ML is
+        cost-free signal research. Never infer model/run links. Unsaved series
+        stay unavailable; cited series must verify even if hidden. get_ml_contract
+        explains frozen markets and options. Select the terminal parent with a complete
+        ledger, even with zero successes; all approved candidates and failures remain.
 
-        Order detail sections with sections (get_report_sections); [] omits them.
-        Default: standard plus selected ML (ML alone: ['ml']). Fixed candidates
-        precede overview. Switching needs a result and detail. Sections never redact
-        embedded data. Invalid observations block generation; each successful child's
-        timestamps must match the shared snapshot exactly.
-        Find saved HTML via list_artifacts (research_report_html). Read candidate
-        metadata and the matching report:<report_id>:manifest text with get_artifact.
-        For delivery use get_artifact_download, a verified text copy (get_artifact),
-        or a verified path accessible to the reader.
+        Order sections by ID (get_report_sections); [] hides optional sections. Default:
+        standard plus selected ML (ML alone: ['ml']). Fixed candidates precede
+        overview. Switching needs a result and detail. Sections never redact data.
+        All observation scopes must verify; each successful child's times must match
+        the snapshot. For saved HTML, page list_artifacts (research_report_html)
+        without a run filter. With get_artifact inspect metadata and read the verified
+        report:<report_id>:manifest. Match selection, sections, analysis, commentary
+        and navigation. Confirm ambiguous versions. Verify HTML by manifest html_sha256.
+        Deliver via get_artifact_download, verified text paging or an accessible path.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references. For ML alone name entry IDs in
         prose with empty references. Explain candidates and unanalysed scopes.

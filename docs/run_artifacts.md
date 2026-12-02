@@ -824,7 +824,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. The response
+with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies committed evidence hashes; reading the scope also decodes and validates its observations. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -858,7 +858,7 @@ timeframe. Each scalar scope is a separate row; fixed constructor parameters fro
 the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
-Unreadable runs produce `issues` with `complete: false` alongside readable matches.
+Invalid observations exclude that run. A later scope error can leave earlier matches from the same run in the response. Check `issues` and `complete` before interpreting matches.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
@@ -883,8 +883,7 @@ saved JSON only: no replay, current strategy loading, pickle, or data download.
 `get_run_executions` reads `records` with optional filled/ignored/rejected status,
 buy/sell side and timestamp filters. Side refers to filled order direction;
 unfilled attempts have no fill side. `get_run_account_history` reads `states`
-with timestamp filters. Both use the same scope, offset/limit and inclusive UTC
-date rules, returning availability, accounting and valuation/time semantics.
+with timestamp filters. On a recorded stream, time filters require saved timestamps. Both use the same scope, paging and inclusive UTC date rules.
 `available` with zero rows means a recorded empty or filtered sequence; legacy
 `not_recorded` and volume `unsupported_volume_accounting` return explicit
 unavailable status with zero rows, never reconstructed history. Records remain
