@@ -356,10 +356,13 @@ For ordinary research, preserve the user's calendar unit at both bounds. For Dec
 `"2024-12"` as both start and end. The interval begins on December 1 and
 ends immediately before January 1. An unfinished unit can end in the future. For [managed market loading](run_artifacts.md#market-data-cache), agree on an elapsed exact cutoff to request part of it. A year, day, hour or minute works the
 same way. Ask for the year when the conversation leaves it ambiguous.
-An omitted offset means UTC for every unit or exact time. Only time-bearing labels accept an offset. For a UTC+08:00 December, use `2024-12-01T00:00:00+08:00` through `2024-12-31T23:59+08:00` (the whole final minute).
-Separate the date and time with uppercase `T` or a space. Use uppercase `Z` for UTC or a numeric offset. A timestamp through seconds with an explicit calendar year, month and day denotes an exact instant. Convert ISO week dates to calendar dates first. To name one
-whole second, set both bounds to `2024-12-31T23:59:59Z/PT1S`. To replay an older request, use the saved effective cutoff including seconds: earlier hour/minute inputs meant exact instants, and earlier MCP parsing truncated fractions beyond microseconds.
-Calendar ends resolve to the last nanosecond where representable and otherwise to the last microsecond. [`calendar_bound`](../src/tradingdev/domain/data/calendar_periods.py) expands a Python `date` as a calendar day and leaves a `datetime` at its exact instant. [`parse_market_time`](../src/tradingdev/domain/data/observation_dates.py) accepts representable fractions of up to nine digits with a decimal point. Exact timestamps can retain a minute-aligned offset in backtest configuration. Expanded labels and MCP bounds resolve to UTC. Convert numeric epochs and offsets containing seconds to UTC text before saving or submitting configuration. Optimization uses the matching interval below.
+A missing offset means UTC. Time-bearing inputs accept `Z` or a minute-aligned numeric offset.
+A timestamp through seconds names an exact instant; append `/PT1S` to select that
+whole second. To replay an earlier cutoff, include its seconds and saved fraction.
+[`calendar_bound`](../src/tradingdev/domain/data/calendar_periods.py) expands calendar
+labels and Python dates through the last representable instant of their unit. A datetime
+keeps its instant. Specify exact instants as ISO timestamps with up to nine fractional second
+digits. Convert numeric epochs to calendar timestamps before submission.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -566,9 +569,10 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. Fresh CLI YAML, Python and MCP requests through `BacktestService.capture_execution` must cover the first training midnight through the last representable instant of the final test day. The day after the split must have a representable UTC midnight. An already captured execution uses its [fixed settings](execution_plans.md). Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Direct `WalkForwardValidator.validate` splits the supplied frame. Explicit splitting compares ordered, timezone-aware timestamps against UTC boundaries. Unordered timestamps, empty windows or overlapping selected observations raise `WalkForwardSplitError`. Each mode then calls `run_fold`, which also accepts caller-supplied folds. Both frames need rows and a `timestamp` column. Direct indexing raises `KeyError` for a missing column or `IndexError` for an empty column; a non-datetime or missing endpoint raises `ValueError` before fitting. Its result retains the actual endpoint precision, including nanoseconds.
+train/test bars. Invalid windows raise `WalkForwardSplitError`. Fold results retain the
+actual endpoints of the frames, including nanoseconds.
 
-With a positive horizon, `validate` audits its selected windows before fitting or scoring any fold. Callers supplying folds directly to `run_fold` own the window and label-overlap checks.
+With a positive horizon, validation checks window and label overlap before fitting.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes
 check without changing their windows. Adjacent windows with forward labels will
 therefore fail. To remove overlapping training labels automatically:

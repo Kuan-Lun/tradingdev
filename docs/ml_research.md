@@ -98,7 +98,11 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. For January's source bars, pass `"2024-01"` at both bounds. For a cutoff at midnight, pass an exact time such as `2024-01-31T00:00:00Z`. Both builders include bars matching either endpoint and reject reversed bounds. Equal exact bounds can select at most one bar per symbol, insufficient for a forward label. Both builders clip source bars before computing features and forward labels. A row whose label needs a bar beyond the cutoff is dropped even if that bar is cached. Each symbol must retain at least one row with complete features and labels, including in a panel. Otherwise the build fails before alignment. See `get_strategy_contract(section="research")` or the [research calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) for accepted units and offsets.
+`DataService.load_cached`. For all January bars, pass `"2024-01"` at both bounds.
+Both builders clip each symbol's bars before computing features and forward labels.
+A label that needs a bar beyond the cutoff is dropped. Each symbol must retain a complete
+row before panel alignment. See [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy)
+or `get_strategy_contract(section="research")` for exact instants and offsets.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -106,7 +110,7 @@ frames. `intersection` keeps common timestamps. `union` uses `missing_policy`:
 `drop` removes dates that any symbol cannot supply, `error` rejects gaps, and
 `forward_fill` carries prior observations up to `max_staleness` shared calendar
 positions (`null` leaves that carry unbounded). Leading gaps cannot be filled
-from future observations. Read coverage and drops against the labelled frames: warm-up or a missing forward label can remove a cached bar. Dates absent from every frame never enter the calendar or its gap counts. An empty intersection or a union with no usable common date fails the build. Coverage uses the union or intersection of labelled dates before alignment drops. Calendar bounds and date count describe the retained panel. Forward-fill counts are calculated before discarding a date another symbol cannot supply; fold validation checks only saved rows.
+from future observations. A retained panel date can use an earlier observation. Coverage and drops refer to labelled frames, after warm-up and unavailable forward labels have been removed.
 `calendar.dropped_dates` and each `calendar.coverage[].missing` list contain at
 most the first 50 dates; `n_dropped_dates` and each `n_missing` remain exact.
 The saved manifest uses the same bounded calendar summary.
@@ -520,8 +524,8 @@ so candidates with different horizons can share the same row coordinates.
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
 feature code and saved data bytes all participate in identity. The manifest keeps
-the original date strings. Reading an existing ID preserves its saved rows and labels. A rebuilt day, hour or minute end now includes that whole unit and may change the labels and ID. Adding seconds can preserve the old cutoff and rows but change the ID because the literal bounds changed. Retrieve the saved ID for the original dataset. Schema 3 `raw_market` describes the processed bars read from cache before features and labels. The manifest echoes the requested bounds. Parquet contains the retained labelled rows. A retained panel date can use an earlier row. With workspace access, inspect its saved `raw_row`, `label_start` and `label_end` in Parquet for the original bar and label maturity. Neither guarantees gap-free candles. Equivalent offsets can therefore share the normalized
-market request ID while giving different ML dataset IDs. Rebuilding
+the original date strings: two equivalent UTC intervals can have different dataset IDs.
+Use the saved ID to retrieve the original rows and labels. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and
 does not change dataset identity.

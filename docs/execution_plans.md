@@ -67,8 +67,13 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-Read the confirmation summary and saved artifact descriptor with `get_execution_plan(plan_id)`. Quote `confirmation_summary` verbatim when requesting approval. The summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. After execution, use `get_run_metrics` for the selected scalar scope to see its observed bounds and bar count. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
-Approval launches the job immediately. A worker that requests a future cutoff fails during market loading. Wait until the requested period has elapsed and the source can supply it, then approve before the plan expires. To run sooner, prepare and approve an elapsed period for all candidates. Explicit walk-forward still needs every complete split day; optimization fixes its [market bounds from split dates](strategy_contract.md#research-inputs-and-simulation-policy). To retry a failed job, prepare a new plan and obtain fresh approval.
+Use `get_execution_plan(plan_id)` for the confirmation summary and artifact descriptor.
+Quote `confirmation_summary` verbatim. The explicit walk-forward confirmation shows
+each complete [UTC split](strategy_contract.md#strategy-walk-forward-settings).
+After execution, `get_run_metrics` reports the selected scalar scope's actual observations.
+Approval launches immediately. If the cutoff is still in the future, market loading
+fails. Approve while the plan is valid and the source can supply the requested period.
+To retry a failed job or replace an expired, unsubmitted plan, prepare and approve a new plan.
 
 Temporary requests, responses and tool caches live in an independent directory,
 outside regular run history. The child's `TMPDIR`, `TMP` and `TEMP` also point
@@ -84,7 +89,9 @@ Host-worker termination alone is insufficient cleanup evidence when it owned
 containers.
 
 The plan schema is version 3; the confirmation-document schema remains version 2.
-Reading a saved plan requires the supported schema, approved research and verified confirmation files. First submission revalidates the [fixed manifest](run_artifacts.md#execution-manifest), source, policy and expiry. It uses the exact saved cutoff if those checks pass, including when a fresh walk-forward plan would require a later cutoff. For an unsupported or expired unsubmitted plan, prepare and approve a replacement; the original files are retained. Repeating approval for a submitted plan verifies and returns its recorded job, even after expiry.
+First submission checks the [fixed manifest](run_artifacts.md#execution-manifest),
+research, source, policy, confirmation files and expiry. A compatible plan keeps its
+saved cutoff. An unsupported plan requires fresh preparation and approval.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured
@@ -201,7 +208,7 @@ it. Reading or transferring the artifact does not submit a job or extend plan ex
 plan and fresh confirmation after changes. Questions, ambiguous replies and the
 initial task request are not approval. Conversation waiting leaves the plan
 `ready`; there is no five-minute form deadline, but the one-hour plan lifetime
-still applies. First approval must arrive before expiry. Use `get_execution_plan` to find a submitted job ID. Repeating approval returns the same job.
+still applies. Plan lookup can recover a submitted job ID; repeating approval returns that job even after expiry.
 
 The server trusts the assistant to convey the user's decision; it cannot prove
 human consent from a tool argument. Source and effective-setting checks, internal

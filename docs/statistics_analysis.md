@@ -41,7 +41,6 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 若觀測時刻或所需的 UTC 日界超出奈秒範圍，描述摘要或日報酬推論會在各自的 `unavailable.reason` 回報
 `unsupported_timestamp_range`，並在同一區塊的 `unavailable.next_step` 說明如何改選範圍。損益兩平分析獨立檢查起訖與經過時間，若其計算越界亦回報此原因。先遇到其他限制的區塊會回報該限制。
 來源核驗成功時，即使部分結果不可用，查詢也可回傳 `success: true`，CLI 輸出 JSON 並以 0 結束。
-保存分析按 UTC 年月彙整已觀測的日收盤，只要所需日界可表示，該月第一天超出範圍也可計算月摘要。
 
 每個推論各自回報方法、有效觀察數、頻率、執行設定、來源與演算法版本。bootstrap
 另記錄抽樣設定。確切參數以回覆的 `config` 與 `result` 為準。區間、PSR 和 DSR 的公式、

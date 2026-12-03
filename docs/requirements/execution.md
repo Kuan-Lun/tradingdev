@@ -35,7 +35,7 @@
 - **需求**：Walk-forward 須固定訓練／測試切分設定，MCP 須在核准前呈現這些設定，依策略能力訓練或分段回測，並依宣告的標籤 horizon 與淨化模式檢查時間重疊。
 - **驗收**：首次或重新擷取執行設定時，研究期間須涵蓋每個明確分段的完整 UTC 日，否則準備失敗；已保存的確認單依[首次提交規則](../execution_plans.md)核對。互斥選項依契約檢查，不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。MCP 確認單列出明確指定的 UTC 分段。每種切分都須待載入行情才能確認分折可用，包含明確區間有無 K 棒及淨化後的資料是否足夠。自動分段的末折測試涵蓋最後一根已載入的 K 棒。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
 - **契約**：[Walk-forward 設定](../strategy_contract.md#strategy-walk-forward-settings)。
-- **驗證**：[準備時的完整日檢查](../../tests/app/test_backtest_service.py)、[分段日期包含](../../tests/domain/validation/test_explicit_dates.py)、[標籤洩漏檢查](../../tests/domain/validation/test_leakage_gate.py)、[保存分折](../../tests/app/test_saved_walk_forward.py) 分別檢查設定、時間邊界與讀回。[確認單](../../tests/domain/test_confirmation_presentation.py)核對設定；[保存分折邊界](../../tests/domain/test_research_walk_forward.py)核對末日最後一奈秒與次日零時是否屬於保存分段。[正式 worker](../../tests/integration/test_mcp_protocol.py)核對保存的末折終點；[整月自然語言情境](../../tests/e2e/test_llm_automatic_walk_forward.py)核對十二月的研究起訖與末折保存觀測。核准設定與保存指標的比對見[執行計畫情境](../../tests/e2e/test_llm_execution_plans.py)。
+- **驗證**：[確認單](../../tests/domain/test_confirmation_presentation.py)、[已保存的分段日期](../../tests/domain/test_research_walk_forward.py)、[準備時拒絕不完整分段](../../tests/app/test_backtest_service.py)、[標籤重疊檢查](../../tests/domain/validation/test_leakage_gate.py)、[正式 MCP 工作流程](../../tests/integration/test_mcp_protocol.py)與[整月自然需求](../../tests/e2e/test_llm_automatic_walk_forward.py)。
 
 ## FR-EXEC-006 參數最佳化
 
