@@ -103,6 +103,7 @@ def _publish(
     settings: dict[str, Any] | None = None,
     optimization: bool = False,
     trial_count: int = 3,
+    backtest_bounds: tuple[str, str] = ("2024-01-01", "2024-02-01"),
     trial_parameters: dict[str, dict[str, int]] | None = None,
     trial_settings: dict[str, dict[str, Any]] | None = None,
     summary: bool = False,
@@ -118,8 +119,8 @@ def _publish(
         "backtest": {
             "symbol": "BTC/USDT",
             "timeframe": "1d",
-            "start_date": "2024-01-01",
-            "end_date": "2024-02-01",
+            "start_date": backtest_bounds[0],
+            "end_date": backtest_bounds[1],
             "mode": mode,
             "init_cash": None if mode == "volume" else 1000.0,
             "periods_per_year": 365.0,
@@ -128,15 +129,16 @@ def _publish(
     }
     if summary:
         config["validation"] = {"mode": "automatic"}
+    train_end = pd.Timestamp(backtest_bounds[1])
     search = (
         OptimizationSpec.model_validate(
             {
                 "param_ranges": {"fast": list(range(10, 10 + trial_count))},
                 "optimization_metric": "sharpe_ratio",
-                "train_start": "2024-01-01",
-                "train_end": "2024-02-01",
-                "test_start": "2024-02-02",
-                "test_end": "2024-03-01",
+                "train_start": pd.Timestamp(backtest_bounds[0]).date(),
+                "train_end": train_end.date(),
+                "test_start": (train_end + pd.DateOffset(days=1)).date(),
+                "test_end": (train_end + pd.DateOffset(months=1)).date(),
             }
         )
         if optimization
@@ -399,6 +401,57 @@ def test_first_equity_is_not_the_capital_basis(
     assert problem.detail is not None and "2 observations" in problem.detail
     assert response.inference.interval.config.effective_observations == 2
     assert response.algorithm_version == ALGORITHM_VERSION
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "1650-01-01",
+        "2262-04-09",
+        "1677-09-21T06:00:00",
+    ],
+)
+def test_calendar_limits_only_disable_the_affected_statistics(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    start: str,
+) -> None:
+    workspace, store, service = storage
+    days = pd.date_range(start, periods=3, freq="D", tz="UTC", unit="us")
+    _publish(
+        workspace,
+        store,
+        backtest_bounds=(days[0].isoformat(), days[-1].isoformat()),
+        timestamps=[day.isoformat() for day in days],
+        equity=[1000.0, 1010.0, 1005.0],
+    )
+    result = StatisticsAnalysisResponse.model_validate(service.analyze("run"))
+    problem = result.summary.unavailable
+    assert problem is not None and problem.reason == "unsupported_timestamp_range"
+    assert "UTC" in problem.next_step and "run" in problem.source
+    assert result.breakeven.status == "available"
+    for item in (result.inference.interval, result.inference.psr, result.inference.dsr):
+        assert item.unavailable is not None
+        assert item.unavailable.reason == "unsupported_timestamp_range"
+
+
+def test_daily_trial_sharpes_do_not_require_a_representable_month_boundary(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    days = pd.date_range("1677-09-22", periods=9, freq="D", tz="UTC", unit="us")
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        backtest_bounds=(days[0].date().isoformat(), days[-1].date().isoformat()),
+        timestamps=[day.isoformat() for day in days],
+        equity=_equity(len(days)),
+    )
+    result = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    assert _summary(result).n_months == 1
+    assert result.inference.psr.status == result.inference.dsr.status == "available"
 
 
 def test_nonzero_risk_free_uses_independent_daily_return_basis(

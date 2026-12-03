@@ -137,6 +137,10 @@ _NEXT = {
     "timestamps_unavailable": (
         "Use a saved scope with recorded UTC timestamps for calendar analysis."
     ),
+    "unsupported_timestamp_range": (
+        "Choose a saved scope whose UTC dates, required calendar boundaries and "
+        "elapsed time fit this statistic’s supported range."
+    ),
     "observation_gap_unsupported": (
         "Use a complete fixed-cadence saved run, or define a gap-aware inference "
         "method before interpreting this series."
@@ -157,8 +161,8 @@ _NEXT = {
         "no Sharpe ratio."
     ),
     "no_valid_resample": (
-        "Inspect the saved returns and try an explicit block size; no bootstrap "
-        "draw produced a defined statistic."
+        "No bootstrap draw produced a defined statistic. Inspect the saved "
+        "returns or select a longer scope with varying returns."
     ),
     "not_selected_training_scope": (
         "Analyze the selected training scope; a test scope never inherits the "
@@ -398,7 +402,7 @@ class StatisticsService:
         except ValueError as exc:
             return _outcome(
                 "unavailable",
-                unavailable=_unavailable("invalid_equity", source, str(exc)),
+                unavailable=_unavailable(_calculation_reason(exc), source, str(exc)),
             )
         record: dict[str, Any] = {
             "start": result.start.isoformat(),
@@ -458,7 +462,7 @@ class StatisticsService:
         except ValueError as exc:
             return _outcome(
                 "unavailable",
-                unavailable=_unavailable("invalid_equity", source, str(exc)),
+                unavailable=_unavailable(_calculation_reason(exc), source, str(exc)),
             )
         try:
             record = BreakevenSummaryRecord.model_validate(
@@ -670,7 +674,7 @@ class StatisticsService:
             times = observation_time_index(observations.timestamps)
             trial_gap = _gap_reason(times, settings.frequency)
             if trial_gap is not None:
-                return _unavailable(trial_gap, source), None
+                return _unavailable(trial_gap, source, trial_id), None
             try:
                 summary = summarize_performance(
                     _equity_values(trial),
@@ -683,7 +687,9 @@ class StatisticsService:
                 )
             except ValueError as exc:
                 return _unavailable(
-                    "trial_basis_differs", source, f"{trial_id}: {exc}"
+                    _calculation_reason(exc, "trial_basis_differs"),
+                    source,
+                    f"{trial_id}: {exc}",
                 ), None
             if summary.sharpe_ratio is None or not math.isfinite(summary.sharpe_ratio):
                 return (
@@ -859,11 +865,17 @@ def _daily_returns(
         )
     except ValueError as exc:
         return pd.Series(dtype="float64"), _unavailable(
-            "invalid_equity", source, str(exc)
+            _calculation_reason(exc), source, str(exc)
         )
     if returns.empty:
         return returns, _unavailable("insufficient_observations", source)
     return returns, None
+
+
+def _calculation_reason(exc: ValueError, fallback: str = "invalid_equity") -> str:
+    if isinstance(exc, (pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta)):
+        return "unsupported_timestamp_range"
+    return fallback
 
 
 def _gap_reason(timestamps: pd.DatetimeIndex, frequency: str) -> str | None:
@@ -874,11 +886,10 @@ def _gap_reason(timestamps: pd.DatetimeIndex, frequency: str) -> str | None:
     duration = bar_duration_ns(frequency)
     if duration is None:
         return "bar_cadence_unknown"
-    if len(timestamps) < 2:
-        return None
-    # pandas 3 preserves the input resolution; compare on a fixed ns basis.
     try:
         parsed = timestamps.as_unit("ns")
+    except pd.errors.OutOfBoundsDatetime:
+        return "unsupported_timestamp_range"
     except ValueError, OverflowError:
         return "timestamps_unavailable"
     deltas = parsed[1:].astype("int64") - parsed[:-1].astype("int64")
