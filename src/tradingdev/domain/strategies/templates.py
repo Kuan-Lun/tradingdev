@@ -226,10 +226,10 @@ def strategy_contract_payload(
                 "instrument, date interval and candle timeframe. A vague trading "
                 "idea is sufficient; missing choices require clarification, not "
                 "values copied from examples or a bundled configuration.",
-                "Ordinary inputs use research_schema. For optimization see tools/list. "
-                "Splits determine market bounds. "
-                "Omit outer dates or match both bounds. A year, month, day, hour or "
-                "minute spans its local unit. Seconds are exact or whole with /PT1S.",
+                "Ordinary inputs use research_schema. For optimization use the "
+                "prepare_optimization schema in tools/list. Splits fix the UTC bounds. "
+                "Omit either outer research date or match its split boundary. "
+                "Outer times allow offsets. Use /PT1S for a whole second.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "

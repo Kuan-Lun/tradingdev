@@ -164,10 +164,9 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Inclusive UTC. Date alone ends at midnight. One instant cannot "
-        "yield labels. Syntax: get_strategy_contract(section=research). For missing "
-        "or early UTC year slices request ensure_data >=7d after slice end, same "
-        "source/market/symbol/timeframe/bounds. If empty check dates/market. "
+        "Cache only. Use ordinary ISO dates (midnight) or timestamps, inclusive "
+        "UTC. One instant yields no labels. For missing, narrow or early coverage "
+        "request ensure_data for matching market/timeframe/bounds >=7d after the end. "
         "Per symbol before alignment: features, sign(close[t+horizon]/close[t]-1), "
         "warm-up/tail drops. ID binds literal bounds, bars and features."
     ),
@@ -175,7 +174,7 @@ _ML_GUIDANCE = {
         "intersection: shared dates. union: any symbol's dates, then missing_policy "
         "(drop/forward_fill/error). Fill uses prior observations for max_staleness "
         "shared dates (None unlimited). Inspect coverage, drops, fills. Purged "
-        "validation rejects filled rows; rebuild with intersection or drop."
+        "validation fails on any filled row. Rebuild with intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

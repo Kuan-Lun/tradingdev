@@ -116,7 +116,7 @@ for example these `build_dataset` arguments:
 }
 ```
 
-The selected end bounds the source bars, so trailing rows whose forward label
+A single instant cannot yield a forward label. Trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
 extend them to obtain missing labels. Strategies use separate [walk-forward
 windows](strategy_contract.md#strategy-walk-forward-settings) and [optimization

@@ -215,12 +215,11 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
 
         UTC splits accept years, months or dates. Starts expand to the first day,
         ends to the last. Require train_start < train_end < test_start < test_end.
-        Omit research dates or match both bounds. A date covers its whole UTC day.
-        Midnight on the final day is too early and fails. Excludes next midnight.
-        evidence_id must cover base and every merged search-axis option;
-        see get_strategy_contract(section="evidence").
-        On ready, present this plan. Quote confirmation_summary verbatim,
-        deliver its readable HTML and wait for the user's decision."""
+        Omit either research bound or match its UTC split boundary. A bare date
+        spans its day. An exact midnight on the final day is too early.
+        Read get_strategy_contract(section="evidence") for base and search bindings.
+        On ready, deliver its HTML and quote confirmation_summary verbatim. Wait
+        for explicit approval before submitting this plan."""
         args = {
             "strategy_id": strategy_id,
             "research": research,

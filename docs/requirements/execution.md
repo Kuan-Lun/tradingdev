@@ -12,7 +12,7 @@
 ## FR-EXEC-002 提交完整性與重複請求
 
 - **需求**：同意只能提交原計畫的固定內容。後端須核對期限、來源與執行政策，以唯一提交身分防止重複啟動。
-- **驗收**：過期或內容變動時要求重新準備；重複成功提交回傳原工作。啟動成功但狀態寫入失敗時保留可查詢身分，核對相同 manifest 與完整 worker 身分後恢復，不另啟工作。此機制不證明人已閱讀或同意。
+- **驗收**：首次啟動前若已過期、規格已停用或內容變動，須重新準備。已成功提交的計畫若重送同意，回傳原工作。啟動成功但狀態寫入失敗時保留可查詢身分，核對相同 manifest 與完整 worker 身分後恢復，不另啟工作。此機制不證明人已閱讀或同意。
 - **契約**：[執行計畫提交與恢復](../execution_plans.md#execution-plans-and-confirmation-documents)、[提交快照與歷史完整性](../run_artifacts.md#research-evidence-records)。
 - **驗證**：[計畫 service](../../tests/app/test_execution_plan_service.py)、[提交 service](../../tests/app/test_execution_submission.py) 驗證並發、變更、逾期及啟動後寫入失敗。
 
@@ -40,7 +40,7 @@
 ## FR-EXEC-006 參數最佳化
 
 - **需求**：最佳化先固定候選、目標方向、互不重疊的訓練／測試期間及單次執行時限。MCP 經同意後才搜尋，按固定索引保存可核驗的個別試驗及測試期狀態。
-- **驗收**：行情範圍由訓練首日至測試末日決定，重複指定的起訖須完全相符。各段納入末日已有的 UTC K 棒，排除該段末日的次日零時。核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。歷史資料保留原時限與截止設定，有核准研究證據時按 UTC 分段驗證觀察。重跑舊規格須重新準備，透過 MCP 啟動時須重新核准。
+- **驗收**：行情範圍由訓練首日至測試末日決定，本次執行另填的起訖須與對應界線相符。各段納入末日已有的 UTC K 棒，排除該段末日的次日零時。核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。歷史資料保留原時限與截止設定，有核准研究證據時按 UTC 分段驗證觀察。重跑舊規格須重新準備，透過 MCP 啟動時須重新核准。
 - **契約**：[研究期間](../strategy_contract.md#research-inputs-and-simulation-policy)、[最佳化執行規格](../run_artifacts.md#execution-manifest)、[最佳化試驗產物](../run_artifacts.md#optimization-trial-results)。
 - **驗證**：[最佳化 service](../../tests/app/test_optimization_service.py)、[試驗及故障保存](../../tests/mcp/test_optimization_manifest.py)、[真實 MCP 最佳化](../../tests/integration/test_mcp_optimization.py)、[省略外層日期](../../tests/mcp/test_execution_input_validation.py)、[歷史截止核驗](../../tests/domain/test_approved_research.py)及[舊時限規格](../../tests/domain/test_execution_manifest.py)。
 

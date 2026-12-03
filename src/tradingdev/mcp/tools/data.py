@@ -93,9 +93,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches offline or use a server YAML's roots and period.
-        market_available means settled coverage. market.rows counts readable annual
-        rows (partial/null/zero). Check market.errors. Coverage can have gaps.
+        """Inspect local cache inventory. A server YAML adds a period/roots check.
+        On a config result, market_available means settled coverage, not gap-free
+        bars. market.rows counts bars in readable years (partial, zero or null).
+        Check market.exists/errors.
+        Bad receipts or missing referenced files can prevent an inventory.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -118,7 +120,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Explicit OHLCV download. See list_data_sources. Runs fetch separately.
+        """Download only on explicit request. Approved runs fetch independently.
+        Select a provider with list_data_sources.
         Inclusive ISO dates (UTC midnight) or timestamps. Naive means UTC. Offsets
         convert to UTC. For representable fractions/offset syntax see
         get_strategy_contract(section="research"). Each UTC year slice needs

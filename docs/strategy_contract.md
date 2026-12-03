@@ -419,11 +419,14 @@ not accepted by MCP preparation tools. Supply the optimization splits once as `Y
 `YYYY-MM` or `YYYY-MM-DD`. Starts expand to the first day, ends to the last. After
 expansion `train_start < train_end < test_start < test_end`. Each split includes its
 final UTC day and excludes the following midnight.
-Omit outer market bounds in MCP or Python. If repeated, they must exactly match the
-first training midnight and the final test day's last instant. Year, month, day, hour
-and minute labels cover the named unit in their offset. Seconds denote an exact time
-unless suffixed with `/PT1S` for the whole second. See `get_strategy_contract(section="research")`
-or [calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
+Python `prepare_optimization` derives the market period from the splits, overriding
+the base YAML dates. MCP `research` and Python `prepare_execution` with an
+`OptimizationSpec` can omit either outer bound. Each supplied bound must match the
+first training midnight or final test day's last representable instant in UTC.
+Year, month and day labels expand in UTC. Hour and minute labels can carry offsets.
+A timestamp through seconds is exact. Append `/PT1S` to a whole-second timestamp
+for that entire second. See `get_strategy_contract(section="research")` or
+[calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
 CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
