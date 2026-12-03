@@ -346,7 +346,7 @@ update verifies the complete registered artifacts before recording success.
 Cancellation and worker-death reconciliation happen only after worker cleanup is
 verified. Parent `done` means all candidates were attempted, not that every one
 succeeded: the compact `comparison` status includes `outcome`, counts, dataset
-identity (`source_dataset_id` for the source request, `dataset_id` for the shared snapshot SHA-256) and every candidate's ID, label, run ID, child hash, status and reason.
+identity and every candidate's ID, label, run ID, child hash, status and reason.
 `outcome=no_success` is explicit when none succeeded. Status reads receipt metadata
 without loading the Parquet frame; execution and report creation verify actual
 snapshot bytes. Constructor maps and proposal rationales stay in the confirmation
@@ -549,9 +549,7 @@ interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses only a receipt for the original requested interval that satisfies
-the reuse policy. A malformed receipt or missing referenced generation fails the read. Absent or unsettled evidence triggers a bounded fetch into the
-sample directory, leaving source caches unchanged and publishing no evidence
-that the full research interval was queried.
+the reuse policy. A malformed receipt or missing referenced generation fails the read. If unavailable or unsettled, fetch a bounded sample between the first and last selected market bars, targeting their timestamps. An empty sample supplies no evidence of full coverage and leaves the source cache unchanged.
 
 ## Bounded Historical Sampling
 
@@ -561,7 +559,7 @@ selected market-data pipeline and effective settings and searches bounded calend
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date. A configured sample returns the bars found up to its budget and fails if it finds none. Individual provider windows can be empty.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
-the preceding or following UTC year. Direct market requests and bounded crawler samples accept equal exact bounds; configured `DataService.load_sample` requires a strictly later end. The same month at both bounds selects a whole month. Provider fetches have their own timestamp range and wire precision. The Binance API, Yahoo and Deribit samplers require nanosecond-representable bounds for an uncached provider window. For native Arrow timestamps, both bounds must fit the column’s date range but can fall between ticks. The scan uses the column’s type, then filters each batch against the original inclusive bounds. Other columns are converted and filtered in batches. Binance Vision checks daily archives through yesterday UTC. Its monthly fallback clips rows to the request and month-end, including later rows present in the archive. Yahoo samples ceil the start and floor the end to whole seconds, and clamp a future end to now. Binance API and Deribit sample on millisecond ticks. An equal fractional point between provider ticks can return no rows without a network request.
+the preceding or following UTC year. Direct market requests and bounded crawler samples accept equal exact bounds; configured `DataService.load_sample` requires a strictly later end. The same month at both bounds selects a whole month. Provider fetches have their own timestamp range and wire precision. The Binance API, Yahoo and Deribit samplers require nanosecond-representable bounds for an uncached provider window. For native Arrow timestamps, both bounds must fit the column’s date range but can fall between ticks. The scan uses the column’s type, then filters each batch against the original inclusive bounds. Other columns are converted and filtered in batches. Binance Vision reads millisecond timestamps or microseconds in newer spot archives; it checks daily archives through yesterday UTC. Its monthly fallback clips rows to the request and month-end, including later rows present in the archive. Yahoo samples ceil the start and floor the end to whole seconds, and clamp a future end to now. Binance API and Deribit sample on millisecond ticks. An equal fractional point between provider ticks can return no rows without a network request.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
@@ -837,7 +835,7 @@ Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
 Unreadable runs produce `issues` with `complete: false` alongside readable matches.
 
-Historical detail and single-scope statistics require a registered run and verified performance and observations. A missing run row returns `run_not_found`. Once registered, an active publication marker takes precedence (`performance_artifact_busy`); retry after publication, or ask the operator to check an interrupted publication. Without a marker, a missing registration returns `performance_artifact_unavailable`; a damaged or missing registered performance/observation file returns `performance_artifact_invalid`. Invalid manifest or declared research evidence needs separate verification. See [publication and recovery](performance_artifacts.md#performance-scopes-and-provenance) for the stored evidence. Reads do not wait for a terminal job status. Before saving a comparison child's statistics Markdown, check the [statistics saving instructions](statistics_analysis.md#衍生-artifact).
+For saved single-scope statistics, see the [analysis and publication contract](statistics_analysis.md).
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). `total` counts the saved rows, `matched` counts rows after filtering and `next_offset` continues that filtered sequence.

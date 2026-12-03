@@ -524,7 +524,7 @@ Only MCP `prepare_walk_forward` accepts optional
 `validation_config: WalkForwardConfig`. When supplied, it replaces the complete
 validation mapping for that execution, using schema defaults for omitted settings;
 it does not merge with the selected configuration. Omission or `null` preserves
-the selected validation settings. MCP research preparation selects the entire matching bundled walk-forward YAML when the main bundled YAML lacks validation, before applying any replacement validation mapping. The direct CLI reads its specified YAML. `prepare_backtest` and `prepare_optimization` reject this argument.
+the selected validation settings. MCP research preparation selects the entire matching bundled walk-forward YAML when the main bundled YAML lacks validation, before applying any replacement validation mapping. Python `JobService.prepare_walk_forward` and `start_walk_forward` also select the bundled preset; they accept no `validation_config`. The direct CLI and `BacktestService.run_config` read their specified YAML. `prepare_backtest` and `prepare_optimization` reject this argument.
 The effective mapping is captured in the manifest without modifying the source
 revision, its validation evidence or current pointer.
 

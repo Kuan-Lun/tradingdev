@@ -235,12 +235,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Compute summary, breakeven and Sharpe inference from saved observations.
-
-        Uses frozen settings. Unavailable blocks give a reason (e.g.
-        unsupported_timestamp_range) and next_step. Save immutable Markdown with
-        save_artifact=true. A verified comparison child is readable anytime; before
-        saving its Markdown, check its run_id is succeeded in parent get_job_status.
+        """Analyze saved observations with frozen settings. Omitted scope uses default.
+        Summary, breakeven and Sharpe can differ in availability. save_artifact=true
+        saves immutable Markdown. Read verified comparison children anytime; before
+        saving theirs, check that run_id succeeded in parent get_job_status.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

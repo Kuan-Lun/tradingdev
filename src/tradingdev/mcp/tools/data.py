@@ -50,11 +50,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """Page OHLCV by source, market type, symbol, timeframe.
-
-        Years need receipts/files; reuse needs settled coverage. Unidentified
-        legacy files excluded. Bad receipts/files can fail before filtering.
-        Follow next_offset; restart at 0 after changes. Custom roots: inspect_dataset.
+        """Default OHLCV sorted by source/market type/symbol/timeframe.
+        Exact filters before paging. Receipt/file years need settled coverage for
+        reuse. No unidentified legacy files. Bad receipts/files can fail before
+        filters. Follow next_offset; restart at 0 on changes. Custom roots:
+        inspect_dataset(config_path).
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -93,9 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches offline. Bad receipts/missing files can fail root inventory.
-        market_available checks reuse, even for empty intervals. market.rows sums
-        readable annual bars; check market.exists/errors. To download: ensure_data.
+        """Inventory default root or existing server YAML (config_path) offline.
+        Bad receipts/missing files (incl. DVOL) can fail. market_available checks
+        reuse, even for zero bars. market.rows sums readable annual bars; check
+        market.exists/errors. Download: ensure_data.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

@@ -164,13 +164,13 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        'Cache only. Dates: get_strategy_contract(section="research"). Echo bounds; '
-        "one instant fails. Report errors; ensure_data on request. raw_market: "
-        "pre-label UTC ISO span/count/hash. Selected bars/label times fit int64 ns. "
-        "Clip per symbol before features/labels sign(close[t+h]/close[t]-1), "
-        "then align. dropped_rows: incomplete; rows: retained. Empty symbols "
-        "fail. dataset_id binds literal bounds/data/feature code. Panels: "
-        "fit/predict; evaluate_signal: single symbol."
+        'Cache only. Dates: get_strategy_contract(section="research"). One instant '
+        "fails. Report errors; ensure_data on request. Bounds echo input. "
+        "raw_market: pre-label cached UTC ISO span/count/hash. Bars/labels fit "
+        "int64 ns. Clip per symbol, build features/labels sign(close[t+h]/close[t]-1), "
+        "align. dropped_rows: incomplete; rows: retained incl. fills. Empty "
+        "symbols fail. dataset_id binds literal bounds/data/feature code. Panels: "
+        "fit/predict; evaluate_signal: one symbol."
     ),
     "panels": (
         "Intersection: shared labelled dates. Union: drop, error or forward_fill "

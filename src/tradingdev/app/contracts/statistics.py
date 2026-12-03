@@ -222,7 +222,10 @@ class StatisticsArtifact(ContractModel):
 
 
 class StatisticsAnalysisResponse(ContractModel):
-    """Bounded analysis of one saved run/scope; no raw observations are returned."""
+    """Successful analysis can contain unavailable outcomes. Read each block's
+    unavailable.reason (e.g. unsupported_timestamp_range) and next_step. Breakeven
+    checks its own time range; DSR detail can identify a different training trial.
+    """
 
     success: Literal[True]
     schema_version: Literal[2]

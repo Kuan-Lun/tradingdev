@@ -67,12 +67,8 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-Read a saved summary and artifact descriptor with `get_execution_plan(plan_id)`. Quote `confirmation_summary` verbatim when requesting approval. The summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. After execution, `get_run_metrics` for a scalar scope shows its observed bounds and bar count. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
-Offline preparation can display a future end that managed loading will reject. For an ordinary backtest, fixed comparison or walk-forward, wait for the cutoff or prepare and confirm a replacement with an elapsed cutoff. A comparison uses one interval for all candidates. Keep explicit splits if the shortened interval still covers each full split day. If one extends beyond the available period, move it into elapsed days or wait until it finishes. For optimization, wait or change the split dates and confirm the [split-derived market interval](strategy_contract.md#research-inputs-and-simulation-policy).
-The confirmation explicitly states that data availability,
-actual folds, model training, execution costs and performance remain unverified
-until the user approves formal execution. Data or execution failures may therefore
-occur after a successful preparation.
+Read a saved summary and artifact descriptor with `get_execution_plan(plan_id)`. Quote `confirmation_summary` verbatim when requesting approval. The summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. After execution, use `get_run_metrics` for the selected scalar scope to see its observed bounds and bar count. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
+Preparation can display a future cutoff. Submit after it has elapsed and before plan expiry. To run sooner, prepare and approve an elapsed period for all candidates. Explicit walk-forward still needs every complete split day; optimization fixes its [market bounds from split dates](strategy_contract.md#research-inputs-and-simulation-policy). A failed job needs a new submission.
 
 Temporary requests, responses and tool caches live in an independent directory,
 outside regular run history. The child's `TMPDIR`, `TMP` and `TEMP` also point
@@ -88,7 +84,7 @@ Host-worker termination alone is insufficient cleanup evidence when it owned
 containers.
 
 The plan schema is version 3; the confirmation-document schema remains version 2.
-Reading a saved plan requires the supported schema, approved research and verified confirmation files. First submission revalidates the [fixed manifest](run_artifacts.md#execution-manifest), source, policy and expiry. It uses the exact saved cutoff if those checks pass, including when a fresh walk-forward plan would require a later cutoff. Otherwise prepare and confirm a new plan. Confirming an already submitted plan verifies the recorded job manifest and returns that job, even after expiry.
+Reading a saved plan requires the supported schema, approved research and verified confirmation files. First submission revalidates the [fixed manifest](run_artifacts.md#execution-manifest), source, policy and expiry. It uses the exact saved cutoff if those checks pass, including when a fresh walk-forward plan would require a later cutoff. For an unsupported or expired unsubmitted plan, prepare and approve a replacement; the original files are retained. Repeating approval for a submitted plan verifies and returns its recorded job, even after expiry.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured
@@ -205,7 +201,7 @@ it. Reading or transferring the artifact does not submit a job or extend plan ex
 plan and fresh confirmation after changes. Questions, ambiguous replies and the
 initial task request are not approval. Conversation waiting leaves the plan
 `ready`; there is no five-minute form deadline, but the one-hour plan lifetime
-still applies. Expiry before first submission requires a new plan. A retry after submission returns the recorded job.
+still applies. First approval must arrive before expiry. Only repeated approval retrieves an already submitted job.
 
 The server trusts the assistant to convey the user's decision; it cannot prove
 human consent from a tool argument. Source and effective-setting checks, internal

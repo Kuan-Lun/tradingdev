@@ -33,14 +33,14 @@
 ## FR-EXEC-005 分段訓練與樣本外評估
 
 - **需求**：Walk-forward 須固定訓練／測試切分設定，MCP 須在核准前呈現這些設定，依策略能力訓練或分段回測，並依宣告的標籤 horizon 與淨化模式檢查時間重疊。
-- **驗收**：重新擷取執行設定時，研究期間須涵蓋每個明確分段的完整 UTC 日，否則準備失敗；已保存的確認單依[首次提交規則](../execution_plans.md)核對。互斥選項依契約檢查，不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。MCP 確認單列出明確指定的 UTC 分段。每種切分都須待載入行情才能確認分折可用，包含明確區間有無 K 棒及淨化後的資料是否足夠。自動分段的末折測試涵蓋最後一根已載入的 K 棒。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
+- **驗收**：首次或重新擷取執行設定時，研究期間須涵蓋每個明確分段的完整 UTC 日，否則準備失敗；已保存的確認單依[首次提交規則](../execution_plans.md)核對。互斥選項依契約檢查，不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。MCP 確認單列出明確指定的 UTC 分段。每種切分都須待載入行情才能確認分折可用，包含明確區間有無 K 棒及淨化後的資料是否足夠。自動分段的末折測試涵蓋最後一根已載入的 K 棒。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
 - **契約**：[Walk-forward 設定](../strategy_contract.md#strategy-walk-forward-settings)。
 - **驗證**：[準備時的完整日檢查](../../tests/app/test_backtest_service.py)、[分段日期包含](../../tests/domain/validation/test_explicit_dates.py)、[標籤洩漏檢查](../../tests/domain/validation/test_leakage_gate.py)、[保存分折](../../tests/app/test_saved_walk_forward.py) 分別檢查設定、時間邊界與讀回。[確認單](../../tests/domain/test_confirmation_presentation.py)核對設定；[保存分折邊界](../../tests/domain/test_research_walk_forward.py)核對末日最後一奈秒與次日零時是否屬於保存分段。[正式 worker](../../tests/integration/test_mcp_protocol.py)核對保存的末折終點；[整月自然語言情境](../../tests/e2e/test_llm_automatic_walk_forward.py)核對十二月的研究起訖與末折保存觀測。核准設定與保存指標的比對見[執行計畫情境](../../tests/e2e/test_llm_execution_plans.py)。
 
 ## FR-EXEC-006 參數最佳化
 
 - **需求**：最佳化先固定候選、目標方向、互不重疊的訓練／測試期間及單次執行時限。MCP 經使用者核准後才啟動搜尋，Python 呼叫端可直接啟動。按固定索引保存可核驗的個別試驗及測試期狀態。
-- **驗收**：MCP 準備拒絕與訓練及測試日期所決定的精確 UTC 起訖不符的行情期間。訓練與保留測試僅使用已固定行情範圍內、屬於各自 UTC 分段日的 K 棒，排除末日的次日零時。核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。舊版僅限制估時的規格保留歷史讀取；再次執行須重新準備，經 MCP 啟動時須重新核准。
+- **驗收**：MCP 準備拒絕與訓練及測試日期所決定的精確 UTC 起訖不符的行情期間。訓練與保留測試僅使用已固定行情範圍內、屬於各自 UTC 分段日的 K 棒，排除末日的次日零時。固定的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。舊版僅限制估時的規格保留歷史讀取；再次執行須重新準備，經 MCP 啟動時須重新核准。
 - **契約**：[研究期間](../strategy_contract.md#research-inputs-and-simulation-policy)、[最佳化執行規格](../run_artifacts.md#execution-manifest)、[最佳化試驗產物](../run_artifacts.md#optimization-trial-results)。
 - **驗證**：[研究準備](../../tests/app/test_research_preparation.py)驗證拒絕不符的起訖，[最佳化 service](../../tests/app/test_optimization_service.py)、[試驗及故障保存](../../tests/mcp/test_optimization_manifest.py)、[真實 MCP 最佳化](../../tests/integration/test_mcp_optimization.py)、[歷史規格相容性](../../tests/domain/test_execution_manifest.py)。
 

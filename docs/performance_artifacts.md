@@ -332,15 +332,16 @@ the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
 Bars align on shared UTC timestamps only:
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
-counting a match only when the saved strategy timestamp has a non-null benchmark close. Coverage is complete when every saved timestamp matches. Both series can have gaps in the requested interval. Missing bars remain missing. An unavailable baseline carries a
+and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
 with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` identifies the requested symbol, timeframe, source, effective market and full resolved UTC bounds, including when the existing frame is reused. Equivalent calendar labels or offsets give the same bounds. The first and last matched timestamps are null for zero matches. Handled execution or metric errors retain this coverage. Earlier failures can leave coverage absent. A successfully computed scope also saves its aligned benchmark series. The fixed comparison's strategy dataset SHA-256 covers the shared strategy data; the benchmark evidence is captured separately.
-When the symbol or provider differs, the service fetches the baseline over the full backtest interval at its configured timeframe. Each scope aligns its saved timestamps to that baseline in memory. Acquisition requires its provider to be available; no
+that ignore it. `dataset_id` identifies the benchmark request (symbol, timeframe, source, effective market and resolved UTC bounds).
+Otherwise the baseline is fetched and processed in memory, without creating
+temporary dataset files. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one
 baseline before the candidate loop and shares that evidence with all candidates;
 each derives its own aligned scalar-scope values. Other eligible executions
