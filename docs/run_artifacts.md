@@ -510,11 +510,12 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-Source bars require complete dates. Convert numeric epochs using their source unit before loading.
-See [saved UTC bar times](performance_artifacts.md#performance-scopes-and-provenance) for accepted inputs and precision.
-
 The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. A receipt is reusable only if it covers the requested
+time, whichever is earlier. The annual cutoff is the last microsecond of December 31.
+A reusable receipt establishes query coverage. If its Parquet timestamps fail the
+[bar-time rules](performance_artifacts.md#performance-scopes-and-provenance), loading fails
+even with a valid receipt.
+A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful
@@ -576,7 +577,11 @@ or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
-as UTC just like ordinary loading. Feature caches project only the timestamp
+as UTC just like ordinary loading. Native timestamps can be filtered in Parquet. For text
+timestamps, each scanned batch must pass validation before the window or feature match is
+applied, even for rows outside the interval. See
+[`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py). Feature caches
+project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -819,12 +824,15 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies committed evidence hashes; reading the scope also decodes and validates its observations. The response
-reports partial completeness, with no default scope. A failed or unattempted
+with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies committed
+hashes without decoding observations. If no published run exists, a scoped metric read also
+validates that completed scope’s observations. A trial can therefore be listed but unreadable.
+The ledger response reports partial completeness and has no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
-trade/equity, report and ranking tools require their published artifacts.
+trade/equity, report and ranking tools require their published artifacts. Published metrics read
+[the performance artifact](performance_artifacts.md#performance-scopes-and-provenance).
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test
@@ -853,7 +861,8 @@ timeframe. Each scalar scope is a separate row; fixed constructor parameters fro
 the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
-Invalid observations exclude that run. A later scope error can leave earlier matches from the same run in the response. Check `issues` and `complete` before interpreting matches.
+Read failures add an issue and set `complete=false`. Invalid observations exclude the run; a
+later scope error can leave earlier matches from the same run.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
@@ -1012,8 +1021,8 @@ summary and artifact references supplied by `get_run_metrics`.
 Optimization rows carry `selection_evidence`, the search behind the run. The
 `scope_role` distinguishes the selected test, selected training trial, and other
 training trials. Each role refers to the same training search. Simple runs have
-`selection_evidence: null`. If a historical search cannot be verified, an otherwise
-readable ranking row reports `status: unavailable` with the reason. An
+`selection_evidence: null`. If a historical search cannot be verified, a readable ranking row keeps its metric
+and reports `selection_evidence.status: unavailable` with the reason. An
 unavailable search has an unknown count. The ranking's candidate count covers
 the selected rows, independent of each run's original search size.
 
@@ -1029,9 +1038,9 @@ artifacts must still pass the applicable verification.
 Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
 The reference also identifies the saved manifest. Its `source` is `trial_ledger`
-for the summary published from committed trial records, or
-`verified_historical_bundle` for a historical bundle verified against its manifest
-and saved observations.
+for a summary verified from published performance and its manifest, or
+`verified_historical_bundle` for a fallback that also verifies saved observations. Ranking a representative verifies
+the original observations even when its stored selection remains readable.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

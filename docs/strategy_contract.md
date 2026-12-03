@@ -498,7 +498,9 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Feature values join market bars on exact timestamps. Earlier matched values may
+For local Parquet inputs, convert numeric epochs with the source unit before
+[timestamp sampling](run_artifacts.md#bounded-historical-sampling). Feature values join market
+bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
 from the future; unmatched feature timestamps do not seed the fill.
@@ -564,7 +566,8 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
 requires the outer period to include the first training midnight through the last
-microsecond of the test end day. A date-only research end means midnight.
+microsecond of the test end day. A date-only research end means midnight; ending at the last
+microsecond excludes later bars on that day.
 With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared

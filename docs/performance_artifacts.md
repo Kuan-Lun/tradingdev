@@ -150,7 +150,7 @@ scored-frame position, unless that position appears in `unscored_bars`.
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
 `metadata.strategy_parameters` contains the strategy's complete reported values.
-Previously published artifacts are read unchanged. In older artifacts, full and
+Published parameter values are preserved. In older artifacts, full and
 summary parameters may be empty and fold parameters may contain fitted values;
 queries do not infer missing values from current strategy files.
 
@@ -175,9 +175,15 @@ without an offset use UTC. Offsets are converted before publication. Each scope'
 must increase strictly and fit one common resolution, up to nanoseconds.
 [`observation_time_index`, `BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)
 define accepted inputs and the saved UTC spelling, e.g. `2024-02-01T00:00:00+00:00`.
-In registered JSON, typed bar, order, account and benchmark times must already use that spelling. Even an equivalent `Z` suffix fails validation; reading leaves the file intact.
-Structured history verifies both files across all scopes. If only `observations.json`
-fails, `get_run_metrics` can still read verified `performance.json`. An invalid benchmark timestamp in that file, including a coverage endpoint, also blocks metrics.
+[`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py) normalizes source
+times. Publication and structured reads validate the serialized bar, order, account and
+benchmark times across all scopes. A stream may be absent; each recorded time must be valid.
+Even a registered file with a matching hash can fail if an older writer used an equivalent
+spelling such as `Z`.
+If only `observations.json` fails, `get_run`, `get_run_metrics` and `compare_runs` can still
+read published metrics. If `performance.json` itself fails
+(including a benchmark time), the metric queries fail and `get_run` returns the run identity
+with `detail_error` and no metrics.
 [Artifact text paging](run_artifacts.md#reading-artifact-text) can retrieve the original UTF-8 text independently of schema validation.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's

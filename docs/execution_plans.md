@@ -67,6 +67,9 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
+For explicit folds, the confirmation shows the original labels and
+[UTC ranges](strategy_contract.md#strategy-walk-forward-settings), from the first midnight
+inclusive to the midnight after the last day exclusive.
 The confirmation explicitly states that data availability,
 actual folds, model training, execution costs and performance remain unverified
 until the user approves formal execution. Data or execution failures may therefore

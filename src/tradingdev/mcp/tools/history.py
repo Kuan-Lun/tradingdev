@@ -46,8 +46,8 @@ def register(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
         """Inspect bounded heuristic findings with saved evidence and limits.
-        All scopes must verify. Omit scope for the default. Aggregate scopes lack raw
-        observations; providers assess availability. Suggestions are untested, not
+        All scopes must verify. Omit scope for the default. For aggregate summaries,
+        diagnostics are unavailable; select a scalar fold. Suggestions are untested, not
         causes or approval. Inspect trades/equity before specific claims. This
         provider does not measure market regimes or volatility sensitivity.
         """
@@ -232,14 +232,16 @@ def register(
         explains frozen markets and options. Select the terminal parent with a complete
         ledger, even with zero successes; all approved candidates and failures remain.
 
-        Order sections by ID (get_report_sections); [] hides optional sections. Default:
-        standard plus selected ML (ML alone: ['ml']). Fixed candidates precede
-        overview. Switching needs a result and detail. Sections never redact data.
+        Order details with IDs from get_report_sections; [] hides optional sections.
+        Defaults: standard plus selected ML (ML alone: ['ml']). Selected overview
+        precedes details, after fixed candidates. Hidden sections retain their data.
         All observation scopes must verify; each successful child's times must match
         the snapshot. For saved HTML, page list_artifacts (research_report_html)
-        without a run filter. With get_artifact inspect metadata and read the verified
-        report:<report_id>:manifest. Match selection, sections, analysis, commentary
-        and navigation. Confirm ambiguous versions. Verify HTML by manifest html_sha256.
+        without run_id. For report:<report_id>:manifest, get the registered SHA-256
+        via get_artifact metadata. Pin expected_sha256 from page 0 onward. Match
+        selection, sections, analysis, commentary and navigation. Confirm the version
+        if ambiguous.
+        Match the manifest’s report_id and html_sha256 to the HTML registration.
         Deliver via get_artifact_download, verified text paging or an accessible path.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references. For ML alone name entry IDs in
