@@ -38,6 +38,9 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 
 ## 推論與不可用語意
 
+觀測時刻、日分組所需的 UTC 邊界或經過時間若超出計算可表示的範圍，相依區塊回報
+`unsupported_timestamp_range`。其他區塊仍依各自的資料計算，例如損益兩平分析可使用較早的日期。
+
 每個推論各自回報方法、有效觀察數、頻率、執行設定、來源與演算法版本。bootstrap
 另記錄抽樣設定。確切參數以回覆的 `config` 與 `result` 為準。區間、PSR 和 DSR 的公式、
 樣本下限與不可用條件分別見 [sharpe.py](../src/tradingdev/domain/statistics/sharpe.py) 中的

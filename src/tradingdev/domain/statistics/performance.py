@@ -130,7 +130,7 @@ def daily_excess_returns(
     if risk_free <= -1:
         raise ValueError("risk_free_rate must be greater than -1")
     equity = equity_series(equity_curve, timestamps)
-    return _daily_returns(equity, capital, periods, risk_free)[1]
+    return _daily_returns(_daily_closes(equity), capital, periods, risk_free)[1]
 
 
 def summarize_performance(
@@ -184,8 +184,9 @@ def summarize_performance(
     if not np.isfinite(changes).all() or not np.isfinite(drawdowns).all():
         raise ValueError("derived equity changes must be finite")
 
-    daily = equity.resample("D").last().dropna()
-    monthly = equity.resample("MS").last().dropna()
+    daily = _daily_closes(equity)
+    dates = pd.DatetimeIndex(daily.index)
+    monthly = daily.groupby([dates.year, dates.month], sort=False).last()
     daily_pnl = _period_changes(daily, initial)
     monthly_pnl = _period_changes(monthly, initial)
     unavailable: dict[str, str] = {}
@@ -236,7 +237,7 @@ def summarize_performance(
             unavailable["sharpe_ratio"] = "insufficient_data"
             unavailable["return_information_ratio"] = "insufficient_data"
         else:
-            returns, excess = _daily_returns(equity, initial, periods, risk_free)
+            returns, excess = _daily_returns(daily, initial, periods, risk_free)
             sharpe = _ratio(excess, periods, "sharpe_ratio", unavailable)
             return_information = _ratio(
                 returns, periods, "return_information_ratio", unavailable
@@ -289,11 +290,17 @@ def _ratio(
     return ratio
 
 
+def _daily_closes(equity: pd.Series[float]) -> pd.Series[float]:
+    # Resampling normalizes the first midnight with a generic ValueError.
+    # Validate it explicitly so callers can distinguish an out-of-range UTC day.
+    pd.Timestamp(equity.index[0]).floor("D")
+    return equity.resample("D").last().dropna()
+
+
 def _daily_returns(
-    equity: pd.Series[float], initial: float, periods: float, risk_free: float
+    daily: pd.Series[float], initial: float, periods: float, risk_free: float
 ) -> tuple[pd.Series[float], pd.Series[float]]:
     """Raw and risk-free-adjusted daily returns on the capital-inclusive basis."""
-    daily = equity.resample("D").last().dropna()
     daily_opening = daily.shift(1).fillna(initial)
     returns = _period_changes(daily, initial) / daily_opening
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
