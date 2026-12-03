@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator
 from pydantic import TypeAdapter, ValidationError
 
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.data.calendar_periods import calendar_bound
 from tradingdev.domain.research import (
     InheritResearchSpec,
     NewResearchSpec,
@@ -72,6 +73,14 @@ def test_zero_costs_and_explicit_timezone_are_preserved() -> None:
     assert spec.start_date == datetime(2024, 1, 1, tzinfo=UTC)
     assert "init_cash" not in spec.model_fields_set
     assert "fees" in spec.model_fields_set
+
+
+def test_optimization_calendar_offset_requires_a_time_component() -> None:
+    with pytest.raises(ValueError, match="ISO calendar unit"):
+        calendar_bound("2024-04-30+08:00", end=True)
+
+    end = calendar_bound("2024-04-30T23:59+08:00", end=True)
+    assert end.isoformat() == "2024-04-30T15:59:59.999999999+00:00"
 
 
 def test_research_roundtrip_keeps_representable_nanoseconds_across_offsets() -> None:
