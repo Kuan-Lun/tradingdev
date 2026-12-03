@@ -498,11 +498,9 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs also include the normalized request bounds and feature
-requirements. A request ID can remain the same after prices change. The inspection
-fingerprint includes the request ID, feature requirements and the paths and hashes of
-existing receipt-selected Parquet files, even if decoding failed. A new path changes
-the fingerprint and a hashing error can stop inspection. Raw CSV and feature-file
-contents are excluded. Use `market.rows` and `market.errors` to assess readability.
+requirements. A request ID can remain the same after prices change. The inspection fingerprint also binds the paths and hashes of receipt-selected
+Parquet files. Raw CSV and feature files are excluded. Check `market.rows` and
+`market.errors` for readability.
 The MCP tool `list_available_data`, standalone ML builds and
 explicit downloads use the service's default roots. `inspect_dataset(config_path)`
 inventories the configured processed root and inspects the requested market and period.
@@ -511,9 +509,9 @@ availability and sampling resolve roots through [`DataService.data_config`](../s
 
 Under `cache-v2/<identity-sha256>/`, a processed `<year>.json` receipt identifies
 the current immutable generation. [`DataCache.raw_path` and `processed_path`](../src/tradingdev/adapters/storage/data_cache.py)
-locate its CSV and Parquet within their respective roots. Its times record application query bounds and
-acquisition time. Providers may translate these bounds. Yahoo uses the next whole
-second as its exclusive end and clips observations to the requested interval.
+locate its CSV and Parquet in their respective roots. The receipt records the UTC
+interval requested from the crawler and the acquisition time. Provider precision
+can limit the available observations.
 An empty successful query also has a receipt.
 
 [`CacheReceipt` and `year_query_end`](../src/tradingdev/domain/data/cache.py) govern
@@ -522,11 +520,10 @@ them in UTC with `Z` and preserves representable nanoseconds
 ([`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)).
 Market request bounds select inclusive UTC instants. Naive inputs use UTC and date-only
 bounds mean midnight. Equal endpoints select one instant and reversed bounds fail.
-String bounds in market requests and backtest configurations resolve to microseconds. A refresh starts January 1 UTC and ends at the earlier of
-the acquisition clock sampled before fetching or the last representable instant of the year. Where nanoseconds
-are representable, the last 999 ns follow a receipt ending at `23:59:59.999999`.
-Older readers truncate submicrosecond receipt times. A valid earlier receipt can cover a shorter request. A request extending into the next
-year needs coverage through the actual year end and for midnight in the following year.
+String bounds in market requests and backtest configurations resolve to microseconds. Each annual refresh starts January 1 UTC and ends at the earlier of the acquisition
+clock or the year's last representable instant. A receipt ending at the last
+microsecond can cover a shorter request but misses the year's last 999 nanoseconds
+where representable. A request through the next midnight needs both years.
 
 For reuse, each requested UTC year needs a covering receipt acquired at least
 seven days after that slice ended, using the later `fetched_at` clock sampled for publication.
@@ -596,13 +593,10 @@ selected market-data pipeline and effective settings and searches bounded calend
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
 [`load_market_sample`](../src/tradingdev/app/market_sample.py) checks each window's
 portion of a UTC year against the same annual cutoff and seven-day reuse rule.
-It stops when it has enough bars, so success says nothing about unvisited years.
-An early window can use an older receipt even when the full request would need
-a refresh. Each slice without reusable evidence, including early acquisition,
-fetches bounded bars without updating the annual cache. The per-call limits and
-output row cap allow multiple windows to be searched. UTC conversion determines
-the year. Future endpoints fail before searching. `load_market_sample` accepts equal bounds in a `MarketDataRequest`;
-`DataService.load_sample` takes a configuration with start strictly before end.
+Windows without reusable evidence fetch bounded bars without updating the annual cache.
+Sampling stops at its bar budget, so it cannot establish coverage of later windows.
+Future endpoints fail before searching. The request accepts one inclusive instant;
+configuration-based sampling requires a strictly positive period.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.

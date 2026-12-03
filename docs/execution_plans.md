@@ -118,10 +118,8 @@ the user interface. Both text and HTML render the same document; technical
 identity and file paths are outside the main explanation, in HTML details and
 machine metadata. The HTML is offline, escapes text and disables scripts.
 
-For explicit walk-forward plans, the confirmation shows the effective UTC fold
-boundaries and the original settings. Only bars loaded within the approved research
-period can enter a fold. The held-out optimization section shows the actual market
-data cutoff on its end date. See [research periods](strategy_contract.md#research-inputs-and-simulation-policy).
+The confirmation shows the effective UTC boundaries for explicit walk-forward folds
+and the held-out optimization cutoff. Check the [outer research period](strategy_contract.md#research-inputs-and-simulation-policy) for the bars eligible to enter those windows.
 
 Market-type applicability follows the registered capabilities of the effective
 `data.requirements.market.source`, rather than the default `data.source`.
