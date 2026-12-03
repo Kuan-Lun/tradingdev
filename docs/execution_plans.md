@@ -119,7 +119,7 @@ the user interface. Both text and HTML render the same document; technical
 identity and file paths are outside the main explanation, in HTML details and
 machine metadata. Explicit walk-forward confirms the original settings and UTC split bounds,
 including the exclusive next midnight. New optimization plans confirm full UTC split days.
-Both depend on which bars load after approval. The HTML is offline, escapes text and disables scripts.
+The dates are fixed at preparation. Actual bar counts depend on what loads after approval. The HTML is offline, escapes text and disables scripts.
 
 Market-type applicability follows the registered capabilities of the effective
 `data.requirements.market.source`, rather than the default `data.source`.
@@ -161,8 +161,8 @@ the client is responsible for truthfully relaying user consent. Repeating a
 successful submission returns its original job ID rather than launching twice.
 The job ID equals the plan ID. If launch succeeds but the final write fails, the response
 returns that ID with a warning. Check its status with `get_job_status`. Retrying approval
-can recover a `submitting` job only with a matching manifest and complete worker identity.
-A manifest mismatch fails verification.
+while the plan is `submitting` returns the existing job only after checking its
+manifest and complete worker identity. A manifest mismatch fails verification.
 
 Preparation and lookup return `confirmation_summary` and `confirmation_artifact`
 as defined by `app/contracts/plans.py:ConfirmationArtifact`. The artifact descriptor

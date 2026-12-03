@@ -213,12 +213,14 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        UTC splits accept years, months or dates. Starts expand to the first day,
-        ends to the last. Require train_start < train_end < test_start < test_end.
-        Research bounds are optional. For explicit bounds and bindings see
-        get_strategy_contract(section="research") and the evidence section. When ready,
-        deliver readable HTML and quote confirmation_summary verbatim. End the turn
-        and await explicit approval under the shared confirmation workflow."""
+        UTC splits include the final day. Years/months start on their first day
+        and end on their last. After expansion require
+        train_start < train_end < test_start < test_end. Omit outer dates or match
+        the split bounds. See get_strategy_contract(section="research").
+        For search bindings read get_strategy_contract(section="evidence").
+        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
+        deliver confirmation_artifact as readable HTML, end the turn and await
+        explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -273,11 +275,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanStarted | PlanRejected:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
-        approve starts execution; decline/revise cancel. Follow the shared decision
-        workflow: changes, expiry or retired policy require a new plan before first
-        launch. Retry an existing submission to recover its job ID. On incomplete
-        recovery check get_execution_plan and get_job_status. The backend cannot prove
-        the decision's human origin."""
+        approve submits; decline/revise cancel a pending plan. Before first launch,
+        changes, expiry or retired policy need a new plan and fresh approval. On
+        retry, check get_execution_plan and get_job_status for the existing job.
+        The backend cannot prove the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
         )
