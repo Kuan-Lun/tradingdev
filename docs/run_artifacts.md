@@ -518,6 +518,9 @@ An empty successful query also has a receipt.
 reuse. Receipt timestamps require an offset and a complete calendar date. JSON stores
 them in UTC with `Z` and preserves representable nanoseconds
 ([`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)).
+A provider row labelled only with a calendar month or year cannot supply a daily close.
+Fetching and sampling retain the dated quotes, including the close of the requested day.
+
 Market request bounds select inclusive UTC instants. Naive inputs use UTC and date-only
 bounds mean midnight. Equal endpoints select one instant and reversed bounds fail.
 String bounds in market requests and backtest configurations resolve to microseconds. Each annual refresh starts January 1 UTC and ends at the earlier of the acquisition

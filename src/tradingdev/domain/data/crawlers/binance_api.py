@@ -2,13 +2,18 @@
 
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import ccxt
 import pandas as pd
 
 from tradingdev.domain.data.crawlers.base import BaseCrawler
-from tradingdev.domain.data.crawlers.sampling import sample_frame, sample_range
+from tradingdev.domain.data.crawlers.sampling import (
+    check_sample_row_count,
+    sample_frame,
+    sample_range,
+)
+from tradingdev.domain.data.observation_dates import is_period_label
 from tradingdev.shared.utils.logger import setup_logger
 
 if TYPE_CHECKING:
@@ -20,11 +25,49 @@ _OHLCV_COLUMNS = ["timestamp", "open", "high", "low", "close", "volume"]
 _BATCH_LIMIT = 1000
 
 
+class _UnlocatedPageError(ValueError):
+    """The exchange filled the page without a timestamp usable as a cursor."""
+
+
+# CCXT exposes the parser hook at runtime but does not ship its type information.
+class _BinanceExchange(ccxt.binance):  # type: ignore[misc]
+    def parse_ohlcvs(
+        self,
+        ohlcvs: list[object] | None,
+        market: object = None,
+        timeframe: str = "1m",
+        since: int | None = None,
+        limit: int | None = None,
+        tail: bool | None = False,
+    ) -> list[list[object]]:
+        # CCXT discards rows before returning them to fetch_ohlcv. An empty
+        # parsed page and a raw page of unlocated quotes have different coverage.
+        rows = ohlcvs or []
+        if limit is not None:
+            check_sample_row_count(
+                len(rows),
+                limit,
+                (row[0] if isinstance(row, list) and row else None for row in rows),
+                "Binance",
+            )
+        dated = [
+            row
+            for row in rows
+            if not (isinstance(row, list) and row and is_period_label(row[0]))
+        ]
+        if rows and not dated and limit is not None and len(rows) >= limit:
+            raise _UnlocatedPageError("Binance returned no dated candle for pagination")
+        return cast(
+            "list[list[object]]",
+            super().parse_ohlcvs(dated, market, timeframe, since, limit, tail),
+        )
+
+
 class BinanceAPICrawler(BaseCrawler):
     """Fetch OHLCV data from Binance via ccxt (no API key required)."""
 
     def __init__(self) -> None:
-        self._exchange: ccxt.binance = ccxt.binance({"enableRateLimit": True})
+        self._exchange = _BinanceExchange({"enableRateLimit": True})
 
     def fetch(
         self,
@@ -56,10 +99,8 @@ class BinanceAPICrawler(BaseCrawler):
             end.isoformat(),
         )
 
-        while since_ms < end_ms:
-            candles: list[list[object]] = self._exchange.fetch_ohlcv(
-                symbol, timeframe, since=since_ms, limit=_BATCH_LIMIT
-            )
+        while since_ms <= end_ms:
+            candles = self._page(symbol, timeframe, since_ms, _BATCH_LIMIT)
             if not candles:
                 break
 
@@ -71,14 +112,17 @@ class BinanceAPICrawler(BaseCrawler):
                 datetime.fromtimestamp(last_ts / 1000, tz=UTC).isoformat(),
             )
 
-            if len(candles) < _BATCH_LIMIT:
+            if last_ts >= end_ms:
                 break
-
+            if last_ts < since_ms:
+                raise ValueError("Binance pagination did not advance")
             since_ms = last_ts + 1
             time.sleep(self._exchange.rateLimit / 1000)
 
         df = pd.DataFrame(all_candles, columns=_OHLCV_COLUMNS)
-        df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+        df["timestamp"] = pd.to_datetime(
+            pd.to_numeric(df["timestamp"]), unit="ms", utc=True
+        )
 
         # Filter to requested range
         start_utc = start.replace(tzinfo=UTC)
@@ -105,9 +149,7 @@ class BinanceAPICrawler(BaseCrawler):
         selected: dict[int, list[object]] = {}
         while since_ms <= end_ms and len(selected) < max_rows:
             limit = min(max_rows - len(selected), _BATCH_LIMIT)
-            candles: list[list[object]] = self._exchange.fetch_ohlcv(
-                symbol, timeframe, since=since_ms, limit=limit
-            )
+            candles = self._page(symbol, timeframe, since_ms, limit)
             if len(candles) > limit:
                 raise ValueError(
                     "Binance sample response exceeds the requested row limit"
@@ -124,11 +166,31 @@ class BinanceAPICrawler(BaseCrawler):
                     selected.setdefault(timestamp, candle)
             if last_ms < since_ms:
                 raise ValueError("Binance sample pagination did not advance")
-            if len(candles) < limit or last_ms >= end_ms or len(selected) == max_rows:
+            if last_ms >= end_ms or len(selected) == max_rows:
                 break
             since_ms = last_ms + 1
             time.sleep(self._exchange.rateLimit / 1000)
         return sample_frame(list(selected.values()), _OHLCV_COLUMNS, unit="ms")
+
+    def _page(
+        self, symbol: str, timeframe: str, since_ms: int, limit: int
+    ) -> list[list[object]]:
+        needed = limit
+        while True:
+            try:
+                rows = cast(
+                    "list[list[object]]",
+                    self._exchange.fetch_ohlcv(
+                        symbol, timeframe, since=since_ms, limit=limit
+                    ),
+                )
+                if limit > needed and len(rows) <= limit:
+                    return rows[:needed]
+                return rows
+            except _UnlocatedPageError:
+                if limit >= _BATCH_LIMIT:
+                    raise
+                limit = min(2 * limit, _BATCH_LIMIT)
 
     def save_raw(self, df: pd.DataFrame, output_path: Path) -> None:
         """Save raw OHLCV data as CSV.

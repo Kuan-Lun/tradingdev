@@ -12,6 +12,7 @@ from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.domain.data.cache import DataIdentity, year_query_end
 from tradingdev.domain.data.crawlers.registry import create_crawler
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import provider_bars_utc
 from tradingdev.domain.data.processor import DataProcessor
 
 if TYPE_CHECKING:
@@ -69,8 +70,7 @@ class DataManager:
                         start=start,
                         end=end,
                     )
-                    raw = raw.copy()
-                    raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+                    raw = provider_bars_utc(raw)
                     frame = DataProcessor().process(raw)
                     frame = frame.loc[
                         frame["timestamp"].between(start, end)

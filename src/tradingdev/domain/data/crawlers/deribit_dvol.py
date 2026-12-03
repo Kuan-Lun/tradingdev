@@ -10,10 +10,12 @@ import pandas as pd
 from tradingdev.domain.data.crawlers.base import BaseCrawler
 from tradingdev.domain.data.crawlers.sampling import (
     SAMPLE_BATCH_ROWS,
+    check_sample_row_count,
     sample_frame,
     sample_range,
     stream_sample_json,
 )
+from tradingdev.domain.data.observation_dates import is_period_label
 from tradingdev.shared.utils.logger import setup_logger
 
 if TYPE_CHECKING:
@@ -107,7 +109,7 @@ class DeribitDVOLCrawler(BaseCrawler):
             if not data:
                 break
 
-            all_rows.extend(data)
+            all_rows.extend(row for row in data if not is_period_label(row[0]))
             continuation = body["result"].get("continuation")
 
             logger.info(
@@ -130,7 +132,9 @@ class DeribitDVOLCrawler(BaseCrawler):
             return pd.DataFrame(columns=_DVOL_COLUMNS)
 
         df = pd.DataFrame(all_rows, columns=_DVOL_COLUMNS)
-        df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+        df["timestamp"] = pd.to_datetime(
+            pd.to_numeric(df["timestamp"]), unit="ms", utc=True
+        )
 
         # Sort chronologically and remove duplicates
         df = df.sort_values("timestamp").drop_duplicates(
@@ -230,13 +234,19 @@ class DeribitDVOLCrawler(BaseCrawler):
                 raise ValueError(f"Deribit sample error: {payload['error']}")
             result = payload["result"]
             data = result["data"]
-            if not isinstance(data, list) or len(data) > row_limit:
-                raise ValueError(
-                    "Deribit sample response exceeds the requested row limit"
-                )
+            if not isinstance(data, list):
+                raise ValueError("Invalid Deribit sample data")
+            check_sample_row_count(
+                len(data),
+                row_limit,
+                (row[0] if isinstance(row, list) and row else None for row in data),
+                "Deribit",
+            )
             for row in data:
                 if not isinstance(row, list) or len(row) != len(_DVOL_COLUMNS):
                     raise ValueError("Invalid Deribit sample candle")
+                if is_period_label(row[0]):
+                    continue
                 timestamp = int(row[0])
                 if start_ms <= timestamp <= page_end:
                     if timestamp not in selected and len(selected) == row_limit:
