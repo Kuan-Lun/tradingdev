@@ -11,7 +11,6 @@ request ranges small and rely on the yearly cache to avoid re-fetching.
 
 from __future__ import annotations
 
-from calendar import timegm
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -171,9 +170,9 @@ class YahooFinanceCrawler(BaseCrawler):
         response = self._client.get(
             f"{_BASE_URL}/{symbol}",
             params={
-                "period1": timegm(start_utc.utctimetuple()),
+                "period1": int(start_utc.timestamp()),
                 # Yahoo's period2 is exclusive; our requested end is inclusive.
-                "period2": timegm(end_utc.utctimetuple()) + 1,
+                "period2": int(end_utc.timestamp()) + 1,
                 "interval": interval,
                 "events": "history",
             },

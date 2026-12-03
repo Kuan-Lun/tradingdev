@@ -5,14 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-import pandas as pd
-
 from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.domain.data.cache import DataIdentity
 from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pandas as pd
 
 
 def seed_market_cache(
@@ -30,7 +30,7 @@ def seed_market_cache(
         symbol=symbol,
         timeframe=timeframe,
         start_date=datetime(year, 1, 1, tzinfo=UTC),
-        end_date=datetime(year, 12, 31, tzinfo=UTC),
+        end_date=datetime(year, 12, 31, 23, 59, 59, 999999, tzinfo=UTC),
     )
     config = DataConfig(source=source, market_type=market_type)
     cache = DataCache(
@@ -44,8 +44,7 @@ def seed_market_cache(
             raw=frame,
             frame=frame,
             query_start=request.start_date,
-            query_end=pd.Timestamp(year=year + 1, month=1, day=1, tz="UTC")
-            - pd.Timedelta(1, unit="ns"),
+            query_end=request.end_date,
             fetched_at=datetime(year + 1, 1, 8, tzinfo=UTC),
             save_raw=lambda data, path: data.to_csv(path, index=False),
         )

@@ -148,13 +148,14 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Generation validates all observation scopes of each selected run or successful comparison
-child, even when its sections are omitted. Regeneration requires valid original evidence; restoring an already invalid original cannot fix it. To deliver existing HTML independently, use its original artifact
-ID and trusted SHA-256. If its ID is unknown, page `list_artifacts` for `research_report_html`
-without a run filter. Inspect candidate metadata with `get_artifact`, then read
+Generation verifies [all observation scopes](performance_artifacts.md#performance-scopes-and-provenance)
+of each selected run or successful child, regardless of the sections shown.
+If the sources fail verification, previously published HTML can still be delivered by its original
+artifact ID and trusted SHA-256. To recover an unknown ID, page `list_artifacts` for
+`research_report_html` without a run filter. Inspect candidate metadata with `get_artifact`, then read
 `report:<report_id>:manifest` using [verified text paging](run_artifacts.md#reading-artifact-text).
 Match selection, sections, interpretation/commentary and navigation to the requested version.
-If several qualify, confirm which version is intended. Its `report_id` identifies the report content. Match that ID and the verified manifest’s
+If several qualify, confirm the intended version. Match the verified manifest's `report_id` and
 `html_sha256` to the HTML registration before [delivery](run_artifacts.md#reading-artifact-delivery).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;

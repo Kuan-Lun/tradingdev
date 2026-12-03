@@ -7,34 +7,15 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, Self
 
-import pandas as pd
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    field_validator,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from tradingdev.domain.data.crawlers.registry import describe_sources
-from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
 
 if TYPE_CHECKING:
     from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 # A reuse boundary, not a guarantee about exchange corrections or missing bars.
 SETTLEMENT_DELAY = timedelta(days=7)
-
-
-def year_query_end(year: int, limit: datetime) -> datetime:
-    """Return the last representable bar instant within this UTC year and limit."""
-    if year >= limit.year:
-        return limit
-    last = pd.Timestamp(datetime(year, 12, 31, 23, 59, 59, 999999, tzinfo=UTC))
-    try:
-        return last.as_unit("ns") + pd.Timedelta(999, unit="ns")
-    except pd.errors.OutOfBoundsDatetime:
-        # In these years the bar index itself supports microseconds at most.
-        return last
 
 
 class DataIdentity(BaseModel):
@@ -79,9 +60,9 @@ class CacheReceipt(BaseModel):
     version: Literal[2] = 2
     identity: DataIdentity
     generation: str
-    query_start: MarketQueryTime
-    query_end: MarketQueryTime
-    fetched_at: MarketQueryTime
+    query_start: datetime
+    query_end: datetime
+    fetched_at: datetime
 
     @field_validator("generation")
     @classmethod
@@ -95,7 +76,7 @@ class CacheReceipt(BaseModel):
     def aware_utc(cls, value: datetime) -> datetime:
         if value.utcoffset() is None:
             raise ValueError("Cache query times must have a timezone")
-        return utc_instant(value)
+        return value.astimezone(UTC)
 
     @model_validator(mode="after")
     def ordered(self) -> Self:

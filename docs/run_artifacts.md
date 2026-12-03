@@ -510,16 +510,11 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-Textual market bounds and source bars require a complete ISO calendar date. Naive inputs use UTC;
-receipt times require a timezone. Convert numeric epochs using their known unit before loading.
-Missing bar times and unrepresentable precision fail validation. See [`MarketQueryTime` and
-`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for request/receipt bounds and bar inputs respectively.
+Source bars require complete dates. Convert numeric epochs using their source unit before loading.
+See [saved UTC bar times](performance_artifacts.md#performance-scopes-and-provenance) for accepted inputs and precision.
 
-Annual queries end at acquisition time or the last representable instant of the UTC year,
-whichever is earlier. [`year_query_end`](../src/tradingdev/domain/data/cache.py) retains
-the last nanosecond where supported. A receipt ending at the last microsecond covers only
-that recorded range. An uncovered slice requires refresh, fails cached-only loading, or can
-be fetched by bounded sampling. A receipt is reusable only if it covers the requested
+The application queries each requested UTC year through its end or acquisition
+time, whichever is earlier. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful

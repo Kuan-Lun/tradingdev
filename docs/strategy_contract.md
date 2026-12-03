@@ -564,9 +564,9 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
 requires the outer period to include the first training midnight through the last
-microsecond of the test end day. A date-only research end means midnight. The
-outer period filters bars inclusively before splitting. To include submicrosecond bars
-through that day, use the following UTC midnight as the outer end. The fold excludes that midnight.
+microsecond of the test end day. A date-only research end means midnight.
+With the following UTC midnight as the outer end, the fold includes loaded bars
+through the final day at their recorded precision and excludes that midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
