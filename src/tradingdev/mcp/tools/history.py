@@ -226,23 +226,23 @@ def register(
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
         evaluate_signal(record=True). Use the bare name as ml_ranking_metric. ML is
         cost-free signal research, not a backtest. Never infer run links. Unsaved
-        series stay unavailable. See get_ml_contract for options, markets and citations.
-        Use the terminal parent comparison_job_id and complete ledger, even when
-        zero candidates succeeded.
+        series stay unavailable. Any cited series must verify and match its candidate.
+        ML options: get_ml_contract. Use the terminal comparison_job_id and full
+        ledger, even with no successful candidates.
 
         Order details with IDs from get_report_sections; [] hides optional sections.
         Defaults: standard plus selected ML (ML alone: ['ml']). Selected overview
-        precedes details after fixed candidates. HTML embeds loaded settings, trades,
-        equity and ML even with sections=[]. Publication verifies observation scopes,
-        cited ML series and successful child times against the snapshot. For saved HTML,
-        page list_artifacts (research_report_html) without run_id. For
+        precedes details after fixed candidates. Section choices do not redact embedded
+        evidence. Every scope must verify even with sections=[]. Comparison reports
+        match successful child bars to the snapshot. On failure try get_run_metrics.
+        Saved HTML: page list_artifacts (research_report_html) without run_id. For
         report:<report_id>:manifest, get its registered SHA-256 via get_artifact.
-        Pin expected_sha256 from page 0. Match selection, sections,
+        Pin expected_sha256 at page 0. Match selection, sections,
         analysis, commentary and navigation. Clarify ambiguous versions.
         Match report_id and html_sha256 to the HTML registration. For a shared path,
         use get_artifact's one-character hash check. Else use get_artifact_download
         or a verified copy. For ML evidence read manifest_artifact_id.
-        Analysis needs summary, evidence-based observations, hypotheses_and_limits,
+        Analysis needs summary, supported observations, hypotheses_and_limits,
         next_steps and exact run/scope references. For ML alone name entry IDs in
         prose with empty references. Explain candidates and unanalysed scopes.
         Support loss/regime claims. Label missing analysis. Commentary: 20 entries,

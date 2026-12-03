@@ -16,7 +16,11 @@ class MarketDataSpec(BaseModel):
 
 
 class FeatureSpec(BaseModel):
-    """Additional feature data requirement."""
+    """Additional feature data requirement.
+
+    Local files require dated timestamps or full ISO date strings. Decode numeric
+    epochs with their source unit before saving the file.
+    """
 
     type: Literal["dvol", "funding_rate", "custom"]
     source: str

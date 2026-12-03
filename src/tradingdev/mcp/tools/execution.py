@@ -181,8 +181,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         Convert offsets to UTC before taking the date. Cover training start midnight
         through the test end day's last microsecond. Ending at the following midnight
-        includes later loaded bars but excludes that midnight from the fold. Annual
-        cache cutoffs can limit the available bars. Supply saved evidence_id.
+        can load the next UTC year. The fold excludes that midnight; the prior annual
+        cache stops at its last microsecond. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

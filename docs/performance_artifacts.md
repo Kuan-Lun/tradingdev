@@ -178,9 +178,7 @@ The same module’s `BarTimestamp` and `BarTimestamps` require canonical stored 
 as `2024-01-02T00:00:00+00:00`, including both benchmark coverage endpoints.
 Free-form metadata does not establish a verified measurement date.
 
-Publication and observation reads validate the performance/observation pair across all
-scopes. Published metric reads validate only `performance.json`, including benchmark times.
-A matching file hash cannot make an alternate spelling such as `Z` valid.
+Publication and observation reads validate both files across all scopes. `get_run`, `get_run_metrics` and `compare_runs` can read published metrics from a verified `performance.json`, including its benchmark times. Existing version-1 files with alternate timestamp spellings such as `Z` can fail the new checks even if the registered hash matches. [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
 If only observations fail, published metrics remain readable. An invalid registered
 performance artifact leaves `get_run` with `detail_error` and empty metrics.
 For a stored run without a performance registration, `get_run` and unscoped `compare_runs` can still

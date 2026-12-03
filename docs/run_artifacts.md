@@ -512,7 +512,7 @@ the requested interval has complete observations.
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. The last microsecond of December 31 bounds both the query
 and the processed OHLCV rows, excluding later nanosecond bars in that year.
-[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV is checked as text before date inference. Missing or incomplete times, or times without a common lossless resolution, prevent loading. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. These checks apply to the saved values after any provider decoding.
+[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV is checked as text before date inference. Missing or partial dates, bare numeric epochs and mixed resolutions that lose precision fail validation. Convert epochs using the source unit. Existing receipts can still point to an unreadable file. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. Validation cannot recover detail lost during provider decoding.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -578,7 +578,7 @@ one inclusive instant remains valid for the data utilities.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Parquet can exclude native timestamps before scanning.
 Every returned batch must pass source timestamp validation before window or feature matching;
-an invalid out-of-window row or a bare epoch integer can fail the scan. See
+even an out-of-window row returned by the scan can fail the [shared input rules](#market-data-cache). See
 [`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py). Feature caches
 project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
@@ -790,9 +790,7 @@ With a valid ledger, `list_jobs` derives completed and total counts from it.
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
-reports `detail_error`; a completed job still exposes its published run when that
-run verifies.
+Listing jobs and polling an active job read ledger counts. Terminal status also checks committed observation hashes and reports `detail_error` on failure. These reads do not decode trial timestamps. A finished job retains its state even if its published run reports `detail_error`; use the run ID to query verified metrics.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -853,7 +851,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 Historical detail, statistics, diagnostics and report generation verify the
 [complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
-selecting a scope. Invalid stored observations return `performance_artifact_invalid`. Valid observations outside an approved scope return `research_evidence_invalid`. After an observation failure, `get_run_metrics` can read independently
+selecting a scope. Invalid stored observations return `performance_artifact_invalid`. For runs with approved research, a scope membership failure returns `research_evidence_invalid`. Reports selected by `comparison_job_id` also verify the [required comparison snapshot](reports.md). After an observation failure, `get_run_metrics` can read independently
 verified published performance. For a known successful comparison child, query its `full` scope.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and

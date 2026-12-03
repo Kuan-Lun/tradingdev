@@ -131,11 +131,10 @@ Strategy development workflow
      intermediate link or delegated answer alone is not delivery: the orchestrator
      must include the link and guide in its own final answer. Do not claim omitted
      sections are included.
-     HTTP: use get_artifact_download with artifact_id/sha256; explain expiry.
-     Shared path: use get_artifact's one-character hash check, then link. Else
-     deliver a verified host copy. Generate from verified sources when requested.
-     For an existing version follow the lookup in generate_report. Report source
-     failures. Verified saved HTML remains deliverable.
+     HTTP: use get_artifact_download with artifact_id/sha256; explain expiry. If the
+     reader cannot open it, verify an accessible shared file with get_artifact or
+     deliver a verified copy. Explain failed delivery and preserve the report.
+     For an existing version use the lookup in generate_report. Report source failures.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful

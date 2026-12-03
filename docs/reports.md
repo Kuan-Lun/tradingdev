@@ -245,7 +245,7 @@ the separate configured required return. The native EOY table's `Return` sums da
 returns within each year; `Cumulative` compounds within each year, not across years.
 Both columns use percentage units. These differences are disclosed.
 
-Known unsupported data (including volume, fold summaries, missing dates/settings,
+For a verified scope, unsupported data (including volume, fold summaries, absent dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
 metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
@@ -451,7 +451,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. Omitted scope selects the saved default.
+market data or rerunning a strategy. It first verifies [all observation scopes](performance_artifacts.md#performance-scopes-and-provenance). Invalid observations fail the request before any diagnostic rule runs. Independently verified metrics remain available through `get_run_metrics`. Omitted scope selects the saved default.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.
