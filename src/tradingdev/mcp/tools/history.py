@@ -226,9 +226,10 @@ def register(
 
         Choose run_ids or comparison_job_id. ML may join either or stand alone:
         select 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>)
-        or evaluate_signal(record=True); use the bare ml_ranking_metric. ML is
-        cost-free signal research. Never infer model/run links. Unsaved series
-        stay unavailable; cited series must verify even if hidden. get_ml_contract
+        or evaluate_signal(record=True). Use the bare name as ml_ranking_metric
+        (e.g. ic_mean). ML is cost-free signal research, not a backtest. Never infer
+        model/run links. Unsaved series stay unavailable; hidden citations must
+        also verify. get_ml_contract
         explains frozen markets and options. Select the terminal parent with a complete
         ledger, even with zero successes; all approved candidates and failures remain.
 
