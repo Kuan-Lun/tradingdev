@@ -174,15 +174,14 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         backtest_overrides: dict[str, JsonValue] | None = None,
         validation_config: WalkForwardConfig | None = None,
     ) -> PlanResponse | PlanRejected:
-        """Prepare training/validation using synthetic program checks only.
-
-        If bundled YAML lacks validation, select its walk-forward preset first.
-        validation_config then replaces only validation. Modes: automatic folds,
-        explicit UTC days, or purged folds with positive label_horizon.
-        Explicit dates: convert to UTC (naive = UTC), exclude next midnight. Cover
-        all split days; use final UTC date for a whole-day end. Supply evidence_id.
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
+        """Prepare walk-forward with synthetic checks. Bundled YAML without validation
+        uses a matching preset if available. Omit validation_config or pass null to
+        keep it; a mapping replaces validation with mode defaults for omitted fields.
+        Modes: automatic, explicit UTC days, purged (positive label_horizon). Cover
+        each UTC split day. If research ends on the final day, use its date. Naive
+        times are UTC; exclude next midnight. Supply evidence_id.
+        Quote confirmation_summary verbatim, deliver confirmation_artifact as HTML,
+        end turn and await
         explicit approval."""
         args = {
             "strategy_id": strategy_id,

@@ -235,10 +235,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze saved observations with frozen settings. Omitted scope uses default.
-        Summary, breakeven and Sharpe can differ in availability. save_artifact=true
-        saves immutable Markdown. Read verified comparison children anytime; before
-        saving theirs, check that run_id succeeded in parent get_job_status.
+        """Use frozen settings and the default or requested scope. Each block reports
+        availability. save_artifact=true saves immutable Markdown. For a comparison
+        child, match run_id to a succeeded candidate in parent get_job_status before
+        saving: early registration can disrupt recovery. Read-only analysis can
+        use any published child.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

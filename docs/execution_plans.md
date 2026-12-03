@@ -67,8 +67,8 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-Read a saved summary and artifact descriptor with `get_execution_plan(plan_id)`. Quote `confirmation_summary` verbatim when requesting approval. The summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. After execution, use `get_run_metrics` for the selected scalar scope to see its observed bounds and bar count. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
-Preparation can display a future cutoff. Submit after it has elapsed and before plan expiry. To run sooner, prepare and approve an elapsed period for all candidates. Explicit walk-forward still needs every complete split day; optimization fixes its [market bounds from split dates](strategy_contract.md#research-inputs-and-simulation-policy). A failed job needs a new submission.
+Read the confirmation summary and saved artifact descriptor with `get_execution_plan(plan_id)`. Quote `confirmation_summary` verbatim when requesting approval. The summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. After execution, use `get_run_metrics` for the selected scalar scope to see its observed bounds and bar count. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
+Approval launches the job immediately. A worker that requests a future cutoff fails during market loading. Wait until the requested period has elapsed and the source can supply it, then approve before the plan expires. To run sooner, prepare and approve an elapsed period for all candidates. Explicit walk-forward still needs every complete split day; optimization fixes its [market bounds from split dates](strategy_contract.md#research-inputs-and-simulation-policy). To retry a failed job, prepare a new plan and obtain fresh approval.
 
 Temporary requests, responses and tool caches live in an independent directory,
 outside regular run history. The child's `TMPDIR`, `TMP` and `TEMP` also point
@@ -143,7 +143,7 @@ resources; publication rolls back its new directory on handled failure.
 Plan states are `ready`, `awaiting_confirmation`, `submitting`, `submitted`,
 `cancelled`, or `failed`. A retained `.approval.lock` and state comparison
 serialize transitions; only one submission reservation can be active. The plan
-stays `ready` while the user reads it. On approval, the service checks expiry and
+stays `ready` while the user reads it. Before first submission, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
 and again before submitting. A policy change requires a newly prepared plan;
 historical plan lookup keeps the saved wording.
@@ -201,7 +201,7 @@ it. Reading or transferring the artifact does not submit a job or extend plan ex
 plan and fresh confirmation after changes. Questions, ambiguous replies and the
 initial task request are not approval. Conversation waiting leaves the plan
 `ready`; there is no five-minute form deadline, but the one-hour plan lifetime
-still applies. First approval must arrive before expiry. Only repeated approval retrieves an already submitted job.
+still applies. First approval must arrive before expiry. Use `get_execution_plan` to find a submitted job ID. Repeating approval returns the same job.
 
 The server trusts the assistant to convey the user's decision; it cannot prove
 human consent from a tool argument. Source and effective-setting checks, internal
