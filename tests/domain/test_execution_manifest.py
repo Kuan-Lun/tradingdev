@@ -631,7 +631,13 @@ def test_new_optimization_requires_the_exact_utc_data_period(
         )
 
 
-def test_legacy_optimization_is_readable_but_requires_new_approval_to_execute() -> None:
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("timeout_scope", "each_trial"), ("day_end", "last_bar_instant")],
+)
+def test_legacy_optimization_is_readable_but_requires_new_approval_to_execute(
+    field: str, value: str
+) -> None:
     manifest = ExecutionManifest.create(
         kind="optimization",
         config=_config(),
@@ -639,14 +645,14 @@ def test_legacy_optimization_is_readable_but_requires_new_approval_to_execute() 
         optimization=_search(),
     )
     saved = manifest.model_dump(mode="python", exclude={"manifest_hash"})
-    assert saved["optimization"].pop("timeout_scope") == "each_trial"
+    assert saved["optimization"].pop(field) == value
     historical_hash = ExecutionManifest._digest(saved)
     historical = ExecutionManifest.model_validate(
         {**saved, "manifest_hash": historical_hash}
     )
     assert historical.manifest_hash != manifest.manifest_hash
     assert historical.config_copy() == manifest.config_copy()
-    assert "timeout_scope" not in historical.model_dump()["optimization"]
+    assert field not in historical.model_dump()["optimization"]
     with pytest.raises(ManifestError, match="Capture a new optimization specification"):
         historical.config_for_execution()
 

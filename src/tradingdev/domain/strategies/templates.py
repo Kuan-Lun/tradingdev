@@ -230,8 +230,9 @@ def strategy_contract_payload(
                 "prepare_optimization schema in tools/list. Splits fix the UTC bounds. "
                 "Omitted outer bounds use first training midnight and the last instant "
                 "of the final test day, including inherited revisions. Explicit bounds "
-                "must match. Year/month/day expand in UTC; hour/minute expand in their "
-                "local offset first. Seconds are exact unless suffixed /PT1S.",
+                "must match. Outer year/month/day labels expand in UTC. An offset "
+                "requires a clock; hours/minutes expand locally first. Timestamps "
+                "with seconds are exact. Use /PT1S for a whole second.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "
@@ -244,8 +245,9 @@ def strategy_contract_payload(
                 "identified generated revision; it is not a missing-value fallback. "
                 "Supply that exact revision_id when preparing, or expected_revision_id "
                 "when repairing. Bundled sample dates cannot supply missing choices.",
-                "Ordinary research uses a complete ISO date or timestamp. Allow up to "
-                "nine representable digits; convert offsets with seconds to UTC. "
+                "Ordinary research requires a full ISO date. A clock needs hours "
+                "and minutes. Fractions use a decimal point and up to nine "
+                "representable digits. Convert subminute offsets to UTC. "
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
                 "when matching candles exist. Dates without timezone are interpreted "

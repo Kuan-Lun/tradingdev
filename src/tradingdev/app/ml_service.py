@@ -164,9 +164,10 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        'Cache only. For UTC bounds see get_strategy_contract(section="research"). '
-        "Use ensure_data for missing coverage >=7d after each requested UTC year "
-        "slice ends. Reusable empty results yield no training rows. "
+        'Cache only. Use ordinary bounds in get_strategy_contract(section="research"). '
+        "A date-only end is UTC midnight. If coverage is missing or too early, request "
+        "ensure_data >=7d after that UTC year slice ends. An empty selection "
+        "fails the build; choose a source or period with bars. "
         "Per symbol before alignment: features, sign(close[t+horizon]/close[t]-1), "
         "warm-up/tail drops. ID binds literal bounds, bars and features."
     ),

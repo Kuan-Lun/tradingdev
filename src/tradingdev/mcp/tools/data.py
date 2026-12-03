@@ -94,8 +94,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
         """Inspect local cache inventory. A server YAML adds a period/roots check.
-        On a config result, market_available means settled coverage, not gap-free
-        bars. market.rows counts all bars in readable years, even outside the period
+        market_available uses the ensure_data reuse rule; bars can have gaps.
+        market.rows counts all bars in readable years, even outside the period
         (partial, zero or null). Check market.exists/errors. dataset_id identifies
         the request including features. The file fingerprint identifies inventory.
         Bad receipts or missing referenced files can prevent an inventory.

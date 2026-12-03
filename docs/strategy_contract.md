@@ -352,7 +352,7 @@ For example, a new ordinary backtest uses:
 }
 ```
 
-Text must be nonempty. Supply a complete ISO calendar date or timestamp.
+Text must be nonempty. Supply a complete ISO date. If you add a clock time, include hours and minutes.
 [MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py) preserves
 representable fractions through nine digits and rejects unsupported precision.
 Use a decimal point for fractions and minute-precision offsets. Convert an
@@ -423,7 +423,7 @@ Python `prepare_optimization` derives the market period from the splits, overrid
 the base YAML dates. MCP `research` and Python `prepare_execution` with an
 `OptimizationSpec` can omit either outer bound. Each supplied bound must match the
 first training midnight or final test day's last representable instant in UTC.
-Year, month and day labels expand in UTC. For an hour or minute with an offset, expand in that local time before converting to UTC.
+Year, month and day labels expand in UTC. Only labels with a clock take an offset. An offset hour or minute expands in local time before conversion to UTC.
 A timestamp through seconds is exact. Append `/PT1S` to a whole-second timestamp
 for that entire second. See `get_strategy_contract(section="research")` or
 [calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).

@@ -523,14 +523,14 @@ To reuse a receipt, it must cover the intersection of the requested period and t
 The query must have completed at least seven days after that intersection ended.
 A refresh fetches from January 1 through year-end or the current time, whichever comes first. A receipt through December 31’s
 last microsecond falls short of a request through its last nanosecond, even for hourly bars. If a receipt is absent, too narrow or too early,
-formal loads refresh the year, cached-only reads fail, and bounded sampling fetches the selected slice
-without updating the cache. ML needs nonempty observations. Download-enabled loads reject future endpoints.
+formal loads refresh the year, cached-only reads fail, and bounded sampling checks the current search window and fetches uncovered slices
+without updating the cache. ML needs nonempty observations. Managed loads and samples reject future endpoints.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
 the receipt. Failures leave the previous receipt and generation readable and
 remove unpublished attempt files. Current writers reject older or narrower evidence.
-Older v2 writers truncate submicrosecond bounds and can publish a narrower receipt.
+Older v2 readers truncate submicrosecond bounds. Writers using that precision can publish a narrower receipt.
 Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
