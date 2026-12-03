@@ -126,8 +126,7 @@ then discard the time of day; the range is
 For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
 The confirmation document displays these effective UTC boundaries, including
 the exclusive upper bound, alongside the original settings.
-Optimization uses four `YYYY-MM-DD` split dates. Direct Python preparation derives the outer
-period. MCP requires a matching [research interval](strategy_contract.md#research-inputs-and-simulation-policy).
+For optimization, supply [training and test dates](strategy_contract.md#research-inputs-and-simulation-policy).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -549,9 +548,7 @@ so candidates with different horizons can share the same row coordinates.
 
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
-feature code and saved data bytes all participate in identity. The manifest keeps
-the original date strings. Equivalent offsets can therefore share the normalized
-market request ID while giving different ML dataset IDs. Rebuilding
+feature code and the saved data bytes all participate in identity. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and
 does not change dataset identity.

@@ -6,8 +6,9 @@ import datetime as dt  # noqa: TC003
 import hashlib
 import json
 import math
+import re
 from copy import deepcopy
-from typing import Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -20,6 +21,8 @@ from pydantic import (
 )
 
 from tradingdev.domain.backtest.schemas import BacktestRunConfig, ParallelConfig
+from tradingdev.domain.data.calendar_periods import calendar_bound, optimization_bounds
+from tradingdev.domain.data.observation_dates import last_bar_instant, utc_instant
 from tradingdev.domain.data.requirements import DataRequirement
 from tradingdev.domain.data.schemas import DataConfig
 from tradingdev.domain.optimization.grid_search import metric_direction
@@ -31,6 +34,9 @@ from tradingdev.domain.performance.sampling import (
 from tradingdev.domain.strategies.capabilities import ExecutionKind as ExecutionKind
 from tradingdev.domain.strategies.execution import StrategyExecution
 from tradingdev.shared.utils.json_values import strict_json_value
+
+if TYPE_CHECKING:
+    from pydantic import ValidationInfo
 
 
 class ManifestError(ValueError):
@@ -94,6 +100,30 @@ class OptimizationSpec(BaseModel):
                 return {**value, "direction": metric_direction(metric_id)}
         return value
 
+    def resolve_data_config(self, config: dict[str, Any]) -> dict[str, Any]:
+        """Fill an omitted outer period from the splits and resolve calendar labels."""
+        backtest = config.get("backtest")
+        if not isinstance(backtest, dict):
+            return config
+        bounds = {"start_date": self.train_start, "end_date": self.test_end, **backtest}
+        return {**config, "backtest": optimization_bounds(bounds)}
+
+    def validate_data_period(self, start: object, end: object) -> None:
+        """Require the captured period to match both outer UTC split boundaries."""
+        expected_start = dt.datetime.combine(
+            self.train_start, dt.time.min, tzinfo=dt.UTC
+        )
+        expected_end = last_bar_instant(self.test_end)
+        if (
+            utc_instant(calendar_bound(start, end=False)) != expected_start
+            or utc_instant(calendar_bound(end, end=True)) != expected_end
+        ):
+            raise ManifestError(
+                "Optimization uses inclusive UTC calendar days. The data period "
+                f"must match {expected_start.isoformat()} through "
+                f"{expected_end.isoformat()}."
+            )
+
     def validate_new_request(self, backtest: dict[str, JsonValue]) -> None:
         """Validate applicability only when creating a new execution request."""
         direction = metric_direction(self.optimization_metric)
@@ -143,18 +173,24 @@ class OptimizationSpec(BaseModel):
         "train_start", "train_end", "test_start", "test_end", mode="before"
     )
     @classmethod
-    def calendar_day(cls, value: object) -> dt.date:
+    def calendar_day(cls, value: object, info: ValidationInfo) -> dt.date:
         """Reject timestamps, since search boundaries are inclusive dates."""
         if isinstance(value, dt.date) and not isinstance(value, dt.datetime):
             return value
         if isinstance(value, str):
+            if re.fullmatch(r"[0-9]{4}(?:-[0-9]{2})?", value):
+                return calendar_bound(
+                    value, end=info.field_name in {"train_end", "test_end"}
+                ).date()
             try:
                 parsed = dt.date.fromisoformat(value)
             except ValueError as exc:
-                raise ManifestError("Optimization dates must use YYYY-MM-DD") from exc
+                raise ManifestError(
+                    "Use YYYY, YYYY-MM or YYYY-MM-DD for optimization dates"
+                ) from exc
             if parsed.isoformat() == value:
                 return parsed
-        raise ManifestError("Optimization dates must use YYYY-MM-DD")
+        raise ManifestError("Use YYYY, YYYY-MM or YYYY-MM-DD for optimization dates")
 
     @model_validator(mode="after")
     def ordered_periods(self) -> Self:
@@ -231,6 +267,8 @@ class ExecutionManifest(BaseModel):
     ) -> Self:
         """Resolve an independent request and compute its canonical SHA-256."""
         try:
+            if optimization is not None:
+                config = optimization.resolve_data_config(config)
             resolved = _resolve_config(config)
             strategy = StrategyExecution.model_validate(
                 strategy_execution.model_dump(mode="python")
@@ -250,6 +288,9 @@ class ExecutionManifest(BaseModel):
                 backtest = resolved["backtest"]
                 assert isinstance(backtest, dict)
                 search.validate_new_request(backtest)
+                search.validate_data_period(
+                    backtest["start_date"], backtest["end_date"]
+                )
             payload = {
                 "schema_version": 5,
                 "kind": kind,
@@ -330,6 +371,12 @@ class ExecutionManifest(BaseModel):
             raise ManifestError(
                 "Saved execution settings differ from the current runtime schema; "
                 "submit a new job"
+            )
+        if self.optimization is not None:
+            backtest = resolved["backtest"]
+            assert isinstance(backtest, dict)
+            self.optimization.validate_data_period(
+                backtest["start_date"], backtest["end_date"]
             )
         data = self.config.get("data")
         if not isinstance(data, dict):

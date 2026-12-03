@@ -25,7 +25,7 @@ from tradingdev.app.contracts.plans import (
 )
 from tradingdev.app.contracts.research_evidence import ResearchEvidenceSaved  # noqa: TC001
 from tradingdev.domain.preflight import PreflightRequest
-from tradingdev.domain.research import ResearchSpec  # noqa: TC001
+from tradingdev.domain.research import OptimizationResearchSpec, ResearchSpec  # noqa: TC001
 from tradingdev.domain.research_evidence import (
     EvidenceId,  # noqa: TC001
     ResearchEvidenceDraft,  # noqa: TC001
@@ -199,7 +199,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     @mcp.tool(annotations=prepare_annotations)
     async def prepare_optimization(
         strategy_id: str,
-        research: ResearchSpec,
+        research: OptimizationResearchSpec,
         param_ranges: dict[str, list[JsonValue]],
         optimization_metric: str,
         train_start: str,
@@ -213,9 +213,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        UTC dates (YYYY-MM-DD): train_start < train_end < test_start < test_end.
-        Research must match train_start 00:00 UTC through test_end 23:59:59.999999999
-        UTC (23:59:59.999999 if nanoseconds are unrepresentable). Exclude next midnight.
+        UTC splits accept years, months or dates. Starts expand to the first day,
+        ends to the last. Require train_start < train_end < test_start < test_end.
+        Omit research dates; repeated bounds must match. Excludes next midnight.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,

@@ -331,15 +331,15 @@ data prerequisites and execution-mode restrictions.
 
 ## Research Inputs and Simulation Policy
 
-MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_forward`, and
-`prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
+MCP strategy creation and execution preparation require a research specification.
+For optimization, the training and test dates supply the period. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. The period occupies two input fields.
+examples or inferred from available data.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
-For new research, send `kind: "new"` and all five fields:
+For example, a new ordinary backtest uses:
 
 ```json
 {
@@ -357,8 +357,8 @@ Text must be nonempty. Supply a complete ISO calendar date or timestamp.
 representable fractions through nine digits and rejects unsupported precision.
 Use a decimal point for fractions and minute-precision offsets. Convert an
 offset containing seconds to UTC before sending it. Numeric epochs require an
-explicit conversion. MCP captures both naive and offset inputs in UTC. A date without a time means midnight.
-Ordinary backtest bounds do not automatically expand to cover the final day.
+explicit conversion. MCP captures both naive and offset inputs in UTC. In ordinary backtests, a date
+without a time means midnight. Optimization dates follow the split rule below.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -415,17 +415,14 @@ to inherit it. Resolved values and their origins are frozen in the config;
 policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
-not accepted by MCP preparation tools. Optimization still requires its separate
-training/test calendar dates, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through the last representable instant of `test_end`
-(23:59:59.999999999 UTC on nanosecond dates, otherwise 23:59:59.999999 UTC).
-The next day's midnight is excluded. A mismatch
-is rejected, not silently expanded. CLI and direct Python execution with a complete
+not accepted by MCP preparation tools. For optimization, supply the four training
+and test dates once. Years and months expand to their first day at the start and
+last day at the end. The market interval covers the first UTC training day through
+the entire final test day, excluding the next midnight. Omit redundant research
+bounds or supply matching ones. Python preparation derives the same period.
+CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
-
-For previously prepared optimizations, see the
-[manifest's recorded bounds](run_artifacts.md#execution-manifest).
 
 ## YAML Contract
 

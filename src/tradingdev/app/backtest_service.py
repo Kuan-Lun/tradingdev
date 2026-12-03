@@ -157,6 +157,8 @@ class BacktestService:
     ) -> CheckedExecution:
         """Return the same preparation with evidence from completed contract checks."""
         config = deepcopy(raw_config)
+        if optimization is not None:
+            config = optimization.resolve_data_config(config)
         run_config = BacktestRunConfig.model_validate(config)
         spec = self.prepare_strategy(config)
         ensure_execution_mode(spec.strategy_id, spec.execution_capabilities, kind)

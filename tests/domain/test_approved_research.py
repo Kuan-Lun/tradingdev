@@ -79,6 +79,7 @@ def optimization_fixture(
     if historical:
         saved = target.model_dump(mode="json", exclude={"manifest_hash"})
         del saved["optimization"]["day_end"]
+        saved["config"]["backtest"]["end_date"] = "2024-12-31T23:59:59.999999Z"
         target = ExecutionManifest.model_validate(
             {**saved, "manifest_hash": ExecutionManifest._digest(saved)}
         )

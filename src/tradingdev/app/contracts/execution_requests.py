@@ -10,8 +10,15 @@ from tradingdev.domain.comparison import (
     CandidateLabel,
     CandidateRationale,
 )
+from tradingdev.domain.data.calendar_periods import optimization_bounds
 from tradingdev.domain.execution import OptimizationSpec
-from tradingdev.domain.research import ResearchSpec, research_payload
+from tradingdev.domain.research import (
+    InheritResearchSpec,
+    NewOptimizationResearchSpec,
+    NewResearchSpec,
+    ResearchSpec,
+    research_payload,
+)
 from tradingdev.domain.validation.config import WalkForwardConfig
 
 
@@ -74,6 +81,31 @@ class OptimizationInput(BacktestInput):
     train_end: str
     test_start: str
     test_end: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def bind_split_dates(cls, value: object) -> object:
+        """Supply the user's split dates once, before validating the research intake."""
+        if not isinstance(value, dict):
+            return value
+        research = value.get("research")
+        if isinstance(
+            research,
+            NewOptimizationResearchSpec | NewResearchSpec | InheritResearchSpec,
+        ):
+            research = research_payload(research)
+        if not isinstance(research, dict):
+            return value
+        return {
+            **value,
+            "research": optimization_bounds(
+                {
+                    "start_date": value.get("train_start"),
+                    "end_date": value.get("test_end"),
+                    **research,
+                }
+            ),
+        }
 
     def optimization_spec(self) -> OptimizationSpec:
         return OptimizationSpec.model_validate(

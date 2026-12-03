@@ -31,10 +31,9 @@ serialization. Process cleanup has its own deadline. The request contains only
 `kind` and `arguments`. MCP and the worker share research-bound request DTOs;
 `arguments.research` preserves explicit choices and always includes its `kind`.
 Omitted optional choices are not serialized as `null`. The worker resolves the
-research against the selected strategy before capturing the manifest. Bundled examples cannot supply the outer
-research period. An unchanged
-explicit walk-forward configuration retains its folds. Replace them as described
-in [Walk-Forward Settings](strategy_contract.md#strategy-walk-forward-settings) if they fall outside that period. MCP preparation no longer accepts the former flat market/date arguments,
+research against the selected strategy before capturing the manifest; it cannot
+inherit bundled example dates. Optimization derives the market period from the
+[training and test dates](strategy_contract.md#research-inputs-and-simulation-policy). MCP preparation no longer accepts the former flat market/date arguments,
 `minimum_history_bars` or `sample_bars`. It does not load cached or remote market
 data, run a backtest
 engine, train a model or serialize performance results.
@@ -151,10 +150,9 @@ serialize transitions; only one submission reservation can be active. The plan
 stays `ready` while the user reads it. On approval, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
 and again before submitting. A policy change requires a newly prepared plan;
-`get_execution_plan` returns the saved wording. An unsubmitted optimization
-with the [former day-end rule](run_artifacts.md#execution-manifest) requires
-fresh preparation and approval even before expiry. Already submitted plans
-continue to identify the existing job.
+historical plan lookup keeps the saved wording. An unsubmitted optimization plan
+with the [previous day-end rule](run_artifacts.md#execution-manifest) requires
+fresh preparation and approval, even before expiry.
 An internal server-owned challenge binds the submission to the same plan content;
 the client is responsible for truthfully relaying user consent. Repeating a
 successful submission returns its original job ID rather than launching twice.

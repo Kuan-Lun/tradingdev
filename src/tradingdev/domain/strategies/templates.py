@@ -226,6 +226,8 @@ def strategy_contract_payload(
                 "instrument, date interval and candle timeframe. A vague trading "
                 "idea is sufficient; missing choices require clarification, not "
                 "values copied from examples or a bundled configuration.",
+                "Optimization derives market bounds from its split dates. "
+                "Omit duplicate research dates; supplied bounds must match.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "
@@ -244,7 +246,7 @@ def strategy_contract_payload(
                 "start_date <= timestamp <= end_date, including both endpoints "
                 "when matching candles exist. Dates without timezone are interpreted "
                 "as UTC; explicit offsets convert to UTC. Date-only values mean "
-                "00:00:00 UTC, not the whole final day. Review these exact resolved "
+                "00:00:00 UTC in ordinary research. Review these exact resolved "
                 "bounds with the user. No history is read before approval, so actual "
                 "available bars and gaps are still unverified. For the required period "
                 "see prepare_optimization or prepare_walk_forward for your task.",

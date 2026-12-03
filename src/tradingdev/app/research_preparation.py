@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import UTC, datetime, time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -20,7 +19,6 @@ from tradingdev.app.prepared_execution import PreparedComparison, PreparedExecut
 from tradingdev.app.research import SelectedResearchRevision, resolve_research_config
 from tradingdev.domain.backtest.schemas import BacktestRunConfig
 from tradingdev.domain.comparison import ComparisonCandidate, ComparisonManifest
-from tradingdev.domain.data.observation_dates import last_bar_instant, utc_instant
 from tradingdev.domain.execution import ExecutionManifest, ManifestError
 from tradingdev.domain.strategies.capabilities import ensure_execution_mode
 from tradingdev.domain.strategies.contract import (
@@ -35,7 +33,7 @@ if TYPE_CHECKING:
     from tradingdev.adapters.execution.strategy_factory import StrategyFactory
     from tradingdev.app.data_service import DataService
     from tradingdev.app.strategy_service import StrategyService
-    from tradingdev.domain.execution import ExecutionKind, OptimizationSpec
+    from tradingdev.domain.execution import ExecutionKind
 
 
 class ResearchPreparationService:
@@ -71,7 +69,8 @@ class ResearchPreparationService:
                     "Optimization config must not contain validation settings; "
                     "use a config without walk-forward validation."
                 )
-            self._validate_optimization_period(effective, optimization)
+            backtest = BacktestRunConfig.model_validate(effective).backtest
+            optimization.validate_data_period(backtest.start_date, backtest.end_date)
         checked = self._backtests.capture_execution(
             effective,
             kind=kind,
@@ -200,22 +199,3 @@ class ResearchPreparationService:
             backtest_overrides=request.backtest_overrides,
         )
         return effective, config_path
-
-    @staticmethod
-    def _validate_optimization_period(
-        config: dict[str, object], optimization: OptimizationSpec
-    ) -> None:
-        backtest = BacktestRunConfig.model_validate(config).backtest
-        start = utc_instant(backtest.start_date)
-        end = utc_instant(backtest.end_date)
-        expected_start = datetime.combine(
-            optimization.train_start, time.min, tzinfo=UTC
-        )
-        expected_end = last_bar_instant(optimization.test_end)
-        if (start, end) != (expected_start, expected_end):
-            raise ManifestError(
-                "Optimization uses inclusive UTC calendar days. Research start_date "
-                "must equal train_start at 00:00:00 UTC and research end_date must "
-                f"equal {expected_end.isoformat()}; explicitly revise the research "
-                "period or search windows instead of changing the requested period."
-            )

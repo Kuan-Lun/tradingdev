@@ -15,7 +15,11 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from tradingdev.app.contracts.execution_requests import ParameterCandidateInput
 from tradingdev.app.contracts.reports import ReportAnalysis, ReportCommentary
-from tradingdev.domain.research import ResearchSpec, research_payload
+from tradingdev.domain.research import (
+    OptimizationResearchSpec,
+    ResearchSpec,
+    research_payload,
+)
 from tradingdev.domain.research_evidence import EvidenceId, ResearchEvidenceDraft
 from tradingdev.domain.validation.config import WalkForwardConfig
 
@@ -65,6 +69,7 @@ _FIELDS: dict[str, dict[str, TypeAdapter[Any]]] = {
     },
     "prepare_optimization": {
         **_PREPARE,
+        "research": TypeAdapter(OptimizationResearchSpec),
         "param_ranges": TypeAdapter(dict[str, list[JsonValue]]),
     },
     "find_runs": {"parameters": TypeAdapter(dict[str, Any] | None)},

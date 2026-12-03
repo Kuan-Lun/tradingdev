@@ -608,6 +608,29 @@ def test_search_order_defaults_roundtrip_and_derived_combination_count() -> None
     assert search.trial_timeout_seconds == 300
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("start_date", "2024-01-01T00:00:00.000000001Z"),
+        ("end_date", "2024-04-30T23:59:59.999999Z"),
+        ("end_date", "2024-05-01T00:00:00Z"),
+    ],
+)
+def test_new_optimization_requires_the_exact_utc_data_period(
+    field: str, value: str
+) -> None:
+    config = _config()
+    config["backtest"]["end_date"] = "2024-04-30T23:59:59.999999999Z"
+    config["backtest"][field] = value
+    with pytest.raises(ManifestError, match="inclusive UTC calendar days"):
+        ExecutionManifest.create(
+            kind="optimization",
+            config=config,
+            strategy_execution=_strategy_execution(),
+            optimization=_search(),
+        )
+
+
 def test_legacy_optimization_is_readable_but_requires_new_approval_to_execute() -> None:
     manifest = ExecutionManifest.create(
         kind="optimization",
