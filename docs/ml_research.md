@@ -887,8 +887,7 @@ With the default Python cleanup call, `MLService.cleanup_evaluation_series`
 removes only artifacts that are neither leaderboard-referenced nor protected.
 Passing an explicit `protected` set replaces the leaderboard-derived references,
 so callers must include every unmarked ID they want retained. Permanent protection
-markers remain effective regardless of that set; see
-[Reports](reports.md) for that explicit-set semantics.
+markers remain effective with any set.
 Cleanup is not transactional: each artifact is removed as it is visited, with no
 rollback, so a removal error can leave a partially completed cleanup. Re-run
 discovery to see what remains; a failed cleanup is not evidence that no artifact

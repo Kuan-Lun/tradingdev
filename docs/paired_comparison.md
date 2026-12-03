@@ -25,7 +25,7 @@ else:
 
 選定的績效、觀察及已宣告的 manifest 或研究證據均須通過歷史核驗。未曾登錄選用證據的 run 仍可比較。同一 run 的兩側共用一次核驗快照。`source_hash` 識別所選範圍的績效、觀察及參數。[歷史查詢](run_artifacts.md#mcp-lookup)、[研究證據](run_artifacts.md#research-evidence-records)
 
-比較兩個回測或產品基準時，頻率須能核實且等價。回測來源採用 signal 模式的含成本逐棒報酬，初始本金取自觀察檔，年化期數與無風險利率取自凍結的績效設定。產品基準則取自身設定。各項數值須相符，兩側同缺該項仍可比較，只有一側缺值就無法比較。已記錄的年化期數與利率須符合 [BacktestConfig 的數值限制](../src/tradingdev/domain/backtest/schemas.py)。解讀時另核對期間、標的與費率；相同棒時間戳可能涵蓋不同持有期間。
+比較兩個回測或產品基準時，頻率須能核實且等價。回測來源採用 signal 模式的含成本逐棒報酬，初始本金取自觀察檔，年化期數與無風險利率取自凍結的績效設定。產品基準則取自身設定。各項數值須相符，兩側可同為空值。回測觀察檔仍須記錄 `init_cash` 欄位。已記錄的年化期數與利率須符合 [BacktestConfig 的數值限制](../src/tradingdev/domain/backtest/schemas.py)。解讀時另核對期間、標的與費率；相同棒時間戳可能涵蓋不同持有期間。
 
 已有報酬陣列時按原值取用，包括負權益時保存的報酬與陣列內的空值。只有整條報酬未保存時才從權益推導，首期以初始本金、往後以上一期權益為分母。此時缺本金回報 `not_applicable`，初始本金非正、出現負權益或某期從零開始則回報 `nonpositive_capital`。末期從正值歸零仍是 −100%；權益缺值會使當期與下期都缺報酬。要比較誰虧得較少，將兩個**不同**的 run/scope 交給 `RunService.compare_runs`，指定 `metric_ids=["total_pnl"]`，核對期間、幣別、成本及 `metric_compatibility`。MCP 的 `compare_runs` 在 `selections` 傳入兩組 `run_id` 與 `scope`。[已存績效指標](performance_artifacts.md)
 
@@ -57,11 +57,11 @@ artifact ID 綁定 manifest，`source_hash` 核驗 Parquet 原始位元組。檔
 
 回測與產品基準須使用固定 ISO 日期。回測棒時間戳須依 UTC 嚴格遞增，產品基準容許重排。無時區時按 UTC 解讀，帶偏移量時轉為 UTC。`overlap` 與 `common_period` 涵蓋精確交集中的所有座標，包括缺值或暖機期。兩側都有限的 `valid_observations` 須達 `MIN_BOOTSTRAP_OBSERVATIONS` 才進行估計；資料不足或無有效重抽樣皆會說明原因。[對齊稽核](../src/tradingdev/domain/statistics/alignment.py)、[樣本數下限](../src/tradingdev/domain/statistics/sharpe.py)
 
-預設 `descriptive` 對共同有效列做成對區塊重抽樣，可能將缺口兩側視為相鄰。`inferential` 要求首個共同座標至末個座標間為完整 UTC 日頻或小時頻格點，且各側完整序列首次有限值之後，共同座標不得有缺值。`cadence_complete` 只稽核時間格點；即使缺失格點數為零，也可能有離格座標，或因其他頻率跳過稽核。回覆提供排除總數及有上限的範例，完整格點的計算量隨時間跨度增加。
+預設 `descriptive` 對共同有效列做成對區塊重抽樣，可能將缺口兩側視為相鄰。`inferential` 要求首個共同座標至末個座標間為完整 UTC 日頻或小時頻格點，且各側完整序列首次有限值之後，共同座標不得有缺值。`cadence_complete` 只稽核時間格點；即使缺失格點數為零，也可能有離格座標，或因其他頻率跳過稽核。排除依側計數，同時刻雙側缺值算兩筆。回覆提供總數與有限筆範例。
 
 比較報酬時，差 0.01 表示 A 的每期算術平均報酬比 B 高一個百分點，未年化也未扣除無風險利率。比較 IC 時以係數為單位。兩種模式均以相同區塊抽取 A、B 並計算百分位區間，雙尾 p 值由區間在零差值處反演。描述模式只呈現零在重抽樣分布中的位置；條件推論依賴所選樣本、區塊長度與平穩性假設，未校正多重比較。[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
 
-兩側都選 `kind="run"` 且均通過已保存研究證據的測試範圍核驗時，成功結果才標為 `verified_out_of_sample`。這項核驗確定所選分折與已核准紀錄相符；選樣歷史、資料洩漏及泛化能力須分別評估。未曾保存研究證據的有效比較標為 `in_sample_or_unknown`。
+只有成功比較的兩側都是回測、且測試範圍均與已核准的研究紀錄相符時，`claim_scope` 才是 `verified_out_of_sample`。其他來源及不可用結果均標為 `in_sample_or_unknown`。解讀時仍須核對持有期間、選樣偏誤、資料洩漏及泛化能力。
 
 `status="unavailable"` 提供原因及下一步。來源讀取失敗時以原順序列出兩個請求，讀取成功後才提供解析出的身分，完成對齊後才有實測計數。MCP 對輸入格式錯誤、服務拒絕的選項及出版失敗分別提供工具或應用錯誤。Python 的例外類型與回覆欄位見[服務驗證](../src/tradingdev/app/paired_comparison_service.py)及[回覆契約](../src/tradingdev/app/contracts/paired_comparison.py)。
 

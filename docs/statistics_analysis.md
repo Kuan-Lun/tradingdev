@@ -30,9 +30,8 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 - 日／月損益以 UTC 分桶。第一個有觀測值的期間，以收盤權益減原始本金（volume 模式減 0）；
   後續期間減上一個有觀測值的收盤權益，缺期不填零。損益標準差使用 `ddof=0`。
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。
-- 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
-  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。`return_information_ratio` 則以未扣無風險利率的日報酬平均除以樣本標準差，再乘以凍結年化期數的平方根。單一 run 的推論從日收盤權益計算；描述摘要的相對報酬另要求逐棒期初權益為正、期末權益非負。兩者皆從權益取值，[配對比較](paired_comparison.md#來源與資格)則優先讀已保存的逐棒報酬。歷史快照通過核驗且摘要所需的設定與時間戳齊備時，含空值或混用有、無時區時間的權益序列會使描述摘要回報 `invalid_equity`。Sharpe 推論先檢查模式、本金、年化、`return_std_ddof` 與 K 棒間隔，才按日收盤權益計算。請依各區塊實際回報的原因判讀。損益兩平另以成交、起訖時間及提供的本金判定資格。推論的序列入口是
-  [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
+- `period_pnl` 與 `period_returns` 從首筆觀測權益起算。保存的 Sharpe 從原始本金起算，以日超額報酬、樣本標準差（`ddof=1`）及凍結的年化設定計算。`return_information_ratio` 使用未扣無風險利率的日平均報酬，除以樣本標準差後乘以年化期數的平方根。
+- [單一 run 的報酬推論](../src/tradingdev/domain/statistics/performance.py)依日收盤權益計算。描述摘要的相對報酬要求逐棒期初權益為正、期末權益非負；其他必要資料已核驗時，權益含空值或時間戳混用有、無時區會使摘要回報 `invalid_equity`。[配對比較](paired_comparison.md#來源與資格)優先使用已保存的逐棒報酬。
 - 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式
   缺少本金時不提供這兩項比率。交易損益、名目金額與成本的計算見

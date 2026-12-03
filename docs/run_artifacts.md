@@ -675,17 +675,14 @@ JSON or hashing a whole report. Use structured queries for selected observations
 
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
-page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+page. `content_sha256` identifies the bytes read. To keep a paged read consistent,
+send the first page's digest as `expected_sha256` on each subsequent page.
 
-For delivery, pin the producer's SHA-256 as `expected_sha256` on **every** page from
-offset zero; use the identified registration's digest when recovering a partial publication.
-A one-character content read with the trusted digest verifies the whole original. Confirm
-the reader can open it, or save the complete paged text unchanged as UTF-8 and verify the
-copy's SHA-256 before sharing. Report an incomplete delivery by file and failed step.
-Signed URL eligibility is described under [artifact delivery](#reading-artifact-delivery).
+For delivery, pass the producer's digest as `expected_sha256` from offset zero
+on every page. For a recovered partial publication, use the identified registration's digest.
+A one-character read checks the entire original. If the reader cannot open the file,
+verify a complete UTF-8 copy against the same digest before sharing it. Report any failed delivery by file
+and step. See [artifact delivery](#reading-artifact-delivery) for signed URL eligibility.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.

@@ -18,14 +18,14 @@
 
 ## FR-RES-003 紀錄查詢與可離線報告
 
-- **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。只要求保存序列的配對分析時，依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 交付該次比較成果；另行要求完整績效報告時適用本節。
+- **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
 - **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
 - **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 檢查引用範圍不符時拒絕出版；另驗收引用缺失或損壞，以及目標瀏覽器操作。
 
 ## FR-RES-004 研究解讀與最終交付
 
-- **需求**：解讀新完成或已保存結果的績效或風險時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要指標、摘要。若只要求保存序列的配對比較，依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 回覆結果，只有另外要求才出版分析檔、完整績效報告或筆記。建議不自動授權下一次實驗。
+- **需求**：解讀新完成或已保存結果的績效或風險時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要指標、摘要。保存序列的配對比較依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 交付。建議不自動授權下一次實驗。
 - **驗收**：最終回覆識別所選結果，交付讀者可開啟且內容符合該次出版的 HTML。新報告轉交產生回覆的導航，需要列出實際章節與範圍時查該份 manifest。找回既存報告時，從已核驗的 manifest 取得導航及 HTML 的 SHA-256，核對交付檔案。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可為已登錄的確認單 HTML、研究報告 HTML（含自選章節）、研究封存 ZIP 或參數平臺 JSON 提供短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
 - **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 驗證檔案與連結。[固定比較交付](../../tests/integration/test_comparison_workflow.py) 檢查所有候選成功時的導航；普通、自選章節、零成功結果及找回的報告，另在目標客戶端驗收。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。

@@ -123,9 +123,9 @@ and selected runs, comparison or ML entries. The manifest supplies sections, sco
 navigation instructions and the `html_sha256` to verify before delivery. Preserve sources
 and retry a failed report or delivery; server shutdown does not authorize removal.
 
-Ordinary reports lead with the selected overview or a result chooser. Fixed comparisons
-always begin with the candidate table. With no detail section, results have no switching
-links and selected provenance or limitations appear directly. Other sections retain their requested order.
+To switch between available details, select a result from the overview or chooser,
+or use the candidate table in a fixed comparison. With no detail section,
+results have no switching links.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
