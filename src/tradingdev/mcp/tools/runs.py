@@ -209,7 +209,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Omit scope for a published run's default. Partial optimizations require
+        Published metrics need verified performance.json and can survive observation
+        failures. Omit scope for the default. Partial optimizations require
         the job ID and explicit scope from get_optimization_trials. Unknown IDs
         or scopes return choices. Fold summaries describe distributions over folds.
         Use display_metrics as formatted. For published rolling traces, use
@@ -235,8 +236,9 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze verified observations with frozen settings. No rerun or download.
-        Omit scope for the default or choose a scalar from available_scopes.
+        """Analyze frozen observations without a rerun. All scopes must verify. For
+        independent metrics use get_run_metrics. Omit scope for the default;
+        selection errors can list scalar alternatives in available_scopes.
         Summary, breakeven and Sharpe each report availability. DSR needs selected
         training, embedded selection and usable trials. Only save_artifact=true
         publishes Markdown. Read it with get_artifact and the returned ID/SHA-256.

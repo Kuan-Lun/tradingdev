@@ -416,7 +416,7 @@ The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments 
 not accepted by MCP preparation tools. Optimization still requires its separate
 training/test calendar dates, and the resolved research period must equal
 `train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected, not silently expanded. CLI and direct Python execution with a complete
+is rejected. The outer cutoff excludes bars later in that final microsecond. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
@@ -498,8 +498,8 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-For local Parquet inputs, convert numeric epochs with the source unit before
-[timestamp sampling](run_artifacts.md#bounded-historical-sampling). Feature values join market
+For local Parquet inputs, convert numeric epochs with the source unit before loading
+or [sampling](run_artifacts.md#bounded-historical-sampling). Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -569,7 +569,8 @@ requires the outer period to include the first training midnight through the las
 microsecond of the test end day. A date-only research end means midnight; ending at the last
 microsecond excludes later bars on that day.
 With the following UTC midnight as the outer end, the fold includes loaded bars
-through the final day at their recorded precision and excludes that midnight.
+through the final day at their recorded precision and excludes that midnight. Market loading includes
+the outer endpoint, so a December 31 fold can require a [following-year query](run_artifacts.md#market-data-cache).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

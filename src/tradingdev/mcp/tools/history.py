@@ -45,7 +45,7 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Inspect bounded heuristic findings with saved evidence and limits.
+        """Derive heuristic findings from saved evidence.
         All scopes must verify. Omit scope for the default. For aggregate summaries,
         diagnostics are unavailable; select a scalar fold. Suggestions are untested, not
         causes or approval. Inspect trades/equity before specific claims. This
@@ -222,35 +222,31 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
-
-        Choose run_ids or comparison_job_id. ML may join either or stand alone:
-        select 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>)
-        or evaluate_signal(record=True). Use the bare name as ml_ranking_metric
-        (e.g. ic_mean). ML is cost-free signal research, not a backtest. Never infer
-        model/run links. Unsaved series stay unavailable; hidden citations must
-        also verify. get_ml_contract
-        explains frozen markets and options. Select the terminal parent with a complete
-        ledger, even with zero successes; all approved candidates and failures remain.
+        """Render 1..8 runs or one fixed comparison. ML may join either or stand alone.
+        Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
+        evaluate_signal(record=True). Use the bare name as ml_ranking_metric. ML is
+        cost-free signal research, not a backtest. Never infer run links. Unsaved
+        series stay unavailable; hidden citations must verify. See get_ml_contract.
+        A terminal comparison needs a complete ledger. Include all candidates and
+        failures, even with zero successes.
 
         Order details with IDs from get_report_sections; [] hides optional sections.
         Defaults: standard plus selected ML (ML alone: ['ml']). Selected overview
         precedes details, after fixed candidates. Hidden sections retain their data.
-        All observation scopes must verify; each successful child's times must match
-        the snapshot. For saved HTML, page list_artifacts (research_report_html)
+        Verify all observation scopes and match each successful child's times to the
+        snapshot. For saved HTML, page list_artifacts (research_report_html)
         without run_id. For report:<report_id>:manifest, get the registered SHA-256
-        via get_artifact metadata. Pin expected_sha256 from page 0 onward. Match
-        selection, sections, analysis, commentary and navigation. Confirm the version
-        if ambiguous.
-        Match the manifest’s report_id and html_sha256 to the HTML registration.
-        Deliver via get_artifact_download, verified text paging or an accessible path.
+        via get_artifact. Pin expected_sha256 from page 0. Match selection, sections,
+        analysis, commentary and navigation. Clarify ambiguous versions.
+        Match report_id and html_sha256 to the HTML registration. Verify the user's
+        local HTML against that hash or deliver via get_artifact_download or the
+        verified copy procedure in get_artifact.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references. For ML alone name entry IDs in
         prose with empty references. Explain candidates and unanalysed scopes.
-        Loss/regime claims need evidence. Label missing analysis. Separate commentary
-        (20 entries, 20,000 characters total). Link the report with selected IDs/scopes
-        and navigation_instructions in the final answer. Preserve source and report
-        after shutdown. No rerun or market download.
+        Support loss/regime claims. Label missing analysis. Commentary: 20 entries,
+        20,000 characters total. Link the report, IDs/scopes and navigation_instructions
+        in the final answer. Retain files after shutdown. No rerun or download.
         """
         result = reports.generate_report(
             run_ids,

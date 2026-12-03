@@ -5,7 +5,7 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢回覆結構；
 開發者可查 [`StatisticsAnalysisResponse` 與 `StatisticsQueryError`](../src/tradingdev/app/contracts/statistics.py)。
-CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可加 `--scope` 選範圍。查詢失敗時仍輸出 JSON，結束碼為 1。
+CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可加 `--scope` 選範圍。服務回報查詢或出版失敗時輸出 JSON，結束碼為 1；參數格式錯誤由 CLI 顯示用法。
 
 ## 輸入與來源綁定
 
@@ -54,7 +54,7 @@ CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可�
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-這項核對適用於選定範圍及 DSR 使用的每個 trial。合法 UTC 日期、計算邊界或經過時間超出該統計的支援範圍時，受影響區塊回報 `unsupported_timestamp_range`；其他區塊各自判定。頻率判定見
+這項核對適用於選定範圍及 DSR 使用的每個 trial。保存日期可供歷史查詢，但若日期或所需 UTC 日界超出奈秒範圍，摘要及每日 Sharpe 推論會回報 `unsupported_timestamp_range`。損益兩平直接用兩個端點計算經過時間，仍可能有結果。其他訓練 trial 的日期或間距問題只影響 DSR。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
 查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
@@ -81,5 +81,5 @@ MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `a
 ## 驗證入口
 
 需求與驗收測試入口見 [FR-RES-009](requirements/results.md#fr-res-009-單一-runscope-統計分析)。
-自然語言情境核對模型交付的統計值、不可用原因及驗證器收到的工具呼叫，執行方式見
+[自然需求情境](../tests/e2e/test_llm_statistics.py)核對保存 run 的統計值、不可用原因及觀測到的工具呼叫，執行方式見
 [開發指南](development.md#選擇性-llm-測試)。

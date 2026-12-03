@@ -511,10 +511,12 @@ a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
 The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. The annual cutoff is the last microsecond of December 31.
-A reusable receipt establishes query coverage. If its Parquet timestamps fail the
-[bar-time rules](performance_artifacts.md#performance-scopes-and-provenance), loading fails
-even with a valid receipt.
+time, whichever is earlier. The last microsecond of December 31 bounds both the query
+and the processed OHLCV rows; later nanosecond bars in that year are excluded. OHLCV and
+managed DVOL validate provider timestamps before trimming or publishing. An invalid
+out-of-window row can therefore fail a refresh and preserve the previous generation.
+A reusable receipt confirms query coverage; reading its data still requires valid
+[source timestamps](../src/tradingdev/domain/data/observation_dates.py).
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -541,7 +543,8 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 either bound, including within one year, cannot reuse an unqueried interval.
 Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
-immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
+immutable atomic publication used for OHLCV apply here. Inspection can find the file and
+receipt yet have no verified row count. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
 to cover any automatic query.
 
@@ -577,9 +580,9 @@ or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
-as UTC just like ordinary loading. Native timestamps can be filtered in Parquet. For text
-timestamps, each scanned batch must pass validation before the window or feature match is
-applied, even for rows outside the interval. See
+as UTC just like ordinary loading. Parquet can exclude native timestamps before scanning.
+Every returned batch must pass source timestamp validation before window or feature matching;
+an invalid out-of-window row or a bare epoch integer can fail the scan. See
 [`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py). Feature caches
 project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
@@ -825,14 +828,15 @@ evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies committed
-hashes without decoding observations. If no published run exists, a scoped metric read also
-validates that completed scope’s observations. A trial can therefore be listed but unreadable.
-The ledger response reports partial completeness and has no default scope. A failed or unattempted
+hashes without decoding observations. Without a stored run row, a scoped metric read validates
+the selected trial's [saved timestamps](performance_artifacts.md#performance-scopes-and-provenance)
+and reports partial completeness with no default scope. A listed trial can therefore be
+unreadable. With a run row, metric reads require the valid
+[published performance artifact](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
-trade/equity, report and ranking tools require their published artifacts. Published metrics read
-[the performance artifact](performance_artifacts.md#performance-scopes-and-provenance).
+trade/equity, report and ranking tools require their published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test
@@ -1039,8 +1043,10 @@ Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
 The reference also identifies the saved manifest. Its `source` is `trial_ledger`
 for a summary verified from published performance and its manifest, or
-`verified_historical_bundle` for a fallback that also verifies saved observations. Ranking a representative verifies
-the original observations even when its stored selection remains readable.
+`verified_historical_bundle` for a fallback that also verifies saved observations. If
+observations fail, direct selections may still rank on published metrics and use an
+embedded selection summary. A representative is skipped when its original observations
+fail; its saved reference can still page trials on the embedded-summary path.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

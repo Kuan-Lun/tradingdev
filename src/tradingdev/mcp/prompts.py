@@ -133,8 +133,9 @@ Strategy development workflow
      sections are included.
      Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
      otherwise deliver a verified host copy or a user-accessible local path.
-     Explain expiry. Retry temporary generation from saved runs and delivery from
-     verified HTML. Explain source failures even when no verified report is available.
+     Explain expiry. Retry generation from verified sources. To recover an existing
+     report by its sources, follow the generate_report tool description. Disclose
+     source failures and deliver the verified HTML when available.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful

@@ -181,7 +181,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         Convert offsets to UTC before taking the date. To include the whole final
         day, the research period can end at the following midnight, outside the
-        fold. Windows must fit that period. Supply saved evidence_id.
+        fold. Ending at the last microsecond omits later nanosecond bars. Supply
+        saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

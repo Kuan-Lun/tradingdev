@@ -171,19 +171,19 @@ use `null`.
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, bar timestamps and normalized trades.
 Source bar times require a full calendar date. A date alone means midnight UTC; times
-without an offset use UTC. Offsets are converted before publication. Each scope's times
-must increase strictly and fit one common resolution, up to nanoseconds.
-[`observation_time_index`, `BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)
-define accepted inputs and the saved UTC spelling, e.g. `2024-02-01T00:00:00+00:00`.
-[`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py) normalizes source
-times. Publication and structured reads validate the serialized bar, order, account and
-benchmark times across all scopes. A stream may be absent; each recorded time must be valid.
-Even a registered file with a matching hash can fail if an older writer used an equivalent
-spelling such as `Z`.
-If only `observations.json` fails, `get_run`, `get_run_metrics` and `compare_runs` can still
-read published metrics. If `performance.json` itself fails
-(including a benchmark time), the metric queries fail and `get_run` returns the run identity
-with `detail_error` and no metrics.
+without an offset use UTC. Offsets are converted before publication. Each bar or benchmark sequence must
+increase strictly at a common lossless resolution. Orders may share a bar; order and
+account times must match their referenced bars. The [timestamp types and parser](../src/tradingdev/domain/data/observation_dates.py)
+define valid source values and the canonical UTC spelling for typed fields in saved JSON.
+Free-form metadata does not establish a verified measurement date.
+
+Publication and observation reads validate the performance/observation pair across all
+scopes. Published metric reads validate only `performance.json`, including benchmark times.
+A matching file hash cannot make an alternate spelling such as `Z` valid.
+If only observations fail, published metrics remain readable. An invalid registered
+performance artifact leaves `get_run` with `detail_error` and empty metrics.
+For a stored run without a performance registration, `get_run` and unscoped `compare_runs` can still
+return the stored summary; `get_run_metrics` requires the published bundle.
 [Artifact text paging](run_artifacts.md#reading-artifact-text) can retrieve the original UTF-8 text independently of schema validation.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
