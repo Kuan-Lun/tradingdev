@@ -155,8 +155,8 @@ Generation verifies [all observation scopes](performance_artifacts.md#performanc
 of each selected run or successful child, regardless of the sections shown.
 If the sources fail verification, previously published HTML can still be delivered by its original
 artifact ID and trusted SHA-256. To recover an unknown ID, page `list_artifacts` for
-`research_report_html` without a run filter. Inspect candidate metadata with `get_artifact`, then read
-`report:<report_id>:manifest` using [verified text paging](run_artifacts.md#reading-artifact-text).
+`research_report_html` without a run filter. Inspect candidate metadata with `get_artifact`. Read the registration of
+`report:<report_id>:manifest` and pin its own digest for [verified text paging](run_artifacts.md#reading-artifact-text).
 Match selection, sections, interpretation/commentary and navigation to the requested version.
 If several qualify, confirm the intended version. Match the verified manifest's `report_id` and
 `html_sha256` to the HTML registration before [delivery](run_artifacts.md#reading-artifact-delivery).

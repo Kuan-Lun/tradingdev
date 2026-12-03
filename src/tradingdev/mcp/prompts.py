@@ -110,9 +110,9 @@ Strategy development workflow
      Read get_report_sections; generate_report after inspecting results, omitting
      sections for the standard complete report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
-     For new ML reports, rank_candidates finds entries. Read published entries and
-     evaluation details from their manifest. ML-only analysis names entry IDs with empty
-     references. Backtest diagnostics suggest hypotheses without proving causes.
+     Select new ML entries via rank_candidates or recorded evaluate_signal. Read the
+     published report manifest to recover its selection. ML-only analysis cites entry
+     IDs with empty references. Backtest diagnostics suggest hypotheses.
      Inspect trades/equity for specific loss claims; market-regime sensitivity needs
      defined regimes and aligned data, otherwise mark it unverified.
      Supply analysis in the user's language: summary, observations with evidence,
@@ -133,9 +133,9 @@ Strategy development workflow
      sections are included.
      HTTP: use get_artifact_download with artifact_id/sha256; explain expiry.
      Shared path: use get_artifact's one-character hash check, then link. Else
-     deliver a verified host copy. Regenerate from verified sources. To find saved
-     HTML by source, read generate_report's description. Disclose source failures;
-     verified saved HTML remains deliverable.
+     deliver a verified host copy. Generate from verified sources when requested.
+     For an existing version follow the lookup in generate_report. Report source
+     failures. Verified saved HTML remains deliverable.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful

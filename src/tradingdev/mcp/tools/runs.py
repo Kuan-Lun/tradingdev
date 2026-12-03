@@ -75,7 +75,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         )
     )
     def get_run(run_id: str) -> RunResponse | ErrorResponse:
-        """Read a run summary; use display_metrics for ready-to-present values.
+        """Read a run summary. Check detail_error and provenance before using
+        display_metrics.
 
         get_run_metrics reads any available metric IDs with saved definitions.
         """
@@ -238,8 +239,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze frozen observations without a rerun. All scopes must verify. For
         independent metrics use get_run_metrics. Omit scope for the default;
-        on selection errors choose a scalar scope from available_scopes. Summary and
-        daily Sharpe can exceed calendar range while breakeven stays available.
+        choose a listed scalar scope or follow unavailable.next_step. Eligible summary
+        and daily Sharpe may return unsupported_timestamp_range. Breakeven can succeed.
         DSR needs selected training, embedded selection and all same-basis trials.
         Only save_artifact=true publishes Markdown. Read with get_artifact
         using its ID/SHA-256.

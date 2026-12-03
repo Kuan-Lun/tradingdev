@@ -3,7 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 的 `analyze_run_statistics.outputSchema` 說明各區塊與常用結果欄位。內層結果是 JSON 物件，完整欄位可查 [`PerformanceSummaryRecord`、`BreakevenSummaryRecord` 及推論型別](../src/tradingdev/app/contracts/statistics.py)。
+MCP 的 `analyze_run_statistics.outputSchema` 說明各區塊與常用結果欄位。內層結果是 JSON 物件，完整欄位可查 [`PerformanceSummaryRecord`、`BreakevenSummaryRecord`、`SharpeIntervalRecord`、`PSRRecord` 及 `DSRRecord`](../src/tradingdev/app/contracts/statistics.py)。
 CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可加 `--scope` 選範圍。服務回報查詢或出版失敗時輸出 JSON，結束碼為 1；參數格式錯誤由 CLI 顯示用法。
 
 ## 輸入與來源綁定
@@ -49,14 +49,14 @@ CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。來源通過核驗並符合每日推論條件後，績效檔須內含選擇紀錄；缺少時回報 `search_evidence_incomplete`。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。來源通過核驗並符合每日推論條件後，績效檔須內含選擇紀錄；缺少時回報 `search_evidence_incomplete`。按原始嘗試數，以每個訓練 trial 的已核驗觀察值與凍結設定重新計算 Sharpe，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-這項核對適用於選定範圍及 DSR 使用的每個 trial。所有範圍須先通過保存來源核驗。各區塊通過本身的資格檢查後，若日期或所需 UTC 日界超出奈秒範圍，回報 `unsupported_timestamp_range`。損益兩平直接使用兩個端點，仍可計算更長的跨度。在已核驗的訓練資料中，其他 trial 的計算範圍或間距問題只影響 DSR。頻率判定見
+這項核對適用於選定範圍及 DSR 使用的每個 trial。所有範圍須先通過保存來源核驗。摘要與每日 Sharpe 推論通過各自的資格檢查後，日期或所需 UTC 日界超出奈秒範圍會回報 `unsupported_timestamp_range`。損益兩平直接使用已核驗的兩端點，即使端點超出該範圍也可能有結果。在已核驗的訓練資料中，其他 trial 的計算範圍或間距問題只影響 DSR。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
+分析服務回報失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
 個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。

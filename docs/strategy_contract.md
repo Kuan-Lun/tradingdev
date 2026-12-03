@@ -498,8 +498,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-For local Parquet inputs, convert numeric epochs with the source unit before loading
-or [sampling](run_artifacts.md#bounded-historical-sampling). Feature values join market
+Local feature files must pass [timestamp checks](run_artifacts.md#market-data-cache) before joining. Convert numeric epochs with their source unit. Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -567,7 +566,7 @@ is discarded. Their UTC days must satisfy
 When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
 requires the outer period to include the first training midnight through the last
 microsecond of the test end day. A date-only research end means midnight; ending at the last
-microsecond excludes later bars on that day.
+microsecond excludes later bars on that day. Direct YAML requires both outer bounds to use offsets or both to omit them.
 With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight. Market loading includes
 the outer endpoint. A December 31 fold can trigger a following-year query while the

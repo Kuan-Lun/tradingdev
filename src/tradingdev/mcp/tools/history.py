@@ -227,15 +227,15 @@ def register(
         evaluate_signal(record=True). Use the bare name as ml_ranking_metric. ML is
         cost-free signal research, not a backtest. Never infer run links. Unsaved
         series stay unavailable. See get_ml_contract for options, markets and citations.
-        A terminal comparison needs a complete ledger. Include all candidates and
-        failures, even with zero successes.
+        Use the terminal parent comparison_job_id and complete ledger, even when
+        zero candidates succeeded.
 
         Order details with IDs from get_report_sections; [] hides optional sections.
         Defaults: standard plus selected ML (ML alone: ['ml']). Selected overview
-        precedes details, after fixed candidates. Hidden sections still share all loaded
-        evidence. Publication checks all observation scopes, cited ML series and
-        successful child times against the snapshot. For saved HTML, page
-        list_artifacts (research_report_html) without run_id. For
+        precedes details after fixed candidates. HTML embeds loaded settings, trades,
+        equity and ML even with sections=[]. Publication verifies observation scopes,
+        cited ML series and successful child times against the snapshot. For saved HTML,
+        page list_artifacts (research_report_html) without run_id. For
         report:<report_id>:manifest, get its registered SHA-256 via get_artifact.
         Pin expected_sha256 from page 0. Match selection, sections,
         analysis, commentary and navigation. Clarify ambiguous versions.

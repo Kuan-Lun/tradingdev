@@ -24,7 +24,6 @@ metric definitions. The derived artifact freezes that chosen definition.
   `trial/<index>/train` contributes cells. The selected test and fold summaries
   never become grid points. Axes must exactly cover the declared saved search;
   missing or additional levels are rejected. A plateau requires a published run.
-  A ledger-only scope may have saved metrics.
   Coordinates use the manifest's effective constructor overlay, including captured
   defaults and recursively merged objects, rather than raw trial overrides.
   All training scopes must share the complete sequence of [verified UTC bar times](performance_artifacts.md#performance-scopes-and-provenance)

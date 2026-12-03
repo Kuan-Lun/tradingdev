@@ -142,8 +142,7 @@ Walk-forward reads require the complete numbered train/test fold set and summary
 ordered disjoint test windows, and training observations before their test window.
 Scope bounds use UTC. An explicit fold includes
 its start midnight and excludes midnight after its end day. For approved backtest and walk-forward runs, recorded bars must also
-fit the inclusive outer research bounds. Automatic
-fold checks do not reconstruct the original dataset or prove its split geometry.
+fit the inclusive outer research bounds. These checks establish membership of recorded bars. They cannot establish data completeness or reconstruct automatic split geometry.
 
 ## SQLite Tables
 
@@ -513,8 +512,7 @@ the requested interval has complete observations.
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. The last microsecond of December 31 bounds both the query
 and the processed OHLCV rows, excluding later nanosecond bars in that year.
-When reading a saved generation, `DataLoader.load_parquet` validates timestamps with
-[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py).
+[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV is checked as text before date inference. Missing or incomplete times, or times without a common lossless resolution, prevent loading. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. These checks apply to the saved values after any provider decoding.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -670,7 +668,7 @@ page. `content_sha256` identifies the bytes observed by that read; it is not a
 claim that the file still matches the registered `artifact.sha256`. Send the
 first page's `content_sha256` as `expected_sha256` on subsequent requests to
 reject changed content. For verified delivery, pin the trusted registered SHA-256 on every
-page from offset zero, then compare the saved copy's digest before sharing it.
+page from offset zero. If the recipient can open the same HTML file, `offset=0, limit=1` checks the whole file and returns one character. For a client copy, read every page and verify the copy's digest.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -825,7 +823,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies committed
+with an explicit scope from the ledger, such as `trial/0/train`. `get_optimization_trials` verifies committed
 hashes without decoding observations. Without a stored run row, a scoped metric read validates
 the selected trial's [saved timestamps](performance_artifacts.md#performance-scopes-and-provenance)
 and reports partial completeness with no default scope. All committed hashes must match,
@@ -855,9 +853,8 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 Historical detail, statistics, diagnostics and report generation verify the
 [complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
-selecting a scope. After an observation failure, `get_run_metrics` can read independently
-verified published performance. For a fixed comparison, find successful children with
-`get_job_status` on the parent and query each child's `full` scope.
+selecting a scope. Invalid stored observations return `performance_artifact_invalid`. Valid observations outside an approved scope return `research_evidence_invalid`. After an observation failure, `get_run_metrics` can read independently
+verified published performance. For a known successful comparison child, query its `full` scope.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
@@ -872,7 +869,7 @@ later scope error can leave earlier matches from the same run.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Rows return the saved UTC timestamps.
-Supply filter dates as `YYYY-MM-DD`. The start is inclusive (midnight UTC for a date). A date-only end excludes the following UTC midnight;
+Supply filter dates as `YYYY-MM-DD`. Calendar filters can cover dates outside the statistical nanosecond range. The start is inclusive (midnight UTC for a date). A date-only end excludes the following UTC midnight;
 an explicit timestamp end includes the specified instant. Naive
 times are UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
@@ -1066,9 +1063,7 @@ undefined. Training-trial Sharpe values characterize the training search.
 They cannot establish a deflated Sharpe for the selected test returns.
 
 The trading `conditions` describe the run's submitted manifest and remain the same
-for all scopes of that run. They are not a fold's observed dates: use the scope's
-saved `metadata.observations` for the actual measurement period. Missing metadata
-remains unknown rather than being reconstructed from the run configuration.
+for all scopes of that run. A scope's `metadata.observations` contains producer-reported dates. To verify measurement bounds, read its bar timestamps with `get_run_equity`. If observations fail verification, the period remains unverified.
 
 Values come from the saved performance bundle; nothing is recomputed. Before a
 value is used, the manifest recorded on the run is loaded and verified against the

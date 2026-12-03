@@ -254,7 +254,8 @@ class StatisticsAnalysisResponse(ContractModel):
             "notional only. annual_turnover and annual_cost_drag use capital when "
             "present; years is elapsed UTC time divided by 365.25 days, not "
             "periods_per_year. breakeven_win_rate is the required win fraction "
-            "among nonzero-P&L trades. For a null metric see result.unavailable "
+            "among nonzero-P&L trades. Observed win_rate also excludes flat trades. "
+            "For a null metric see result.unavailable "
             "and metric_guidance. "
             "No slippage is estimated."
         )
