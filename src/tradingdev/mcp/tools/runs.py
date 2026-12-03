@@ -155,12 +155,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> OptimizationTrialsResponse | ErrorResponse:
         """Page grid positions and recorded outcomes, with separate test status.
 
-        completed counts fully observed trials, including undefined objectives;
-        rankable counts finite objectives. The leader is among observed trials.
-        Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. Read values with get_run_metrics(job ID, explicit
-        scope). search_complete requires every trial to be observed.
-        Use get_job_status for lifecycle.
+        completed counts observed trials; rankable counts finite objectives.
+        The leader comes from observed trials; search_complete needs all observed.
+        Out-of-range objectives: null, metric_outside_numeric_range.
+        Follow trials.next_offset. Listing checks hashes. For unpublished jobs,
+        get_run_metrics(job ID, scope) validates trial times. See get_job_status.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -210,12 +209,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Published metrics need verified performance.json and can survive observation
-        failures. Omit scope for the default. Partial optimizations require
-        the job ID and explicit scope from get_optimization_trials. Unknown IDs
-        or scopes return choices. Fold summaries describe distributions over folds.
-        Use display_metrics as formatted. For published rolling traces, use
-        artifact_id and json_pointer with get_artifact for details.
+        Published metrics use verified performance.json; omit scope for the default.
+        For partial results use the job ID and scope from get_optimization_trials.
+        Trial timestamps must verify. Unknown IDs/scopes return choices.
+        Fold summaries are distributions. Use display_metrics as formatted.
+        Read published rolling traces with get_artifact, artifact_id and json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -241,7 +239,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         independent metrics use get_run_metrics. Omit scope for the default;
         choose a listed scalar scope or follow unavailable.next_step. Eligible summary
         and daily Sharpe may return unsupported_timestamp_range. Breakeven can succeed.
-        DSR needs selected training, embedded selection and all same-basis trials.
+        DSR needs selected training, embedded selection and same-basis trials.
+        Once verified, trial selection errors affect DSR only: unavailable.detail.
         Only save_artifact=true publishes Markdown. Read with get_artifact
         using its ID/SHA-256.
         """

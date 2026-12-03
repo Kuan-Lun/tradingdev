@@ -16,16 +16,18 @@ class MarketDataSpec(BaseModel):
 
 
 class FeatureSpec(BaseModel):
-    """Additional feature data requirement.
-
-    Local files require dated timestamps or full ISO date strings. Decode numeric
-    epochs with their source unit before saving the file.
-    """
+    """Additional feature data requirement."""
 
     type: Literal["dvol", "funding_rate", "custom"]
     source: str
     column: str
-    path: str | None = None
+    path: str | None = Field(
+        default=None,
+        description=(
+            "Local feature file. Use dated timestamps or full ISO date strings. "
+            "Convert numeric epochs using their source unit before saving the file."
+        ),
+    )
     raw_path: str | None = None
 
     @model_validator(mode="after")

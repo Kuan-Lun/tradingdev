@@ -49,7 +49,7 @@ CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可�
 | --- | --- |
 | Sharpe 區間 | CLI 與 MCP 的 stationary bootstrap 自動選擇區塊長度。`no_valid_resample` 時請檢查報酬變異或改選範圍。區間不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於最佳化選定、已核驗且符合每日推論條件的訓練範圍。績效檔須有選擇紀錄。每個原始訓練 trial 都須用相同的模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 重算有限的 Sharpe。任一 trial 缺少或無法計算時，DSR 回報不可用原因；摘要與 PSR 各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於最佳化選定、已核驗且符合每日推論條件的訓練範圍。門檻使用績效檔選擇紀錄中的原始嘗試數，每個訓練 trial 都須用相同模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 重算有限的 Sharpe。來源失驗會拒絕整項查詢。來源通過後若無法選取某個 trial，僅 DSR 回報 `search_evidence_incomplete`，可從 `inference.dsr.unavailable.detail` 查 trial 與原因。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
@@ -58,7 +58,7 @@ CLI 例如 `tradingdev-statistics --workspace ./workspace --run-id run-a`，可�
 
 分析服務回報失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
-個別指標為 `null` 時，從所在結果或交易群組的
+成功回覆（CLI 結束碼 0）中，各區塊的 `status` 和 `unavailable` 分別說明其可用性。個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 交易摘要的勝率把打平交易計入分母，損益兩平區塊的實際勝率與門檻都只計非零損益交易。零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，

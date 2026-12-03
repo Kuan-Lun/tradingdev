@@ -240,10 +240,10 @@ class StatisticsAnalysisResponse(ContractModel):
     # interpret the bounded JSON objects without reading repository files.
     summary: StatisticsOutcome[dict[str, JsonValue]] = Field(
         description=(
-            "Result keys: total_pnl is net P&L from original capital; "
-            "observed_equity_change is last minus first observation and is not "
-            "total_pnl. closed_trades are executed closed records; marked_trades "
-            "include open positions at saved marks without invented exit costs. "
+            "total_pnl uses original capital; observed_equity_change uses the "
+            "first and last observations. Trade win rates include flat trades. "
+            "closed_trades counts completed trades; marked_trades also values "
+            "open positions at saved marks without assumed exit costs. "
             "unavailable maps metric names to reason codes; null means unavailable."
         )
     )

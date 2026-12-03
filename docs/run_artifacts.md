@@ -512,7 +512,7 @@ the requested interval has complete observations.
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. The last microsecond of December 31 bounds both the query
 and the processed OHLCV rows, excluding later nanosecond bars in that year.
-[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV is checked as text before date inference. Missing or partial dates, bare numeric epochs and mixed resolutions that lose precision fail validation. Convert epochs using the source unit. Existing receipts can still point to an unreadable file. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. Validation cannot recover detail lost during provider decoding.
+[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV is checked as text before date inference. A UTC date from year 1 through 9999 and a common lossless resolution are required. Partial dates, bare numeric epochs and fractions finer than nanoseconds fail validation. Convert epochs using the source unit. Existing receipts can still point to an unreadable file. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. Validation cannot recover detail lost during provider decoding.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -785,12 +785,12 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+With a valid ledger, `list_jobs` derives completed and total counts; a ledger error omits the counts.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-Listing jobs and polling an active job read ledger counts. Terminal status also checks committed observation hashes and reports `detail_error` on failure. These reads do not decode trial timestamps. A finished job retains its state even if its published run reports `detail_error`; use the run ID to query verified metrics.
+During polling, only terminal status verifies committed observation hashes. Hash failures add `detail_error`; the run ID and independently verified published metrics can still be returned. Polling does not decode trial timestamps.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -1061,7 +1061,7 @@ undefined. Training-trial Sharpe values characterize the training search.
 They cannot establish a deflated Sharpe for the selected test returns.
 
 The trading `conditions` describe the run's submitted manifest and remain the same
-for all scopes of that run. A scope's `metadata.observations` contains producer-reported dates. To verify measurement bounds, read its bar timestamps with `get_run_equity`. If observations fail verification, the period remains unverified.
+for all scopes of that run. A scope's `metadata.observations` contains producer-reported dates. To verify measurement bounds, use the saved timestamps returned by `get_run_equity`. Missing or invalid timestamps leave the period unverified.
 
 Values come from the saved performance bundle; nothing is recomputed. Before a
 value is used, the manifest recorded on the run is loaded and verified against the
