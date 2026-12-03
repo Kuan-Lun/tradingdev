@@ -12,7 +12,6 @@ import pandas as pd
 from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.adapters.storage.market_samples import read_market_sample
 from tradingdev.domain.data.cache import DataIdentity
-from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.data.processor import DataProcessor
 
 if TYPE_CHECKING:
@@ -94,7 +93,7 @@ def load_market_sample(
                     raise ValueError("Market provider exceeded the sample row budget")
                 if not raw.empty:
                     raw = raw.copy()
-                    raw["timestamp"] = observation_time_index(raw["timestamp"])
+                    raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
                     frame = DataProcessor().process(raw)
                     frame = frame.loc[frame["timestamp"].between(year_start, year_end)]
                     selected = _accumulate(selected, frame, max_rows)

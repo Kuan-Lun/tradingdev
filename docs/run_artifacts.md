@@ -512,11 +512,9 @@ the requested interval has complete observations.
 
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. The last microsecond of December 31 bounds both the query
-and the processed OHLCV rows; later nanosecond bars in that year are excluded. OHLCV and
-managed DVOL validate provider timestamps before trimming or publishing. An invalid
-out-of-window row can therefore fail a refresh and preserve the previous generation.
-A reusable receipt confirms query coverage; reading its data still requires valid
-[source timestamps](../src/tradingdev/domain/data/observation_dates.py).
+and the processed OHLCV rows, excluding later nanosecond bars in that year.
+When reading a saved generation, `DataLoader.load_parquet` validates timestamps with
+[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py).
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
