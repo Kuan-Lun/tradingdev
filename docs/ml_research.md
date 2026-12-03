@@ -118,15 +118,9 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-For optimization, supply [training and test dates](strategy_contract.md#research-inputs-and-simulation-policy).
+extend them to obtain missing labels. Strategies use separate [walk-forward
+windows](strategy_contract.md#strategy-walk-forward-settings) and [optimization
+split dates](strategy_contract.md#research-inputs-and-simulation-policy).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled

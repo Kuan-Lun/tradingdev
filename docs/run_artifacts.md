@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
+Saved walk-forward observations must fit the outer backtest bounds as well as any explicit UTC split days. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
@@ -384,12 +384,11 @@ policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
 New optimization manifests record `day_end=last_bar_instant`. Training and test
 scopes include their full UTC end date and exclude the following midnight.
-Historical scope metadata retains its recorded cutoff. Historical observations are
-verified by UTC split day. To rerun a plan that predates
-this rule or the per-trial timeout, prepare and approve a new plan.
-Parameter names are
-sorted while each caller-supplied option order is preserved. User approval occurs
-before worker launch, not inside the worker.
+Historical scope metadata retains its recorded cutoff. Reading metrics alone does
+not check observation dates. With approved research evidence, trade history also
+checks observations against the UTC split days. A queued legacy search cannot
+execute under the new rule. Prepare a fresh specification to rerun it; MCP needs
+fresh approval. Parameter names are sorted; each option list keeps its order.
 
 `manifest_hash` covers canonical JSON including schema version and excluding the
 hash itself. Job IDs and creation times are outside this specification.
@@ -516,7 +515,7 @@ time, whichever is earlier. A receipt is reusable only if it covers the requeste
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. An annual receipt ending at the last microsecond
-may need refreshing to cover later nanosecond bars on December 31. Future request endpoints fail. Successful
+may need refreshing to cover later nanosecond bars on December 31. [CacheReceipt and year_query_end](../src/tradingdev/domain/data/cache.py) preserve representable fractions for these exact UTC comparisons. Future request endpoints fail. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Cached-only reads require reusable evidence and fail without downloading when it
 is absent; empty observations cannot serve as ML input.
@@ -784,6 +783,7 @@ With a valid ledger, `list_jobs` derives completed and total counts from it.
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
+Terminal status and trial pages also verify committed evidence hashes.
 If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
 reports `detail_error`; a completed job still exposes its published run when that
 run verifies.
@@ -817,7 +817,8 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. The response
+with an explicit scope from the ledger, such as `trial/0/train`. This checks the selected
+trial's grid position, execution settings and observation dates. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return

@@ -146,11 +146,11 @@ def optimization_fixture(
     return target, evidence, artifacts
 
 
-def test_saved_microsecond_search_remains_readable_and_requires_new_approval() -> None:
+def test_saved_microsecond_search_remains_readable_and_requires_new_capture() -> None:
     manifest, _, artifacts = optimization_fixture(historical=True)
     restored = ExecutionManifest.model_validate_json(manifest.model_dump_json())
     verify_research_scopes(restored, artifacts.performance, artifacts.observations)
-    with pytest.raises(ManifestError, match="approve a new optimization"):
+    with pytest.raises(ManifestError, match="Capture a new optimization specification"):
         restored.config_for_execution()
 
 

@@ -313,7 +313,8 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. Scalar
+Reports validate the saved performance and observations for all scopes, including
+omitted sections. Additional split checks follow the [research evidence contract](run_artifacts.md#research-evidence-records). Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

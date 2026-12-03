@@ -647,7 +647,7 @@ def test_legacy_optimization_is_readable_but_requires_new_approval_to_execute() 
     assert historical.manifest_hash != manifest.manifest_hash
     assert historical.config_copy() == manifest.config_copy()
     assert "timeout_scope" not in historical.model_dump()["optimization"]
-    with pytest.raises(ManifestError, match="Prepare and approve a new optimization"):
+    with pytest.raises(ManifestError, match="Capture a new optimization specification"):
         historical.config_for_execution()
 
 

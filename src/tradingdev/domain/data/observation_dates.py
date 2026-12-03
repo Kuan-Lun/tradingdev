@@ -60,7 +60,7 @@ def parse_market_time(value: object) -> datetime:
 # Pydantic's builtin JSON datetime conversion truncates submicrosecond bounds.
 MarketQueryTime = Annotated[
     datetime,
-    BeforeValidator(parse_market_time),
+    BeforeValidator(parse_market_time, json_schema_input_type=str),
     PlainSerializer(
         lambda value: value.isoformat().replace("+00:00", "Z"),
         return_type=str,

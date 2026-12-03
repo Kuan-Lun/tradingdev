@@ -164,17 +164,17 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. For each missing/early UTC year slice call ensure_data "
-        ">=7d after its end with the same source, market, symbol, timeframe and "
-        "bounds, then retry the build. If empty, check market/dates. Per symbol before "
-        "alignment: features and sign(close[t+horizon]/close[t]-1). Warm-up/tail "
-        "drops reported. Request, bars and feature code bind the dataset ID."
+        "Cache only. Dates: get_strategy_contract(section=research). For missing "
+        "or early UTC year slices request ensure_data >=7d after slice end, same "
+        "source/market/symbol/timeframe/bounds. If empty check dates/market. "
+        "Per symbol before alignment: features, sign(close[t+horizon]/close[t]-1), "
+        "warm-up/tail drops. Dataset ID binds request, bars and feature code."
     ),
     "panels": (
-        "intersection keeps shared trading dates. union applies missing_policy "
-        "(drop, forward_fill, error). Forward fill carries at most max_staleness "
-        "dates (None unlimited). Inspect coverage, drops and fills. Forwarded "
-        "rows preclude purged validation. Rebuild using intersection or drop."
+        "intersection: shared dates. union: any symbol's dates, then missing_policy "
+        "(drop/forward_fill/error). Fill uses prior observations for max_staleness "
+        "shared dates (None unlimited). Inspect coverage, drops, fills. Purged "
+        "validation rejects filled rows; rebuild with intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "

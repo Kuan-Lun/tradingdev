@@ -135,6 +135,23 @@ def test_optimization_derives_the_whole_market_period_from_split_months(
     assert captured["end_date"] == "2024-12-31T23:59:59.999999999Z"
 
 
+def test_optimization_wire_schema_accepts_calendar_bounds(tmp_path: Path) -> None:
+    context = plan_context(tmp_path)
+    tool = next(
+        tool
+        for tool in asyncio.run(context.server.list_tools())
+        if tool.name == "prepare_optimization"
+    )
+    schema = tool.input_schema
+    variants = schema["properties"]["research"]["discriminator"]["mapping"]
+    for kind in ("new", "inherit_selected_revision"):
+        fields = schema["$defs"][variants[kind].split("/")[-1]]["properties"]
+        for field, value in (("start_date", "2024-01"), ("end_date", "2024-12-31")):
+            # The optional RFC 3339 checker is absent in the offline environment.
+            assert fields[field].get("format") != "date-time"
+            Draft202012Validator(fields[field]).validate(value)
+
+
 @pytest.mark.parametrize("tool_name", _PREPARE_TOOLS)
 def test_prepare_schema_has_one_research_source_for_market_and_period(
     tmp_path: Path, tool_name: str

@@ -18,7 +18,7 @@ restore the reference before authoring rather than guessing a partial contract.
 | --- | --- | --- |
 | Implement a strategy | [BaseStrategy](../src/tradingdev/domain/strategies/base.py), including optional hooks | `get_strategy_contract(section="core")` |
 | Select YAML fields, types and defaults | [BacktestRunConfig](../src/tradingdev/domain/backtest/schemas.py), including imported data and validation models | `get_strategy_contract(section="configuration")` |
-| Supply research choices and simulation assumptions | [ResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")` |
+| Supply research choices and simulation assumptions | [ResearchSpec and OptimizationResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")`; optimization also exposes its input schema via `tools/list` |
 | Start from a Python/YAML pair | [strategy_contract_payload](../src/tradingdev/domain/strategies/templates.py) | `get_strategy_contract(section="example")` |
 | Check permitted imports and calls | [static_policy_payload](../src/tradingdev/domain/strategies/validator.py) | `get_strategy_contract(section="core").content.static_policy` |
 | Understand generated execution limits and recovery | [RuntimeLimits](../src/tradingdev/domain/runtime.py) and [Security Model](#security-model) | `get_strategy_contract(section="runtime")` |
@@ -419,7 +419,11 @@ not accepted by MCP preparation tools. For optimization, supply the four trainin
 and test dates once. Years and months expand to their first day at the start and
 last day at the end. The market interval covers the first UTC training day through
 the entire final test day, excluding the next midnight. Omit redundant research
-bounds or supply matching ones. Python preparation derives the same period.
+bounds. If repeated, a date-only end covers that day; an exact time must match its
+last representable instant. A former microsecond cutoff can fall short. For other
+label and offset syntax see [calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
+Python `prepare_optimization` derives the period from the splits; `prepare_execution`
+accepts omitted or matching outer bounds in the supplied config.
 CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
@@ -571,7 +575,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Preparation rejects an outer period that starts after the first training midnight
 or ends before the final test day's last microsecond. Only bars loaded within that period may enter
-a fold. For full-day coverage use the last representable instant of the day. A date-only
+a fold. For nanosecond data use, for example, `2024-12-31T23:59:59.999999999Z`. A date-only
 research end means midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.

@@ -215,7 +215,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
 
         UTC splits accept years, months or dates. Starts expand to the first day,
         ends to the last. Require train_start < train_end < test_start < test_end.
-        Omit research dates; repeated bounds must match. Excludes next midnight.
+        Omit research dates. A repeated date covers its UTC day; an exact midnight
+        end does not cover that day. Excludes next midnight.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,

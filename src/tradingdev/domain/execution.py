@@ -359,12 +359,14 @@ class ExecutionManifest(BaseModel):
         if self.optimization is not None and self.optimization.timeout_scope is None:
             raise ManifestError(
                 "Saved optimization uses the former estimation-only timeout. "
-                "Prepare and approve a new optimization plan."
+                "Capture a new optimization specification. "
+                "For MCP execution, approve the new plan."
             )
         if self.optimization is not None and self.optimization.day_end is None:
             raise ManifestError(
                 "Saved optimization uses a microsecond end date. "
-                "Prepare and approve a new optimization plan."
+                "Capture a new optimization specification. "
+                "For MCP execution, approve the new plan."
             )
         resolved = _resolve_config(self.config)
         if self._digest(resolved) != self._digest(self.config):

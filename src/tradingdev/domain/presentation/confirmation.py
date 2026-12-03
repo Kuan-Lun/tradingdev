@@ -172,7 +172,7 @@ def _timeframe(value: object) -> str:
 
 
 def _market_fields(
-    backtest: dict[str, object], data: dict[str, object]
+    backtest: dict[str, object], data: dict[str, object], *, whole_split_days: bool
 ) -> tuple[list[ConfirmationField], list[ConfirmationField]]:
     _known_fields(
         data,
@@ -204,7 +204,9 @@ def _market_fields(
         _field(
             "時間基準",
             "UTC（世界協調時間）",
-            "未附時區的時間依 UTC 解讀；純日期代表當日 00:00:00，"
+            "行情涵蓋完整的 UTC 訓練與測試日期，排除測試末日的次日零時。"
+            if whole_split_days
+            else "未附時區的時間依 UTC 解讀；純日期代表當日 00:00:00，"
             "結束日期不自動延伸至當日最後一刻。",
         ),
         _field("本次行情來源", _source(market["source"])),
@@ -777,7 +779,11 @@ def build_confirmation_document(
     )
     backtest = _object(config["backtest"], "backtest")
     data = _object(config["data"], "data")
-    market_fields, technical = _market_fields(backtest, data)
+    market_fields, technical = _market_fields(
+        backtest,
+        data,
+        whole_split_days=bool(manifest.optimization and manifest.optimization.day_end),
+    )
     execution_fields = _execution_fields(
         backtest, _object(config["parallel"], "parallel"), config["random_seed"]
     )

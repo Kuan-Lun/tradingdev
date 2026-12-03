@@ -280,8 +280,8 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-An older bundle provides selection evidence only when its full scopes and original
-observations verify against the saved manifest. Read-time verification leaves the
+If the bundle lacks a saved selection summary, reconstruct it only when its full
+scopes and original observations verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 

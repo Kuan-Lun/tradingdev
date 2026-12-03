@@ -287,8 +287,12 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
     assert "停損停利後進場：" not in summary
     assert "閱讀本頁不會啟動回測" in html
     assert "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）" in html
-    assert "純日期代表當日 00:00:00" in html
-    assert "結束日期不自動延伸至當日最後一刻" in html
+    if kind == "optimization":
+        assert "涵蓋完整的 UTC 訓練與測試日期" in html
+        assert "純日期代表當日 00:00:00" not in html
+    else:
+        assert "純日期代表當日 00:00:00" in html
+        assert "結束日期不自動延伸至當日最後一刻" in html
     for detail in (
         "合成訊號檢查筆數",
         "實際可用日期、筆數與資料缺口尚未驗證",

@@ -32,7 +32,8 @@ serialization. Process cleanup has its own deadline. The request contains only
 `arguments.research` preserves explicit choices and always includes its `kind`.
 Omitted optional choices are not serialized as `null`. The worker resolves the
 research against the selected strategy before capturing the manifest; it cannot
-inherit bundled example dates. Optimization derives the market period from the
+inherit bundled example dates. Before dispatch, optimization fills omitted research
+bounds from the splits, also when inheriting a revision. The worker checks them against the
 [training and test dates](strategy_contract.md#research-inputs-and-simulation-policy). MCP preparation no longer accepts the former flat market/date arguments,
 `minimum_history_bars` or `sample_bars`. It does not load cached or remote market
 data, run a backtest

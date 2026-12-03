@@ -95,7 +95,7 @@ def register(mcp: MCPServer, service: DataService) -> None:
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
         """Inspect local caches offline or use a server YAML's roots and period.
         market_available means settled coverage. market.rows counts readable annual
-        rows (partial/null/zero). See market.errors. Runs can fetch after approval.
+        rows (partial/null/zero). Check market.errors. Coverage can have gaps.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
