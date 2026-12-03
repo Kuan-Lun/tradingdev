@@ -474,7 +474,7 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 
 ### MCP 回覆契約
 
-`mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付，詳細契約由標準 MCP tools 按需提供。`create_server` 組裝完整產品，`compare_saved_series` 與訊號專用的 `compare_signal_series` 共用服務與工作區。兩個工具各自以說明與 `inputSchema` 提供來源選擇、比較條件及出版選項；`outputSchema` 說明來源身分、統計解讀與檔案交付。來源查證及出版復原由[配對比較契約](docs/paired_comparison.md)維護。
+`mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付，詳細契約由標準 MCP tools 按需提供。`create_server` 組裝完整產品，`compare_saved_series` 與訊號專用的 `compare_signal_series` 共用服務與工作區。來源查證、推論資格與出版復原見[配對比較契約](docs/paired_comparison.md)。
 
 自訂主機用 `runs.register` 提供一般配對與 run 查詢，用 `ml.register` 提供訊號配對與逐點序列探索。歷史觀察查詢由 `history.register` 提供，檔案探索與讀取由 `artifacts.register` 提供；需要單一 run 統計的主機另加 `runs.register_statistics`。各服務須指向同一工作區，組裝範例見 [create_server](src/tradingdev/mcp/server.py)。
 

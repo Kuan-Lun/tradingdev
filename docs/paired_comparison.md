@@ -23,7 +23,7 @@ else:
 
 用 `get_run` 查已發布範圍，可選不同 run、同一 run 的兩個範圍，也可兩次選到同一範圍。省略 `scope` 或傳 `None` 會選保存的預設，空字串則按名稱查詢。walk-forward 的預設 `test_summary` 沒有逐期觀察，請選個別 fold。最佳化須選已發布的逐期結果。
 
-歷史服務核驗 run 的績效、觀察及已宣告的 manifest 與研究證據。未曾登錄這些選用證據的舊 run 仍可比較，宣告後核驗失敗則回報原因。同一 run 共用一次快照。`source_hash` 識別所選範圍的績效、觀察及參數；例如重新發布不同的有效報酬會改變雜湊。原檔位元組與研究核准證據另行核驗。[歷史查詢](run_artifacts.md#mcp-lookup)、[研究證據](run_artifacts.md#research-evidence-records)
+選定的績效、觀察及已宣告的 manifest 或研究證據均須通過歷史核驗。未曾登錄選用證據的 run 仍可比較。同一 run 的兩側共用一次核驗快照。`source_hash` 識別所選範圍的績效、觀察及參數。[歷史查詢](run_artifacts.md#mcp-lookup)、[研究證據](run_artifacts.md#research-evidence-records)
 
 比較兩個回測或產品基準時，頻率須能核實且等價。回測來源採用 signal 模式的含成本逐棒報酬，初始本金取自觀察檔，年化期數與無風險利率取自凍結的績效設定。產品基準則取自身設定。各項數值須相符，兩側同缺該項仍可比較，只有一側缺值就無法比較。已記錄的年化期數與利率須符合 [BacktestConfig 的數值限制](../src/tradingdev/domain/backtest/schemas.py)。解讀時另核對期間、標的與費率；相同棒時間戳可能涵蓋不同持有期間。
 
@@ -63,12 +63,12 @@ artifact ID 綁定 manifest，`source_hash` 核驗 Parquet 原始位元組。檔
 
 兩側都選 `kind="run"` 且均通過已保存研究證據的測試範圍核驗時，成功結果才標為 `verified_out_of_sample`。這項核驗確定所選分折與已核准紀錄相符；選樣歷史、資料洩漏及泛化能力須分別評估。未曾保存研究證據的有效比較標為 `in_sample_or_unknown`。
 
-無效選擇器與選項在讀取前分別拋出 `ValidationError` 和 `PairedComparisonError`。資料或統計不可用時回覆 `success=True`、`status="unavailable"`、一個原因及下一步。任一側載入失敗時按輸入順序保留兩個請求作為占位；都載入後則保留已解析的身分。完成對齊才有實測計數。所有不可用回覆的 `qualification.both_snapshots_verified` 都是 false，須配合原因解讀。MCP 輸入未通過工具 schema 時回報工具錯誤；由服務拒絕的選項或出版失敗則回傳具名應用錯誤。[選項預設與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)、[SourceIdentity 與回覆契約](../src/tradingdev/app/contracts/paired_comparison.py)
+`status="unavailable"` 提供原因及下一步。來源讀取失敗時以原順序列出兩個請求，讀取成功後才提供解析出的身分，完成對齊後才有實測計數。MCP 對輸入格式錯誤、服務拒絕的選項及出版失敗分別提供工具或應用錯誤。Python 的例外類型與回覆欄位見[服務驗證](../src/tradingdev/app/paired_comparison_service.py)及[回覆契約](../src/tradingdev/app/contracts/paired_comparison.py)。
 
 ## 出版、閱讀與復原
 
 只要求比較時用摘要回答；使用者明確要求保存時，在同次比較將 `save_artifact` 設為 true。完整績效報告與研究筆記需各依其請求處理。回覆的 `artifact`（Markdown）與 `html_artifact`（HTML）各有 ID、媒體類型及完整 SHA-256；比較不可用時不出版。兩檔記錄相同的完整來源、統計、共同時間戳的有效遮罩、排除明細、缺日期，以及實際送入統計的每列 UTC、A、B 與差額。單列差額溢位時保留 A、B，差額為空值。分享任一檔都會揭露完整配對紀錄。
 
-離線開啟 HTML，可依 UTC 日期篩選、點欄名排序或翻頁。JSON 匯出包含所有有效觀察，維持原始時間順序與精度；停用 JavaScript 仍可展開完整證據。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若讀者無法存取原檔，依[雜湊核驗與分頁讀回](run_artifacts.md#reading-artifact-text)使用 `get_artifact` 儲存完整 UTF-8 副本並重驗其 SHA-256。這兩類檔案沒有簽署下載網址。最終回覆提供每份已核驗檔案的可開啟連結；若查找、核驗、保存或分享失敗，說明是哪一檔與哪一步。
+離線開啟 HTML，可依 UTC 日期篩選、點欄名排序或翻頁。JSON 匯出包含所有有效觀察，維持原始時間順序與精度；停用 JavaScript 仍可展開完整證據。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。兩檔均無簽署下載網址。讀者無法存取原檔時，依[產物文字續讀](run_artifacts.md#reading-artifact-text)取得完整副本，核對其 SHA-256。最終回覆提供每份已核驗檔案的可開啟連結；若查找、核驗、保存或分享失敗，說明是哪一檔與哪一步。
 
 新檔需要工作區支援硬連結。若收到 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。檔案可能已分別寫入或登錄；用 MCP `list_artifacts` 或 Python 的 `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。修正原因後以相同來源及設定重試，會沿用既有的相同成果；遇到衝突會回報錯誤。
