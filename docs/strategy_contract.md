@@ -415,15 +415,15 @@ to inherit it. Resolved values and their origins are frozen in the config;
 policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
-not accepted by MCP preparation tools. For optimization, supply the four training
-and test dates once. Years and months expand to their first day at the start and
-last day at the end. The market interval covers the first UTC training day through
-the entire final test day, excluding the next midnight. Omit redundant research
-bounds. If repeated, a date-only end covers that day; an exact time must match its
-last representable instant. A former microsecond cutoff can fall short. For other
-label and offset syntax see [calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
-Python `prepare_optimization` derives the period from the splits; `prepare_execution`
-accepts omitted or matching outer bounds in the supplied config.
+not accepted by MCP preparation tools. Supply the optimization splits once as `YYYY`,
+`YYYY-MM` or `YYYY-MM-DD`. Starts expand to the first day, ends to the last. After
+expansion `train_start < train_end < test_start < test_end`. Each split includes its
+final UTC day and excludes the following midnight.
+Omit outer market bounds in MCP or Python. If repeated, they must exactly match the
+first training midnight and the final test day's last instant. Year, month, day, hour
+and minute labels cover the named unit in their offset. Seconds denote an exact time
+unless suffixed with `/PT1S` for the whole second. See `get_strategy_contract(section="research")`
+or [calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
 CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
@@ -575,7 +575,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Preparation rejects an outer period that starts after the first training midnight
 or ends before the final test day's last microsecond. Only bars loaded within that period may enter
-a fold. For nanosecond data use, for example, `2024-12-31T23:59:59.999999999Z`. A date-only
+a fold. The fold excludes the following midnight. For nanosecond data use `2024-12-31T23:59:59.999999999Z`. A date-only
 research end means midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.

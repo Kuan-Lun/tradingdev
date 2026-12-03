@@ -164,11 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Dates: get_strategy_contract(section=research). For missing "
+        "Cache only. Inclusive UTC. Date alone ends at midnight. One instant cannot "
+        "yield labels. Syntax: get_strategy_contract(section=research). For missing "
         "or early UTC year slices request ensure_data >=7d after slice end, same "
         "source/market/symbol/timeframe/bounds. If empty check dates/market. "
         "Per symbol before alignment: features, sign(close[t+horizon]/close[t]-1), "
-        "warm-up/tail drops. Dataset ID binds request, bars and feature code."
+        "warm-up/tail drops. ID binds literal bounds, bars and features."
     ),
     "panels": (
         "intersection: shared dates. union: any symbol's dates, then missing_policy "

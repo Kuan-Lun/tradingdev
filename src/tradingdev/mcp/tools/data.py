@@ -123,7 +123,7 @@ def register(mcp: MCPServer, service: DataService) -> None:
         convert to UTC. For representable fractions/offset syntax see
         get_strategy_contract(section="research"). Each UTC year slice needs
         coverage acquired >=7 days after its end for reuse. rows counts selected
-        bars (possibly zero). processed_path points to the first annual Parquet.
+        bars (possibly zero). Gaps remain possible. processed_path is the first Parquet.
         """
         try:
             MarketDataRequest.model_validate(

@@ -98,7 +98,7 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
+[MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py) via `DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
 bounds with an offset are converted to UTC. Rows are selected with
 `start_date <= timestamp <= end_date`, including both endpoints. A date-only
 `end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the
@@ -498,7 +498,7 @@ supply `raw_market` evidence and therefore write schema 3. Direct store callers
 that omit `raw_market` write schema 2 without that evidence. The schema 3 manifest
 records:
 
-- The single symbol or ordered panel symbols, timeframe, requested date range,
+- The single symbol or ordered panel symbols, timeframe, original start/end strings (equivalent UTC instants can have different IDs),
   source, effective `market_type` (`null` when the provider ignores it) and dataset
   kind. The effective market is also returned in dataset and panel summaries.
 - Feature-set name, ordered feature columns, build-time feature-code fingerprint,

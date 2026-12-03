@@ -288,7 +288,8 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
     assert "閱讀本頁不會啟動回測" in html
     assert "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）" in html
     if kind == "optimization":
-        assert "涵蓋完整的 UTC 訓練與測試日期" in html
+        assert "預定查詢完整的 UTC 訓練與測試日期" in html
+        assert "各段只使用實際取得的 K 棒" in html
         assert "純日期代表當日 00:00:00" not in html
     else:
         assert "純日期代表當日 00:00:00" in html
@@ -782,8 +783,8 @@ def test_explicit_validation_displays_effective_utc_bounds_in_text_and_html(
         assert f"{label}：{value}" in text
         assert value in html
     for rendered in (text, html):
-        assert "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒" in rendered
-        assert "包含起訖 UTC 整日" in rendered
+        assert "採 UTC 日期（未註明時區視為 UTC）" in rendered
+        assert "各段只採用行情範圍內的 K 棒" in rendered
         assert f"原始設定：{validation['train_start']}" in rendered
 
 

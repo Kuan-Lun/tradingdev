@@ -215,13 +215,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
 
         UTC splits accept years, months or dates. Starts expand to the first day,
         ends to the last. Require train_start < train_end < test_start < test_end.
-        Omit research dates. A repeated date covers its UTC day; an exact midnight
-        end does not cover that day. Excludes next midnight.
+        Omit research dates or match both bounds. A date covers its whole UTC day.
+        Midnight on the final day is too early and fails. Excludes next midnight.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
-        explicit approval."""
+        On ready, present this plan. Quote confirmation_summary verbatim,
+        deliver its readable HTML and wait for the user's decision."""
         args = {
             "strategy_id": strategy_id,
             "research": research,

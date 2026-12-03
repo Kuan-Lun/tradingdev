@@ -204,7 +204,7 @@ def _market_fields(
         _field(
             "時間基準",
             "UTC（世界協調時間）",
-            "行情涵蓋完整的 UTC 訓練與測試日期，排除測試末日的次日零時。"
+            "預定查詢完整的 UTC 訓練與測試日期。各段只使用實際取得的 K 棒。"
             if whole_split_days
             else "未附時區的時間依 UTC 解讀；純日期代表當日 00:00:00，"
             "結束日期不自動延伸至當日最後一刻。",
@@ -413,7 +413,7 @@ def _validation_section(value: object) -> ConfirmationSection:
             _field(
                 label,
                 date_values[key],
-                "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒；包含起訖 UTC 整日。"
+                "採 UTC 日期（未註明時區視為 UTC）。各段只採用行情範圍內的 K 棒。"
                 f" 原始設定：{values[key]}。",
             )
             for key, label in zip(

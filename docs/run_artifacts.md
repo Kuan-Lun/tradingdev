@@ -134,13 +134,15 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Historical scope reads verify parameter membership before attaching provenance.
+When approved research evidence is present, trade history and its report and statistics
+consumers verify scope membership before attaching provenance.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Saved walk-forward observations must fit the outer backtest bounds as well as any explicit UTC split days. Automatic
+Observations must fit the inclusive outer backtest bounds. Explicit folds also require
+them within their UTC split days, ending at the following midnight (exclusive). Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
@@ -384,11 +386,11 @@ policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
 New optimization manifests record `day_end=last_bar_instant`. Training and test
 scopes include their full UTC end date and exclude the following midnight.
-Historical scope metadata retains its recorded cutoff. Reading metrics alone does
-not check observation dates. With approved research evidence, trade history also
-checks observations against the UTC split days. A queued legacy search cannot
-execute under the new rule. Prepare a fresh specification to rerun it; MCP needs
-fresh approval. Parameter names are sorted; each option list keeps its order.
+Historical execution metadata retains the saved cutoff. Approved research
+observations are checked against UTC split days for either cutoff policy. A specification missing `day_end` uses the
+old microsecond boundary. A missing `timeout_scope` identifies the estimation-only
+timeout. Either requires a fresh specification to run, plus approval for MCP.
+Parameter names are sorted. Each option list keeps its order.
 
 `manifest_hash` covers canonical JSON including schema version and excluding the
 hash itself. Job IDs and creation times are outside this specification.
@@ -492,8 +494,10 @@ database and workspace files.
 OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
-`data.source`. Request IDs additionally hash the full UTC start/end instants
-and feature requirements; they identify requests, not immutable data contents.
+`data.source`. The `dataset_id` from `ensure_data` or `inspect_dataset.dataset_fingerprint`
+identifies the request including its UTC bounds and feature requirements. For accepted
+ISO inputs see [MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py).
+A malformed bound fails a load and yields false from the availability check.
 Load, cached-only ML reads, sampling, availability and inspection share this
 identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
@@ -501,21 +505,23 @@ default root; config inspection inventories the configured root.
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Empty successful queries have receipts too. Inspection
+and acquisition time. These bounds record the UTC interval the application requested. Returned candles may cover less. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
-years are missing or unreadable. Callers must also inspect `exists` and `errors`;
-a known row count does not establish that every requested year was read or that
-the requested interval has complete observations.
+years are missing or unreadable. A broken receipt or missing Parquet can also
+abort inventory. Check `exists` and `errors` when a result is available. Row counts
+and the [file fingerprint](../src/tradingdev/app/dataset_inspection.py) can describe
+a partial inventory. Neither establishes continuous candle coverage.
 
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
-download does not make it reusable. An annual receipt ending at the last microsecond
-may need refreshing to cover later nanosecond bars on December 31. [CacheReceipt and year_query_end](../src/tradingdev/domain/data/cache.py) preserve representable fractions for these exact UTC comparisons. Future request endpoints fail. Successful
+download does not make it reusable. A receipt ending at December 31's last microsecond
+falls short of a request through the last nanosecond even for hourly bars. Formal
+loads refresh that year. Older v2 readers
+truncate newer submicrosecond bounds. Future request endpoints fail. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Cached-only reads require reusable evidence and fail without downloading when it
 is absent; empty observations cannot serve as ML input.
@@ -583,7 +589,8 @@ never fill earlier bars. Unmatched feature timestamps do not seed the fill.
 Sampling does not rewrite source market or feature caches.
 
 Custom crawlers must implement `fetch_sample(..., max_rows=...)` with bounds
-enforced before frame materialization, including inclusive single-instant requests.
+enforced before frame materialization. A standalone crawler accepts equal endpoints.
+The application sampler uses a backtest config and requires a later end.
 API sampling uses bounded pages/windows; streamed responses reject redirects and
 extra HTTP compression before body reads. Binance Vision prefers daily archives,
 falls back to monthly on missing daily files, and scans bounded CSV batches while
@@ -778,7 +785,7 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+`list_jobs` checks ledger records for the counts without reading observation blobs.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
@@ -817,13 +824,15 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit scope from the ledger, such as `trial/0/train`. This checks the selected
-trial's grid position, execution settings and observation dates. The response
-reports partial completeness, with no default scope. A failed or unattempted
+with an explicit scope such as `trial/0/train`. For an unpublished job, it decodes
+the selected trial and checks its grid position, execution settings and UTC split dates.
+Partial results report completeness and require an explicit scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
-trade/equity, report and ranking tools require their published artifacts.
+trade/equity, report and ranking tools require their published artifacts. For a published run,
+the same metrics tool reads saved performance, using the default scope when omitted.
+This read does not verify observation dates.
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test

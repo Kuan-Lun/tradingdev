@@ -226,8 +226,10 @@ def strategy_contract_payload(
                 "instrument, date interval and candle timeframe. A vague trading "
                 "idea is sufficient; missing choices require clarification, not "
                 "values copied from examples or a bundled configuration.",
-                "Optimization derives market bounds from its split dates. "
-                "Omit duplicate research dates; supplied bounds must match.",
+                "Ordinary inputs use research_schema. For optimization see tools/list. "
+                "Splits determine market bounds. "
+                "Omit outer dates or match both bounds. A year, month, day, hour or "
+                "minute spans its local unit. Seconds are exact or whole with /PT1S.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "
@@ -240,7 +242,7 @@ def strategy_contract_payload(
                 "identified generated revision; it is not a missing-value fallback. "
                 "Supply that exact revision_id when preparing, or expected_revision_id "
                 "when repairing. Bundled sample dates cannot supply missing choices.",
-                "Use a complete ISO date or timestamp. Use a decimal point for up to "
+                "Ordinary research uses a complete ISO date or timestamp. Allow up to "
                 "nine representable digits; convert offsets with seconds to UTC. "
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
