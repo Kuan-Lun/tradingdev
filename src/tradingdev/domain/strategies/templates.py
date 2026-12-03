@@ -228,8 +228,10 @@ def strategy_contract_payload(
                 "values copied from examples or a bundled configuration.",
                 "Ordinary inputs use research_schema. For optimization use the "
                 "prepare_optimization schema in tools/list. Splits fix the UTC bounds. "
-                "Omit either outer research date or match its split boundary. "
-                "Outer times allow offsets. Use /PT1S for a whole second.",
+                "Omitted outer bounds use first training midnight and the last instant "
+                "of the final test day, including inherited revisions. Explicit bounds "
+                "must match. Year/month/day expand in UTC; hour/minute expand in their "
+                "local offset first. Seconds are exact unless suffixed /PT1S.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "

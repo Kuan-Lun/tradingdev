@@ -386,7 +386,8 @@ trial provides the estimate when it completes. A known failure in that first tri
 leaves the estimate unavailable and the search continues with the approved resource
 policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
-New optimization manifests record `day_end=last_bar_instant`. Training and test
+`ExecutionManifest.create` fills omitted optimization bounds from the [split dates](strategy_contract.md#research-inputs-and-simulation-policy) and rejects a conflicting bound.
+New manifests record `day_end=last_bar_instant`. Training and test
 scopes include their full UTC end date and exclude the following midnight.
 For a historical specification without `day_end`, the expected split execution context
 uses the former microsecond cutoff. Its outer market bounds remain those saved in
@@ -498,10 +499,10 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. The `dataset_id` from `ensure_data` or `inspect_dataset.dataset_fingerprint`
-identifies the request including its UTC bounds and feature requirements. Equivalent
-bounds share this ID even after prices change. For accepted
-ISO inputs see [MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py).
-A malformed bound fails a load and yields false from the availability check.
+identifies the request, including its UTC bounds and features. Equivalent bounds share an ID
+even if prices change. Convert numeric epochs before passing bounds to `MarketDataRequest`
+(see [MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py)).
+Malformed bounds fail loading and YAML validation. `DataService.data_available` returns false.
 Managed loads and samples honor their configured roots. Standalone downloads, ML
 builders and inventory use the service defaults. A server YAML selects its own
 roots and period for inspection.
@@ -518,24 +519,19 @@ abort inventory. Check `exists` and `errors` when a result is available. Row cou
 and the [file fingerprint](../src/tradingdev/app/dataset_inspection.py) can describe
 a partial inventory. Neither establishes continuous candle coverage.
 
-For a completed UTC year, the query ends at its last representable instant. For the
-current year, the end is captured before the request. The receipt records acquisition
-time after the provider responds. A receipt is reusable only if it covers the requested
-year slice and was acquired at least seven days after that slice ended. Recent
-intervals refresh on every load; merely waiting seven days after an earlier
-download does not make it reusable. A receipt ending at December 31's last microsecond
-falls short of a request through the last nanosecond even for hourly bars. Formal
-loads refresh that year. Older v2 readers
-truncate newer submicrosecond bounds. Download-enabled loads reject future endpoints. Successful
-queries do not prove complete observations or prevent later provider corrections.
-Cached-only reads require reusable evidence and fail without downloading when it
-is absent; empty observations cannot serve as ML input.
+The requested UTC year ends at its last instant or the current time, whichever comes first.
+To reuse a receipt, it must cover the requested slice and have been acquired at least seven days
+after that slice ended. Time alone cannot qualify an earlier download. A receipt through December 31’s
+last microsecond falls short of a request through its last nanosecond, even for hourly bars. If a receipt is absent, too narrow or too early,
+formal loads refresh the year, cached-only reads fail, and bounded sampling fetches the selected slice
+without updating the cache. ML needs nonempty observations. Download-enabled loads reject future endpoints.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
 the receipt. Failures leave the previous receipt and generation readable and
-remove unpublished attempt files; older or narrower query evidence cannot
-replace newer evidence. Published generations remain available to concurrent
+remove unpublished attempt files. Current writers reject older or narrower evidence.
+Older v2 writers truncate submicrosecond bounds and can publish a narrower receipt.
+Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
 proven; fetching again creates v2 data without relabeling or deleting them.
@@ -593,9 +589,8 @@ from earlier matched values. Leading gaps remain missing; later observations
 never fill earlier bars. Unmatched feature timestamps do not seed the fill.
 Sampling does not rewrite source market or feature caches.
 
-Custom crawlers must implement `fetch_sample(..., max_rows=...)` with bounds
-enforced before frame materialization. The application sampler takes a backtest config
-and requires a later end.
+Custom crawlers must enforce `fetch_sample(..., max_rows=...)` bounds before frame
+materialization. A backtest requires a later end, but its UTC year slices can select a single instant.
 API sampling uses bounded pages/windows; streamed responses reject redirects and
 extra HTTP compression before body reads. Binance Vision prefers daily archives,
 falls back to monthly on missing daily files, and scans bounded CSV batches while

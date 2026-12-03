@@ -164,9 +164,9 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Use ordinary ISO dates (midnight) or timestamps, inclusive "
-        "UTC. One instant yields no labels. For missing, narrow or early coverage "
-        "request ensure_data for matching market/timeframe/bounds >=7d after the end. "
+        'Cache only. For UTC bounds see get_strategy_contract(section="research"). '
+        "Use ensure_data for missing coverage >=7d after each requested UTC year "
+        "slice ends. Reusable empty results yield no training rows. "
         "Per symbol before alignment: features, sign(close[t+horizon]/close[t]-1), "
         "warm-up/tail drops. ID binds literal bounds, bars and features."
     ),

@@ -215,11 +215,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
 
         UTC splits accept years, months or dates. Starts expand to the first day,
         ends to the last. Require train_start < train_end < test_start < test_end.
-        Omit either research bound or match its UTC split boundary. A bare date
-        spans its day. An exact midnight on the final day is too early.
-        Read get_strategy_contract(section="evidence") for base and search bindings.
-        On ready, deliver its HTML and quote confirmation_summary verbatim. Wait
-        for explicit approval before submitting this plan."""
+        Research bounds are optional. For explicit bounds and bindings see
+        get_strategy_contract(section="research") and the evidence section. When ready,
+        deliver readable HTML and quote confirmation_summary verbatim. End the turn
+        and await explicit approval under the shared confirmation workflow."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -275,8 +274,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
         approve starts execution; decline/revise cancel. Follow the shared decision
-        workflow: changes or expiry need a new plan and fresh approval. The backend
-        verifies plan integrity; it cannot prove the decision's human origin."""
+        workflow: changes, expiry or retired policy require a new plan before first
+        launch. Retry an existing submission to recover its job ID. On incomplete
+        recovery check get_execution_plan and get_job_status. The backend cannot prove
+        the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
         )

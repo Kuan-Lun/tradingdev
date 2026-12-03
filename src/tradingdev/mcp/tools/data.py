@@ -95,8 +95,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
         """Inspect local cache inventory. A server YAML adds a period/roots check.
         On a config result, market_available means settled coverage, not gap-free
-        bars. market.rows counts bars in readable years (partial, zero or null).
-        Check market.exists/errors.
+        bars. market.rows counts all bars in readable years, even outside the period
+        (partial, zero or null). Check market.exists/errors. dataset_id identifies
+        the request including features. The file fingerprint identifies inventory.
         Bad receipts or missing referenced files can prevent an inventory.
         """
         path = Path(config_path) if config_path else None
@@ -122,8 +123,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Download only on explicit request. Approved runs fetch independently.
         Select a provider with list_data_sources.
-        Inclusive ISO dates (UTC midnight) or timestamps. Naive means UTC. Offsets
-        convert to UTC. For representable fractions/offset syntax see
+        Inclusive UTC bounds allow a single instant. End must not precede start or
+        be in the future. For ISO timestamps, offsets and date-only midnight see
         get_strategy_contract(section="research"). Each UTC year slice needs
         coverage acquired >=7 days after its end for reuse. rows counts selected
         bars (possibly zero). Gaps remain possible. processed_path is the first Parquet.

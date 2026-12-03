@@ -423,7 +423,7 @@ Python `prepare_optimization` derives the market period from the splits, overrid
 the base YAML dates. MCP `research` and Python `prepare_execution` with an
 `OptimizationSpec` can omit either outer bound. Each supplied bound must match the
 first training midnight or final test day's last representable instant in UTC.
-Year, month and day labels expand in UTC. Hour and minute labels can carry offsets.
+Year, month and day labels expand in UTC. For an hour or minute with an offset, expand in that local time before converting to UTC.
 A timestamp through seconds is exact. Append `/PT1S` to a whole-second timestamp
 for that entire second. See `get_strategy_contract(section="research")` or
 [calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
