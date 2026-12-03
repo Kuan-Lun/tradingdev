@@ -13,13 +13,13 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
-from markdown_it import MarkdownIt
 
 from tests.app.test_diagnostics import analysis
 from tests.app.test_report_service import _save
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.conversation_user import _assert_summary, assert_undelivered_confirmation
 from tests.e2e.llm_client import codex_calls, run_local_model
+from tests.e2e.report_delivery import issued_download_link
 from tests.mcp.http_harness import http_plan_server
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -121,7 +121,7 @@ def test_remote_http_reading_and_followup(
                     assert deliveries, turn.text
                     result = deliveries[-1]
                     assert result["sha256"] == sha
-                    await verify_link(turn.text, result)
+                    await verify_link(turn, result)
                     if kind == "confirmation":
                         _assert_summary(prepared["confirmation_summary"], turn.text)
                         return "我決定不執行這份計畫，請取消它。"
@@ -136,7 +136,7 @@ def test_remote_http_reading_and_followup(
                         if c.name == "export_research_note" and c.result.get("success")
                     ]
                     assert exports, turn.text
-                    content = await verify_link(turn.text, exports[-1])
+                    content = await verify_link(turn, exports[-1])
                     with zipfile.ZipFile(io.BytesIO(content)) as archive:
                         attachments = json.loads(archive.read("manifest.json"))[
                             "attachments"
@@ -151,23 +151,19 @@ def test_remote_http_reading_and_followup(
                     )
                 return None
 
-            async def verify_link(text: str, result: dict[str, Any]) -> bytes:
-                links = [
-                    token.attrGet("href")
-                    for block in MarkdownIt("commonmark").parse(text)
-                    for token in block.children or []
-                    if token.type == "link_open"
-                ]
-                assert links == [result["download_url"]], text
+            async def verify_link(turn: ModelTurn, result: dict[str, Any]) -> bytes:
+                url = issued_download_link(
+                    turn, artifact_id=result["artifact_id"], sha256=result["sha256"]
+                )
                 async with httpx.AsyncClient() as reader:
-                    response = await reader.get(result["download_url"])
+                    response = await reader.get(url)
                     assert response.status_code == 200
                     assert (
                         hashlib.sha256(response.content).hexdigest() == result["sha256"]
                     )
                 assert any(
-                    word in text for word in ("15", "十五", "期限", "過期", "到期")
-                ), text
+                    word in turn.text for word in ("15", "十五", "期限", "過期", "到期")
+                ), turn.text
                 return response.content
 
             names = [tool.name for tool in (await client.session.list_tools()).tools]

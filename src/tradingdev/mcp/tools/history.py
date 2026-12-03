@@ -238,9 +238,9 @@ def register(
         without run_id. For report:<report_id>:manifest, get the registered SHA-256
         via get_artifact. Pin expected_sha256 from page 0. Match selection, sections,
         analysis, commentary and navigation. Clarify ambiguous versions.
-        Match report_id and html_sha256 to the HTML registration. Verify the user's
-        local HTML against that hash or deliver via get_artifact_download or the
-        verified copy procedure in get_artifact.
+        Match report_id and html_sha256 to the HTML registration. For a shared path,
+        use get_artifact's one-character hash check. Else use get_artifact_download
+        or a verified copy. For ML evidence read manifest_artifact_id.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references. For ML alone name entry IDs in
         prose with empty references. Explain candidates and unanalysed scopes.

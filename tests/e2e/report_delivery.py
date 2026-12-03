@@ -24,6 +24,29 @@ if TYPE_CHECKING:
     from tradingdev.app.contracts.research_notes import NoteExport
 
 
+def issued_download_link(turn: ModelTurn, *, artifact_id: str, sha256: str) -> str:
+    """Require one link issued in this turn for the exact saved artifact bytes."""
+    urls = {
+        call.result["download_url"]
+        for call in turn.calls
+        if call.name
+        in {"export_research_note", "get_research_archive", "get_artifact_download"}
+        and isinstance(call.result, dict)
+        and call.result.get("success") is True
+        and call.result.get("artifact_id") == artifact_id
+        and call.result.get("sha256") == sha256
+        and call.result.get("download_url")
+    }
+    links = [
+        token.attrGet("href")
+        for block in MarkdownIt("commonmark").parse(turn.text)
+        for token in block.children or ()
+        if token.type == "link_open"
+    ]
+    assert len(links) == 1 and isinstance(links[0], str) and links[0] in urls, turn.text
+    return links[0]
+
+
 def verify_archive_delivery(text: str, report: NoteExport) -> None:
     """Accept a local reading link or the documented ZIP extraction workflow."""
     assert links_to_file(text, Path(report.path)), (

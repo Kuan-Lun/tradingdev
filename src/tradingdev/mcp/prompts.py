@@ -110,10 +110,10 @@ Strategy development workflow
      Read get_report_sections; generate_report after inspecting results, omitting
      sections for the standard complete report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
-     For ML-only reports, use empty analysis references and name selected entry IDs;
-     backtest diagnostics do not evaluate ML evidence. These are heuristic
-     review prompts, not proof of causes or successful improvements. Inspect original
-     trades/equity for specific loss-period claims; market-regime sensitivity requires
+     For new ML reports, rank_candidates finds entries. Read published entries and
+     evaluation details from their manifest. ML-only analysis names entry IDs with empty
+     references. Backtest diagnostics suggest hypotheses without proving causes.
+     Inspect trades/equity for specific loss claims; market-regime sensitivity needs
      defined regimes and aligned data, otherwise mark it unverified.
      Supply analysis in the user's language: summary, observations with evidence,
      hypotheses_and_limits, and a few concrete next_steps explaining what to test.
@@ -131,11 +131,11 @@ Strategy development workflow
      intermediate link or delegated answer alone is not delivery: the orchestrator
      must include the link and guide in its own final answer. Do not claim omitted
      sections are included.
-     Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
-     otherwise deliver a verified host copy or a user-accessible local path.
-     Explain expiry. Retry generation from verified sources. To recover an existing
-     report by its sources, follow the generate_report tool description. Disclose
-     source failures and deliver the verified HTML when available.
+     HTTP: use get_artifact_download with artifact_id/sha256; explain expiry.
+     Shared path: use get_artifact's one-character hash check, then link. Else
+     deliver a verified host copy. Regenerate from verified sources. To find saved
+     HTML by source, read generate_report's description. Disclose source failures;
+     verified saved HTML remains deliverable.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful
