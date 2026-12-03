@@ -498,9 +498,7 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs also include the normalized request bounds and feature
-requirements. A request ID can remain the same after prices change. The inspection fingerprint also binds the paths and hashes of receipt-selected
-Parquet files. Raw CSV and feature files are excluded. Check `market.rows` and
-`market.errors` for readability.
+requirements. A request ID can remain the same after prices change. The inspection fingerprint covers the receipt-selected Parquet paths and bytes found while hashing. Missing files can leave that set partial or empty. Check `market.rows` and `market.errors` for readability. Raw CSV and feature files are excluded.
 The MCP tool `list_available_data`, standalone ML builds and
 explicit downloads use the service's default roots. `inspect_dataset(config_path)`
 inventories the configured processed root and inspects the requested market and period.
@@ -518,8 +516,7 @@ An empty successful query also has a receipt.
 reuse. Receipt timestamps require an offset and a complete calendar date. JSON stores
 them in UTC with `Z` and preserves representable nanoseconds
 ([`MarketQueryTime`](../src/tradingdev/domain/data/observation_dates.py)).
-A provider row labelled only with a calendar month or year cannot supply a daily close.
-Fetching and sampling retain the dated quotes, including the close of the requested day.
+On fresh OHLCV and DVOL reads, [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) discards year- or month-only labels before selecting timestamps in the requested range. A daily close comes from the matching dated bar. Crawlers decode numeric timestamps in the provider's declared unit first, including digit-only Binance Vision archive fields. Existing Parquet and explicit feature files bypass this provider filter.
 
 Market request bounds select inclusive UTC instants. Naive inputs use UTC and date-only
 bounds mean midnight. Equal endpoints select one instant and reversed bounds fail.
@@ -562,10 +559,7 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
 either bound, including within one year, cannot reuse an unqueried interval.
 Successful empty queries are recorded independently of observed timestamps.
-The same seven-day acquisition rule, future-time rejection, file locks and
-immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
-the previous query and data; old year-only files are retained but not inferred
-to cover any automatic query.
+Managed DVOL applies the seven-day rule to the end of the complete request, including across New Year. Future requests and malformed receipts fail before replacement. Refreshes use the OHLCV locking and atomic publication rules; a subsequent read can still fail. Old year-only files remain outside the managed cache.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
@@ -598,7 +592,7 @@ windows within the requested dates, continuing past empty market-closure windows
 portion of a UTC year against the same annual cutoff and seven-day reuse rule.
 Windows without reusable evidence fetch bounded bars without updating the annual cache.
 Sampling stops at its bar budget, so it cannot establish coverage of later windows.
-Future endpoints fail before searching. The request accepts one inclusive instant;
+The service rejects future endpoints before searching. The request accepts one inclusive instant;
 configuration-based sampling requires a strictly positive period.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
@@ -617,9 +611,8 @@ falls back to monthly on missing daily files, and scans bounded CSV batches whil
 retaining earliest requested bars even if stored rows are unordered. It stops
 before later-date archives once the row budget is satisfied.
 
-For exact streaming, expansion and per-call budgets, inspect the selected
-`fetch_sample` implementation through the [crawler modules](../src/tradingdev/domain/data/crawlers/)
-and their shared [sampling helpers](../src/tradingdev/domain/data/crawlers/sampling.py).
+The dated-bar budget and [raw page ceiling](../src/tradingdev/domain/data/crawlers/sampling.py) are separate. Binance API can retry the same cursor with a larger page if every row lacks a date. A full page at the ceiling fails both sampling and ordinary acquisition before a success receipt can be written.
+For compressed download, expansion and batch limits see [Vision archive budgets](../src/tradingdev/domain/data/crawlers/binance_vision_archive.py). For per-response and window limits see [Deribit sample windows](../src/tradingdev/domain/data/crawlers/deribit_dvol.py).
 Exceeding a limit fails; archives are downloaded in full before parsing, so bar
 count is not proportional to traffic. These are application resource controls,
 not OS memory limits or a Python sandbox.
