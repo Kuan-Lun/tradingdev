@@ -3,7 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-`analyze_run_statistics.outputSchema` 說明回覆結構與主要指標。完整摘要與損益兩平欄位分別見[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `PerformanceSummaryRecord` 與 `BreakevenSummaryRecord`。
+`analyze_run_statistics.outputSchema` 說明回覆結構與主要指標。開發者可查閱完整摘要與損益兩平欄位，見[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `PerformanceSummaryRecord` 與 `BreakevenSummaryRecord`。
 
 ## 輸入與來源綁定
 
@@ -38,8 +38,10 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 
 ## 推論與不可用語意
 
-觀測時刻、日分組所需的 UTC 邊界或經過時間若超出計算可表示的範圍，相依區塊回報
-`unsupported_timestamp_range`。其他區塊仍依各自的資料計算，例如損益兩平分析可使用較早的日期。
+若觀測時刻或所需的 UTC 日界超出奈秒範圍，描述摘要或日報酬推論會在各自的 `unavailable.reason` 回報
+`unsupported_timestamp_range`，並在 `next_step` 說明如何改選範圍。損益兩平分析獨立檢查起訖與經過時間，仍可能可用。
+來源核驗成功時，即使部分結果不可用，查詢也可回傳 `success: true`，CLI 輸出 JSON 並以 0 結束。
+保存分析按 UTC 年月彙整已觀測的日收盤，只要所需日界可表示，該月第一天超出範圍也可計算月摘要。
 
 每個推論各自回報方法、有效觀察數、頻率、執行設定、來源與演算法版本。bootstrap
 另記錄抽樣設定。確切參數以回覆的 `config` 與 `result` 為準。區間、PSR 和 DSR 的公式、
@@ -50,7 +52,7 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。若其他 trial 可讀但日期或頻率不適用，DSR 附該 trial 與原因，其餘結果各自判定。若所選範圍本身無法形成日超額報酬，三項推論都沿用該原因。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。

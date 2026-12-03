@@ -67,8 +67,8 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-The chat summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. Actual observations depend on the bars loaded after approval. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
-Offline preparation can display a future end that managed loading will reject. For a backtest or walk-forward, prepare and confirm an elapsed cutoff. Keep explicit splits if the shortened interval still covers each full split day. If one extends beyond the available period, move it into elapsed days or wait until it finishes. For optimization, wait or change the split dates and confirm the [split-derived market interval](strategy_contract.md#research-inputs-and-simulation-policy).
+Read a saved summary and artifact descriptor with `get_execution_plan(plan_id)`. Quote `confirmation_summary` verbatim when requesting approval. The summary shows the inclusive research interval. For explicit walk-forward, the full text and HTML confirmations also show the UTC windows, from each split's first midnight (inclusive) to midnight after its final day (exclusive). New preparation requires the research interval to cover every split day. After execution, `get_run_metrics` for a scalar scope shows its observed bounds and bar count. See [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
+Offline preparation can display a future end that managed loading will reject. For an ordinary backtest, fixed comparison or walk-forward, wait for the cutoff or prepare and confirm a replacement with an elapsed cutoff. A comparison uses one interval for all candidates. Keep explicit splits if the shortened interval still covers each full split day. If one extends beyond the available period, move it into elapsed days or wait until it finishes. For optimization, wait or change the split dates and confirm the [split-derived market interval](strategy_contract.md#research-inputs-and-simulation-policy).
 The confirmation explicitly states that data availability,
 actual folds, model training, execution costs and performance remain unverified
 until the user approves formal execution. Data or execution failures may therefore
@@ -205,7 +205,7 @@ it. Reading or transferring the artifact does not submit a job or extend plan ex
 plan and fresh confirmation after changes. Questions, ambiguous replies and the
 initial task request are not approval. Conversation waiting leaves the plan
 `ready`; there is no five-minute form deadline, but the one-hour plan lifetime
-still applies. A new plan must be prepared after expiry.
+still applies. Expiry before first submission requires a new plan. A retry after submission returns the recorded job.
 
 The server trusts the assistant to convey the user's decision; it cannot prove
 human consent from a tool argument. Source and effective-setting checks, internal

@@ -463,9 +463,12 @@ class CalendarSummary(ContractModel):
     n_dates: int
     start_date: str
     end_date: str
-    n_dropped_dates: int
-    dropped_dates: list[str]
-    """Dates removed because some symbol could not supply them."""
+    n_dropped_dates: int = Field(
+        description="Candidate calendar dates minus retained dates."
+    )
+    dropped_dates: list[str] = Field(
+        description="First 50 dates removed from the candidate calendar."
+    )
     coverage: list[CalendarCoverageEntry]
     forward_filled: dict[str, int] = Field(
         description="Carried positions per symbol, including dates another symbol "

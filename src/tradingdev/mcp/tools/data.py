@@ -50,10 +50,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """Page identified OHLCV sorted by source, market type, symbol and timeframe.
+        """Page OHLCV by source, market type, symbol, timeframe.
 
-        Invalid receipts/missing files can fail before exact filters. Follow
-        next_offset; restart at 0 after changes. Custom roots: inspect_dataset.
+        Years need receipts/files; reuse needs settled coverage. Unidentified
+        legacy files excluded. Bad receipts/files can fail before filtering.
+        Follow next_offset; restart at 0 after changes. Custom roots: inspect_dataset.
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -92,10 +93,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches offline, optionally against a run config. Root inventory
-        can fail on invalid receipts or missing files. market_available checks
-        receipt reuse; the interval can be empty. market.rows sums readable annual
-        bars; see market.exists and market.errors. Download via explicit ensure_data.
+        """Inspect caches offline. Bad receipts/missing files can fail root inventory.
+        market_available checks reuse, even for empty intervals. market.rows sums
+        readable annual bars; check market.exists/errors. To download: ensure_data.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -118,13 +118,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Ensure OHLCV only on an explicit download request.
+        """Download OHLCV on explicit request. Approved runs fetch independently.
 
-        Approved runs fetch independently. Markets: list_data_sources. Dates:
-        get_strategy_contract(section="research"). Equal instants select one time.
-        Use an elapsed end. Reuse each UTC year slice only if a covering query was
-        fetched >=7d after the slice ended; refetch earlier queries. Invalid
-        receipts or missing referenced data fail. Success allows gaps or zero bars.
+        Markets: list_data_sources. Dates: get_strategy_contract(section="research").
+        Equal instants select one time. End must have elapsed. Reuse a UTC year
+        slice only if a covering query was fetched >=7d after its end; else refetch.
+        Bad receipts/missing files fail. Success allows gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(
