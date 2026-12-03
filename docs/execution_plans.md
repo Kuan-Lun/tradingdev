@@ -159,10 +159,10 @@ fresh preparation and approval, even if the plan still says `ready`.
 An internal server-owned challenge binds the submission to the same plan content;
 the client is responsible for truthfully relaying user consent. Repeating a
 successful submission returns its original job ID rather than launching twice.
-The job ID equals the plan ID. If launch succeeds but the final write fails,
-lookup shows `submitting` and the job ID. Retrying approval records `submitted`
-only if the manifest matches and the worker identity is complete. Otherwise
-check `get_job_status` with the associated job ID for the launch outcome.
+The job ID equals the plan ID. If launch succeeds but the final write fails, the response
+returns that ID with a warning. Check its status with `get_job_status`. Retrying approval
+can recover a `submitting` job only with a matching manifest and complete worker identity.
+A manifest mismatch fails verification.
 
 Preparation and lookup return `confirmation_summary` and `confirmation_artifact`
 as defined by `app/contracts/plans.py:ConfirmationArtifact`. The artifact descriptor

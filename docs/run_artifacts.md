@@ -512,16 +512,16 @@ files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds record the UTC interval the application requested. Returned candles may cover less. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it counts the loaded annual generations,
-including successful empty ones. This count can be partial when other requested
+generation can be read. Otherwise it counts all bars in the readable annual files,
+including those outside the requested range. This count can be partial when other requested
 years are missing or unreadable. A broken receipt or missing Parquet can also
 abort inventory. Check `exists` and `errors` when a result is available. Row counts
 and the [file fingerprint](../src/tradingdev/app/dataset_inspection.py) can describe
 a partial inventory. Neither establishes continuous candle coverage.
 
-The requested UTC year ends at its last instant or the current time, whichever comes first.
-To reuse a receipt, it must cover the requested slice and have been acquired at least seven days
-after that slice ended. Time alone cannot qualify an earlier download. A receipt through December 31’s
+To reuse a receipt, it must cover the intersection of the requested period and that UTC year.
+The query must have completed at least seven days after that intersection ended.
+A refresh fetches from January 1 through year-end or the current time, whichever comes first. A receipt through December 31’s
 last microsecond falls short of a request through its last nanosecond, even for hourly bars. If a receipt is absent, too narrow or too early,
 formal loads refresh the year, cached-only reads fail, and bounded sampling fetches the selected slice
 without updating the cache. ML needs nonempty observations. Download-enabled loads reject future endpoints.
@@ -590,7 +590,7 @@ never fill earlier bars. Unmatched feature timestamps do not seed the fill.
 Sampling does not rewrite source market or feature caches.
 
 Custom crawlers must enforce `fetch_sample(..., max_rows=...)` bounds before frame
-materialization. A backtest requires a later end, but its UTC year slices can select a single instant.
+materialization and accept a single inclusive instant when a UTC year slice starts and ends there.
 API sampling uses bounded pages/windows; streamed responses reject redirects and
 extra HTTP compression before body reads. Binance Vision prefers daily archives,
 falls back to monthly on missing daily files, and scans bounded CSV batches while
