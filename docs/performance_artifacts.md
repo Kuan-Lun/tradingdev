@@ -173,8 +173,9 @@ initial capital, equity, per-bar returns, bar timestamps and normalized trades.
 Source bar times require a full calendar date. A date alone means midnight UTC; times
 without an offset use UTC. Offsets are converted before publication. Each bar or benchmark sequence must
 increase strictly at a common lossless resolution. Orders may share a bar; order and
-account times must match their referenced bars. The [timestamp types and parser](../src/tradingdev/domain/data/observation_dates.py)
-define valid source values and the canonical UTC spelling for typed fields in saved JSON.
+account times must match their referenced bars. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) normalizes source times.
+The same module’s `BarTimestamp` and `BarTimestamps` require canonical stored JSON such
+as `2024-01-02T00:00:00+00:00`, including both benchmark coverage endpoints.
 Free-form metadata does not establish a verified measurement date.
 
 Publication and observation reads validate the performance/observation pair across all

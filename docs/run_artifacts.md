@@ -830,13 +830,14 @@ Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. Listing verifies committed
 hashes without decoding observations. Without a stored run row, a scoped metric read validates
 the selected trial's [saved timestamps](performance_artifacts.md#performance-scopes-and-provenance)
-and reports partial completeness with no default scope. A listed trial can therefore be
+and reports partial completeness with no default scope. All committed hashes must match,
+but only the selected scope is decoded. A listed trial can therefore be
 unreadable. With a run row, metric reads require the valid
 [published performance artifact](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
-trade/equity, report and ranking tools require their published artifacts.
+history, statistics, diagnostics, reports and ranking require their published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test
@@ -1046,7 +1047,8 @@ for a summary verified from published performance and its manifest, or
 `verified_historical_bundle` for a fallback that also verifies saved observations. If
 observations fail, direct selections may still rank on published metrics and use an
 embedded selection summary. A representative is skipped when its original observations
-fail; its saved reference can still page trials on the embedded-summary path.
+fail. Its record remains readable with `source_available: false` and a reason. Its saved
+reference can still page trials on the embedded-summary path.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

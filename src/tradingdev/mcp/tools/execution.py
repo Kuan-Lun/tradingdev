@@ -179,10 +179,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Convert offsets to UTC before taking the date. To include the whole final
-        day, the research period can end at the following midnight, outside the
-        fold. Ending at the last microsecond omits later nanosecond bars. Supply
-        saved evidence_id.
+        Convert offsets to UTC before taking the date. Cover training start midnight
+        through the test end day's last microsecond. Ending at the following midnight
+        includes later loaded bars but excludes that midnight from the fold. Annual
+        cache cutoffs can limit the available bars. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

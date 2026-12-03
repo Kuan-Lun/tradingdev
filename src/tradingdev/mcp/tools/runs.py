@@ -238,10 +238,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze frozen observations without a rerun. All scopes must verify. For
         independent metrics use get_run_metrics. Omit scope for the default;
-        selection errors can list scalar alternatives in available_scopes.
-        Summary, breakeven and Sharpe each report availability. DSR needs selected
-        training, embedded selection and usable trials. Only save_artifact=true
-        publishes Markdown. Read it with get_artifact and the returned ID/SHA-256.
+        on selection errors choose a scalar scope from available_scopes. Summary and
+        daily Sharpe can exceed calendar range while breakeven stays available.
+        DSR needs selected training, embedded selection and all same-basis trials.
+        Only save_artifact=true publishes Markdown. Read with get_artifact
+        using its ID/SHA-256.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

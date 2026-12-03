@@ -226,17 +226,18 @@ def register(
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
         evaluate_signal(record=True). Use the bare name as ml_ranking_metric. ML is
         cost-free signal research, not a backtest. Never infer run links. Unsaved
-        series stay unavailable; hidden citations must verify. See get_ml_contract.
+        series stay unavailable. See get_ml_contract for options, markets and citations.
         A terminal comparison needs a complete ledger. Include all candidates and
         failures, even with zero successes.
 
         Order details with IDs from get_report_sections; [] hides optional sections.
         Defaults: standard plus selected ML (ML alone: ['ml']). Selected overview
-        precedes details, after fixed candidates. Hidden sections retain their data.
-        Verify all observation scopes and match each successful child's times to the
-        snapshot. For saved HTML, page list_artifacts (research_report_html)
-        without run_id. For report:<report_id>:manifest, get the registered SHA-256
-        via get_artifact. Pin expected_sha256 from page 0. Match selection, sections,
+        precedes details, after fixed candidates. Hidden sections still share all loaded
+        evidence. Publication checks all observation scopes, cited ML series and
+        successful child times against the snapshot. For saved HTML, page
+        list_artifacts (research_report_html) without run_id. For
+        report:<report_id>:manifest, get its registered SHA-256 via get_artifact.
+        Pin expected_sha256 from page 0. Match selection, sections,
         analysis, commentary and navigation. Clarify ambiguous versions.
         Match report_id and html_sha256 to the HTML registration. For a shared path,
         use get_artifact's one-character hash check. Else use get_artifact_download

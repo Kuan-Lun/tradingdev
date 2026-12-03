@@ -570,7 +570,8 @@ microsecond of the test end day. A date-only research end means midnight; ending
 microsecond excludes later bars on that day.
 With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight. Market loading includes
-the outer endpoint, so a December 31 fold can require a [following-year query](run_artifacts.md#market-data-cache).
+the outer endpoint. A December 31 fold can trigger a following-year query while the
+[annual cache cutoff](run_artifacts.md#market-data-cache) still limits the preceding year’s last bar.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

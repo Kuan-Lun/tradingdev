@@ -26,9 +26,10 @@ retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` rows may omit snapshot and receipt only if neither exists
-and the parent claims no data. For a child, unfinished publication reports
-`performance_artifact_busy`, a missing performance or observations registration reports `performance_artifact_unavailable`,
-and invalid observations report `performance_artifact_invalid`.
+and the parent claims no data. A successful ledger entry requires a stored child run
+(`run_not_found` otherwise). For a stored child, unfinished publication reports
+`performance_artifact_busy`. Missing performance or observations registration reports
+`performance_artifact_unavailable`, and invalid observations report `performance_artifact_invalid`.
 Each successful child's verified bar timestamps must match the shared snapshot in order;
 a mismatch fails with `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
