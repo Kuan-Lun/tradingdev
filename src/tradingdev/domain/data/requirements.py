@@ -25,8 +25,10 @@ class FeatureSpec(BaseModel):
         default=None,
         description=(
             "Local timestamps require complete ISO days or dated values; naive means "
-            "UTC and offsets convert to UTC. Convert numeric epochs using their source "
-            "unit. All rows need nonmissing times at a common lossless resolution. "
+            "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
+            "numeric epochs using their source unit. Text allows up to 9 fractional "
+            "digits. All rows need "
+            "nonmissing times at a common lossless resolution. "
             "Full saved-file reads check every row; bounded scans check batches read. "
             "An initial explicit-path DVOL download uses the provider frame directly."
         ),

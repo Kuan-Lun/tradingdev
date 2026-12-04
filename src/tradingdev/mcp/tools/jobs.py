@@ -40,12 +40,12 @@ def register(mcp: MCPServer, service: JobService) -> None:
         )
     )
     def get_job_status(job_id: str) -> JobStatus | JobNotFound:
-        """Missing job: not_found. Poll for reconciled status. Confirm before creation.
-        Job metrics are raw; get_run/get_run_metrics format them.
-        Terminal optimization polls hash trials; get_run_metrics decodes a trial
-        before publication. In detail_error, run errors precede ledger errors.
-        List trials via get_optimization_trials. Comparison done: all processed,
-        even if all failed. Counts/outcomes, no portfolio. Report:
+        """Polling may mark a lost worker failed. Missing: not_found.
+        list_jobs reads saved status; get_run/get_run_metrics format raw metrics.
+        Terminal optimization polls hash trials. With no run row, get_run_metrics
+        decodes the selected completed scope from get_optimization_trials.
+        In detail_error, run errors precede ledger errors. Comparison done means all
+        processed, even if all failed. Counts/outcomes, no portfolio. Report:
         generate_report(comparison_job_id=job_id). Retain worker/container control
         paths on cleanup_error, even at termination.
         """

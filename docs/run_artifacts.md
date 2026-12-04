@@ -499,12 +499,10 @@ files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
 or last returned candle. Empty successful queries have receipts too. Inspection
-exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it counts the loaded annual generations,
-including successful empty ones. This count can be partial when other requested
-years are missing or unreadable. Callers must also inspect `exists` and `errors`;
-a known row count does not establish that every requested year was read or that
-the requested interval has complete observations. An existing feature file with unknown row and missing-value counts could not be read.
+reports query evidence separately. Market counts, bounds and missing values cover
+all rows in the annual files read, including rows outside the requested dates.
+Check `errors` and `exists` for missing years or unreadable files. `rows` is null
+if no file could be read and zero if the files read were empty.
 
 For newly fetched OHLCV, each UTC year ends at the earlier of the clock read before fetching and the last microsecond of December 31. Only processed OHLCV is clipped to those bounds. Raw CSV records the crawler frame before clipping. Reused Parquet rows are filtered to the outer request after loading.
 Full CSV reads check the timestamp text and full Parquet reads check every decoded timestamp. Bounded Parquet scans check the batches returned. Each timestamp needs a complete day (e.g. CSV text `20240201`) at a common lossless resolution. Naive times mean UTC. Every normalized UTC year must be in 0001–9999. Convert numeric epochs using the source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py). Downstream samplers and ML evidence can require nanosecond-range instants.
@@ -541,7 +539,10 @@ receipt yet have no verified row count. Before receipt replacement, a failed ref
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
 automatic query into an unchecked local file. Explicit feature paths remain local
-file inputs when present, with existing exact-join/forward-fill behavior; they
+file inputs when present. On inspection, an unreadable feature file has null row
+and missing-value counts; a readable file without the requested or fallback column
+can have a row count and a null missing-value count. Explicit files retain their
+exact-join/forward-fill behavior; they
 are not refreshed merely because a requested period changes. Missing explicit
 DVOL files use the downloaded frame for their first join. Later explicit-file reads and managed reads validate the stored Parquet timestamps. A `raw_path`
 requires an explicit `path`; omit both to use managed caching.

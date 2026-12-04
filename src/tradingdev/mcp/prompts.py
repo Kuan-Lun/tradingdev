@@ -93,10 +93,11 @@ Strategy development workflow
      and issues before claiming completeness.
    - get_run_metrics supplies saved values, definitions and available_scopes;
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
-     Missing summary fields are not missing metrics; null is not zero. Check
-     comparability and accounting limits. Details verify the whole run’s observations
-     before scope selection. get_run_metrics verifies published metrics independently.
-     Never invent absent records or call an open trade's final mark an executed exit.
+     Look beyond summary fields; preserve nulls. Check comparability and accounting
+     limits. get_run_trades, get_run_equity, get_run_executions and
+     get_run_account_history verify observations across the run. Published metrics
+     verify independently.
+     Never invent records or treat an open trade's final mark as an executed exit.
    - For incomplete optimization, get_optimization_trials shows grid and test status.
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.
    - Saved grid stability: analyze_parameter_plateau uses train trials or signal

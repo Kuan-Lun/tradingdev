@@ -93,12 +93,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches without downloading. Omit config_path for inventory; give a
-        server config file for market and feature counts. Check market.exists and
-        errors: rows may be partial, null if none read, zero for empty data. Missing
-        caches allow preparation; approved runs fetch independently. ensure_data
-        needs an explicit request. Coverage can have gaps.
-        Feature rows=null means unread or absent; zero means a readable empty file.
+        """Inspect without downloading. Omit config_path for inventory; pass a server
+        config for counts. market_available checks reusable receipts, market.exists
+        checks paths. market.rows totals the rows in readable annual files, including
+        rows outside the request: null if none read, zero if empty. Check exists
+        and errors for partial counts. Feature rows=null means unread or absent.
+        Gaps and missing caches allow preparation; approved runs fetch independently.
+        ensure_data needs an explicit request.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

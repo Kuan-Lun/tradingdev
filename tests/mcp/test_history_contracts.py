@@ -702,7 +702,8 @@ def test_saved_dates_have_consistent_cli_and_mcp_outcomes(
         error = StatisticsQueryError.model_validate(result)
         assert error.code == "performance_artifact_invalid"
         assert error.unavailable is not None
-        assert error.unavailable.source == "run:default" and error.unavailable.next_step
+        assert error.unavailable.source == "run:default"
+        assert "get_run_metrics" in error.unavailable.next_step
         assert (
             StatisticsQueryError.model_validate_json(capsys.readouterr().out) == error
         )

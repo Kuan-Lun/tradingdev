@@ -13,7 +13,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
-  run、manifest、scope 的關聯。任一範圍的觀察資料違反[格式、順序或逐棒對齊規則](performance_artifacts.md#performance-scopes-and-provenance)，整項分析回報 `performance_artifact_invalid`。可用 `get_run_metrics` 查詢仍可核驗的已發布績效。
+  run、manifest、scope 的關聯。任一範圍的觀察資料違反[格式、順序或逐棒對齊規則](performance_artifacts.md#performance-scopes-and-provenance)，整項分析回報 `performance_artifact_invalid`。觀察檔失驗但績效檔仍有效時，可用 MCP 工具 `get_run_metrics` 查詢已發布指標。績效檔本身的基準日期失驗時，此查詢也會失敗。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
 - signal 模式需要正且有限的本金。具備本金與年化設定時，`return_std_ddof` 須為整數 1，
@@ -48,7 +48,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。已發布績效須內嵌 `optimization_selection` 以確定原始嘗試數與所選範圍。每個訓練 trial 都須從已核驗權益與凍結設定重算出有限 Sharpe。[歷史查詢 `get_selection_evidence`](performance_artifacts.md#optimization-selection-evidence) 的回退結果不能取代內嵌紀錄。各 trial 的模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。由已發布績效的 `selected_train_scope` 取得所選範圍，依內嵌的 `optimization_selection` 取得原始嘗試數。每個訓練 trial 均須能用已核驗的觀察值與凍結設定重算出有限 Sharpe。[歷史查詢 `get_selection_evidence`](performance_artifacts.md#optimization-selection-evidence) 的回退結果不能取代內嵌紀錄。各 trial 的模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。

@@ -100,10 +100,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Compare distinct scopes (same run allowed), without ranking. Omit scope for
         default, metric_ids for summaries. Check metric_source and compatibility of
         definitions, modes and settings. Verify bundles incl. benchmarks independently
-        of observations. No performance registration: unscoped legacy_summary only.
+        of observations. Busy or invalid bundles fail. Only unscoped unavailable
+        bundles can use legacy_summary.
         Folds retain valid_count. Present display_metrics; raw units are preserved.
-        Page artifact_id with get_artifact(include_content=true); apply json_pointer
-        locally.
+        Rolling trace: page artifact_id via get_artifact(include_content=true),
+        pin its hash and apply json_pointer locally.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -231,7 +232,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved scalar scope (default if omitted). No rerun or download.
+        """Analyze saved scalar observations. Omit scope for default. If it is a fold
+        summary, select a scalar fold from available_scopes. No rerun or download.
         Invalid observations in any scope fail the query; use get_run_metrics for
         verified performance. Verified dates outside the statistics range can leave
         only affected sections unavailable (unsupported_timestamp_range); breakeven
