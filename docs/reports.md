@@ -26,7 +26,7 @@ retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
-before publication; missing evidence for any attempted candidate is an error.
+before publication; missing evidence for any attempted candidate is an error. [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) checks each successful child’s full ordered bar times against the bound snapshot, including with no detail sections. The engine uses the timestamp column before a datetime index.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -315,7 +315,7 @@ ledger; a reversal can close one paired trade and open another in a single fill.
 
 All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
 The overview compares closed intervals from first to last bar across runs, or between train and test
-within a run, at full UTC precision.
+within a run, at full UTC precision. Default overview dates and chart labels are abbreviated; use the exact start/end columns or table exports for fractional seconds.
 A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than

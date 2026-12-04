@@ -153,13 +153,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> OptimizationTrialsResponse | ErrorResponse:
-        """Page grid positions and recorded outcomes, with separate test status.
-
-        completed counts observed trials; rankable counts finite objectives.
-        The leader comes from observed trials; search_complete needs all observed.
-        Out-of-range objectives: null, metric_outside_numeric_range.
-        Follow trials.next_offset. Listing checks hashes. For unpublished jobs,
-        get_run_metrics(job ID, scope) validates trial times. See get_job_status.
+        """Page grid outcomes and test status. completed counts observations, rankable
+        counts finite objectives. Only a fully observed grid is complete. Partial
+        leaders may change. Out-of-range: null, metric_outside_numeric_range.
+        Follow trials.next_offset. Listing checks all committed hashes without decoding
+        observations; get_run_metrics(job ID, scope) verifies the selected scope.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -180,12 +178,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> SelectionEvidencePage | ErrorResponse:
-        """Page the saved training trials behind a ranked optimization run.
-
-        Use run_id and performance_sha256 from selection_evidence.reference;
-        follow trials.next_offset. Includes parameters, training objective and
-        Sharpe, settings and null reasons. Trial independence is unknown, and
-        training values cannot establish deflated Sharpe for test returns.
+        """Page ranked training trials via selection_evidence.reference (run_id and
+        performance_sha256). Follow trials.next_offset. An embedded published summary
+        can survive invalid observations; historical fallback verifies every scope.
+        Includes parameters, objective, Sharpe, settings and null reasons. Training
+        trials need not be independent and cannot establish test-set deflated Sharpe.
         """
         try:
             return service.get_selection_evidence(
@@ -210,8 +207,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
         Published metrics use verified performance.json; omit scope for the default.
-        For partial results use the job ID and scope from get_optimization_trials.
-        Trial timestamps must verify. Unknown IDs/scopes return choices.
+        Published unknown metrics/scopes list choices. For partial jobs select a scope
+        from get_optimization_trials; all hashes and the selected payload must verify.
         Fold summaries are distributions. Use display_metrics as formatted.
         Read published rolling traces with get_artifact, artifact_id and json_pointer.
         """
@@ -239,8 +236,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         metrics use get_run_metrics. Omit scope for the default or choose a scalar
         scope. Summary and daily Sharpe may return unsupported_timestamp_range
         while breakeven succeeds. See unavailable.next_step.
-        DSR needs selected training, embedded selection and same-basis trials.
-        Once verified, trial selection errors affect DSR only: unavailable.detail.
+        DSR needs selected training, embedded selection and finite same-basis Sharpe
+        for every attempted trial. Trial failure: inference.dsr.unavailable.detail.
         save_artifact=true publishes Markdown; read with get_artifact and its ID/hash.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

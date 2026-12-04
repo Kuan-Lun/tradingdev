@@ -337,7 +337,7 @@ MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_for
 `prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. The period occupies two input fields.
+examples or inferred from available data. Research inputs accept ISO datetimes at microsecond precision; finer digits are truncated before filtering bars. The period occupies two input fields.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
@@ -498,7 +498,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Local feature files must pass [timestamp checks](run_artifacts.md#market-data-cache) before joining. Convert numeric epochs with their source unit. Feature values join market
+Local feature files must pass the [timestamp checks](run_artifacts.md#market-data-cache) before joining. MCP exposes the same requirements in the configuration section’s feature path schema. Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling

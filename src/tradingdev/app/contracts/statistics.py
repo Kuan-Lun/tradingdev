@@ -240,8 +240,9 @@ class StatisticsAnalysisResponse(ContractModel):
     # interpret the bounded JSON objects without reading repository files.
     summary: StatisticsOutcome[dict[str, JsonValue]] = Field(
         description=(
-            "total_pnl uses original capital; observed_equity_change uses the "
-            "first and last observations. Trade win rates include flat trades. "
+            "total_pnl is net P&L from original capital (volume: zero); "
+            "observed_equity_change is last equity minus first observed equity. "
+            "Trade win rates include flat trades. "
             "closed_trades counts completed trades; marked_trades also values "
             "open positions at saved marks without assumed exit costs. "
             "unavailable maps metric names to reason codes; null means unavailable."
@@ -251,7 +252,8 @@ class StatisticsAnalysisResponse(ContractModel):
         description=(
             "Costs are the saved trade fee sum. Traded notional uses size_quote, "
             "entry_price, exit_price and status; open trades contribute entry "
-            "notional only. annual_turnover and annual_cost_drag use capital when "
+            "notional only, and their saved marked P&L counts for win/loss averages. "
+            "annual_turnover and annual_cost_drag use capital when "
             "present; years is elapsed UTC time divided by 365.25 days, not "
             "periods_per_year. breakeven_win_rate is the required win fraction "
             "among nonzero-P&L trades. Observed win_rate also excludes flat trades. "

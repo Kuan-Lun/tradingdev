@@ -45,7 +45,7 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Inspect saved heuristic findings. All scopes must verify.
+        """Derive heuristic findings from saved evidence. All scopes must verify.
         Omit scope for the default; for aggregates choose a scalar fold. Check
         trades/equity before specific claims. Suggestions are untested and grant
         no approval. Regimes and volatility sensitivity are unmeasured.
@@ -220,36 +220,24 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
+        """Render 1..8 runs or one terminal comparison with optional ML, or ML alone.
+        Use the full comparison ledger even with zero successes. Select 1..50 distinct
+        ml_entry_ids via rank_candidates (signal.<metric>) or recorded evaluate_signal.
+        Use the bare metric for ml_ranking_metric. ML is cost-free signal evidence:
+        never infer run links or reconstruct unsaved series. Options: get_ml_contract.
 
-        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
-        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
-        with a signal.<metric> or from recorded evaluate_signal results. For the
-        same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations.
-        ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable.
-        Read get_ml_contract for ml_ comparison options and frozen market checks.
-        A comparison needs a terminal job and complete ledger; every candidate,
-        including failed/cancelled/not_run reasons, remains visible with any sections.
-        Use its parent job ID even when zero candidates succeeded.
-
-        Discover section IDs with get_report_sections. Omit sections for the complete
-        standard report plus selected ML evidence (ML alone defaults to ['ml']),
-        select detail order, or use [] to omit optional sections.
-        overview is first when selected. Result switching requires a detail section.
-        Every report embeds all loaded scopes/config/trades/equity even with []; section
-        selection does not redact data. Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
-        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
-        require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Order section IDs from get_report_sections. Default: standard plus selected ML;
+        ML alone: ['ml']. [] hides optional sections. Loaded settings, scopes, trades
+        and equity stay embedded. All required scopes, including each successful child,
+        must verify regardless of sections. Overview precedes details; switching needs
+        a detail section.
+        Supply summary, supported observations, hypotheses_and_limits and next_steps.
+        Explain every candidate. Cite analysed run/scopes and name those left out.
+        With no successful runs use empty references. For ML name selected entry IDs.
+        Inspect evidence for specific loss or regime claims.
+        Missing analysis is labelled. Optional commentary: 20 items, 20,000 chars.
+        Deliver the link, selected IDs/scopes and navigation_instructions in the final
+        answer. Preserve files after shutdown. No strategy rerun or market download.
         """
         result = reports.generate_report(
             run_ids,

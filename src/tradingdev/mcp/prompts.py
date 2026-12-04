@@ -95,7 +95,7 @@ Strategy development workflow
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
      Missing summary fields are not missing metrics; null is not zero. Check
      comparability and accounting limits. Trade/order/account/equity detail needs
-     valid observations in every scope. Published metrics verify independently.
+     all required observation streams to verify. Published metrics verify independently.
      Never invent absent records or call an open trade's final mark an executed exit.
    - For incomplete optimization, get_optimization_trials shows grid and test status.
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.

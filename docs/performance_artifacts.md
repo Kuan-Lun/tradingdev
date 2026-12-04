@@ -178,7 +178,7 @@ The same module’s `BarTimestamp` and `BarTimestamps` require canonical stored 
 as `2024-01-02T00:00:00+00:00`, including both benchmark coverage endpoints.
 Free-form metadata does not establish a verified measurement date.
 
-Publication and observation reads validate both files across all scopes. `get_run`, `get_run_metrics` and `compare_runs` can read published metrics from a verified `performance.json`, including its benchmark times. Existing version-1 files with alternate timestamp spellings such as `Z` can fail the new checks even if the registered hash matches. [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
+Python model construction can normalize source spellings. On CLI and worker publication, `PerformanceStore.publish` validates serialized labels before writing; observation reads revalidate both files across all required scopes. An absent timestamp stream (`null`) can be represented, but an array cannot contain missing timestamps. `get_run`, `get_run_metrics` and `compare_runs` can read published metrics from a verified `performance.json`, including its benchmark times. Existing version-1 files with alternate timestamp spellings such as `Z` can fail the new checks even if the registered hash matches. [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
 If only observations fail, published metrics remain readable. An invalid selected performance file fails the entire `compare_runs` request. An invalid registered
 performance artifact leaves `get_run` with `detail_error` and empty metrics.
 For a stored run without a performance registration, `get_run` and unscoped `compare_runs` can still
