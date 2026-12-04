@@ -119,7 +119,7 @@ Call `service.read(analysis_id, offset=offset, limit=limit)` on the
 registration and exact file content before returning the page. Each page carries the same source
 hash, settings, summary and artifact reference. Candidate updates, new candidates
 or server restart do not change existing pages. Changes to source data require a
-new analysis. The artifact can be read independently; the original sources and
+new analysis. The saved analysis can still be paged and delivered if its source observations later fail validation; the original sources and
 older reports are preserved. Hashes detect inconsistency while the expected digest
 is trusted, not an attacker controlling both files and database.
 

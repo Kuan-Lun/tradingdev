@@ -206,14 +206,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read one scope's metrics, definitions, settings and null reasons.
-
-        Published metrics verify performance.json. Omit scope for the default.
-        Published queries list choices for unknown metrics/scopes. Partial jobs need
-        run_id=job_id and a completed scope from get_optimization_trials. All committed
-        hashes and that scope must verify. Fold summaries are distributions.
-        Use display_metrics for presentation. For rolling traces use get_artifact
-        with artifact_id and json_pointer.
+        """Read scope metrics, definitions, settings and null reasons. Published reads
+        verify performance.json; omit scope for the default. Unknown IDs/scopes list
+        choices. Partial jobs need run_id=job_id and a completed scope from
+        get_optimization_trials. All committed hashes and the selected scope must
+        verify. Fold summaries are distributions. Present display_metrics.
+        Partial traces are summaries. For published rolling traces page artifact_id
+        with get_artifact(include_content=true), pin the hash, then apply json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

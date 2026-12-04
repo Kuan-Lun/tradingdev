@@ -30,9 +30,9 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   後續期間減上一個有觀測值的收盤權益，缺期不填零。損益標準差使用 `ddof=0`。
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。
 - 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
-  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。`return_information_ratio` 使用扣除無風險利率前的日報酬。推論的序列入口是
+  採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。推論的序列入口是
   [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
-- 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易的周轉金額只計進場。
+- 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式
   缺少本金時不提供這兩項比率。交易損益、名目金額與成本的計算見
   [`summarize_breakeven`](../src/tradingdev/domain/statistics/breakeven.py)。
@@ -48,14 +48,14 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。已發布績效須內嵌 `optimization_selection`，每次原始嘗試須有有限的重算 Sharpe。歷史[選擇證據查詢](performance_artifacts.md#optimization-selection-evidence)可以回查其他來源，DSR 只讀內嵌紀錄。各 trial 的模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。已發布績效須內嵌 `optimization_selection` 以確定原始嘗試數與所選範圍。每個訓練 trial 都須從已核驗權益與凍結設定重算出有限 Sharpe。[歷史查詢 `get_selection_evidence`](performance_artifacts.md#optimization-selection-evidence) 的回退結果不能取代內嵌紀錄。各 trial 的模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 這項核對適用於選定範圍及 DSR 使用的每個 trial。通過來源及各項計算的資格檢查後，日期或所需 UTC 日界超出奈秒範圍時，摘要與每日推論會回報 `unsupported_timestamp_range`。月摘要依可用的 UTC 日收盤按年月分組，無須將月初午夜轉成奈秒。損益兩平仍可依相異端點計算經過時間，即使兩端相距超過奈秒時長上限。進入 DSR 計算後，若其他訓練 trial 缺少時間、日期超界或間距不符，`inference.dsr.unavailable` 會提供原因，`detail` 指出該 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-CLI 對成功的分析回傳狀態碼 0，即使部分區塊不可用。分析服務接受請求後若失敗，CLI 輸出 JSON 並回傳狀態碼 1，MCP 回傳結構化錯誤。兩者均保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。入口解析參數時拒絕的請求不會進入分析服務。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
+CLI 對成功的分析回傳狀態碼 0，即使部分區塊不可用。分析服務回傳 `success=false` 時，CLI 輸出 JSON 並回傳狀態碼 1，MCP 回傳結構化錯誤。兩者均保留請求的 `run_id`、`scope`（省略時 `unavailable.source` 識別 `default`），並以 `unavailable.next_step` 指出復原方式。若在入口拒絕參數，CLI 顯示用法並以 2 結束，MCP 回傳工具錯誤。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
 先看區塊的 `status`。整個區塊不可用時，從該區塊的 `unavailable.reason` 與 `unavailable.next_step` 查原因和下一步；有結果而個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。

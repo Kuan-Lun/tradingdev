@@ -270,10 +270,7 @@ recovery does not rerun strategy code or load a pipeline pickle. The worker's ow
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.
 
-Historical runs without performance artifacts remain readable through ordinary
-run lookup, marked as lacking detailed provenance. `get_run_metrics` reports
-`performance_artifact_unavailable`; reads never migrate, unpickle or recompute
-those results. Historical values are not asserted to follow the new definitions.
+If no performance artifact was registered, ordinary run lookup can return the historical summary with limited provenance and `get_run_metrics` returns `performance_artifact_unavailable`. A missing file with an existing registration returns `performance_artifact_invalid`. Reads never migrate, unpickle or recompute those results.
 
 ## Optimization Selection Evidence
 

@@ -220,25 +220,28 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Use 1..8 run_ids or one comparison_job_id, never both. ML can stand alone.
-        Comparisons need a terminal parent and final ledger for every candidate, even
-        with zero successes. Show all failures. Use 1..50 distinct ml_entry_ids from
-        rank_candidates (signal.<metric>) or evaluate_signal(record=True).
-        Use the bare name as ml_ranking_metric. Cost-free ML is not a backtest.
-        Cited series must verify against the selected candidate even if hidden.
-        No inferred run links or rebuilt series. See get_ml_contract for options.
+        """Use 1..8 run_ids or one comparison_job_id. ML can accompany either or stand
+        alone. A terminal comparison needs its final ledger; show every candidate and
+        failure/cancellation/not-run reason, even with zero successes or sections=[].
+        Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
+        evaluate_signal(record=True). Use the bare name as ml_ranking_metric.
+        Cost-free ML is not a backtest. No inferred run links. Unsaved series stay
+        unavailable; an invalid cited series blocks publication even if hidden.
+        Options: get_ml_contract.
 
-        Order sections via get_report_sections. Defaults: standard plus selected ML,
-        or ['ml'] for ML alone. [] hides optional sections. Loaded data stay embedded.
-        All required scopes must verify. Each successful child's ordered times must
-        match the verified snapshot. Overview or candidate table comes first. Switching
-        needs runs and a detail section. Supply summary, observations,
+        Views: get_report_sections. Default: standard + selected ML, or
+        ['ml'] for ML alone. [] hides optional views. All loaded settings, scopes,
+        trades, equity and selected ML stay embedded. Required scopes must verify.
+        Successful children's ordered bar times must match the verified snapshot.
+        Fixed candidates come first; otherwise overview comes first if selected.
+        Switching needs runs and a detail view. Supply summary, supported observations,
         hypotheses_and_limits and next_steps. Cover all candidates, cite analysed
-        run/scopes and identify omissions. Use empty references for zero successes.
-        Cite selected ML entries. Check evidence for loss or regime claims. Missing
-        analysis is labelled. Optional commentary: 20 items, 20,000 chars.
-        Give the link, IDs/scopes and navigation_instructions in the final answer.
-        Preserve files after shutdown. No rerun or download.
+        scopes and identify omissions. ML-only or zero successes: empty references.
+        Name ML entries. Verify loss/regime claims. Missing analysis is labelled.
+        Commentary: 20 entries, 20,000 chars.
+        In the final answer give the link, IDs/scopes and navigation_instructions.
+        Paths are server-local. Use get_artifact_download for HTTP or get_artifact
+        for a verified copy. Preserve files after shutdown. No rerun or download.
         """
         result = reports.generate_report(
             run_ids,

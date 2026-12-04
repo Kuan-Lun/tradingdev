@@ -26,7 +26,7 @@ retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates can omit the snapshot when the parent
-claims no data and neither snapshot nor receipt exists. Attempted candidates require both. [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) checks each successful child’s full ordered bar times against the bound snapshot, including with no detail sections. The [source-time contract](performance_artifacts.md#performance-scopes-and-provenance) defines timestamp selection.
+claims no data and neither snapshot nor receipt exists. Attempted candidates require both. With successful children, [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) validates the shared snapshot's ordered bar times using the [engine's timestamp selection](strategy_contract.md#signal-and-execution-semantics) and checks each child against them, even with no detail sections. Every successful child also needs its own registered execution manifest. Invalid [saved child observations](performance_artifacts.md#performance-scopes-and-provenance) give `performance_artifact_invalid`; invalid snapshot times or a mismatch give `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -83,11 +83,7 @@ recompute metrics. The separate artifact lets a reader later
 inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
-Report verification, row paging and export share the
-[series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
-content checks run on first read or when the saved file signature changes. An
-unchanged signature can reuse the previously verified snapshot, including after
-a rewrite that preserves that signature.
+Each generation request starts a fresh series store and verifies each cited series on first read. Reuse within a store, including file-signature limits, follows the [series verification contract](ml_research.md#saved-pointwise-evaluation-series).
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -313,7 +309,7 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
-The overview compares closed first-to-last bar intervals for scopes with timestamps, across runs or train/test. Untimed scopes have unknown overlap. Overlap checks use saved UTC precision. Chart labels abbreviate times. Find exact first and last bar times in settings, enable the start/end columns in the overview, or export the overview as CSV/JSON. Trade tables show event times; the embedded observations and `get_run_equity` retain saved UTC precision.
+The overview compares closed first-to-last bar intervals for scopes with timestamps, across runs or train/test. Untimed scopes have unknown overlap. Overlap checks use saved UTC precision. Charts abbreviate times to minutes. Static table cells and their CSV/JSON exports retain saved UTC precision. Find exact first and last bar times in settings, enable the start/end columns in the overview, or export the overview as CSV/JSON. Trade tables show event times; the embedded observations and `get_run_equity` retain saved UTC precision.
 A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
@@ -414,8 +410,7 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Publication prevents overwriting different content. Identical requests reuse an
-intact registered report; missing/modified files for a registered report are errors.
+Publication prevents overwriting different content. An identical content-derived report ID reuses an intact registration and files. A new template version changes that ID even for the same inputs; missing/modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

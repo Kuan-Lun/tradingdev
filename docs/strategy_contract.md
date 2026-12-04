@@ -122,7 +122,7 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-Execution takes the `timestamp` column when present, otherwise the DatetimeIndex if available. Its values must be valid,
+The backtest engine takes the `timestamp` column when present, otherwise the DatetimeIndex if available. Its values must be valid,
 nonmissing, unique, increasing times. Supply complete ISO calendar dates or datetimes;
 convert numeric epochs with their known unit first. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 normalizes to UTC and requires a common lossless resolution.
@@ -571,7 +571,7 @@ With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight. Market loading includes
 the outer endpoint. A December 31 fold can trigger a following-year query while the
 [annual cache cutoff](run_artifacts.md#market-data-cache) limits newly fetched bars in the preceding year.
-The loaded frame must have ascending timestamps, nonempty windows and no shared
+The explicit splitter reads the frame’s `timestamp` column directly. Its values must compare with UTC-aware bounds. The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
