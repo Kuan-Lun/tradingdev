@@ -179,12 +179,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit folds accept dates or timestamps. Convert offsets to UTC before
-        taking dates (naive means UTC). Each end needs a following midnight.
-        Cover the first training midnight through the test day's last microsecond.
-        For later bars, ask before extending to next midnight; the fold excludes it.
-        Extending Dec 31 may query Jan 1; new annual bars stop at the last microsecond
-        of Dec 31. Check dates and coverage. Supply saved evidence_id.
+        Explicit dates or timestamps use UTC calendar days (convert offsets first).
+        Each window may be one day; train must end before test. Research covers
+        training midnight through the last test microsecond. Ask before extending to
+        the next midnight for later bars. That midnight must exist and is outside the
+        fold. New Dec 31 bars stop at the last microsecond; extending may query Jan
+        1. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -215,7 +215,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        Use YYYY-MM-DD inclusive: train_start < train_end < test_start < test_end.
+        Inclusive UTC YYYY-MM-DD: train_start < train_end < test_start < test_end.
         Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").

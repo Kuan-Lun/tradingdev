@@ -176,8 +176,8 @@ In saved JSON, [`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/dat
 An absent stream means unknown; [approved research](run_artifacts.md#research-evidence-records) can require a nonempty stream.
 
 Publication and structured observation reads verify the serialized performance/observations pair across all scalar scopes.
-An older JSON timestamp spelled with `Z` or a non-UTC offset fails canonical validation even with a matching digest. Published metric queries independently verify performance against the run and its recorded manifest hash.
-An invalid performance file leaves `get_run` with empty metrics and a `detail_error` and fails `compare_runs` for a selected run.
+Python models normalize supported inputs before publication. An older JSON timestamp spelled with `Z` or a non-UTC offset fails canonical validation even with a matching digest. Published metric queries independently verify performance against the run and its recorded manifest hash.
+If only observations fail, verified published metrics remain readable. Invalid performance, including benchmark series or coverage dates, leaves `get_run` with empty metrics and a `detail_error` and fails `compare_runs` for a selected run.
 [Partial trial metrics](run_artifacts.md#optimization-trial-results), [ranking](run_artifacts.md#ranking-saved-run-scopes) and [raw text paging](run_artifacts.md#reading-artifact-text) have separate read contracts.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
@@ -259,7 +259,7 @@ Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests, the serialized pair and any declared parent/child research and scope membership. Only successful verification clears a leftover publication marker. Recovery binds the receipt to the child;
+digests and the serialized pair. If approved research was recorded, the parent and child records and saved scope bounds must match. Only successful verification clears a leftover publication marker. Recovery binds the receipt to the child;
 [comparison reports](reports.md#composable-offline-reports) also compare its bars with the snapshot. Partial or corrupt output remains unavailable;
 recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;

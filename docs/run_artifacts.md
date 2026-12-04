@@ -334,7 +334,7 @@ comparison children, including orphaned manifests, and blocks ambiguous history.
 
 `ComparisonService` loads one merged dataset after approval and executes each
 candidate independently against fresh decodes of that snapshot. It creates no
-parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An execution error fails that candidate. If publication rejects the child’s approved scope, the batch stops for reconciliation. Terminal candidates are
+parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An execution error fails that candidate. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
 not replayed. The publisher binds each successful child to its parent, approved
 child manifest and snapshot receipt. Recovery after publication but before ledger
 update checks the receipt binding and [registered child artifacts, including saved dates](performance_artifacts.md#performance-scopes-and-provenance). Recovery does not reload the shared Parquet.
@@ -498,13 +498,14 @@ points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
 or last returned candle. Empty successful queries have receipts too. Inspection
 reports counts, bounds and missing values across the annual files read, including rows outside the request.
-`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), receipt paths for every year (`market.exists`) and rows actually read. Check missing paths and errors; the count can still be partial.
+`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. Check missing paths and errors; the count can still be partial.
 
+An invalid receipt or missing registered generation can fail inventory before counts are returned.
 Each annual OHLCV request to the crawler ends at the earlier of the pre-fetch clock reading and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing.
 Raw CSV preserves the decoded crawler frame after UTC conversion. Processed bars are clipped to those bounds and cached reads to the outer request.
 For processed Parquet readback and full CSV reads, [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 requires a complete ISO calendar date for text and a common lossless resolution. Convert numeric epochs using their source unit.
-Full reads check every stored timestamp. Extending the request to January 1 cannot recover bars clipped at the preceding year’s microsecond cutoff. [Bounded samples](#bounded-historical-sampling) validate the batches they read.
+Full reads reject any missing or invalid timestamp, including outside the request. The processed file contains only rows that survived provider decoding, UTC conversion and clipping. The receipt does not verify raw input. The engine checks ordering and uniqueness on the bars it receives. Extending the request to January 1 cannot recover bars clipped at the preceding year’s microsecond cutoff. [Bounded samples](#bounded-historical-sampling) validate the batches they read.
 A reusable receipt can point to unreadable times; loading then fails without a new fetch. The inspection fingerprint binds the request, requirements and OHLCV files found.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -537,7 +538,7 @@ The same seven-day acquisition rule, future-time rejection, file locks and
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
 automatic query into an unchecked local file. Existing explicit files use exact joins with forward fill; changing the period does not refresh them.
-For DVOL, funding and custom features, inspection counts the whole file before joining. An absent or unreadable file has null row and missing-value counts. A readable file without a usable value column (including the DVOL fallback) has a null missing-value count.
+For DVOL, funding and custom features, inspection counts the whole file before joining. An absent or unreadable file has null row and missing-value counts. Managed receipt lookup can fail before inspection returns counts. A readable file without a usable value column (including the DVOL fallback) has a null missing-value count.
 A missing explicit DVOL file is downloaded from Deribit; the first join uses that frame and later reads validate its Parquet timestamps.
 A `raw_path` requires an explicit `path`; omit both for managed caching.
 
@@ -769,7 +770,7 @@ Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
 `list_jobs` and active polls read ledger records without hashing observation payloads. A ledger error omits list counts.
-`get_job_status` exposes the full `optimization` projection defined by
+With a valid ledger, `get_job_status` exposes the `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
@@ -806,7 +807,7 @@ evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit completed scope, such as `trial/0/train` or the held-out `test`. All committed hashes must match for trial listing or partial reads.
-Listing checks hashes without decoding dates. A partial metric query, even for an active job, has no default and decodes only its selected scope. That scope is checked against its grid position, settings and inclusive UTC dates. These checks do not replay the outer market load. A listed scope can therefore be unreadable.
+Listing checks hashes without decoding dates. A partial metric query, even for an active job, has no default and decodes only its selected scope. That scope is checked against its grid position, settings and inclusive UTC dates. These checks do not replay the outer market load. A trial listed as completed can still return `optimization_evidence_invalid` when its saved dates fail decoding.
 Once a run row exists, metric reads require verified [published performance](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -830,7 +831,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 ## Historical Observation Queries
 
 History, statistics, diagnostics and reports verify [saved observations](performance_artifacts.md#performance-scopes-and-provenance) across scopes before selection.
-Invalid observation, execution manifest or approved research evidence returns `performance_artifact_invalid`, `execution_manifest_invalid` or `research_evidence_invalid`, respectively.
+Invalid performance or observations, execution manifest, or approved research evidence returns `performance_artifact_invalid`, `execution_manifest_invalid` or `research_evidence_invalid`, respectively.
 After an observation failure, `get_run_metrics` can still read verified published performance, including a successful comparison child's `full` scope.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and

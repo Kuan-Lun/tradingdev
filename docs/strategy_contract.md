@@ -421,7 +421,7 @@ intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
 
-Use the same timezone convention for both outer dates, either two naive UTC bounds or two offset-aware bounds.
+Direct execution YAML requires two naive UTC bounds or two offset-aware bounds. MCP research inputs normalize each bound separately.
 
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
@@ -499,7 +499,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Local feature files must pass the [timestamp checks](run_artifacts.md#market-data-cache) before joining. MCP clients can read the path requirements via `get_strategy_contract(section="configuration")`. Feature values join market
+For local feature inputs see [`FeatureSpec.path`](../src/tradingdev/domain/data/requirements.py) and the [DVOL and feature read rules](run_artifacts.md#automatic-dvol-queries). MCP clients can read the path requirements via `get_strategy_contract(section="configuration")`. Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -564,7 +564,7 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. A fold includes the start midnight and excludes
-the midnight after its end date, which must be representable. Research bounds must cover the first
+the midnight after its end date, which must be representable. For MCP, CLI and Python execution, the configured outer bounds must cover the first
 training midnight through the test day's last microsecond. To include later bars, confirm an outer end
 at the following midnight; the fold still excludes it. This can request another UTC year and remains
 subject to the [annual cache cutoff](run_artifacts.md#market-data-cache).

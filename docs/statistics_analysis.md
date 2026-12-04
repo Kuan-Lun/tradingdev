@@ -48,16 +48,16 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 限所選訓練範圍。使用績效檔[內嵌的試驗紀錄](performance_artifacts.md#optimization-selection-evidence)取得嘗試數，各訓練 trial 須以相同模式、本金、頻率、年化、無風險利率及 `return_std_ddof` 重算出有限 Sharpe。試驗間的相關性會影響修正幅度。 |
+| DSR | 限所選訓練範圍。使用績效檔[內嵌的選擇摘要](performance_artifacts.md#optimization-selection-evidence)取得嘗試數。缺少摘要時 DSR 不可用。各訓練 trial 須以相同模式、本金、頻率、年化、無風險利率及 `return_std_ddof` 重算出有限 Sharpe。試驗間的相關性會影響修正幅度。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。日期或所需 UTC 日界超出奈秒範圍時，相依的摘要與每日推論回報 `unsupported_timestamp_range`；損益兩平仍可依相異端點計算經過時間。
-整份來源及適用的研究證據核驗後才重建 DSR 母體。若此時無法選取某個訓練 trial，只有 DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與原因。頻率判定見
+整份來源及適用的研究證據核驗後才重建 DSR 母體。若此時無法選取某個訓練 trial，只有 DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與原因。只有其他 trial 的日期或間距不合時，DSR 同樣指出該 trial 及對應原因。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-CLI 與 MCP 的成功回覆保留來源 run、scope 與指紋，即使各區塊都不可用。整項查詢失敗時，`unavailable` 提供請求來源及下一步。
-找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。參數無法核對時會回報 `parameters_unavailable`。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
+CLI 與 MCP 的成功回覆保留來源 run、scope 與指紋，即使各區塊都不可用。分析服務回報整項失敗時，`unavailable` 提供請求來源及下一步；省略範圍時以 `<run_id>:default` 識別。
+找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。`parameters_unavailable` 表示所選參數與 manifest 無法核對，此時清單可為空。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
 CLI 成功時回傳 0，即使日期超界使個別區塊不可用。分析失敗回傳 JSON 與結束碼 1，命令列語法錯誤則為 2。
 
 先看區塊的 `status`。整個區塊不可用時，從該區塊的 `unavailable.reason` 與 `unavailable.next_step` 查原因和下一步；有結果而個別指標為 `null` 時，從所在結果或交易群組的
@@ -72,7 +72,7 @@ CLI 成功時回傳 0，即使日期超界使個別區塊不可用。分析失�
 內容相同時重用原檔，內容改變會產生新 ID；已登錄的路徑或完整 SHA-256 不符時，保存失敗。
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
-首次寫檔成功而登錄失敗時，回覆 `statistics_artifact_failed`。排除錯誤後用相同來源與設定重試；內容及雜湊相符即可重用原檔，登錄後可由 artifact 工具查詢。
+首次寫檔成功而登錄失敗時，檔案留在原處，回覆 `statistics_artifact_failed`。排除錯誤後用相同來源與設定重試；內容及雜湊相符即可重用原檔，登錄後可由 artifact 工具查詢。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)

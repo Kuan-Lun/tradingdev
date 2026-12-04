@@ -26,7 +26,7 @@ retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or cancelled job can omit both snapshot files only when every candidate is `not_run`, the parent claims no data and neither file exists.
 Otherwise both files must verify and the snapshot must decode. Declared parent research is checked even with no successes.
-Each successful child needs a registered, verified execution manifest, matching research and the same ordered bar times as the snapshot, including with `sections=[]`.
+For `comparison_job_id`, ordered snapshot times are checked only when at least one child succeeded. Each success needs a registered, verified execution manifest, matching research and an identical ordered timestamp sequence after history verification, even with `sections=[]`. Invalid child timestamps give `performance_artifact_invalid`. Invalid snapshot times or a mismatch give `comparison_report_invalid`. Selecting a child by run ID uses ordinary history checks.
 See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) and [child history checks](run_artifacts.md#historical-observation-queries).
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
@@ -309,9 +309,9 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid benchmark date can block publication.
+Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid saved benchmark date blocks publication.
 The overview uses full-precision saved UTC endpoints to check first-to-last bar intervals across runs and between a run's training and test scopes. A shared endpoint counts; missing times leave overlap unknown. Overlap alone does not establish bar-by-bar alignment.
-Ordinary coverage shows UTC dates, and fixed comparisons can hide the column. Equity, drawdown and benchmark SVG endpoints show minutes. Read the static table for exact saved UTC endpoints. With JavaScript, show Start/End UTC or export CSV/JSON. Scalar
+Ordinary coverage shows UTC dates, and fixed comparisons can hide the column. Equity, drawdown and benchmark SVG endpoints show minutes. For exact strategy endpoints, read the overview table or settings if selected. With JavaScript, show Start/End UTC in the overview or fixed candidate table, or export that table. Embedded observations retain exact bar times. Benchmark coverage endpoints belong to the benchmark source details. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

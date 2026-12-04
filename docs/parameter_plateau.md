@@ -19,7 +19,7 @@ metric definitions. The derived artifact freezes that chosen definition.
 [`plateau_sources`](../src/tradingdev/app/plateau_sources.py) owns source adapters:
 
 - Optimization uses one published run that passes [history and research checks](run_artifacts.md#historical-observation-queries), including the held-out observations. Only `trial/<index>/train` scopes contribute cells.
-  The manifest-bound grid must be complete even without approved research. Axes must match that grid exactly. Coordinates use effective constructor parameters, including captured defaults and recursively merged overrides.
+  Even without approved research, [`verify_research_scopes`](../src/tradingdev/domain/research_scope.py) checks the complete grid, winning trial and bar membership in each manifest split. Axes must match the grid exactly. Coordinates use effective constructor parameters, including captured defaults and recursively merged overrides.
   All training scopes must share the entire [verified UTC bar sequence](performance_artifacts.md#performance-scopes-and-provenance) and metric calculation settings.
 - Signal reads one complete atomic leaderboard generation, then selects all
   specified entries, including rows with undefined or unrecorded metrics. Dataset

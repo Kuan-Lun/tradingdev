@@ -240,12 +240,12 @@ def register(
         pointwise ML rows are separate. Verify observations, performance (even hidden
         benchmarks), and declared execution/research evidence for every run.
 
-        Supply analysis for normal delivery. Cite inspected evidence and exact
-        run/scope pairs ([] for ML only or zero successes). Cover all
-        candidates, identify ML entries and unanalysed scopes. Missing analysis is
-        labelled. Commentary limits: 20 notes, 20,000 chars. Deliver the readable link,
-        IDs/scopes and navigation_instructions in the final answer. Preserve reports
-        and sources after shutdown. No rerun or download.
+        For delivery, cite inspected evidence in analysis and identify
+        run/scope pairs ([] for ML only or zero successes). Cover all candidates, ML
+        entries and unanalysed scopes. Missing analysis is labelled. Commentary is plain
+        text: 20 notes, 20,000 chars. Deliver the readable link, IDs/scopes and
+        navigation_instructions in the final answer. Preserve reports and sources
+        after shutdown. No rerun or download.
         """
         result = reports.generate_report(
             run_ids,
