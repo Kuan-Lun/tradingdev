@@ -4,7 +4,7 @@
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看區塊結構；各區塊實際指標與原因以回覆為準；
-開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
+成功與失敗回覆分別定義於 [`StatisticsAnalysisResponse` 與 `StatisticsQueryError`](../src/tradingdev/app/contracts/statistics.py)。
 
 ## 輸入與來源綁定
 
@@ -13,7 +13,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看�
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
-  run、manifest、scope 的關聯。若任一範圍的[保存格式或績效／觀察配對](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項查詢回報 `performance_artifact_invalid`。缺少登錄為 `performance_artifact_unavailable`，違反已核准研究範圍為 `research_evidence_invalid`。績效檔仍有效時，可用 `get_run_metrics` 讀取已發布指標。
+  run、manifest、scope 的關聯。若任一範圍的[保存格式或績效／觀察配對](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項查詢回報 `performance_artifact_invalid`。績效或觀察檔未登錄為 `performance_artifact_unavailable`，違反已核准研究範圍為 `research_evidence_invalid`。績效檔仍有效時，可用 `get_run_metrics` 讀取已發布指標。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
 - signal 模式需要正且有限的本金。具備本金與年化設定時，`return_std_ddof` 須為整數 1，

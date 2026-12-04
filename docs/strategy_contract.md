@@ -414,7 +414,7 @@ policy and selected revision without duplicating the effective values.
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
 training/test dates in `YYYY-MM-DD` form, with `train_start < train_end < test_start < test_end`.
-The research period must match the first training midnight through 23:59:59.999999 UTC on the last test day.
+MCP optimization preparation requires the research period to match the first training midnight through 23:59:59.999999 UTC on the last test day.
 Each split excludes the midnight after its end date. The outer cutoff also excludes later submicrosecond bars on the final test day. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
@@ -566,7 +566,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. A fold includes the start midnight and excludes
 the midnight after its end date, which must be representable. When preparing an execution from a config, the outer bounds must cover the first
 training midnight through the test day's last microsecond. To include later bars, confirm an outer end
-at the following midnight, which remains outside the fold. A January 1 query cannot recover bars already clipped at the [preceding UTC year’s last microsecond](run_artifacts.md#market-data-cache).
+at the following midnight after it has passed; the fold excludes it. A January 1 query cannot recover bars already clipped at the [preceding UTC year’s last microsecond](run_artifacts.md#market-data-cache).
 The explicit splitter needs an ordered `timestamp` column comparable to UTC-aware bounds. Unordered bars, empty selections or overlapping train/test bars raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.

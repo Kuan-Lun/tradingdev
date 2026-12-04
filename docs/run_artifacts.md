@@ -498,7 +498,7 @@ points to the current generation and records identity, successful query bounds
 and acquisition time. Receipts record the bounds sent to the crawler for all queries that succeed,
 including successful empty ones. Inspection
 reports counts, bounds and missing values across the annual files read, including rows outside the request.
-`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. Check missing paths and errors; the count can still be partial.
+`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. The count can be partial even with `market.exists=true` and no errors.
 
 An invalid receipt or missing registered generation can fail inventory before counts are returned.
 Each annual OHLCV request to the crawler ends at the earlier of the pre-fetch clock reading and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing.

@@ -714,7 +714,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 DVOL 未指定檔案路徑時，會依完整研究期間從 Deribit 取得，並使用上述 7 天重用政策；
 延長或更換期間會查詢新的範圍，下載失敗會保留既有版本。
 若指定本機 DVOL 檔案，已有檔案不會因研究期間延長而自動更新，須自行確認資料範圍。
-資金費率與自訂特徵須指定本機 Parquet 檔。既有檔案也須符合[特徵輸入的時間格式](docs/strategy_contract.md#yaml-contract)；整數時間須先按來源單位轉換。
+資金費率與自訂特徵須指定本機 Parquet 檔。三種本機特徵檔均須符合[特徵輸入的時間格式](docs/strategy_contract.md#yaml-contract)；整數時間須先按來源單位轉換。
 額外特徵的開頭若缺資料，會保留缺值，不會用較晚的資料回填。
 策略須處理這些缺值，該期間可能無法產生有效訊號。
 
@@ -770,8 +770,7 @@ uv run --locked python -m tradingdev --config \
   src/tradingdev/domain/strategies/bundled/kd_strategy/config.yaml
 ```
 
-這會依檔案中的期間與成本執行，並在終端機顯示結果。每次執行都保存獨立 run，
-之後可由助手查詢，或在 Dashboard 選取。
+終端機會先顯示結果。成功保存後，可請助手查詢該次 run，或在 Dashboard 選取。
 若要調整內建範例，先複製 YAML 作為自己的執行設定，再修改交易對、日期與參數。
 行情的 `backtest` 與 `data.requirements.market` 設定請保持一致；
 一般回測的日期欄位是時間邊界，僅填日期會解析為當日 00:00:00，不會自動包含終日。
@@ -812,7 +811,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 ```
 
 父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
-包括失敗、取消與未執行的原因；即使全部失敗，只要[必要保存證據](docs/reports.md#composable-offline-reports)能核驗，仍可產生報告並查看原因。
+包括失敗、取消與未執行的原因；即使沒有成功候選，只要[必要保存證據](docs/reports.md#composable-offline-reports)能核驗，仍可產生報告並查看原因。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。
 
@@ -844,8 +843,7 @@ uv run --locked tradingdev-statistics \
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。
 
-腳本可用結束碼 1 判斷整體查詢失敗。結束碼 0 時，個別指標仍可能無法計算；
-原因與結果的讀法見[統計分析契約](docs/statistics_analysis.md)。
+結束碼 1 表示查詢失敗。結束碼 0 時，請先檢查各區塊狀態再取值；日期超出統計範圍時，整個區塊也可能無法計算。詳見[統計分析契約](docs/statistics_analysis.md)。
 
 ### 從終端機操作研究筆記
 
