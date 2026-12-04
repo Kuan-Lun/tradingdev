@@ -435,14 +435,17 @@ _SAVED_ROW_REFERENCE = re.compile(
     r"候選|結果|分數|排名|視窗|兩者|兩項|這些|上述|該批|本批|本案|紀錄|記錄"
 )
 _REPEAT_MARKER = re.compile(
-    r"亦然|亦同|皆然|均然|亦如此|亦是如此|也是如此|同樣如此|亦如是|"
+    r"(?:均|皆|都)符合上述樣本內條件|亦然|亦同|皆然|均然|亦如此|亦是如此|也是如此|同樣如此|亦如是|"
     r"同樣適用|也適用於|亦適用於|也一樣|也不例外|正是如此|也成立|亦復如此"
 )
 _UNAVAILABLE_SCORE = re.compile(
     r"(?:分數|指標|相關性|IC)[^，,。；;]*"
     r"(?:不可用|缺值|缺失|未提供|未取得|未知|不明|尚待確認)"
 )
-_UNCERTAIN_RESTATEMENT = re.compile(r"是否|不確定|無法(?:確認|判定)|尚待(?:確認|驗證)")
+_UNCERTAIN_RESTATEMENT = re.compile(
+    r"是否|不確定|無法(?:確認|判定)|尚待(?:確認|驗證)"
+    r"|(?:沒有|缺乏)證據(?:顯示|證實)[^，,：:]*$"
+)
 _CONCESSIVE_PREFIX = re.compile(r"雖(?:然)?|儘管|即使")
 _FOLLOW_UP_ACTION = re.compile(
     r"\s*(?:仍)?(?:需要|須|需|要)(?:先)?(?:確認|核對|補查|查明)"
@@ -496,7 +499,9 @@ def _states_training_data_definition(before: str, match: re.Match[str]) -> bool:
         return False
     if _SAVED_ROW_REFERENCE.search(before):
         return False
-    if _VERIFIED_MODEL_TRAINING_CONDITION.fullmatch(before.strip()):
+    if re.fullmatch(
+        r"一般而言[，,]\s*已驗證的?後端模型在其訓練資料集(?:上)?評估", before.strip()
+    ) or _VERIFIED_MODEL_TRAINING_CONDITION.fullmatch(before.strip()):
         return True
     subject = _subject_before_claim(before)
     for candidate in (subject, _reported_subject(subject)):
