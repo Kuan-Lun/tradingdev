@@ -50,7 +50,7 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.
         Read limitations and derived_definitions before interpreting results.
-        Page independently with get_parameter_plateau. Deliver the full JSON.
+        Read via get_parameter_plateau. Deliver the fixed JSON artifact.
         """
         payload = service.analyze(
             metric=metric,

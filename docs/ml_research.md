@@ -118,7 +118,7 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. Optimization accepts only `YYYY-MM-DD` boundaries. For explicit strategy folds, see [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings) for the UTC day boundaries and required research coverage.
+extend them to obtain missing labels. For optimization or explicit folds, see the [research period](strategy_contract.md#research-inputs-and-simulation-policy) and [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled

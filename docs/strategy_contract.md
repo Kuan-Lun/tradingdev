@@ -414,7 +414,7 @@ policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
-training/test calendar dates, and the resolved research period must equal
+training/test calendar dates in `YYYY-MM-DD` form, and the resolved research period must equal
 `train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
 is rejected. The outer cutoff excludes bars later in that final microsecond. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
@@ -573,7 +573,7 @@ With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight. Market loading includes
 the outer endpoint. A December 31 fold can trigger a following-year query while the
 [annual cache cutoff](run_artifacts.md#market-data-cache) limits newly fetched bars in the preceding year.
-Direct splitter calls require a `timestamp` column comparable to UTC-aware bounds; a missing column or incompatible type raises a lookup or comparison error. On valid input, unordered or empty windows and shared train/test bars raise `WalkForwardSplitError`.
+Direct splitter calls require a `timestamp` column comparable to UTC-aware bounds; a missing column raises a lookup error. The splitter checks ordering before comparing timestamps with UTC bounds. Unordered input, empty windows and shared train/test bars raise `WalkForwardSplitError`; an incompatible comparison can fail separately.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

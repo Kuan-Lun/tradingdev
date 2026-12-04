@@ -97,14 +97,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare saved scope metrics; check compatibility before interpreting them.
-        Omit scope for the run default. Two scopes may share a run; duplicate
-        measurements are refused. Omit metric_ids for summaries. Fold stats retain
-        valid_count. Each published bundle, including benchmark times, must verify;
-        observations are independent. Only unscoped runs without registration may
-        use legacy_summary. Check metric_source and incompatibilities. Present
-        display_metrics; raw values retain saved units. Read rolling traces via
-        artifact_id, get_artifact(include_content=true) and json_pointer.
+        """Compare distinct scopes (same run allowed), without ranking. Omit scope for
+        default, metric_ids for summaries. Check metric_source and compatibility of
+        definitions, modes and settings. Verify bundles incl. benchmarks independently
+        of observations. No performance registration: unscoped legacy_summary only.
+        Folds retain valid_count. Present display_metrics; raw units are preserved.
+        Page artifact_id with get_artifact(include_content=true); apply json_pointer
+        locally.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -203,13 +202,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read scope metrics, definitions, settings and null reasons. Published reads
-        verify performance.json; omit scope for the default. Unknown IDs/scopes list
-        choices. Partial jobs need run_id=job_id and a completed scope from
-        get_optimization_trials. All committed hashes and the selected scope must
-        verify. Fold summaries are distributions. Present display_metrics.
-        Partial traces are summaries. For published rolling traces page artifact_id
-        with get_artifact(include_content=true), pin the hash, then apply json_pointer.
+        """Read saved scope metrics, definitions, settings and null reasons. With a run
+        row, verify performance.json including benchmarks; omit scope for default.
+        Unknown published metric or scope: check returned choices. Without a run
+        row, use the optimization job ID and an explicit completed scope from
+        get_optimization_trials. This verifies every committed hash and decodes that
+        scope. Fold summaries are distributions. Present display_metrics. Partial
+        traces are summaries. For published traces page artifact_id via
+        get_artifact(include_content=true), pin its hash, then apply json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

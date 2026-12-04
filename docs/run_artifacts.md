@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Each numbered train/test fold needs a nonempty timestamp series; the performance-only summary has no bar stream. An explicit UTC fold includes
+Approved backtests (including comparison children) require a nonempty `full` bar stream, and each numbered train/test fold needs its own stream. The performance-only summary has none. An explicit UTC fold includes
 its start midnight and excludes midnight after its end day. For approved backtest and walk-forward runs, recorded bars must also
 fit the inclusive outer research bounds. These checks establish membership of recorded bars. They cannot establish data completeness or reconstruct automatic split geometry.
 
@@ -508,7 +508,7 @@ the requested interval has complete observations. An existing feature file with 
 
 For newly fetched OHLCV, each UTC year ends at the earlier of the clock read before fetching and the last microsecond of December 31. Only processed OHLCV is clipped to those bounds. Raw CSV records the crawler frame before clipping. Reused Parquet rows are filtered to the outer request after loading.
 Full CSV reads check the timestamp text and full Parquet reads check every decoded timestamp. Bounded Parquet scans check the batches returned. Each timestamp needs a complete day (e.g. CSV text `20240201`) at a common lossless resolution. Naive times mean UTC. Every normalized UTC year must be in 0001–9999. Convert numeric epochs using the source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py). Downstream samplers and ML evidence can require nanosecond-range instants.
-Availability checks receipts and file presence; inspection can still report read errors or an unknown or partial row count. The inspection fingerprint binds the request, declared requirements and hashes of the OHLCV files found. A fixed comparison binds the merged snapshot separately. Managed OHLCV/DVOL converts provider-decoded timestamps before writing and validates the processed Parquet on readback. Direct fetches, newly fetched samples and the first download to an explicit DVOL path use the decoded frame in memory. Readback and execution can validate only the values that survived provider decoding and preprocessing.
+`market_available` checks reusable receipts and file presence. `market.exists` checks that all years have paths; even a true value can accompany unreadable dates. An invalid inventory or receipt can fail inspection before returning counts. Timestamp readback does not revoke a current receipt. The inspection fingerprint binds the request, declared requirements and hashes of the OHLCV files found. A fixed comparison binds the merged snapshot separately. Managed OHLCV/DVOL converts provider-decoded timestamps before writing and validates the processed Parquet on readback. Direct fetches, newly fetched samples and the first download to an explicit DVOL path use the decoded frame in memory. Readback and execution can validate only the values that survived provider decoding and preprocessing.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -576,7 +576,7 @@ even an out-of-window row returned by the scan can fail the [shared input rules]
 [`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py). Feature caches
 project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
-Bounded sampling checks join size before materializing duplicate-key expansions.
+Bounded sampling limits join expansion; a saved sample can contain repeated timestamps even when it fits the row budget. Execution separately checks ordering and uniqueness.
 Both sampling and ordinary loading use exact left joins followed by forward fill
 from earlier matched values. Leading gaps remain missing; later observations
 never fill earlier bars. Unmatched feature timestamps do not seed the fill.
@@ -783,7 +783,7 @@ parameter, execution context and observation checks as complete optimization run
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-Any poll can return a ledger `detail_error`. Only a terminal poll verifies committed observation hashes. A failed published-run read takes precedence and leaves metrics empty even if the job is done. Polling and trial lists do not decode trial observation timestamps. A trial with invalid dates but a matching digest can appear completed. See the partial and published metric reads below.
+Any poll can return a ledger `detail_error`. Only a terminal poll verifies committed observation hashes. A done job can have valid published metrics alongside a ledger error. An invalid registered performance bundle takes precedence and leaves metrics empty; an absent run row has null metrics. Polling and trial lists do not decode trial observation timestamps. A trial with invalid dates but a matching digest can appear completed. See the partial and published metric reads below.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -814,7 +814,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with a completed ledger scope such as `trial/0/train` or the held-out `test`. Ledger publication validates the serialized trial against its approved position, parameters, objective and dates before committing. A bad digest in any committed trial or test blocks listing and all partial metric reads. With matching digests, a partial read decodes only the selected scope and checks its parameters, grid position, definitions, execution context and a nonempty sequence of [UTC bar times](performance_artifacts.md#performance-scopes-and-provenance) within the assigned days, including the start midnight and excluding the midnight after the last day. A listed scope can therefore be unreadable; partial metrics have no default scope. With a run row, metric reads require the valid
+with a completed ledger scope such as `trial/0/train` or the held-out `test`. Ledger publication validates the serialized trial against its approved position, parameters, objective and dates before committing. A bad digest in any committed trial or test blocks `get_optimization_trials` and all partial metric reads. With matching digests, a partial read decodes only the selected scope and checks its parameters, grid position, definitions, execution context and a nonempty sequence of [UTC bar times](performance_artifacts.md#performance-scopes-and-provenance) within the assigned days, including the start midnight and excluding the midnight after the last day. A listed scope can therefore be unreadable; partial metrics have no default scope. With a run row, metric reads require the valid
 [published performance artifact](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -1027,7 +1027,7 @@ The reference also identifies the saved manifest. Its `source` is `trial_ledger`
 for a summary verified from published performance and its manifest, independently of the current ledger, or
 `verified_historical_bundle` for a fallback that also verifies saved observations. If
 observations fail, direct selections may still rank on published metrics and use an
-embedded selection summary. A representative is skipped when its original observations
+embedded selection summary. If the performance bundle itself fails (including a benchmark date), direct ranking skips the run and selection evidence cannot be paged. A representative is skipped when its original observations
 fail. Its record remains readable with `source_available: false` and a reason. Its saved
 reference can still page trials on the embedded-summary path.
 

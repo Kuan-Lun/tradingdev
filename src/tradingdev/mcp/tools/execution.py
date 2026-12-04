@@ -179,7 +179,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit folds use UTC days (naive means UTC); each needs a next midnight.
+        Convert offsets to UTC before taking fold dates (naive means UTC). Each
+        end day needs a following midnight.
         Research must cover training midnight through the test day’s last microsecond.
         For later bars, ask before extending to next midnight; the fold excludes it.
         Extending Dec 31 may query Jan 1; new annual bars stop at the last microsecond

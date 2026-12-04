@@ -61,10 +61,10 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
-        """Find saved run/scopes by historical effective parameter subsets.
-        Invalid observations exclude that run. Check issues and complete. Select
-        run_id and scope: dates, costs, revisions and datasets may differ.
-        Each optimization trial is a match. limit 1..500. No strategy rerun.
+        """Find published scalar scopes by historical effective parameter subsets. Each
+        matching scope is a row. Invalid observations exclude its run; check issues
+        and complete. Select run_id/scope: dates, costs, revisions and data can
+        differ. limit 1..500. No rerun. Unpublished trials: get_optimization_trials.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -180,8 +180,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. All observations must verify. Stream filters need
-        timestamps. UTC bounds include exact instants or whole end dates. limit 1..500.
+        account ledger. All observations must verify. Time filters on recorded streams
+        need timestamps. UTC bounds include instants or whole end dates. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -220,28 +220,35 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Use 1..8 run_ids or one comparison_job_id. ML can accompany either or stand
-        alone. A terminal comparison needs its final ledger; show every candidate and
-        failure/cancellation/not-run reason, even with zero successes or sections=[].
-        Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
-        evaluate_signal(record=True). Use the bare name as ml_ranking_metric.
-        Cost-free ML is not a backtest. No inferred run links. Unsaved series stay
-        unavailable; an invalid cited series blocks publication even if hidden.
-        ML flags and frozen market checks: get_ml_contract().guidance.reports.
+        """Render 1..8 run_ids or one comparison_job_id. ML can accompany either or
+        stand alone. A comparison needs a terminal job, final ledger and verified
+        declared research. A prior attempt or claimed data requires the snapshot and
+        receipt; also verify both if either exists. Include every candidate and
+        reason even with zero successes. Successful children must match the
+        snapshot’s ordered bars.
 
-        get_report_sections lists views. Default: standard + ML if selected, or
-        ['ml'] for ML alone. [] hides optional views. All loaded scopes, settings,
-        trades, equity and selected ML stay embedded. Every run’s observations and
-        performance, including hidden benchmarks, must verify. Successful comparison
-        children must match the snapshot’s ordered bars. Fixed candidates come first,
-        otherwise overview if selected. Switching requires runs and a detail view.
-        Analysis needs summary, observations, hypotheses_and_limits, next_steps and
-        references to analysed run/scope pairs ([] for ML alone or zero successes).
-        Cover every candidate, name ML entries and unanalysed scopes. Ground specific
-        claims in inspected evidence. Missing analysis is labelled. Commentary:
-        20 entries, 20,000 chars. Deliver the readable link, IDs/scopes and returned
+        Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
+        evaluate_signal(record=True). Pass the bare ml_ranking_metric. Cost-free ML
+        is signal research. No inferred run links. Unsaved series stay unavailable.
+        Invalid cited series block publication even when hidden. ML flags and frozen
+        market checks: get_ml_contract().guidance.reports.
+
+        Choose views via get_report_sections. Omit sections for standard + selected
+        ML (ML alone: ['ml']); [] hides optional views. Explicit order sets detail
+        order. Fixed candidates come first; otherwise overview if selected.
+        Switching needs runs and detail. All loaded settings, scopes, trades, equity
+        and selected ML evidence stay embedded; pointwise ML rows are separate.
+        Every run’s observations and performance, including hidden benchmarks, must
+        verify.
+
+        For normal MCP delivery, supply analysis: summary, evidence-based observations,
+        hypotheses_and_limits, next_steps and exact run/scope references ([] for ML
+        alone or zero successes). Cover all candidates, name ML entries and
+        unanalysed scopes. Ground specific claims in inspected evidence; missing
+        analysis is labelled. Optional commentary: up to 20 notes, 20,000 characters
+        total. Deliver a readable link, selected IDs/scopes and
         navigation_instructions in the final answer. Preserve reports and sources
-        after shutdown. No strategy rerun or market download.
+        after shutdown. No rerun or market download.
         """
         result = reports.generate_report(
             run_ids,
