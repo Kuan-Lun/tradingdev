@@ -44,9 +44,9 @@ def register(mcp: MCPServer, service: JobService) -> None:
 
         When done, use run_id with get_run for display_metrics; job metrics are raw.
         get_run_metrics supplies saved definitions and display values.
-        Terminal optimization polls verify committed hashes without decoding trial
-        times. Ledger errors set detail_error; published metrics verify independently.
-        Use get_optimization_trials(job_id) for completed, failed and unattempted rows.
+        Terminal polls verify committed trial hashes. Before a run is published,
+        get_run_metrics decodes the selected trial. Ledger errors set detail_error
+        unless a run error takes precedence. See get_optimization_trials for outcomes.
         Comparison jobs return all candidate outcomes and counts, without a parent
         run or combined metrics; use generate_report(comparison_job_id=job_id)
         after completion.

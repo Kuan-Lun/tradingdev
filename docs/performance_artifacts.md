@@ -178,11 +178,9 @@ The same module’s `BarTimestamp` and `BarTimestamps` require canonical stored 
 as `2024-01-02T00:00:00+00:00`, including both benchmark coverage endpoints.
 Free-form metadata does not establish a verified measurement date.
 
-Python model construction can normalize source spellings. CLI and worker publication validate the serialized pair in `PerformanceStore.publication` before writing results and in `publish` when registering the JSON files. Observation reads verify registered bytes and both schemas across all required scopes. An absent timestamp stream (`null`) can be represented, but an array cannot contain missing timestamps. `get_run`, `get_run_metrics` and `compare_runs` project metrics from a verified `performance.json`. Invalid benchmark timestamps can block these reads. The benchmark series is available in the saved artifact and reports. Existing version-1 files with alternate timestamp spellings such as `Z` can fail the new checks even if the registered hash matches. [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
-Metric reads verify the performance bundle against the run identity and recorded manifest hash, independently of observations and manifest-file integrity. An invalid selected performance file fails the entire `compare_runs` request. An invalid registered
-performance artifact leaves `get_run` with `detail_error` and empty metrics.
-For a stored run without a performance registration, `get_run` and unscoped `compare_runs` can still
-return the stored summary; `get_run_metrics` requires the published bundle.
+CLI and worker publication validate the serialized pair before publishing. Reads verify the registered observation and performance files across every scalar scope. A timestamp stream may be absent; each element in a recorded stream must be valid. A matching digest cannot make old JSON with a noncanonical spelling such as `Z` pass these checks.
+
+For a published run, metric queries verify `performance.json` against its run and recorded manifest hash independently of observations and the manifest file. Invalid benchmark dates leave `get_run` with empty metrics and `detail_error`; an invalid selected performance bundle fails the complete `compare_runs` request. For trials without a published run see [partial optimization metrics](run_artifacts.md#optimization-trial-results). [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
 [Artifact text paging](run_artifacts.md#reading-artifact-text) can read schema-invalid UTF-8 text. Pass the trusted registered SHA-256 on every page to verify the original bytes.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
@@ -264,13 +262,12 @@ Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests, and the complete performance/observations pair before removing a leftover
-marker and recording success. Partial or corrupt output remains unavailable;
+digests, submitted research and its scope membership in the serialized pair before clearing a leftover marker. Publication and recovery bind the receipt to the child; [comparison reports](reports.md#composable-offline-reports) also check its ordered bars against the shared snapshot. Partial or corrupt output remains unavailable;
 recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.
 
-If no performance artifact was registered, ordinary run lookup can return the historical summary with limited provenance and `get_run_metrics` returns `performance_artifact_unavailable`. A missing file with an existing registration returns `performance_artifact_invalid`. Reads never migrate, unpickle or recompute those results.
+For a stored run with no active publication marker or performance registration, `get_run` and unscoped `compare_runs` can return the historical summary; `get_run_metrics` returns `performance_artifact_unavailable`. A missing registered file gives `performance_artifact_invalid`. Reads do not migrate or recompute results.
 
 ## Optimization Selection Evidence
 

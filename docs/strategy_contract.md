@@ -123,7 +123,7 @@ logged order attempts. Volume mode checks OHLC across all bars, using `close` fo
 absent `open`, `high`, or `low` columns.
 
 The backtest engine takes the `timestamp` column when present, otherwise the DatetimeIndex if available. Its values must be valid,
-nonmissing, unique, increasing times. Supply complete ISO calendar dates or datetimes;
+nonmissing, unique, increasing times. Supply complete ISO calendar dates or datetimes with at most nine fractional digits;
 convert numeric epochs with their known unit first. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 normalizes to UTC and requires a common lossless resolution.
 
@@ -337,7 +337,7 @@ MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_for
 `prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. Research inputs accept ISO datetimes at microsecond precision; finer digits are truncated before filtering bars. Direct YAML requires either two offset-aware outer bounds or two naive bounds.
+examples or inferred from available data. Research inputs accept ISO datetimes at microsecond precision; finer digits are truncated before filtering bars.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
@@ -421,6 +421,8 @@ YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
+
+Use the same timezone convention for both outer dates, either two naive UTC bounds or two offset-aware bounds.
 
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
@@ -571,8 +573,7 @@ With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight. Market loading includes
 the outer endpoint. A December 31 fold can trigger a following-year query while the
 [annual cache cutoff](run_artifacts.md#market-data-cache) limits newly fetched bars in the preceding year.
-The explicit splitter reads the frame’s `timestamp` column directly. Its values must compare with UTC-aware bounds. The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
+Direct splitter calls require a `timestamp` column comparable to UTC-aware bounds; a missing column or incompatible type raises a lookup or comparison error. On valid input, unordered or empty windows and shared train/test bars raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

@@ -45,7 +45,7 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Derive heuristic findings from saved evidence. All scopes must verify.
+        """Derive heuristic findings from saved evidence. All observations must verify.
         Omit scope for default. Aggregate diagnostics are unavailable; select a scalar
         fold. Check trades/equity before specific claims. Untested suggestions grant
         no approval. Regimes and volatility sensitivity are unmeasured.
@@ -61,10 +61,10 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
-        """Find scalar scopes by recursive subsets of saved effective parameters.
-        Invalid observations exclude a run; later scope errors retain earlier matches.
-        Check issues and complete. Select run_id/scope: dates, costs, revisions and
-        data may differ. limit 1..500. Partial jobs: get_optimization_trials.
+        """Find saved run/scopes by historical effective parameter subsets.
+        Invalid observations exclude that run. Check issues and complete. Select
+        run_id and scope: dates, costs, revisions and datasets may differ.
+        Each optimization trial is a match. limit 1..500. No strategy rerun.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -90,7 +90,7 @@ def register(
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
         """Page original paired trades; open positions have a final mark, not an exit.
-        All scopes must verify. Omit scope for the default; aggregates lack trades.
+        All observations must verify. Omit scope for default; aggregates lack trades.
         Entry bounds include exact timestamps or the whole UTC end date (YYYY-MM-DD).
         UTC filters skip trades lacking entry time; a scope without timestamps
         returns timestamps_unavailable for any time filter. limit 1..500.
@@ -119,7 +119,7 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page original equity or volume-mode cumulative PnL (no initial capital).
-        All scopes must verify. Rows use UTC; bounds include explicit timestamps or
+        All observations must verify. UTC bounds include explicit timestamps or
         the whole UTC end date (YYYY-MM-DD). Filtering needs saved times. limit 1..500.
         """
         result = history.get_run_equity(
@@ -148,7 +148,7 @@ def register(
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
         availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. All scopes must verify. Date filters need saved
+        reconstructs absent records. All observations must verify. Time filters need
         timestamps on recorded streams; UTC end dates include the day, times the
         exact instant. Side filters fills only. limit 1..500.
         """
@@ -180,7 +180,7 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. All scopes must verify. For recorded streams, filtering needs
+        account ledger. All observations must verify. Stream filters need
         timestamps. UTC bounds include exact instants or whole end dates. limit 1..500.
         """
         result = history.get_run_account_history(
@@ -227,21 +227,21 @@ def register(
         evaluate_signal(record=True). Use the bare name as ml_ranking_metric.
         Cost-free ML is not a backtest. No inferred run links. Unsaved series stay
         unavailable; an invalid cited series blocks publication even if hidden.
-        Options: get_ml_contract.
+        ML flags and frozen market checks: get_ml_contract().guidance.reports.
 
-        Views: get_report_sections. Default: standard + selected ML, or
-        ['ml'] for ML alone. [] hides optional views. All loaded settings, scopes,
-        trades, equity and selected ML stay embedded. Required scopes must verify.
-        Successful children's ordered bar times must match the verified snapshot.
-        Fixed candidates come first; otherwise overview comes first if selected.
-        Switching needs runs and a detail view. Supply summary, supported observations,
-        hypotheses_and_limits and next_steps. Cover all candidates, cite analysed
-        scopes and identify omissions. ML-only or zero successes: empty references.
-        Name ML entries. Verify loss/regime claims. Missing analysis is labelled.
-        Commentary: 20 entries, 20,000 chars.
-        In the final answer give the link, IDs/scopes and navigation_instructions.
-        Paths are server-local. Use get_artifact_download for HTTP or get_artifact
-        for a verified copy. Preserve files after shutdown. No rerun or download.
+        get_report_sections lists views. Default: standard + ML if selected, or
+        ['ml'] for ML alone. [] hides optional views. All loaded scopes, settings,
+        trades, equity and selected ML stay embedded. Every run’s observations and
+        performance, including hidden benchmarks, must verify. Successful comparison
+        children must match the snapshot’s ordered bars. Fixed candidates come first,
+        otherwise overview if selected. Switching requires runs and a detail view.
+        Analysis needs summary, observations, hypotheses_and_limits, next_steps and
+        references to analysed run/scope pairs ([] for ML alone or zero successes).
+        Cover every candidate, name ML entries and unanalysed scopes. Ground specific
+        claims in inspected evidence. Missing analysis is labelled. Commentary:
+        20 entries, 20,000 chars. Deliver the readable link, IDs/scopes and returned
+        navigation_instructions in the final answer. Preserve reports and sources
+        after shutdown. No strategy rerun or market download.
         """
         result = reports.generate_report(
             run_ids,

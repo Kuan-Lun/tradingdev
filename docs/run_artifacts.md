@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Each approved training and test scope needs a nonempty timestamp series. An explicit UTC fold includes
+Each numbered train/test fold needs a nonempty timestamp series; the performance-only summary has no bar stream. An explicit UTC fold includes
 its start midnight and excludes midnight after its end day. For approved backtest and walk-forward runs, recorded bars must also
 fit the inclusive outer research bounds. These checks establish membership of recorded bars. They cannot establish data completeness or reconstruct automatic split geometry.
 
@@ -327,7 +327,7 @@ child results before recording success. Metrics remain in each run's artifacts.
 
 After approval, `snapshot.parquet` and `receipt.json` retain the actual merged
 data bytes and their SHA-256, data binding, source request ID and comparison hash.
-Capture checks that the merged frame survives a Parquet round trip. Loading the snapshot verifies its receipt, accepted data binding and digest. Engines check bar times during execution. The [fixed-comparison report](reports.md#composable-offline-reports) checks the verified snapshot against successful children.
+Capture checks the merged frame’s Parquet round trip. Storage verifies the receipt and snapshot bytes; the application checks the accepted data binding before using them. The engine validates bar times for each execution. The [fixed-comparison report](reports.md#composable-offline-reports) checks the verified snapshot against successful children.
 This receipt does not change the approved manifest. Initial ledger publication
 precedes the manifest completion marker; a missing ledger beside an existing
 manifest is corruption and cannot reset completed candidates. Failed snapshot
@@ -336,9 +336,7 @@ comparison children, including orphaned manifests, and blocks ambiguous history.
 
 `ComparisonService` loads one merged dataset after approval and executes each
 candidate independently against fresh decodes of that snapshot. It creates no
-parent performance run or combined portfolio. Individual strategy failures retain
-their reason and allow remaining candidates to run; shared source/data failures
-stop the batch and mark untouched candidates `not_run`. Terminal candidates are
+parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An ordinary execution error within a candidate is recorded against that candidate. Terminal candidates are
 not replayed. The publisher binds each successful child to its parent, approved
 child manifest and snapshot receipt. Recovery after publication but before ledger
 update verifies the receipt binding and registered child artifacts before recording success. This recovery does not reload the shared Parquet.
@@ -508,9 +506,9 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations. An existing feature file with unknown row and missing-value counts could not be read.
 
-For newly fetched OHLCV, each UTC year ends at the earlier of acquisition time and the last microsecond of December 31. Only processed OHLCV is clipped to those bounds. Raw CSV records the crawler frame before clipping. Reused Parquet rows are filtered to the outer request after loading.
-Full CSV reads check the timestamp text and full Parquet reads check every decoded timestamp. Bounded Parquet scans check the batches returned. Each timestamp needs a complete day (e.g. CSV text `20240201`) at a common lossless resolution. Naive times mean UTC. Offsets convert to UTC years 1–9999. Convert numeric epochs using the source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py). Downstream samplers and ML evidence can require nanosecond-range instants.
-Availability checks receipts and file presence. The inspection fingerprint binds the request, declared requirements and hashes of the OHLCV files found. A fixed comparison binds the merged snapshot separately. Managed OHLCV/DVOL converts provider-decoded timestamps before writing and validates the processed Parquet on readback. Direct fetches, newly fetched samples and the first download to an explicit DVOL path use the decoded frame in memory. Readback and execution can validate only the values that survived provider decoding and preprocessing.
+For newly fetched OHLCV, each UTC year ends at the earlier of the clock read before fetching and the last microsecond of December 31. Only processed OHLCV is clipped to those bounds. Raw CSV records the crawler frame before clipping. Reused Parquet rows are filtered to the outer request after loading.
+Full CSV reads check the timestamp text and full Parquet reads check every decoded timestamp. Bounded Parquet scans check the batches returned. Each timestamp needs a complete day (e.g. CSV text `20240201`) at a common lossless resolution. Naive times mean UTC. Every normalized UTC year must be in 0001–9999. Convert numeric epochs using the source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py). Downstream samplers and ML evidence can require nanosecond-range instants.
+Availability checks receipts and file presence; inspection can still report read errors or an unknown or partial row count. The inspection fingerprint binds the request, declared requirements and hashes of the OHLCV files found. A fixed comparison binds the merged snapshot separately. Managed OHLCV/DVOL converts provider-decoded timestamps before writing and validates the processed Parquet on readback. Direct fetches, newly fetched samples and the first download to an explicit DVOL path use the decoded frame in memory. Readback and execution can validate only the values that survived provider decoding and preprocessing.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -578,7 +576,7 @@ even an out-of-window row returned by the scan can fail the [shared input rules]
 [`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py). Feature caches
 project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
-Join cardinality is checked before materializing duplicate-key expansions;
+Bounded sampling checks join size before materializing duplicate-key expansions.
 Both sampling and ordinary loading use exact left joins followed by forward fill
 from earlier matched values. Leading gaps remain missing; later observations
 never fill earlier bars. Unmatched feature timestamps do not seed the fill.
@@ -785,7 +783,7 @@ parameter, execution context and observation checks as complete optimization run
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-During polling, only terminal status verifies committed observation hashes. A done job can return verified published metrics alongside a ledger `detail_error`. A published-run error takes precedence. Polling and trial lists do not decode trial observation timestamps. A trial with invalid dates but a matching digest can appear completed. See the partial and published metric reads below.
+Any poll can return a ledger `detail_error`. Only a terminal poll verifies committed observation hashes. A failed published-run read takes precedence and leaves metrics empty even if the job is done. Polling and trial lists do not decode trial observation timestamps. A trial with invalid dates but a matching digest can appear completed. See the partial and published metric reads below.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -816,7 +814,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with a completed ledger scope such as `trial/0/train` or the held-out `test`. Ledger publication validates the serialized trial against its approved position, parameters, objective and dates before committing. A bad digest in any committed trial or test blocks listing and all partial metric reads. With matching digests, a partial read decodes only the selected scope and checks its parameters, grid position, definitions, execution context and [UTC dates](performance_artifacts.md#performance-scopes-and-provenance). A listed scope can therefore be unreadable; partial metrics have no default scope. With a run row, metric reads require the valid
+with a completed ledger scope such as `trial/0/train` or the held-out `test`. Ledger publication validates the serialized trial against its approved position, parameters, objective and dates before committing. A bad digest in any committed trial or test blocks listing and all partial metric reads. With matching digests, a partial read decodes only the selected scope and checks its parameters, grid position, definitions, execution context and a nonempty sequence of [UTC bar times](performance_artifacts.md#performance-scopes-and-provenance) within the assigned days, including the start midnight and excluding the midnight after the last day. A listed scope can therefore be unreadable; partial metrics have no default scope. With a run row, metric reads require the valid
 [published performance artifact](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -841,8 +839,8 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 Structured JSON history, statistics, diagnostics and new reports verify the
 [complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
-selecting a scope. A declared manifest must match the run hash and strategy. If registered, its run, type, path and digest must also match; failures yield `execution_manifest_invalid`. Invalid saved timestamps yield `performance_artifact_invalid`. An approved research membership failure yields `research_evidence_invalid` in history. See [fixed-comparison report validation](reports.md#composable-offline-reports) for shared snapshot and child time checks. After an observation failure, `get_run_metrics` can read independently
-verified published performance. For a known successful comparison child, query its `full` scope. The local dashboard charts read the trusted pipeline pickle. Its full-report action uses the report service.
+selecting a scope. A declared manifest must match the run hash and strategy. If registered, its run, type, path and digest must also match; failures yield `execution_manifest_invalid`. Invalid saved timestamps yield `performance_artifact_invalid`. A declared research record, its binding to the owning job or its scope membership failing validation yields `research_evidence_invalid`. See [fixed-comparison report validation](reports.md#composable-offline-reports) for shared snapshot and child time checks. After an observation failure, `get_run_metrics` can read independently
+verified published performance. For a known successful comparison child, query its `full` scope.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
@@ -850,7 +848,7 @@ the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
 Read failures add an issue and set `complete=false`. Invalid observations exclude the run; a
-later scope error can leave earlier matches from the same run.
+later scope error skips its remaining scopes and keeps earlier matches. Discovery continues with other runs.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.

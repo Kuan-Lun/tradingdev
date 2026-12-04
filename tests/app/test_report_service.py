@@ -1725,16 +1725,32 @@ def _benchmark(**changes: Any) -> BenchmarkScope:
     )
 
 
-def test_benchmark_coverage_uses_the_same_stored_time_format_as_bars() -> None:
-    baseline = _benchmark()
-    assert baseline.coverage and baseline.timestamps
+def test_hidden_benchmark_with_invalid_saved_date_blocks_publication(
+    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
+) -> None:
+    workspace, store, service = context
+    _save(context, benchmarks={"full": _benchmark()})
+    path = workspace.runs / "run" / "performance.json"
+    saved = json.loads(path.read_bytes())
+    benchmark = saved["benchmarks"]["full"]
     assert (
-        baseline.coverage.start == baseline.timestamps[0] == "2024-01-01T00:00:00+00:00"
+        benchmark["coverage"]["start"]
+        == benchmark["timestamps"][0]
+        == "2024-01-01T00:00:00+00:00"
     )
-    data = baseline.model_dump()
-    data["coverage"]["end"] = "2024-01"
-    with pytest.raises(ValueError, match="fixed ISO date"):
-        BenchmarkScope.model_validate_json(json.dumps(data))
+    benchmark["coverage"]["end"] = "2024-01"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    with store.connection() as connection:
+        updated = connection.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (sha256_file(path), "run:performance_json"),
+        )
+        assert updated.rowcount == 1
+
+    result = service.generate_report(["run"], sections=[])
+    assert result["success"] is False
+    assert result["code"] == "performance_artifact_invalid"
+    assert not (workspace.root / "reports").exists()
 
 
 @pytest.mark.parametrize("asset_class", ["crypto", "tw_equity"])

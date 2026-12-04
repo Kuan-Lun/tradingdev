@@ -26,7 +26,7 @@ retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates can omit the snapshot when the parent
-claims no data and neither snapshot nor receipt exists. Attempted candidates require both. With successful children, [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) validates the shared snapshot's ordered bar times using the [engine's timestamp selection](strategy_contract.md#signal-and-execution-semantics) and checks each child against them, even with no detail sections. Every successful child also needs its own registered execution manifest. Invalid [saved child observations](performance_artifacts.md#performance-scopes-and-provenance) give `performance_artifact_invalid`; invalid snapshot times or a mismatch give `comparison_report_invalid`.
+claims no data and neither snapshot nor receipt exists. Attempted candidates require both. Any declared parent research must verify even with zero successful children. With successful children, [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) validates the shared snapshot's ordered bar times using the [engine's timestamp selection](strategy_contract.md#signal-and-execution-semantics) and checks each child against them, even with no detail sections. Each child needs its registered execution manifest and the same approved research as its parent. Invalid [saved child observations](performance_artifacts.md#performance-scopes-and-provenance) yield `performance_artifact_invalid`; invalid child research or scope membership yields `research_evidence_invalid` during history loading. Invalid parent evidence, snapshot times or a child/snapshot mismatch yield `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -308,8 +308,8 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
-The overview compares closed first-to-last bar intervals for scopes with timestamps, across runs or train/test. Untimed scopes have unknown overlap. Overlap checks use saved UTC precision. Charts abbreviate times to minutes. Static table cells and their CSV/JSON exports retain saved UTC precision. Find exact first and last bar times in settings, enable the start/end columns in the overview, or export the overview as CSV/JSON. Trade tables show event times; the embedded observations and `get_run_equity` retain saved UTC precision.
+Reports load every run's performance, observations, declared execution manifest and approved research before applying section selection. See [Historical Observation Queries](run_artifacts.md#historical-observation-queries). Hidden benchmark dates can therefore block generation too. Selecting a child by run ID checks its history; selecting its comparison job also checks the parent and snapshot as described above.
+The overview compares closed first-to-last bar intervals. Untimed scopes have unknown overlap. Coverage displays calendar dates; the start/end columns in the static table, settings and CSV/JSON retain saved UTC precision. JavaScript enables column selection and downloads. Equity, drawdown and benchmark SVG endpoint labels show minutes; native QuantStats charts use observed UTC daily returns.
 A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
@@ -407,8 +407,7 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. `get_artifact` supports text
-retrieval for verified client copies; local paths require actual file access.
+short-lived link, verification and refresh contract. For a client copy, follow [text paging](run_artifacts.md#reading-artifact-text) using the published HTML SHA-256 from the first request through the last, then verify the assembled file. Local paths require actual file access.
 
 Publication prevents overwriting different content. An identical content-derived report ID reuses an intact registration and files. A new template version changes that ID even for the same inputs; missing/modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations

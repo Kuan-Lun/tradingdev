@@ -35,7 +35,7 @@
 - **需求**：Walk-forward 須固定有效訓練／測試切分，依策略能力訓練或分段回測，並依宣告的標籤 horizon 與淨化模式檢查時間重疊。
 - **驗收**：日期換算、研究期間包含關係及互斥選項依契約檢查；不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。設定檢查通過不代表真實資料可形成分折。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
 - **契約**：[Walk-forward 設定](../strategy_contract.md#strategy-walk-forward-settings)。
-- **驗證**：[分折邊界](../../tests/domain/validation/test_explicit_dates.py)、[研究期間設定](../../tests/app/test_research_preparation.py)、[確認單顯示](../../tests/domain/test_confirmation_presentation.py)、[末日邊界](../../tests/domain/test_research_walk_forward.py)、[標籤洩漏檢查](../../tests/domain/validation/test_leakage_gate.py)及[保存分折](../../tests/app/test_saved_walk_forward.py)。
+- **驗證**：[分折邊界](../../tests/domain/validation/test_explicit_dates.py)、[研究期間設定](../../tests/app/test_research_preparation.py)、[確認單顯示](../../tests/domain/test_confirmation_presentation.py)、[已保存分折的末日成員資格](../../tests/domain/test_research_walk_forward.py)、[標籤洩漏檢查](../../tests/domain/validation/test_leakage_gate.py)及[保存分折](../../tests/app/test_saved_walk_forward.py)。
 
 ## FR-EXEC-006 參數最佳化
 

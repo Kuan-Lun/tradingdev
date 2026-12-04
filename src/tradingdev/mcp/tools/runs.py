@@ -97,17 +97,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare saved run scopes without ranking; check each metric's compatibility.
-
-        Each selection names one run and optionally one saved scope, so two scopes
-        of the same run can be compared; omit scope for that run's default. Two
-        selections that resolve to the same measurement are refused. metric_ids
-        selects stored metrics; omission selects summaries. Fold statistics retain
-        valid_count. Rows report metric_source: bundle or legacy_summary.
-        Incompatible definitions, modes, or settings are explicitly reported.
-        Use display_metrics for presentation; raw metrics retain saved units.
-        Rolling traces are summaries with artifact_id and json_pointer;
-        get_artifact(include_content=true) pages the complete saved evidence.
+        """Compare saved scope metrics; check compatibility before interpreting them.
+        Omit scope for the run default. Two scopes may share a run; duplicate
+        measurements are refused. Omit metric_ids for summaries. Fold stats retain
+        valid_count. Each published bundle, including benchmark times, must verify;
+        observations are independent. Only unscoped runs without registration may
+        use legacy_summary. Check metric_source and incompatibilities. Present
+        display_metrics; raw values retain saved units. Read rolling traces via
+        artifact_id, get_artifact(include_content=true) and json_pointer.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -234,14 +231,14 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze frozen observations; all scopes must verify. For independent
-        metrics use get_run_metrics. Omit scope for the default or choose a scalar
-        scope. Summary and daily Sharpe may return unsupported_timestamp_range
-        while breakeven succeeds. See unavailable.next_step.
-        DSR needs selected training, embedded selection and finite same-basis Sharpe
-        for every attempted trial. After source verification, a trial-specific DSR
-        failure is explained in inference.dsr.unavailable.detail.
-        save_artifact=true publishes Markdown; read with get_artifact and its ID/hash.
+        """Analyze a saved scalar scope (default if omitted). No rerun or download.
+        Invalid observations in any scope fail the query; use get_run_metrics for
+        verified performance. Verified dates outside the statistics range can leave
+        only affected sections unavailable (unsupported_timestamp_range); breakeven
+        is independent. See unavailable.next_step. DSR needs selected training,
+        embedded selection and finite same-basis Sharpe for all trials. During grid
+        reconstruction, inference.dsr.unavailable.detail identifies a failing trial.
+        save_artifact publishes immutable Markdown; read via get_artifact with ID/hash.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

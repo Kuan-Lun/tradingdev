@@ -13,7 +13,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
-  run、manifest、scope 的關聯。任一範圍的觀察日期不符保存格式，整項分析會回報 `performance_artifact_invalid`。可另查仍能核驗的[已發布指標](performance_artifacts.md#performance-scopes-and-provenance)。
+  run、manifest、scope 的關聯。任一範圍的觀察資料違反[格式、順序或逐棒對齊規則](performance_artifacts.md#performance-scopes-and-provenance)，整項分析回報 `performance_artifact_invalid`。可用 `get_run_metrics` 查詢仍可核驗的已發布績效。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
 - signal 模式需要正且有限的本金。具備本金與年化設定時，`return_std_ddof` 須為整數 1，
@@ -55,7 +55,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 這項核對適用於選定範圍及 DSR 使用的每個 trial。通過來源及各項計算的資格檢查後，日期或所需 UTC 日界超出奈秒範圍時，摘要與每日推論會回報 `unsupported_timestamp_range`。月摘要依可用的 UTC 日收盤按年月分組，無須將月初午夜轉成奈秒。損益兩平仍可依相異端點計算經過時間，即使兩端相距超過奈秒時長上限。進入 DSR 計算後，若其他訓練 trial 缺少時間、日期超界或間距不符，`inference.dsr.unavailable` 會提供原因，`detail` 指出該 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-CLI 對成功的分析回傳狀態碼 0，即使部分區塊不可用。分析服務回傳 `success=false` 時，CLI 輸出 JSON 並回傳狀態碼 1，MCP 回傳結構化錯誤。兩者均保留請求的 `run_id`、`scope`（省略時 `unavailable.source` 識別 `default`），並以 `unavailable.next_step` 指出復原方式。若在入口拒絕參數，CLI 顯示用法並以 2 結束，MCP 回傳工具錯誤。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
+分析成功時，CLI 與 MCP 均回傳 `success=true` 與實際選定的 `source.run_id`、`scope` 及 `source_hash`；即使部分區塊因日期超界而不可用，CLI 仍以 0 結束。分析服務回傳 `success=false` 時，CLI 輸出 JSON 並回傳狀態碼 1，MCP 回傳結構化錯誤。兩者均保留請求的 `run_id`、`scope`（省略時 `unavailable.source` 識別 `default`），並以 `unavailable.next_step` 指出復原方式。若在入口拒絕參數，CLI 顯示用法並以 2 結束，MCP 回傳工具錯誤。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
 先看區塊的 `status`。整個區塊不可用時，從該區塊的 `unavailable.reason` 與 `unavailable.next_step` 查原因和下一步；有結果而個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
