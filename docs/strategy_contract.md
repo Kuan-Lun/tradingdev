@@ -564,10 +564,9 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. A fold includes the start midnight and excludes
-the midnight after its end date, which must be representable. For MCP, CLI and Python execution, the configured outer bounds must cover the first
+the midnight after its end date, which must be representable. When preparing an execution from a config, the outer bounds must cover the first
 training midnight through the test day's last microsecond. To include later bars, confirm an outer end
-at the following midnight; the fold still excludes it. This can request another UTC year and remains
-subject to the [annual cache cutoff](run_artifacts.md#market-data-cache).
+at the following midnight, which remains outside the fold. A January 1 query cannot recover bars already clipped at the [preceding UTC year’s last microsecond](run_artifacts.md#market-data-cache).
 The explicit splitter needs an ordered `timestamp` column comparable to UTC-aware bounds. Unordered bars, empty selections or overlapping train/test bars raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.

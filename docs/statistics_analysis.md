@@ -52,12 +52,12 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看�
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。日期或所需 UTC 日界超出奈秒範圍時，相依的摘要與每日推論回報 `unsupported_timestamp_range`；損益兩平仍可依相異端點計算經過時間。
+選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。其餘計算條件符合時，日期或所需 UTC 日界超出奈秒範圍會使相依摘要與每日推論回報 `unsupported_timestamp_range`；月統計按已形成的日收盤分組，月初超界本身不影響計算。損益兩平仍可依相異端點計算經過時間。
 整份來源及適用的研究證據核驗後才重建 DSR 母體。若此時無法選取某個訓練 trial，只有 DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與原因。只有其他 trial 的日期或間距不合時，DSR 同樣指出該 trial 及對應原因。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
 CLI 與 MCP 的成功回覆保留來源 run、scope 與指紋，即使各區塊都不可用。分析服務回報整項失敗時，`unavailable` 提供請求來源及下一步；省略範圍時以 `<run_id>:default` 識別。
-找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。`parameters_unavailable` 表示所選參數與 manifest 無法核對，此時清單可為空。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
+找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。未宣告 manifest 的舊 run 使用保存的範圍參數。已宣告的 manifest 通過核驗後，若所選範圍的參數仍無法核對，會回報 `parameters_unavailable`，此時清單可為空。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
 CLI 成功時回傳 0，即使日期超界使個別區塊不可用。分析失敗回傳 JSON 與結束碼 1，命令列語法錯誤則為 2。
 
 先看區塊的 `status`。整個區塊不可用時，從該區塊的 `unavailable.reason` 與 `unavailable.next_step` 查原因和下一步；有結果而個別指標為 `null` 時，從所在結果或交易群組的

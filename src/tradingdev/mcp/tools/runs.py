@@ -239,7 +239,7 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         only affected sections unavailable (unsupported_timestamp_range); breakeven
         is independent. See unavailable.next_step. DSR needs selected training,
         embedded selection and finite same-basis Sharpe for all trials. During grid
-        reconstruction, inference.dsr.unavailable.detail identifies a failing trial.
+        reconstruction, detail identifies the trial for trial-specific failures.
         save_artifact publishes immutable Markdown; read via get_artifact with ID/hash.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

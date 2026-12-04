@@ -334,7 +334,7 @@ comparison children, including orphaned manifests, and blocks ambiguous history.
 
 `ComparisonService` loads one merged dataset after approval and executes each
 candidate independently against fresh decodes of that snapshot. It creates no
-parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An execution error fails that candidate. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
+parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An ordinary candidate execution error fails that candidate. Manifest or strategy-readiness failures stop the batch. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
 not replayed. The publisher binds each successful child to its parent, approved
 child manifest and snapshot receipt. Recovery after publication but before ledger
 update checks the receipt binding and [registered child artifacts, including saved dates](performance_artifacts.md#performance-scopes-and-provenance). Recovery does not reload the shared Parquet.
@@ -495,8 +495,8 @@ default root; config inspection inventories the configured root.
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Empty successful queries have receipts too. Inspection
+and acquisition time. Receipts record the bounds sent to the crawler for all queries that succeed,
+including successful empty ones. Inspection
 reports counts, bounds and missing values across the annual files read, including rows outside the request.
 `rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. Check missing paths and errors; the count can still be partial.
 
@@ -846,7 +846,7 @@ later scope error skips its remaining scopes and keeps earlier matches. Discover
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity filters refer to bar time. Rows retain their saved UTC precision. Date bounds (`YYYY-MM-DD`) include the entire UTC day, even outside the statistical nanosecond range.
+time; equity filters refer to bar time. Rows retain their saved UTC precision. Filters require a hyphenated `YYYY-MM-DD` date prefix. Date-only bounds include the entire UTC day, even outside the statistical nanosecond range.
 Explicit instant bounds are inclusive; naive times use UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying

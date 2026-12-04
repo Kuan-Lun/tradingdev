@@ -223,8 +223,8 @@ def register(
         """Choose 1..8 run_ids or one terminal comparison_job_id; ML may accompany
         either or stand alone. Fixed jobs need the final ledger and verified declared
         research. A ledger entry other than not_run, claimed data or either file
-        requires both snapshot and receipt. Successful children must match its ordered
-        bars. Show every candidate and reason, even with zero successes.
+        requires snapshot and receipt. Successful children must match its ordered
+        timestamps. Show every candidate and reason, even with zero successes.
 
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
         evaluate_signal(record=True). Pass the bare name as ml_ranking_metric.
@@ -240,12 +240,12 @@ def register(
         pointwise ML rows are separate. Verify observations, performance (even hidden
         benchmarks), and declared execution/research evidence for every run.
 
-        For delivery, cite inspected evidence in analysis and identify
-        run/scope pairs ([] for ML only or zero successes). Cover all candidates, ML
-        entries and unanalysed scopes. Missing analysis is labelled. Commentary is plain
-        text: 20 notes, 20,000 chars. Deliver the readable link, IDs/scopes and
-        navigation_instructions in the final answer. Preserve reports and sources
-        after shutdown. No rerun or download.
+        For delivery, cite inspected evidence in analysis and identify run/scope
+        pairs ([] for ML only or zero successes). Cover all candidates, ML entries
+        and unanalysed scopes. Missing analysis is labelled. Commentary is plain
+        text: up to 20 notes, 20,000 chars in total. Deliver the readable link,
+        IDs/scopes and navigation_instructions in the final answer. Preserve reports
+        and sources after shutdown. No rerun or download.
         """
         result = reports.generate_report(
             run_ids,

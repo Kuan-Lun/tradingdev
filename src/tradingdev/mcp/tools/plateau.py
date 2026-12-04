@@ -43,9 +43,9 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
     ) -> PlateauResponse | PlateauError:
         """Analyze saved parameter stability and save a fixed collection.
 
-        Select run_id + run.<metric> for a complete published grid: verify held-out,
-        score training only. For signals use entry_ids + signal.<metric>. Supply all
-        numeric levels, even undefined.
+        For a complete published grid, select run_id + run.<metric>. Verify held-out
+        observations; score training trials only. For signals use entry_ids +
+        signal.<metric>. Supply all numeric levels, even undefined.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.

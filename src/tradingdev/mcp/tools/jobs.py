@@ -43,7 +43,7 @@ def register(mcp: MCPServer, service: JobService) -> None:
         """Polling may mark a lost worker failed. Missing: not_found.
         list_jobs reads saved status; get_run/get_run_metrics format raw metrics.
         Terminal optimization polls hash trials. With no run row, get_run_metrics
-        decodes the selected completed scope from get_optimization_trials.
+        reads the ledger scope listed by get_optimization_trials.
         In detail_error, run errors precede ledger errors. Comparison done means all
         processed, even if all failed. Counts/outcomes, no portfolio. Report:
         generate_report(comparison_job_id=job_id). Retain worker/container control
