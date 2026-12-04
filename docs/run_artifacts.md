@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Scope bounds use UTC. An explicit fold includes
+Each approved training and test scope needs a nonempty timestamp series. An explicit UTC fold includes
 its start midnight and excludes midnight after its end day. For approved backtest and walk-forward runs, recorded bars must also
 fit the inclusive outer research bounds. These checks establish membership of recorded bars. They cannot establish data completeness or reconstruct automatic split geometry.
 
@@ -513,7 +513,7 @@ The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. The last microsecond of December 31 bounds both the query
 and the processed OHLCV rows, excluding later nanosecond bars in that year.
 [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) validates every saved timestamp in a full CSV or Parquet read. Each row needs a complete day (e.g. CSV text `20240201`), with a common lossless resolution. Naive times mean UTC; offsets convert to UTC years 1–9999. Convert numeric epochs using the source unit. Downstream samplers and ML evidence can require nanosecond-range instants.
-A receipt records the query and can still point to an unreadable file. Providers and managed OHLCV/DVOL preprocessing decode timestamps before saving; rereading cannot recover lost precision. Direct fetches and newly fetched samples process the provider response in memory.
+Availability uses receipts and file presence; a fingerprint identifies bytes. Neither ensures readable bars. Check `market.errors` on inspection. Managed OHLCV/DVOL loads validate processed Parquet on readback, including after a refresh. Direct fetches and newly fetched samples use decoded frames in memory. No later check can recover precision lost during provider decoding or preprocessing.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -530,8 +530,6 @@ replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
 proven; fetching again creates v2 data without relabeling or deleting them.
-
-For an explicit DVOL, funding or custom feature file, inspection may return `exists: true` with null row and missing-value counts when the file cannot be read. These counts are unknown.
 
 ## Automatic DVOL Queries
 
@@ -787,7 +785,7 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts; a ledger error omits the counts.
+`list_jobs` and active polls read ledger records without hashing observation payloads. A ledger error omits list counts.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
@@ -823,7 +821,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with a completed ledger scope such as `trial/0/train` or the held-out `test`. Trial listing verifies all committed hashes. A partial metric read additionally decodes the selected scope and checks its parameters, grid position, definitions, execution context and [UTC dates](performance_artifacts.md#performance-scopes-and-provenance). A listed scope can therefore be unreadable; partial metrics have no default scope. With a run row, metric reads require the valid
+with a completed ledger scope such as `trial/0/train` or the held-out `test`. Ledger publication validates the serialized trial against its approved position, parameters, objective and dates before committing. Trial listing verifies all committed hashes. A partial metric read additionally decodes the selected scope and checks its parameters, grid position, definitions, execution context and [UTC dates](performance_artifacts.md#performance-scopes-and-provenance). A listed scope can therefore be unreadable; partial metrics have no default scope. With a run row, metric reads require the valid
 [published performance artifact](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -848,7 +846,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 Historical detail, statistics, diagnostics and report generation verify the
 [complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
-selecting a scope. A recorded manifest must match its run hash; a registered manifest must also match the file digest. Invalid saved timestamps yield `performance_artifact_invalid`. An approved research membership failure yields `research_evidence_invalid` in history. The [fixed-comparison report](reports.md#composable-offline-reports) requires a registered manifest for each successful child. After its history verifies, a mismatch with the shared snapshot’s ordered bar times yields `comparison_report_invalid`. After an observation failure, `get_run_metrics` can read independently
+selecting a scope. A declared manifest must match the run hash and strategy. If registered, its run, type, path and digest must also match; failures yield `execution_manifest_invalid`. Invalid saved timestamps yield `performance_artifact_invalid`. An approved research membership failure yields `research_evidence_invalid` in history. The [fixed-comparison report](reports.md#composable-offline-reports) requires a registered manifest for each successful child. After its history verifies, a mismatch with the shared snapshot’s ordered bar times yields `comparison_report_invalid`. After an observation failure, `get_run_metrics` can read independently
 verified published performance. For a known successful comparison child, query its `full` scope.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and

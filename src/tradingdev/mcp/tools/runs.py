@@ -153,11 +153,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> OptimizationTrialsResponse | ErrorResponse:
-        """Page grid outcomes and test status. completed counts observations, rankable
-        counts finite objectives. Only a fully observed grid is complete. Partial
-        leaders may change. Out-of-range: null, metric_outside_numeric_range.
-        Follow trials.next_offset. Listing checks all committed hashes without decoding
-        observations; get_run_metrics(job ID, scope) verifies the selected scope.
+        """Page training-grid outcomes and held-out test status. completed counts
+        completed trials; rankable counts finite objectives. The leader is provisional
+        unless all trials completed successfully. Out-of-range: null,
+        metric_outside_numeric_range.
+        Follow trials.next_offset. Listing checks hashes without decoding observations.
+        Before publication use get_run_metrics(run_id=job_id, scope=completed_scope)
+        to verify the selected payload. Published metrics read performance separately.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -178,7 +180,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> SelectionEvidencePage | ErrorResponse:
-        """Page ranked training trials via selection_evidence.reference (run_id and
+        """Page the ranked run’s training grid in trial order, including null scores.
+        Use selection_evidence.reference (run_id and
         performance_sha256). Follow trials.next_offset. An embedded published summary
         can survive invalid observations; historical fallback verifies every scope.
         Includes parameters, objective, Sharpe, settings and null reasons. Training
@@ -237,7 +240,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         scope. Summary and daily Sharpe may return unsupported_timestamp_range
         while breakeven succeeds. See unavailable.next_step.
         DSR needs selected training, embedded selection and finite same-basis Sharpe
-        for every attempted trial. Trial failure: inference.dsr.unavailable.detail.
+        for every attempted trial. After source verification, a trial-specific DSR
+        failure is explained in inference.dsr.unavailable.detail.
         save_artifact=true publishes Markdown; read with get_artifact and its ID/hash.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

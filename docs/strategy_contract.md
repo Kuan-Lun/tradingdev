@@ -498,7 +498,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Local feature files must pass the [timestamp checks](run_artifacts.md#market-data-cache) before joining. MCP exposes the same requirements in the configuration section’s feature path schema. Feature values join market
+Local feature files must pass the [timestamp checks](run_artifacts.md#market-data-cache) before joining. If inspection finds the file but cannot read it, row and missing-value counts are unknown. MCP clients can read the path requirements via `get_strategy_contract(section="configuration")`. Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -562,7 +562,7 @@ saved historical results are not rewritten.
 
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
-`train_start <= train_end < test_start <= test_end`. All four dates are required.
+`train_start <= train_end < test_start <= test_end`. All four dates are required. A fold ending on 9999-12-31 has no following UTC midnight and fails before loading data.
 When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
 requires the outer period to include the first training midnight through the last
 microsecond of the test end day. A date-only research end means midnight; ending at the last

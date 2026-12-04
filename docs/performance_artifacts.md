@@ -173,17 +173,17 @@ initial capital, equity, per-bar returns, bar timestamps and normalized trades.
 Source bar times require a full calendar date. A date alone means midnight UTC; times
 without an offset use UTC. Offsets are converted before publication. Each bar or benchmark sequence must
 increase strictly at a common lossless resolution. Orders may share a bar; order and
-account times must match their referenced bars. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) normalizes source times.
+account times must match their referenced bars. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) normalizes source times. At execution a present timestamp column takes precedence over a datetime index.
 The same module’s `BarTimestamp` and `BarTimestamps` require canonical stored JSON such
 as `2024-01-02T00:00:00+00:00`, including both benchmark coverage endpoints.
 Free-form metadata does not establish a verified measurement date.
 
-Python model construction can normalize source spellings. On CLI and worker publication, `PerformanceStore.publish` validates serialized labels before writing; observation reads revalidate both files across all required scopes. An absent timestamp stream (`null`) can be represented, but an array cannot contain missing timestamps. `get_run`, `get_run_metrics` and `compare_runs` can read published metrics from a verified `performance.json`, including its benchmark times. Existing version-1 files with alternate timestamp spellings such as `Z` can fail the new checks even if the registered hash matches. [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
-If only observations fail, published metrics remain readable. An invalid selected performance file fails the entire `compare_runs` request. An invalid registered
+Python model construction can normalize source spellings. CLI and worker publication validate the serialized pair in `PerformanceStore.publication` before writing results and in `publish` when registering the JSON files. Observation reads verify registered bytes and both schemas across all required scopes. An absent timestamp stream (`null`) can be represented, but an array cannot contain missing timestamps. `get_run`, `get_run_metrics` and `compare_runs` can read published metrics from a verified `performance.json`, including its benchmark times. Existing version-1 files with alternate timestamp spellings such as `Z` can fail the new checks even if the registered hash matches. [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
+Metric reads verify the performance bundle against the run identity and recorded manifest hash, independently of observations and manifest-file integrity. An invalid selected performance file fails the entire `compare_runs` request. An invalid registered
 performance artifact leaves `get_run` with `detail_error` and empty metrics.
 For a stored run without a performance registration, `get_run` and unscoped `compare_runs` can still
 return the stored summary; `get_run_metrics` requires the published bundle.
-[Artifact text paging](run_artifacts.md#reading-artifact-text) can retrieve the original UTF-8 text independently of schema validation.
+[Artifact text paging](run_artifacts.md#reading-artifact-text) can read schema-invalid UTF-8 text. Pass the trusted registered SHA-256 on every page to verify the original bytes.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable

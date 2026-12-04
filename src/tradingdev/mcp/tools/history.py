@@ -46,8 +46,8 @@ def register(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
         """Derive heuristic findings from saved evidence. All scopes must verify.
-        Omit scope for the default; for aggregates choose a scalar fold. Check
-        trades/equity before specific claims. Suggestions are untested and grant
+        Omit scope for default. Aggregate diagnostics are unavailable; select a scalar
+        fold. Check trades/equity before specific claims. Untested suggestions grant
         no approval. Regimes and volatility sensitivity are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
@@ -221,23 +221,25 @@ def register(
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
         """Render 1..8 runs or one terminal comparison with optional ML, or ML alone.
-        Use the full comparison ledger even with zero successes. Select 1..50 distinct
-        ml_entry_ids via rank_candidates (signal.<metric>) or recorded evaluate_signal.
-        Use the bare metric for ml_ranking_metric. ML is cost-free signal evidence:
-        never infer run links or reconstruct unsaved series. Options: get_ml_contract.
+        Keep all comparison candidates and failure reasons, even with [] or no
+        successes. Select 1..50 distinct ml_entry_ids via rank_candidates
+        (signal.<metric>) or recorded evaluate_signal.
+        Use the bare name as ml_ranking_metric. Cost-free ML evidence is not a backtest.
+        Cited series must verify against the selected candidate even if hidden.
+        No inferred run links or rebuilt missing series. Options: get_ml_contract.
 
         Order section IDs from get_report_sections. Default: standard plus selected ML;
-        ML alone: ['ml']. [] hides optional sections. Loaded settings, scopes, trades
-        and equity stay embedded. All required scopes, including each successful child,
-        must verify regardless of sections. Overview precedes details; switching needs
-        a detail section.
+        ML alone: ['ml']. [] hides optional sections. Loaded settings, scopes, trades,
+        equity and selected ML stay embedded. Each required scope and successful child
+        must verify regardless of sections. Overview precedes details; a fixed
+        comparison lists candidates first. Switching needs runs and a detail section.
         Supply summary, supported observations, hypotheses_and_limits and next_steps.
         Explain every candidate. Cite analysed run/scopes and name those left out.
         With no successful runs use empty references. For ML name selected entry IDs.
         Inspect evidence for specific loss or regime claims.
         Missing analysis is labelled. Optional commentary: 20 items, 20,000 chars.
-        Deliver the link, selected IDs/scopes and navigation_instructions in the final
-        answer. Preserve files after shutdown. No strategy rerun or market download.
+        In the final answer give the link, IDs/scopes and navigation_instructions.
+        Preserve files after shutdown. No strategy rerun or market download.
         """
         result = reports.generate_report(
             run_ids,

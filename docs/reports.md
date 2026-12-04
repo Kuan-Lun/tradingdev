@@ -25,8 +25,8 @@ unexecuted rows show reasons without fake metrics or detail links. Even `section
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
-cancelled job with only `not_run` candidates may have no snapshot if loading failed
-before publication; missing evidence for any attempted candidate is an error. [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) checks each successful child’s full ordered bar times against the bound snapshot, including with no detail sections. The engine uses the timestamp column before a datetime index.
+cancelled job with only `not_run` candidates can omit the snapshot when the parent
+claims no data and neither snapshot nor receipt exists. Attempted candidates require both. [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) checks each successful child’s full ordered bar times against the bound snapshot, including with no detail sections. The [source-time contract](performance_artifacts.md#performance-scopes-and-provenance) defines timestamp selection.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -146,8 +146,7 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If report generation or delivery fails, the client should preserve those sources
-and retry reporting instead of running the strategy again.
+Retry delivery with the saved report. If generation failed, preserve verified sources and retry after resolving the cause; invalid evidence must be restored or replaced by a verified selection.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -314,8 +313,7 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
-The overview compares closed intervals from first to last bar across runs, or between train and test
-within a run, at full UTC precision. Default overview dates and chart labels are abbreviated; use the exact start/end columns or table exports for fractional seconds.
+The overview compares closed first-to-last bar intervals for scopes with timestamps, across runs or train/test. Untimed scopes have unknown overlap. Chart labels abbreviate times. Use exact bounds in selected settings, overview columns or table exports; the embedded observations and `get_run_equity` retain saved UTC precision.
 A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than

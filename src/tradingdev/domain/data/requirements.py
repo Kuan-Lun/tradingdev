@@ -24,10 +24,10 @@ class FeatureSpec(BaseModel):
     path: str | None = Field(
         default=None,
         description=(
-            "Local feature file. Every row read needs a nonmissing timestamp with a "
-            "full calendar day and a common lossless resolution. Convert numeric "
-            "epochs using their source unit. Full loads check all rows; samples "
-            "check the batches read."
+            "Local timestamps require complete ISO days or dated values; naive means "
+            "UTC and offsets convert to UTC. Convert numeric epochs using their source "
+            "unit. All rows need nonmissing times at a common lossless resolution. "
+            "Full loads check every row; bounded samples check the batches read."
         ),
     )
     raw_path: str | None = None

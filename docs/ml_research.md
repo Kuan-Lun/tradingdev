@@ -120,7 +120,7 @@ The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
 extend them to obtain missing labels. This timestamp contract differs from a
 strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
+calendar-day bounds on the bars actually loaded (see the [optimization period](strategy_contract.md#research-inputs-and-simulation-policy)). Explicit walk-forward dates first convert offsets to UTC,
 then discard the time of day; the range is
 `UTC midnight of start day <= timestamp < UTC midnight after end day`.
 For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
