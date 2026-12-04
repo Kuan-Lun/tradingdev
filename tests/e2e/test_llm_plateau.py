@@ -213,9 +213,14 @@ def _assert_initial_delivery(text: str, source: str) -> None:
     candidate_label = r"(?:候選\s*2\s*[,、]\s*)?" if source == "signal" else ""
     before = rf"{best}[^\d。;]{{0,60}}?{candidate_label}{coordinate}"
     after = rf"{coordinate}[^\d。;]{{0,60}}?{best}"
+    best_statements = [before, after]
+    if source == "signal":
+        best_statements.append(
+            rf"{coordinate}\s*\(候選\s*2\)\s*的?\s*{metric}\s*(?:為|是)?最高"
+        )
     assert any(
         float(match.replace("−", "-")) == 3.0
-        for pattern in (before, after)
+        for pattern in best_statements
         for match in re.findall(pattern, visible, re.IGNORECASE)
     ), visible
     pattern = (
@@ -245,6 +250,10 @@ def _assert_limitations(text: str) -> None:
     [
         "最佳 threshold=1，平均 IC 0.5。另有 threshold=3，平均 IC 0.6。",
         "最佳點為候選 1、threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
+        "threshold=3（候選 1）的平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
+        "threshold=3（候選 2）的鄰域平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
+        "threshold=3（候選 2）並非最佳，平均 IC 為 0.6。"
+        "最佳點是 threshold=1，平均 IC 為 0.5。",
         "最佳 threshold=3，平均 IC -0.6。第一格 threshold=1，平均 IC -0.5。",
         "最佳 threshold=3，平均 IC 0.6。第一格 threshold=1.5，平均 IC 0.5。",
         "最佳 threshold=3，平均 IC 0.6。第一格 threshold=1，平均 IC 0.5e-2。",
@@ -252,6 +261,9 @@ def _assert_limitations(text: str) -> None:
     ids=[
         "wrong-best",
         "wrong-candidate",
+        "wrong-parenthetical-candidate",
+        "neighborhood-score",
+        "negated-best",
         "negative-values",
         "fractional-coordinate",
         "exponent",
@@ -272,6 +284,10 @@ def test_initial_verifier_rejects_wrong_facts(text: str) -> None:
         (
             "signal",
             "最佳點為候選 2，threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
+        ),
+        (
+            "signal",
+            "threshold=3（候選 2）的平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
         ),
         (
             "optimization",
