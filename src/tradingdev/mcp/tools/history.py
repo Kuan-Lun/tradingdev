@@ -229,13 +229,13 @@ def register(
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
         evaluate_signal(record=True). Pass the bare name as ml_ranking_metric.
         Cost-free ML is signal research, not a backtest. No inferred run links.
-        Absent series references are unavailable. Missing or mismatched cited series
-        block publication even when hidden. Flags and market comparability:
+        Absent series references are unavailable. Unverifiable or mismatched cited
+        series block publication even when hidden. Flags and market comparability:
         get_ml_contract().guidance.reports and .ranking.
 
         get_report_sections lists views. Default: standard + selected ML (ML only:
         ['ml']); [] hides optional views. Listed order sets detail order. Fixed
-        candidates lead, else overview if selected. Switching needs runs and detail.
+        candidates precede the selected overview. Switching needs runs and detail.
         All loaded scopes, settings, trades, equity and selected ML remain embedded;
         pointwise ML rows are separate. Verify observations, performance (even hidden
         benchmarks), and declared execution/research evidence for every run.

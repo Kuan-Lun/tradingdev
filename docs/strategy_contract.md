@@ -568,7 +568,7 @@ the midnight after its end date, which must be representable. Research bounds mu
 training midnight through the test day's last microsecond. To include later bars, confirm an outer end
 at the following midnight; the fold still excludes it. This can request another UTC year and remains
 subject to the [annual cache cutoff](run_artifacts.md#market-data-cache).
-The loaded frame needs ordered timestamps, nonempty windows and disjoint train/test bars.
+The explicit splitter needs an ordered `timestamp` column comparable to UTC-aware bounds. Both windows must contain bars and be disjoint.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

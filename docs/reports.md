@@ -311,7 +311,7 @@ ledger; a reversal can close one paired trade and open another in a single fill.
 
 Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid benchmark date can block publication.
 The overview uses full-precision saved UTC endpoints to check first-to-last bar intervals across runs and between a run's training and test scopes. A shared endpoint counts; missing times leave overlap unknown. Overlap alone does not establish bar-by-bar alignment.
-Coverage shows dates. For exact UTC endpoints, read the static table, show Start/End UTC or export CSV/JSON. Scalar
+Coverage shows dates. For exact UTC endpoints, read the static table. With JavaScript, show Start/End UTC or export CSV/JSON. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

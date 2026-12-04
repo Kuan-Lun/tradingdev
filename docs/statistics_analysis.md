@@ -53,7 +53,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。日期或所需 UTC 日界超出奈秒範圍時，相依的摘要與每日推論回報 `unsupported_timestamp_range`；損益兩平仍可依相異端點計算經過時間。
-只有 DSR 母體重建失敗時，從 `inference.dsr.unavailable` 查看是哪個 trial 及原因，其餘區塊各自計算。頻率判定見
+DSR 母體不完整時，`inference.dsr.unavailable` 說明原因；若某個訓練 trial 失驗，也會指出該 trial。其餘區塊各自計算。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
 CLI 與 MCP 的成功回覆保留來源 run、scope 與指紋，即使各區塊都不可用。整項查詢失敗時，`unavailable` 提供請求來源及下一步。

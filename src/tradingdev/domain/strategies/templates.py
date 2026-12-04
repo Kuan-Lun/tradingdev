@@ -280,8 +280,8 @@ def strategy_contract_payload(
                 "rows into consecutive test folds through the final loaded row; "
                 "test sizes differ by at most one. Rolling keeps the initial "
                 "training length; expanding keeps the first row. Empty train/test "
-                "windows are rejected. For explicit UTC fold bounds and confirmation, "
-                "see `prepare_walk_forward`.",
+                "windows are rejected. Purged splits also use rows. For explicit UTC "
+                "dates, see `prepare_walk_forward`.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "

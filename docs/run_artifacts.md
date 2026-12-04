@@ -500,7 +500,7 @@ or last returned candle. Empty successful queries have receipts too. Inspection
 reports counts, bounds and missing values across the annual files read, including rows outside the request.
 `rows` is null if none could be read and zero if all files read were empty. Check `exists` and `errors` for partial coverage.
 
-New OHLCV queries end at the earlier of acquisition time and December 31 at 23:59:59.999999 UTC.
+Each annual OHLCV request to the crawler ends at the earlier of the pre-fetch clock reading and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing.
 Raw CSV preserves the decoded crawler frame after UTC conversion. Processed bars are clipped to those bounds and cached reads to the outer request.
 For timestamped inputs, [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 requires a complete UTC-convertible date at a common lossless resolution. Convert numeric epochs using their source unit.
