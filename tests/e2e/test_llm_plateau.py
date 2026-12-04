@@ -182,6 +182,12 @@ def _delivery_statements(text: str, axis: str, metric: str) -> str:
                     visible_text(cell.children[0].content) for cell in row.children
                 ]
                 fields = dict(zip(headers, cells, strict=True))
+                if axis == "window" and any(
+                    re.search(r"(?:\btest\b|held[- ]out|測試|樣本外)", value, re.I)
+                    for label, value in fields.items()
+                    if label.casefold() == "scope" or "範圍" in label
+                ):
+                    continue
                 for label, value in fields.items():
                     if axis in fields and re.fullmatch(metric, label, re.IGNORECASE):
                         rows.append(f"{axis}={fields[axis]}，{label}={value}")
@@ -196,7 +202,7 @@ def _assert_initial_delivery(text: str, source: str) -> None:
     metric = (
         r"(?:平均\s*IC|IC(?:\s*均值|_mean)?)"
         if source == "signal"
-        else r"(?:訓練\s*)?Sharpe(?:_ratio)?"
+        else r"(?:(?:訓練|回測)\s*)?Sharpe(?:_ratio)?"
     )
     visible = re.sub(
         r"([-−+])\s+(?=\d)", r"\1", _delivery_statements(text, axis, metric)
@@ -284,6 +290,28 @@ def test_initial_verifier_reads_first_cell_by_table_heading() -> None:
     with pytest.raises(AssertionError):
         _assert_initial_delivery(
             summary + table.replace("0.5 | null", "null | 0.5"), "signal"
+        )
+
+
+def test_optimization_verifier_reads_requested_backtest_sharpe_column() -> None:
+    summary = "最佳點 window=3 的回測 Sharpe 為 2.00。\n\n"
+    header = (
+        "| window | 測試 Sharpe | 回測 Sharpe | 鄰域平均 Sharpe |\n|---|---|---|---|\n"
+    )
+    _assert_initial_delivery(summary + header + "| 1 | 5 | 0.00 | 9 |", "optimization")
+    with pytest.raises(AssertionError):
+        _assert_initial_delivery(
+            summary + header + "| 1 | 0.00 | 5 | 0.00 |", "optimization"
+        )
+
+
+def test_optimization_verifier_rejects_held_out_score_for_training_cell() -> None:
+    summary = "最佳點 window=3 的回測 Sharpe 為 2.00。\n\n"
+    table = "| window | scope | 回測 Sharpe |\n|---|---|---|\n"
+    with pytest.raises(AssertionError):
+        _assert_initial_delivery(
+            summary + table + "| 1 | trial/0/train | 7 |\n| 1 | test | 0 |",
+            "optimization",
         )
 
 
