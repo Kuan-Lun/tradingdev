@@ -169,19 +169,16 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns, bar timestamps and normalized trades.
-Source bar times require a full calendar date. A date alone means midnight UTC; times
-without an offset use UTC. Offsets are converted before publication. Each bar or benchmark sequence must
-increase strictly at a common lossless resolution. Orders may share a bar; order and
-account times must match their referenced bars. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) normalizes source times. For engine input precedence see [Signal and Execution Semantics](strategy_contract.md#signal-and-execution-semantics).
-The same module’s `BarTimestamp` and `BarTimestamps` require canonical stored JSON such
-as `2024-01-02T00:00:00+00:00`, including both benchmark coverage endpoints.
-Free-form metadata does not establish a verified measurement date.
+initial capital, equity, per-bar returns, UTC bar times and normalized trades.
+[Engine input rules](strategy_contract.md#signal-and-execution-semantics) apply before publication. Dates alone mean midnight UTC; naive times use UTC and offset times are converted.
+Bar and benchmark sequences must increase strictly. Orders can share bars; order and account times must match their referenced bars.
+In saved JSON, [`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py) require canonical UTC text such as `2024-01-02T00:00:00+00:00`, including each supplied benchmark coverage endpoint. Endpoint spelling alone does not verify coverage against the series.
+An absent stream means unknown; [approved research](run_artifacts.md#research-evidence-records) can require a nonempty stream.
 
-Validated Python model construction normalizes source labels before serialization. CLI and worker publication validate the serialized pair. Observation reads verify the registered observation and performance files across every scalar scope. A timestamp stream may be absent; each element in a recorded stream must be valid. [Approved research scopes](run_artifacts.md#research-evidence-records) can require a nonempty stream. A matching digest cannot make old JSON with a noncanonical spelling such as `Z` pass these checks.
-
-For a published run, metric queries verify `performance.json` against its run and recorded manifest hash independently of observations and the manifest file. Invalid benchmark dates leave `get_run` with empty metrics and `detail_error`; an invalid selected performance bundle fails the complete `compare_runs` request. For trials without a published run see [partial optimization metrics](run_artifacts.md#optimization-trial-results). [Ranking and selection](run_artifacts.md#ranking-saved-run-scopes) apply their own evidence checks.
-[Artifact text paging](run_artifacts.md#reading-artifact-text) can read schema-invalid UTF-8 text. Pass the trusted registered SHA-256 on every page to verify the original bytes.
+Publication and structured observation reads verify the serialized performance/observations pair across all scalar scopes.
+A matching digest alone cannot validate noncanonical dates. Published metric queries independently verify performance against the run and its recorded manifest hash.
+An invalid performance file leaves `get_run` with empty metrics and a `detail_error` and fails `compare_runs` for a selected run.
+[Partial trial metrics](run_artifacts.md#optimization-trial-results), [ranking](run_artifacts.md#ranking-saved-run-scopes) and [raw text paging](run_artifacts.md#reading-artifact-text) have separate read contracts.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -262,7 +259,8 @@ Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests and complete JSON pair, including saved dates. If the parent declared research, recovery also verifies its submitted copy, the matching child copy and approved scope membership before clearing a leftover marker. Publication and recovery bind the receipt to the child; [comparison reports](reports.md#composable-offline-reports) also check its ordered bars against the shared snapshot. Partial or corrupt output remains unavailable;
+digests, the serialized pair and any declared parent/child research and scope membership. Recovery binds the receipt to the child;
+[comparison reports](reports.md#composable-offline-reports) also compare its bars with the snapshot. Partial or corrupt output remains unavailable;
 recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.

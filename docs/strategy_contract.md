@@ -122,10 +122,9 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-The backtest engine takes the `timestamp` column when present, otherwise the DatetimeIndex if available. Its values must be valid,
-nonmissing, unique, increasing times. Supply complete ISO calendar dates or datetimes with at most nine fractional digits;
-convert numeric epochs with their known unit first. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
-normalizes to UTC and requires a common lossless resolution.
+The engine uses the `timestamp` column when present, otherwise the DatetimeIndex. Supply complete ISO dates or datetimes with at most nine fractional digits.
+[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) converts them to UTC at a common lossless resolution.
+Bar times must be nonmissing, unique and increasing; convert numeric epochs using their source unit first.
 
 Volume mode applies optional `size_weight` values to the following bar with
 `shift(1).fillna(1.0)`. The resulting weights must be finite and strictly positive;
@@ -414,9 +413,9 @@ policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
-training/test calendar dates in `YYYY-MM-DD` form, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected. The outer cutoff excludes bars later in that final microsecond. CLI and direct Python execution with a complete
+training/test dates in `YYYY-MM-DD` form, with `train_start < train_end < test_start < test_end`.
+The research period must match the first training midnight through 23:59:59.999999 UTC on the last test day.
+Each split excludes the midnight after its end date. The outer cutoff also excludes later submicrosecond bars on the final test day. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
@@ -564,16 +563,12 @@ saved historical results are not rewritten.
 
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
-`train_start <= train_end < test_start <= test_end`. All four dates are required. A fold ending on 9999-12-31 has no following UTC midnight.
-When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
-rejects an unrepresentable upper bound before loading data and requires the outer period to include the first training midnight through the last
-microsecond of the test end day. A date-only research end means midnight; ending at the last
-microsecond excludes later bars on that day.
-With the following UTC midnight as the outer end, the fold includes loaded bars
-through the final day at their recorded precision and excludes that midnight. Market loading includes
-the outer endpoint. A December 31 fold can trigger a following-year query while the
-[annual cache cutoff](run_artifacts.md#market-data-cache) limits newly fetched bars in the preceding year.
-Direct splitter calls require a `timestamp` column comparable to UTC-aware bounds; a missing column raises a lookup error. The splitter checks ordering before comparing timestamps with UTC bounds. Unordered input, empty windows and shared train/test bars raise `WalkForwardSplitError`; an incompatible comparison can fail separately.
+`train_start <= train_end < test_start <= test_end`. A fold includes the start midnight and excludes
+the midnight after its end date, which must be representable. Research bounds must cover the first
+training midnight through the test day's last microsecond. To include later bars, confirm an outer end
+at the following midnight; the fold still excludes it. This can request another UTC year and remains
+subject to the [annual cache cutoff](run_artifacts.md#market-data-cache).
+The loaded frame needs ordered timestamps, nonempty windows and disjoint train/test bars.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

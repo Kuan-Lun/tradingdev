@@ -24,9 +24,10 @@ successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. A failed or
-cancelled job with only `not_run` candidates can omit the snapshot when the parent
-claims no data and neither snapshot nor receipt exists. When either snapshot file exists, the parent claims data, or any ledger entry has a status other than `not_run`, both files must verify and the Parquet must decode. Any declared parent research must verify even with zero successful children. With successful children, [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) validates the shared snapshot's ordered bar times using the [engine's timestamp selection](strategy_contract.md#signal-and-execution-semantics) and checks each child against them, even with no detail sections. Each child needs its registered execution manifest. Its own approved research must pass history checks and match the parent’s. Invalid [saved child observations](performance_artifacts.md#performance-scopes-and-provenance) yield `performance_artifact_invalid`; invalid child research or membership in its approved research scope yields `research_evidence_invalid` during history loading. Invalid parent evidence, invalid snapshot times checked for a successful child, or a verified child that differs from the parent research or snapshot yield `comparison_report_invalid`.
+ledger, verified snapshot/receipt and successful child artifacts. A failed or cancelled job can omit both snapshot files only when every candidate is `not_run`, the parent claims no data and neither file exists.
+Otherwise both files must verify and the snapshot must decode. Declared parent research is checked even with no successes.
+Each successful child needs a verified manifest, matching research and the same ordered bar times as the snapshot, including with `sections=[]`.
+See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) and [child history checks](run_artifacts.md#historical-observation-queries).
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -83,7 +84,7 @@ recompute metrics. The separate artifact lets a reader later
 inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
-Each generation request starts a fresh series store and verifies each cited series on first read. Reuse within a store, including file-signature limits, follows the [series verification contract](ml_research.md#saved-pointwise-evaluation-series).
+Each generation request verifies cited series on first read. Within-request reuse follows the [series verification contract](ml_research.md#saved-pointwise-evaluation-series).
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -142,11 +143,11 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Retry delivery with the saved report. If generation failed, preserve verified sources and retry after resolving the cause; invalid evidence must be restored or replaced by a verified selection.
+Retry delivery with the saved report. If generation failed, resolve the cause and retry with verified sources.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
-The overview, if selected, stays first; other sections keep their requested order.
+The fixed candidate table leads a comparison. A selected overview heads the remaining sections, followed by details in their requested order.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
@@ -308,9 +309,9 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-Reports load every run's performance, observations, declared execution manifest and approved research before applying section selection. See [Historical Observation Queries](run_artifacts.md#historical-observation-queries). Hidden benchmark dates can therefore block generation too. Selecting a child by run ID checks its history; selecting its comparison job also checks the parent and snapshot as described above.
-The overview compares closed first-to-last bar intervals across runs and between training and test scopes of one run. It omits other same-run pairs. Untimed scopes have unknown overlap. Coverage displays calendar dates; the start/end columns in the static table, settings and CSV/JSON retain saved UTC precision. With JavaScript, enable the hidden Start/End UTC columns or export CSV/JSON. The full-precision control applies to numbers. Equity, drawdown and benchmark SVG endpoint labels show minutes; native QuantStats charts use observed UTC daily returns.
-A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
+Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid benchmark date can block publication.
+The overview uses full-precision saved UTC endpoints to check first-to-last bar intervals across runs and between a run's training and test scopes. A shared endpoint counts; missing times leave overlap unknown. Overlap alone does not establish bar-by-bar alignment.
+Coverage shows dates. For exact UTC endpoints, read the static table, show Start/End UTC or export CSV/JSON. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -404,12 +405,12 @@ ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
 The response gives path, artifact IDs
-and HTML SHA-256 without placing an unbounded document into the MCP response.
+and the HTML byte digest (`sha256`, or `html_sha256` in the manifest). The header’s Report SHA-256 identifies the report payload.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. For a client copy, follow [text paging](run_artifacts.md#reading-artifact-text) using the published HTML SHA-256 from the first request through the last, then verify the assembled file. Local paths require actual file access.
+short-lived link, verification and refresh contract. For a client copy, [use `get_artifact` to page and verify the HTML](run_artifacts.md#reading-artifact-text) using its published SHA-256. Local paths require file access.
 
-Publication prevents overwriting different content. An identical content-derived report ID reuses an intact registration and files. A new template version changes that ID even for the same inputs; missing/modified files for a registered report are errors.
+Publication prevents overwriting different content. An intact report with the same ID is reused; missing or modified registered files are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
@@ -431,7 +432,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. It first verifies [all observation scopes](performance_artifacts.md#performance-scopes-and-provenance). Invalid observations fail the request before any diagnostic rule runs. Independently verified metrics remain available through `get_run_metrics`. Omitted scope selects the saved default.
+market data or rerunning a strategy. All [observation scopes](run_artifacts.md#historical-observation-queries) must verify before rules run. Omitted scope selects the saved default.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.
