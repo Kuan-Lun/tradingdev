@@ -244,9 +244,7 @@ class StatisticsAnalysisResponse(ContractModel):
             "observed_equity_change is last minus first observation and is not "
             "total_pnl. closed_trades are executed closed records; marked_trades "
             "include open positions at saved marks without invented exit costs. "
-            "return_information_ratio uses daily returns without a risk-free "
-            "deduction. It scales their mean / sample standard deviation by "
-            "sqrt(periods_per_year). unavailable maps null metrics to reason codes."
+            "unavailable maps metric names to reason codes; null means unavailable."
         )
     )
     breakeven: StatisticsOutcome[dict[str, JsonValue]] = Field(

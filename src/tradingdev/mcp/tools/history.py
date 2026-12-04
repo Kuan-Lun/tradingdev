@@ -228,11 +228,11 @@ def register(
     ) -> ReportResponse | ErrorResponse:
         """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        Choose run_ids or comparison_job_id. ML can accompany either or stand alone:
-        take 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or
-        recorded evaluate_signal results. Pass the bare name as ml_ranking_metric
-        (e.g. ic_mean).
-        Never infer model/run links.
+        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
+        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
+        with a signal.<metric> or from recorded evaluate_signal results. For the
+        same score, pass the bare name as ml_ranking_metric. Never infer model/run
+        associations.
         ML is cost-free signal research, not a backtest;
         unsaved series stay unavailable.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
@@ -243,21 +243,20 @@ def register(
         Discover section IDs with get_report_sections. Omit sections for the complete
         standard report plus selected ML evidence (ML alone defaults to ['ml']),
         select detail order, or use [] to omit optional sections.
-        Fixed candidates precede overview; switching needs a loaded result
-        and a scoped detail section.
+        Fixed candidates precede the selected overview. Switching requires a loaded
+        result and a detail section.
         Every report embeds all loaded scopes/config/trades/equity even with []; section
         selection does not redact data. Supply analysis with summary, evidence-based
         observations, hypotheses_and_limits, next_steps and exact backtest run/scope
         references. ML-only: empty references; name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is labelled separately (max 20 entries, 20,000 characters total).
-        For a reader with workspace access, verify the returned path locally or once
-        via get_artifact(artifact_id, include_content=true, expected_sha256=sha256,
-        limit=1). Link it with selected IDs/scopes and navigation_instructions
-        in the final answer.
-        Read ML details from manifest_artifact_id, not HTML pages.
-        Preserve reports and sources after shutdown. No execution or download of prices.
+        Commentary is optional supplementary plain text, labelled
+        separately from calculations (at most 20 entries, 20,000 total characters).
+        Returns an artifact and local path; no strategy or market download runs. Deliver
+        the link with selected IDs/scopes and the returned navigation_instructions
+        in the final answer, not only an intermediate message. Preserve reports and
+        source evidence after server shutdown.
         """
         result = reports.generate_report(
             run_ids,

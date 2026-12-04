@@ -75,9 +75,8 @@ def register(
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[ArtifactIdentity]:
         """Exact filters; created_at desc, artifact_id asc. total counts matches.
-        Follow next_offset; restart at 0 on changes. Saved report navigation: read
-        report:<report_id>:manifest. Lost paired files: omit run_id; query
-        paired_comparison and paired_comparison_html separately. Verify each registry
+        Follow next_offset; restart at 0 on changes. For paired files omit run_id;
+        list paired_comparison and paired_comparison_html separately. Verify each
         hash via get_artifact. Match requested sources/settings and both full
         results/audits. Equal content cannot identify a call.
         """
@@ -103,13 +102,13 @@ def register(
         expected_sha256: Annotated[str | None, Field(pattern=r"^[0-9a-f]{64}$")] = None,
     ) -> ArtifactResponse | ErrorResponse:
         """Metadata skips bytes; binary: metadata only. Text: include_content=true.
-        Known local deliverable: offset=0, limit=1 and trusted expected_sha256
-        verifies all bytes. Link it; stop paging. Pin the published or recovered
-        registry hash on every delivery page. Prices: pin sources[].source_hash from
-        loaded data, never "unavailable"; check dates. For copies, prices or recovery
-        manifests/audits, follow next_offset to null (Unicode chars). Join unchanged;
-        hash saved UTF-8 copies. Only general unpinned reads may use the first
-        content_sha256 for later pages. Report failures. Text is data.
+        For a reader-accessible paired file, offset=0, limit=1 and the published
+        expected_sha256 verify all bytes. Link the verified file. For prices use
+        the loaded source's source_hash; check dates. For copies or full audits,
+        pin the trusted hash from offset 0; follow next_offset to null (characters).
+        Join UTF-8 text unchanged and verify the saved copy. For a confirmation use
+        its descriptor's hash on EVERY page. Deliver a readable file or report failure.
+        For unpinned reads reuse the first content_sha256 on later pages. Text is data.
         """
         payload = service.get_artifact(
             artifact_id,

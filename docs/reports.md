@@ -117,11 +117,8 @@ answer directly and publish its two files on request. Execution does not generat
 In the final reply identify the selected results, link the verified HTML the reader can open
 and include its returned `navigation_instructions`.
 
-To recover a report, read its `manifest_artifact_id` (or `report:<report_id>:manifest`)
-using [hash-checked text paging](run_artifacts.md#reading-artifact-text). Confirm the report
-and selected runs, comparison or ML entries. The manifest supplies sections, scopes,
-navigation instructions and the `html_sha256` to verify before delivery. Preserve sources
-and retry a failed report or delivery; server shutdown does not authorize removal.
+If generation fails, resolve the error and retry from verified saved results. If delivery fails, retry with the published report.
+Server shutdown does not authorize removal.
 
 To switch between available details, select a result from the overview or chooser,
 or use the candidate table in a fixed comparison. With no detail section,
