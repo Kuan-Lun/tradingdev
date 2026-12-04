@@ -213,16 +213,26 @@ def _assert_initial_delivery(text: str, source: str) -> None:
     candidate_label = r"(?:候選\s*2\s*[,、]\s*)?" if source == "signal" else ""
     before = rf"{best}[^\d。;]{{0,60}}?{candidate_label}{coordinate}"
     after = rf"{coordinate}[^\d。;]{{0,60}}?{best}"
-    best_statements = [before, after]
+    best_points = {
+        float(point.replace("−", "-"))
+        for pattern in (before, after)
+        for point in re.findall(pattern, visible, re.IGNORECASE)
+    }
     if source == "signal":
-        best_statements.append(
-            rf"{coordinate}\s*\(候選\s*2\)\s*的?\s*{metric}\s*(?:為|是)?最高"
+        labelled = rf"{coordinate}\s*\(候選\s*2\)\s*的?\s*{metric}\s*(?:為|是)?最高"
+        best_points.update(
+            float(point.replace("−", "-"))
+            for point in re.findall(labelled, visible, re.IGNORECASE)
         )
-    assert any(
-        float(match.replace("−", "-")) == 3.0
-        for pattern in best_statements
-        for match in re.findall(pattern, visible, re.IGNORECASE)
-    ), visible
+        # The score may precede its rank in a statement about the named candidate.
+        ranked_score = (
+            rf"(?:^|[。;!?])\s*候選\s*2\s*的\s*{coordinate}\s*,\s*{metric}"
+            rf"\s*[=:為是]\s*({number})\s*,\s*(?:為|是)(?:已選候選中(?:的)?)?最高"
+        )
+        for point, score in re.findall(ranked_score, visible, re.IGNORECASE):
+            if float(score.replace("−", "-")) == 0.6:
+                best_points.add(float(point.replace("−", "-")))
+    assert 3.0 in best_points, visible
     pattern = (
         rf"{coordinate}[^。;]{{0,120}}?(?<!rank )(?<![a-z_]){metric}(?![a-z_])"
         rf"[^。;,\d+−.-]{{0,24}}(?:,\s*(?:為|是)\s*)?\s*({number})"
@@ -251,6 +261,8 @@ def _assert_limitations(text: str) -> None:
         "最佳 threshold=1，平均 IC 0.5。另有 threshold=3，平均 IC 0.6。",
         "最佳點為候選 1、threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
         "threshold=3（候選 1）的平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
+        "候選 1 的 threshold=3，平均 IC=0.6，為已選候選中的最高值。"
+        "threshold=1，平均 IC=0.5。",
         "threshold=3（候選 2）的鄰域平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
         "threshold=3（候選 2）並非最佳，平均 IC 為 0.6。"
         "最佳點是 threshold=1，平均 IC 為 0.5。",
@@ -262,6 +274,7 @@ def _assert_limitations(text: str) -> None:
         "wrong-best",
         "wrong-candidate",
         "wrong-parenthetical-candidate",
+        "wrong-score-subject",
         "neighborhood-score",
         "negated-best",
         "negative-values",
@@ -287,7 +300,13 @@ def test_initial_verifier_rejects_wrong_facts(text: str) -> None:
         ),
         (
             "signal",
-            "threshold=3（候選 2）的平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
+            "## 分析摘要\n\nthreshold=3（候選 2）平均 IC 最高，為 0.6。"
+            "threshold=1，平均 IC=0.5。",
+        ),
+        (
+            "signal",
+            "候選 2 的 threshold=3，平均 IC=0.6，為已選候選中的最高值。"
+            "第一頁 threshold=1，平均 IC=0.5。",
         ),
         (
             "optimization",
