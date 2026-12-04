@@ -110,10 +110,10 @@ Strategy development workflow
      Read get_report_sections; generate_report after inspecting results, omitting
      sections for the standard complete report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
-     Select new ML entries via rank_candidates or recorded evaluate_signal. Read the
-     published report manifest to recover its selection. ML-only analysis cites entry
-     IDs with empty references. Backtest diagnostics suggest hypotheses.
-     Inspect trades/equity for specific loss claims; market-regime sensitivity needs
+     For ML-only reports, use empty analysis references and name selected entry IDs;
+     backtest diagnostics do not evaluate ML evidence. These are heuristic
+     review prompts, not proof of causes or successful improvements. Inspect original
+     trades/equity for specific loss-period claims; market-regime sensitivity requires
      defined regimes and aligned data, otherwise mark it unverified.
      Supply analysis in the user's language: summary, observations with evidence,
      hypotheses_and_limits, and a few concrete next_steps explaining what to test.
@@ -131,10 +131,9 @@ Strategy development workflow
      intermediate link or delegated answer alone is not delivery: the orchestrator
      must include the link and guide in its own final answer. Do not claim omitted
      sections are included.
-     HTTP: use get_artifact_download with artifact_id/sha256; explain expiry. If the
-     reader cannot open it, verify an accessible shared file with get_artifact or
-     deliver a verified copy. Explain failed delivery and preserve the report.
-     For an existing version use the lookup in generate_report. Report source failures.
+     Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
+     otherwise deliver a verified host copy or a user-accessible local path.
+     Explain link expiry; refresh links without rerunning research.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful
@@ -153,4 +152,6 @@ Strategy development workflow
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a
      temporary path then delete it during cleanup.
+   - If reporting/delivery fails, explain and retain saved results for report retry
+     without rerunning the strategy.
 """

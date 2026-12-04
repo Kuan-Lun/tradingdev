@@ -512,7 +512,7 @@ the requested interval has complete observations.
 The application queries each requested UTC year through its end or acquisition
 time, whichever is earlier. The last microsecond of December 31 bounds both the query
 and the processed OHLCV rows, excluding later nanosecond bars in that year.
-[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV is checked as text before date inference. A UTC date from year 1 through 9999 and a common lossless resolution are required. Partial dates, bare numeric epochs and fractions finer than nanoseconds fail validation. Convert epochs using the source unit. Existing receipts can still point to an unreadable file. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. Validation cannot recover detail lost during provider decoding.
+[`DataLoader.load_csv` and `load_parquet`](../src/tradingdev/domain/data/loader.py) validate the entire saved timestamp column. CSV text such as `20240201` identifies a date. Decode numeric epochs using their source unit. [Source times](../src/tradingdev/domain/data/observation_dates.py) need a complete UTC date in years 1–9999 and a common lossless resolution, up to nanoseconds. Existing receipts can still point to an unreadable file. [Bounded sampling](#bounded-historical-sampling) checks only the batches read. Validation cannot recover detail lost during provider decoding.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -549,7 +549,7 @@ DVOL, using the already resolved data roots. Preparation must not convert an
 automatic query into an unchecked local file. Explicit feature paths remain local
 file inputs when present, with existing exact-join/forward-fill behavior; they
 are not refreshed merely because a requested period changes. Missing explicit
-DVOL files can be downloaded from Deribit to the specified path. A `raw_path`
+DVOL files use the downloaded frame for their first join. Later explicit-file reads and managed reads validate the stored Parquet timestamps. A `raw_path`
 requires an explicit `path`; omit both to use managed caching.
 
 All automatic DVOL downloads require `source: deribit`, including pathless
@@ -667,8 +667,7 @@ characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
 claim that the file still matches the registered `artifact.sha256`. Send the
 first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. For verified delivery, pin the trusted registered SHA-256 on every
-page from offset zero. If the recipient can open the same HTML file, `offset=0, limit=1` checks the whole file and returns one character. For a client copy, read every page and verify the copy's digest.
+reject changed content. Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -790,7 +789,7 @@ With a valid ledger, `list_jobs` derives completed and total counts; a ledger er
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-During polling, only terminal status verifies committed observation hashes. Hash failures add `detail_error`; the run ID and independently verified published metrics can still be returned. Polling does not decode trial timestamps.
+During polling, only terminal status verifies committed observation hashes. Ledger failures set `detail_error`; verified published metrics remain readable. A published-run error takes precedence. Polling does not decode trial timestamps.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite

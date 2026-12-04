@@ -25,13 +25,8 @@ unexecuted rows show reasons without fake metrics or detail links. Even `section
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
-cancelled job with only `not_run` rows may omit snapshot and receipt only if neither exists
-and the parent claims no data. A successful ledger entry requires a stored child run
-(`run_not_found` otherwise). For a stored child, unfinished publication reports
-`performance_artifact_busy`. Missing performance or observations registration reports
-`performance_artifact_unavailable`, and invalid observations report `performance_artifact_invalid`.
-Each successful child's verified bar timestamps must match the shared snapshot in order;
-a mismatch fails with `comparison_report_invalid`.
+cancelled job with only `not_run` candidates may have no snapshot if loading failed
+before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -151,15 +146,8 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Generation verifies [all observation scopes](performance_artifacts.md#performance-scopes-and-provenance)
-of each selected run or successful child, regardless of the sections shown.
-If the sources fail verification, previously published HTML can still be delivered by its original
-artifact ID and trusted SHA-256. To recover an unknown ID, page `list_artifacts` for
-`research_report_html` without a run filter. Inspect candidate metadata with `get_artifact`. Read the registration of
-`report:<report_id>:manifest` and pin its own digest for [verified text paging](run_artifacts.md#reading-artifact-text).
-Match selection, sections, interpretation/commentary and navigation to the requested version.
-If several qualify, confirm the intended version. Match the verified manifest's `report_id` and
-`html_sha256` to the HTML registration before [delivery](run_artifacts.md#reading-artifact-delivery).
+If report generation or delivery fails, the client should preserve those sources
+and retry reporting instead of running the strategy again.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.

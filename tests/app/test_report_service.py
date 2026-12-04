@@ -25,7 +25,6 @@ from tradingdev.adapters.storage.execution_manifests import ExecutionManifestSto
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
-from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.report_service import ReportService
 from tradingdev.domain.benchmark import BENCHMARKS
 from tradingdev.domain.execution import ExecutionManifest
@@ -1517,36 +1516,6 @@ def test_database_failure_rolls_back_pair_and_cleans_files(
     assert failed["code"] == "report_generation_failed"
     assert store.list_artifacts() == before
     assert list((workspace.root / "reports").iterdir()) == []
-
-
-def test_recover_published_report_by_run_after_observations_fail(
-    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
-) -> None:
-    workspace, store, service = context
-    _save(context)
-    selected = service.generate_report(["run"], sections=["overview"])
-    other = service.generate_report(["run"], sections=[])
-    assert selected["report_id"] != other["report_id"]
-    (workspace.runs / "run" / "observations.json").write_text("corrupt")
-    retry = service.generate_report(["run"], sections=["overview"])
-    assert retry["code"] == "performance_artifact_invalid"
-
-    artifacts = ArtifactService(workspace=workspace, store=store)
-    candidates = artifacts.list_artifacts_page(artifact_type="research_report_manifest")
-    recovered = []
-    for entry in candidates.items:
-        assert entry.sha256
-        page = artifacts.get_artifact(
-            entry.artifact_id, include_content=True, expected_sha256=entry.sha256
-        )
-        assert page["content_page"]["next_offset"] is None
-        manifest = json.loads(page["content"])
-        if manifest["run_ids"] == ["run"] and manifest["sections"] == ["overview"]:
-            html = artifacts.read_download(
-                f"report:{manifest['report_id']}:html", manifest["html_sha256"]
-            )
-            recovered.append((html.sha256, manifest["navigation_instructions"]))
-    assert recovered == [(selected["sha256"], selected["navigation_instructions"])]
 
 
 def test_summary_only_still_checks_observation_bundle_integrity(

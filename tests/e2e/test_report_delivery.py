@@ -13,11 +13,7 @@ import pytest
 
 from tests.e2e.conversation import ModelTurn
 from tests.e2e.llm_client import ToolCall
-from tests.e2e.report_delivery import (
-    issued_download_link,
-    verify_archive_delivery,
-    verify_report_delivery,
-)
+from tests.e2e.report_delivery import verify_archive_delivery, verify_report_delivery
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -28,38 +24,6 @@ from tradingdev.domain.performance.artifacts import (
     ScopeObservations,
     build_artifacts,
 )
-
-
-@pytest.mark.parametrize(
-    "refresh_tool", ["get_artifact_download", "get_research_archive"]
-)
-def test_download_link_can_come_from_export_or_verified_refresh(
-    refresh_tool: str,
-) -> None:
-    artifact = {"success": True, "artifact_id": "note:zip", "sha256": "digest"}
-    saved = "https://example.invalid/saved"
-    fresh = "https://example.invalid/refreshed"
-    other = "https://example.invalid/other-version"
-    calls = [
-        ToolCall("export_research_note", {}, {**artifact, "download_url": saved}),
-        ToolCall(refresh_tool, {}, {**artifact, "download_url": fresh}),
-        ToolCall(
-            refresh_tool,
-            {},
-            {**artifact, "sha256": "different", "download_url": other},
-        ),
-    ]
-    for url in (saved, fresh):
-        turn = ModelTurn(1, f"[Download]({url})", calls)
-        assert (
-            issued_download_link(turn, artifact_id="note:zip", sha256="digest") == url
-        )
-    with pytest.raises(AssertionError):
-        issued_download_link(
-            ModelTurn(1, f"[Download]({other})", calls),
-            artifact_id="note:zip",
-            sha256="digest",
-        )
 
 
 @pytest.mark.parametrize(

@@ -45,11 +45,10 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Derive heuristic findings from saved evidence.
-        All scopes must verify. Omit scope for the default. For aggregate summaries,
-        diagnostics are unavailable; select a scalar fold. Suggestions are untested, not
-        causes or approval. Inspect trades/equity before specific claims. This
-        provider does not measure market regimes or volatility sensitivity.
+        """Inspect saved heuristic findings. All scopes must verify.
+        Omit scope for the default; for aggregates choose a scalar fold. Check
+        trades/equity before specific claims. Suggestions are untested and grant
+        no approval. Regimes and volatility sensitivity are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -63,10 +62,9 @@ def register(
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
         """Find scalar scopes by recursive subsets of saved effective parameters.
-        Invalid observations exclude the run. Later scope issues can coexist with
-        matches already found; inspect issues and complete before drawing conclusions.
-        Select run_id/scope: equal parameters can differ in dates, costs, revisions
-        and data. limit 1..500. For partial optimizations use get_optimization_trials.
+        Invalid observations exclude a run; later scope errors retain earlier matches.
+        Check issues and complete. Select run_id/scope: dates, costs, revisions and
+        data may differ. limit 1..500. Partial jobs: get_optimization_trials.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -222,32 +220,36 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render 1..8 runs or one fixed comparison. ML may join either or stand alone.
-        Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
-        evaluate_signal(record=True). Use the bare name as ml_ranking_metric. ML is
-        cost-free signal research, not a backtest. Never infer run links. Unsaved
-        series stay unavailable. Any cited series must verify and match its candidate.
-        ML options: get_ml_contract. Use the terminal comparison_job_id and full
-        ledger, even with no successful candidates.
+        """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        Order details with IDs from get_report_sections; [] hides optional sections.
-        Defaults: standard plus selected ML (ML alone: ['ml']). Selected overview
-        precedes details after fixed candidates. Section choices do not redact embedded
-        evidence. Every scope must verify even with sections=[]. Comparison reports
-        match successful child bars to the snapshot. On failure try get_run_metrics.
-        Saved HTML: page list_artifacts (research_report_html) without run_id. For
-        report:<report_id>:manifest, get its registered SHA-256 via get_artifact.
-        Pin expected_sha256 at page 0. Match selection, sections,
-        analysis, commentary and navigation. Clarify ambiguous versions.
-        Match report_id and html_sha256 to the HTML registration. For a shared path,
-        use get_artifact's one-character hash check. Else use get_artifact_download
-        or a verified copy. For ML evidence read manifest_artifact_id.
-        Analysis needs summary, supported observations, hypotheses_and_limits,
-        next_steps and exact run/scope references. For ML alone name entry IDs in
-        prose with empty references. Explain candidates and unanalysed scopes.
-        Support loss/regime claims. Label missing analysis. Commentary: 20 entries,
-        20,000 characters total. Link the report, IDs/scopes and navigation_instructions
-        in the final answer. Retain files after shutdown. No rerun or download.
+        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
+        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
+        with a signal.<metric> or from recorded evaluate_signal results. For the
+        same score, pass the bare name as ml_ranking_metric. Never infer model/run
+        associations.
+        ML is cost-free signal research, not a backtest;
+        unsaved series stay unavailable.
+        Read get_ml_contract for ml_ comparison options and frozen market checks.
+        A comparison needs a terminal job and complete ledger; every candidate,
+        including failed/cancelled/not_run reasons, remains visible with any sections.
+        Use its parent job ID even when zero candidates succeeded.
+
+        Discover section IDs with get_report_sections. Omit sections for the complete
+        standard report plus selected ML evidence (ML alone defaults to ['ml']),
+        select detail order, or use [] to omit optional sections.
+        overview is first when selected. Result switching requires a detail section.
+        Every report embeds all loaded scopes/config/trades/equity even with []; section
+        selection does not redact data. Supply analysis with summary, evidence-based
+        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
+        references. ML-only: empty references; name selected entry IDs in prose.
+        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
+        require inspected evidence. Missing analysis is visibly not provided.
+        Commentary is optional supplementary plain text, labelled
+        separately from calculations (at most 20 entries, 20,000 total characters).
+        Returns an artifact and local path; no strategy or market download runs. Deliver
+        the link with selected IDs/scopes and the returned navigation_instructions
+        in the final answer, not only an intermediate message. Preserve reports and
+        source evidence after server shutdown.
         """
         result = reports.generate_report(
             run_ids,
