@@ -220,26 +220,25 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render 1..8 runs or one terminal comparison with optional ML, or ML alone.
-        Keep all comparison candidates and failure reasons, even with [] or no
-        successes. Select 1..50 distinct ml_entry_ids via rank_candidates
-        (signal.<metric>) or recorded evaluate_signal.
-        Use the bare name as ml_ranking_metric. Cost-free ML evidence is not a backtest.
+        """Use 1..8 run_ids or one comparison_job_id, never both. ML can stand alone.
+        Comparisons need a terminal parent and final ledger for every candidate, even
+        with zero successes. Show all failures. Use 1..50 distinct ml_entry_ids from
+        rank_candidates (signal.<metric>) or evaluate_signal(record=True).
+        Use the bare name as ml_ranking_metric. Cost-free ML is not a backtest.
         Cited series must verify against the selected candidate even if hidden.
-        No inferred run links or rebuilt missing series. Options: get_ml_contract.
+        No inferred run links or rebuilt series. See get_ml_contract for options.
 
-        Order section IDs from get_report_sections. Default: standard plus selected ML;
-        ML alone: ['ml']. [] hides optional sections. Loaded settings, scopes, trades,
-        equity and selected ML stay embedded. Each required scope and successful child
-        must verify regardless of sections. Overview precedes details; a fixed
-        comparison lists candidates first. Switching needs runs and a detail section.
-        Supply summary, supported observations, hypotheses_and_limits and next_steps.
-        Explain every candidate. Cite analysed run/scopes and name those left out.
-        With no successful runs use empty references. For ML name selected entry IDs.
-        Inspect evidence for specific loss or regime claims.
-        Missing analysis is labelled. Optional commentary: 20 items, 20,000 chars.
-        In the final answer give the link, IDs/scopes and navigation_instructions.
-        Preserve files after shutdown. No strategy rerun or market download.
+        Order sections via get_report_sections. Defaults: standard plus selected ML,
+        or ['ml'] for ML alone. [] hides optional sections. Loaded data stay embedded.
+        All required scopes must verify. Each successful child's ordered times must
+        match the verified snapshot. Overview or candidate table comes first. Switching
+        needs runs and a detail section. Supply summary, observations,
+        hypotheses_and_limits and next_steps. Cover all candidates, cite analysed
+        run/scopes and identify omissions. Use empty references for zero successes.
+        Cite selected ML entries. Check evidence for loss or regime claims. Missing
+        analysis is labelled. Optional commentary: 20 items, 20,000 chars.
+        Give the link, IDs/scopes and navigation_instructions in the final answer.
+        Preserve files after shutdown. No rerun or download.
         """
         result = reports.generate_report(
             run_ids,

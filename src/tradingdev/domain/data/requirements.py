@@ -27,7 +27,8 @@ class FeatureSpec(BaseModel):
             "Local timestamps require complete ISO days or dated values; naive means "
             "UTC and offsets convert to UTC. Convert numeric epochs using their source "
             "unit. All rows need nonmissing times at a common lossless resolution. "
-            "Full loads check every row; bounded samples check the batches read."
+            "Full saved-file reads check every row; bounded scans check batches read. "
+            "An initial explicit-path DVOL download uses the provider frame directly."
         ),
     )
     raw_path: str | None = None

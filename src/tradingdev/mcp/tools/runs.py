@@ -153,13 +153,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> OptimizationTrialsResponse | ErrorResponse:
-        """Page training-grid outcomes and held-out test status. completed counts
-        completed trials; rankable counts finite objectives. The leader is provisional
-        unless all trials completed successfully. Out-of-range: null,
-        metric_outside_numeric_range.
-        Follow trials.next_offset. Listing checks hashes without decoding observations.
-        Before publication use get_run_metrics(run_id=job_id, scope=completed_scope)
-        to verify the selected payload. Published metrics read performance separately.
+        """Page trial outcomes and held-out test status via trials.next_offset.
+        completed includes null objectives. rankable counts finite objectives.
+        The leader is provisional until all trials complete (search_complete).
+        No finite winner means no held-out test. Out-of-range objectives return null
+        with metric_outside_numeric_range. Listing checks hashes without decoding
+        observations. For selected metrics use get_run_metrics.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -207,13 +206,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read saved metrics, definitions, settings and null reasons for one scope.
+        """Read one scope's metrics, definitions, settings and null reasons.
 
-        Published metrics use verified performance.json; omit scope for the default.
-        Published unknown metrics/scopes list choices. For partial jobs select a scope
-        from get_optimization_trials; all hashes and the selected payload must verify.
-        Fold summaries are distributions. Use display_metrics as formatted.
-        Read published rolling traces with get_artifact, artifact_id and json_pointer.
+        Published metrics verify performance.json. Omit scope for the default.
+        Published queries list choices for unknown metrics/scopes. Partial jobs need
+        run_id=job_id and a completed scope from get_optimization_trials. All committed
+        hashes and that scope must verify. Fold summaries are distributions.
+        Use display_metrics for presentation. For rolling traces use get_artifact
+        with artifact_id and json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

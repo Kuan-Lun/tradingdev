@@ -313,7 +313,7 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 All saved scopes are validated against the [observations contract](performance_artifacts.md#performance-scopes-and-provenance).
-The overview compares closed first-to-last bar intervals for scopes with timestamps, across runs or train/test. Untimed scopes have unknown overlap. Chart labels abbreviate times. Use exact bounds in selected settings, overview columns or table exports; the embedded observations and `get_run_equity` retain saved UTC precision.
+The overview compares closed first-to-last bar intervals for scopes with timestamps, across runs or train/test. Untimed scopes have unknown overlap. Overlap checks use saved UTC precision. Chart labels abbreviate times. Find exact first and last bar times in settings, enable the start/end columns in the overview, or export the overview as CSV/JSON. Trade tables show event times; the embedded observations and `get_run_equity` retain saved UTC precision.
 A shared endpoint counts; interval overlap alone does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than

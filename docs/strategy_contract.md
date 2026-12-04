@@ -122,7 +122,7 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-When supplied, the `timestamp` column or DatetimeIndex must contain valid,
+Execution takes the `timestamp` column when present, otherwise the DatetimeIndex if available. Its values must be valid,
 nonmissing, unique, increasing times. Supply complete ISO calendar dates or datetimes;
 convert numeric epochs with their known unit first. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 normalizes to UTC and requires a common lossless resolution.
@@ -337,7 +337,7 @@ MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_for
 `prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. Research inputs accept ISO datetimes at microsecond precision; finer digits are truncated before filtering bars. The period occupies two input fields.
+examples or inferred from available data. Research inputs accept ISO datetimes at microsecond precision; finer digits are truncated before filtering bars. Direct YAML requires either two offset-aware outer bounds or two naive bounds.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
@@ -498,7 +498,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Local feature files must pass the [timestamp checks](run_artifacts.md#market-data-cache) before joining. If inspection finds the file but cannot read it, row and missing-value counts are unknown. MCP clients can read the path requirements via `get_strategy_contract(section="configuration")`. Feature values join market
+Local feature files must pass the [timestamp checks](run_artifacts.md#market-data-cache) before joining. MCP clients can read the path requirements via `get_strategy_contract(section="configuration")`. Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -562,15 +562,15 @@ saved historical results are not rewritten.
 
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
-`train_start <= train_end < test_start <= test_end`. All four dates are required. A fold ending on 9999-12-31 has no following UTC midnight and fails before loading data.
+`train_start <= train_end < test_start <= test_end`. All four dates are required. A fold ending on 9999-12-31 has no following UTC midnight.
 When capturing execution, [`BacktestService.capture_execution`](../src/tradingdev/app/backtest_service.py)
-requires the outer period to include the first training midnight through the last
+rejects an unrepresentable upper bound before loading data and requires the outer period to include the first training midnight through the last
 microsecond of the test end day. A date-only research end means midnight; ending at the last
-microsecond excludes later bars on that day. Direct YAML requires both outer bounds to use offsets or both to omit them.
+microsecond excludes later bars on that day.
 With the following UTC midnight as the outer end, the fold includes loaded bars
 through the final day at their recorded precision and excludes that midnight. Market loading includes
 the outer endpoint. A December 31 fold can trigger a following-year query while the
-[annual cache cutoff](run_artifacts.md#market-data-cache) still limits the preceding year’s last bar.
+[annual cache cutoff](run_artifacts.md#market-data-cache) limits newly fetched bars in the preceding year.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

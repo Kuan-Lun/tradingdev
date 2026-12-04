@@ -39,7 +39,7 @@ Use `ensure_data` with the same source/market when a download is needed. For rec
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
-See [Market Data Cache](run_artifacts.md#market-data-cache).
+A covering receipt can still point to unreadable bars. Saved times must be present and share a lossless resolution. Convert numeric epochs with the source unit before writing the file. See [Market Data Cache](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature
@@ -118,16 +118,7 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds on the bars actually loaded (see the [optimization period](strategy_contract.md#research-inputs-and-simulation-policy)). Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+extend them to obtain missing labels. Optimization accepts only `YYYY-MM-DD` boundaries. For explicit strategy folds, see [walk-forward settings](strategy_contract.md#strategy-walk-forward-settings) for the UTC day boundaries and required research coverage.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled

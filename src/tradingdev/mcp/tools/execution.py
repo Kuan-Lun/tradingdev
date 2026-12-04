@@ -180,11 +180,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         Explicit folds take UTC days after offset conversion (naive means UTC).
-        The outer research period must span training midnight to at least the final
-        test microsecond. To include finer bars, end at the next midnight, outside
-        the fold. At New Year this still cannot recover bars past the previous cache
-        year's last microsecond. Check the effective dates on the confirmation.
-        Supply saved evidence_id.
+        Research must cover training midnight through the test day's last microsecond.
+        End at next midnight to include finer bars (the fold excludes midnight).
+        Newly fetched annual caches stop at December 31's last microsecond. Reused
+        rows are filtered to the request. Check confirmed dates. Supply evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

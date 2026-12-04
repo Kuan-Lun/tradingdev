@@ -507,13 +507,11 @@ generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
 years are missing or unreadable. Callers must also inspect `exists` and `errors`;
 a known row count does not establish that every requested year was read or that
-the requested interval has complete observations.
+the requested interval has complete observations. An existing feature file with unknown row and missing-value counts could not be read.
 
-The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. The last microsecond of December 31 bounds both the query
-and the processed OHLCV rows, excluding later nanosecond bars in that year.
-[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) validates every saved timestamp in a full CSV or Parquet read. Each row needs a complete day (e.g. CSV text `20240201`), with a common lossless resolution. Naive times mean UTC; offsets convert to UTC years 1–9999. Convert numeric epochs using the source unit. Downstream samplers and ML evidence can require nanosecond-range instants.
-Availability uses receipts and file presence; a fingerprint identifies bytes. Neither ensures readable bars. Check `market.errors` on inspection. Managed OHLCV/DVOL loads validate processed Parquet on readback, including after a refresh. Direct fetches and newly fetched samples use decoded frames in memory. No later check can recover precision lost during provider decoding or preprocessing.
+For newly fetched OHLCV, each UTC year ends at the earlier of acquisition time and the last microsecond of December 31. Preprocessing clips that generation to those bounds. Reused Parquet rows are filtered to the outer request after loading.
+Full CSV reads check the timestamp text and full Parquet reads check every decoded timestamp. Bounded Parquet scans check the batches returned. Each timestamp needs a complete day (e.g. CSV text `20240201`) at a common lossless resolution. Naive times mean UTC. Offsets convert to UTC years 1–9999. Convert numeric epochs using the source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py). Downstream samplers and ML evidence can require nanosecond-range instants.
+Availability checks receipts and file presence. The inspection fingerprint binds the request, declared requirements and hashes of the OHLCV files found. A fixed comparison binds the merged snapshot separately. Readback of managed OHLCV/DVOL validates the processed Parquet. Direct fetches, newly fetched samples and the first download to an explicit DVOL path use the decoded frame in memory. Readback and execution can validate only the values that survived provider decoding and preprocessing.
 A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -524,8 +522,8 @@ is absent; empty observations cannot serve as ML input.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failures leave the previous receipt and generation readable and
-remove unpublished attempt files; older or narrower query evidence cannot
+the receipt. A failure before receipt replacement leaves the previous generation current and
+removes unpublished attempt files. A later readback failure leaves the new receipt current; older or narrower query evidence cannot
 replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -541,9 +539,7 @@ either bound, including within one year, cannot reuse an unqueried interval.
 Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
 immutable atomic publication used for OHLCV apply here. Inspection can find the file and
-receipt yet have no verified row count. Failed refreshes preserve
-the previous query and data; old year-only files are retained but not inferred
-to cover any automatic query.
+receipt yet have no verified row count. Before receipt replacement, a failed refresh preserves the previous query. If the new file fails readback, the new receipt stays current. Old year-only files are retained without established query coverage.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
@@ -790,7 +786,7 @@ parameter, execution context and observation checks as complete optimization run
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-During polling, only terminal status verifies committed observation hashes. Ledger failures set `detail_error`; verified published metrics remain readable. A published-run error takes precedence. Polling does not decode trial timestamps.
+During polling, only terminal status verifies committed observation hashes. A done job can return verified published metrics alongside a ledger `detail_error`. A published-run error takes precedence. Polling and trial lists do not decode trial observation timestamps. A trial with invalid dates but a matching digest can appear completed. See the partial and published metric reads below.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -844,10 +840,10 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
-Historical detail, statistics, diagnostics and report generation verify the
+Structured JSON history, statistics, diagnostics and new reports verify the
 [complete saved observations](performance_artifacts.md#performance-scopes-and-provenance) before
-selecting a scope. A declared manifest must match the run hash and strategy. If registered, its run, type, path and digest must also match; failures yield `execution_manifest_invalid`. Invalid saved timestamps yield `performance_artifact_invalid`. An approved research membership failure yields `research_evidence_invalid` in history. The [fixed-comparison report](reports.md#composable-offline-reports) requires a registered manifest for each successful child. After its history verifies, a mismatch with the shared snapshot’s ordered bar times yields `comparison_report_invalid`. After an observation failure, `get_run_metrics` can read independently
-verified published performance. For a known successful comparison child, query its `full` scope.
+selecting a scope. A declared manifest must match the run hash and strategy. If registered, its run, type, path and digest must also match; failures yield `execution_manifest_invalid`. Invalid saved timestamps yield `performance_artifact_invalid`. An approved research membership failure yields `research_evidence_invalid` in history. The [fixed-comparison report](reports.md#composable-offline-reports) requires a registered manifest for each successful child. With successful children, the report validates the snapshot’s own bar times, then compares each verified child’s ordered times to them. A mismatch yields `comparison_report_invalid`. After an observation failure, `get_run_metrics` can read independently
+verified published performance. For a known successful comparison child, query its `full` scope. The local dashboard charts read the trusted pipeline pickle. Its full-report action uses the report service.
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
