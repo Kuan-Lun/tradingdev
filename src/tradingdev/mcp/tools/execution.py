@@ -179,9 +179,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        For explicit folds only, convert offsets to UTC before taking dates (naive
-        means UTC). Each end needs a following midnight. Research must cover training
-        midnight through the test day's last microsecond.
+        Explicit folds accept dates or timestamps. Convert offsets to UTC before
+        taking dates (naive means UTC). Each end needs a following midnight.
+        Cover the first training midnight through the test day's last microsecond.
         For later bars, ask before extending to next midnight; the fold excludes it.
         Extending Dec 31 may query Jan 1; new annual bars stop at the last microsecond
         of Dec 31. Check dates and coverage. Supply saved evidence_id.
@@ -215,7 +215,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
+        Use YYYY-MM-DD inclusive: train_start < train_end < test_start < test_end.
         Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").

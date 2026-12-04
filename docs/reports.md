@@ -20,13 +20,13 @@ Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
 terminal with a complete ledger. This selector includes every approved candidate;
-successes link to existing run detail views, while failures, cancellations and
+successes link to selected run detail views when available, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or cancelled job can omit both snapshot files only when every candidate is `not_run`, the parent claims no data and neither file exists.
 Otherwise both files must verify and the snapshot must decode. Declared parent research is checked even with no successes.
-Each successful child needs a verified manifest, matching research and the same ordered bar times as the snapshot, including with `sections=[]`.
+Each successful child needs a registered, verified execution manifest, matching research and the same ordered bar times as the snapshot, including with `sections=[]`.
 See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) and [child history checks](run_artifacts.md#historical-observation-queries).
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
@@ -118,7 +118,7 @@ replace computed values or inject HTML. The client selects information and write
 interpretation; the server renders tables, charts and document structure.
 
 Report schema 3 uses two navigation levels within one offline HTML
-file when at least one detail section (`settings`, `metrics`, `benchmark`,
+file when the report contains a run and at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
 principal saved metrics, and the baseline symbol, its buy-and-hold return and the
@@ -311,7 +311,7 @@ ledger; a reversal can close one paired trade and open another in a single fill.
 
 Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid benchmark date can block publication.
 The overview uses full-precision saved UTC endpoints to check first-to-last bar intervals across runs and between a run's training and test scopes. A shared endpoint counts; missing times leave overlap unknown. Overlap alone does not establish bar-by-bar alignment.
-Coverage shows dates. For exact UTC endpoints, read the static table. With JavaScript, show Start/End UTC or export CSV/JSON. Scalar
+Ordinary coverage shows UTC dates, and fixed comparisons can hide the column. Equity, drawdown and benchmark SVG endpoints show minutes. Read the static table for exact saved UTC endpoints. With JavaScript, show Start/End UTC or export CSV/JSON. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -366,7 +366,7 @@ All rows and columns remain present in export order, independent of screen filte
 sorting or visibility; numeric values retain full precision. Rates remain
 fractions (1 = 100%), timestamp displays/exports are normalized to UTC, and
 missing values are empty cells. Ledger nested source fields are flattened with
-distinct headers; original records retain source fields and timestamps. Paired-trade
+distinct headers; original records retain their source fields. Embedded observations and exports preserve saved UTC instants and precision, not the input offset spelling. Paired-trade
 closing time/price are empty for open trades, whose final mark uses separate valuation
 columns; the source exit index still identifies that final valuation bar.
 The renderer prepares UTF-8 BOM CSV bytes with CRLF records and quoted fields;
@@ -426,8 +426,7 @@ and hashes the same bytes supplied to the download button. This in-process
 interface returns HTML bytes on success, or an error without content; it does not
 add document bytes to MCP responses. Missing, modified or unreadable files remove
 the download from the dashboard and display an error. A failed generation also
-clears the previous download, so an integrity error cannot fall back to a stale
-file. Reads do not repair or regenerate the report.
+clears the previous download. The report CLI prints the error as JSON and exits 1. Neither returns an earlier report on failure. Reads do not repair or regenerate the report.
 
 ## Research interpretation and diagnostic providers
 

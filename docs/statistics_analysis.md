@@ -3,7 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
+MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看區塊結構；各區塊實際指標與原因以回覆為準；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
 
 ## 輸入與來源綁定
@@ -13,7 +13,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
-  run、manifest、scope 的關聯。任一範圍的[觀察值](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項分析回報 `performance_artifact_invalid`。績效檔仍有效時，可用 `get_run_metrics` 讀取已發布指標。
+  run、manifest、scope 的關聯。若任一範圍的[保存格式或績效／觀察配對](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項查詢回報 `performance_artifact_invalid`。缺少登錄為 `performance_artifact_unavailable`，違反已核准研究範圍為 `research_evidence_invalid`。績效檔仍有效時，可用 `get_run_metrics` 讀取已發布指標。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
 - signal 模式需要正且有限的本金。具備本金與年化設定時，`return_std_ddof` 須為整數 1，
@@ -53,12 +53,12 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。日期或所需 UTC 日界超出奈秒範圍時，相依的摘要與每日推論回報 `unsupported_timestamp_range`；損益兩平仍可依相異端點計算經過時間。
-DSR 母體不完整時，`inference.dsr.unavailable` 說明原因；若某個訓練 trial 失驗，也會指出該 trial。其餘區塊各自計算。頻率判定見
+整份來源及適用的研究證據核驗後才重建 DSR 母體。若此時無法選取某個訓練 trial，只有 DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與原因。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
 CLI 與 MCP 的成功回覆保留來源 run、scope 與指紋，即使各區塊都不可用。整項查詢失敗時，`unavailable` 提供請求來源及下一步。
-找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
-CLI 成功、分析失敗及參數錯誤的結束碼依序為 0、1、2。
+找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。參數無法核對時會回報 `parameters_unavailable`。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
+CLI 成功時回傳 0，即使日期超界使個別區塊不可用。分析失敗回傳 JSON 與結束碼 1，命令列語法錯誤則為 2。
 
 先看區塊的 `status`。整個區塊不可用時，從該區塊的 `unavailable.reason` 與 `unavailable.next_step` 查原因和下一步；有結果而個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。

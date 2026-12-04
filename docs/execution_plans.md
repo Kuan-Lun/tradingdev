@@ -67,7 +67,6 @@ in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies; the standalone bundled preparation behavior above is unchanged.
-For explicit folds, the confirmation shows the configured dates and their [effective UTC windows](strategy_contract.md#strategy-walk-forward-settings).
 The confirmation explicitly states that data availability,
 actual folds, model training, execution costs and performance remain unverified
 until the user approves formal execution. Data or execution failures may therefore
@@ -111,6 +110,7 @@ Model units do not rescale captured values.
 
 The backend builds a version 2 typed document with fixed strategy, market, parameters,
 execution, validation, optimization, preflight and limitations sections.
+For explicit folds, the confirmation shows the configured dates and their [effective UTC windows](strategy_contract.md#strategy-walk-forward-settings).
 Non-applicable sections remain explicit. Known cost/rate semantics have backend
 formatters; unknown effective setting fields fail preparation rather than being
 silently omitted. Model explanations are labelled separately from backend

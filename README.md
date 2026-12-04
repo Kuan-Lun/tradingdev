@@ -412,7 +412,7 @@ docker compose up -d --build
 > 請找出訓練期間總損益最高的組合，並說明它在測試期間的表現。
 
 最佳化的確認單會列出候選範圍、組合數與目標指標，你同意後才開始搜尋。
-訓練與測試各須跨至少兩個 UTC 日期，兩段不得重疊。測試末日最後一微秒以後的行情不會進入試驗；送出前請核對[最佳化的研究期間](docs/strategy_contract.md#research-inputs-and-simulation-policy)。
+訓練與測試各含首末日，至少跨兩個 UTC 日期且不得重疊。核對[研究期間](docs/strategy_contract.md#research-inputs-and-simulation-policy)恰從訓練首日零時到測試末日 23:59:59.999999；更晚的行情不會進入試驗。
 結果應同時查看訓練表現與保留測試表現；部分指標可能因交易或資料不足而無法計算。
 如果工作只留下部分結果，可用 job ID 請助手列出各組的完成、失敗、逾時、中斷及未嘗試狀態。
 工作失敗或取消後，已開始但尚未提交結果的試驗會標為中斷。你仍可查詢已完成且可核驗的試驗指標，
@@ -746,7 +746,7 @@ MCP、`tradingdev-report` 與 `tradingdev-statistics` 的 `--workspace` 優先�
 
 ### 升級舊工作區
 
-舊回測的[保存時間](docs/performance_artifacts.md#performance-scopes-and-provenance)無法核驗時，歷史明細、統計或新報告可能無法取得。仍可開啟先前的 HTML，或查詢可核驗的績效。
+舊回測即使時間點正確，也可能因[保存格式](docs/performance_artifacts.md#performance-scopes-and-provenance)失驗。此時歷史明細、統計或新報告可能無法取得。仍可開啟先前的 HTML，或查詢可核驗的績效。
 
 升級至先確認再執行的流程時，舊版「等待確認」的最佳化工作不會自動遷移，
 可能導致列出工作、查詢或取消失敗；建立新確認單也無法修復舊紀錄。

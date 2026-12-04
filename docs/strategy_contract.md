@@ -122,7 +122,7 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-The engine uses the `timestamp` column when present, otherwise the DatetimeIndex. Supply complete ISO dates or datetimes with at most nine fractional digits.
+The engine uses the `timestamp` column if supplied, then a DatetimeIndex if available. Without either, date-dependent features such as the volume monthly loss breaker cannot use bar times. Supply complete ISO dates or datetimes with at most nine fractional digits.
 [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) converts them to UTC at a common lossless resolution.
 Bar times must be nonmissing, unique and increasing; convert numeric epochs using their source unit first.
 
@@ -568,7 +568,7 @@ the midnight after its end date, which must be representable. Research bounds mu
 training midnight through the test day's last microsecond. To include later bars, confirm an outer end
 at the following midnight; the fold still excludes it. This can request another UTC year and remains
 subject to the [annual cache cutoff](run_artifacts.md#market-data-cache).
-The explicit splitter needs an ordered `timestamp` column comparable to UTC-aware bounds. Both windows must contain bars and be disjoint.
+The explicit splitter needs an ordered `timestamp` column comparable to UTC-aware bounds. Unordered bars, empty selections or overlapping train/test bars raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

@@ -121,7 +121,8 @@ def daily_excess_returns(
     first observation. This is the exact excess-return series used by
     :func:`summarize_performance` for its Sharpe ratio, exposed so inference
     callers do not substitute the generic first-observation return series.
-    Missing calendar days are omitted, never filled. The sample standard
+    Observed UTC day boundaries must fit nanosecond precision. Missing calendar
+    days are omitted, never filled. The sample standard
     deviation used by the Sharpe functions is ``ddof=1``.
     """
     capital = _positive(init_cash, "init_cash")
@@ -159,8 +160,9 @@ def summarize_performance(
     Raises:
         ValueError: For invalid settings or trades, or nonfinite derived
             equity changes, period rates or aggregate P&L. Undefined ratios
-            are returned with reasons. Equity/timestamp validation and
-            conversion errors follow equity_series.
+            are returned with reasons. Equity and timestamps use equity_series.
+            UTC day boundaries must also fit nanoseconds. Monthly summaries
+            group those days without converting the month start.
     """
     capital = None if init_cash is None else _positive(init_cash, "init_cash")
     periods = (
