@@ -210,7 +210,8 @@ def _assert_initial_delivery(text: str, source: str) -> None:
     number = r"[+−-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
     coordinate = rf"{axis}[\s\"'`]*[:=]?\s*({number})"
     best = r"(?:最佳|最高|\bbest\b)"
-    before = rf"{best}[^\d。;]{{0,60}}?{coordinate}"
+    candidate_label = r"(?:候選\s*2\s*[,、]\s*)?" if source == "signal" else ""
+    before = rf"{best}[^\d。;]{{0,60}}?{candidate_label}{coordinate}"
     after = rf"{coordinate}[^\d。;]{{0,60}}?{best}"
     assert any(
         float(match.replace("−", "-")) == 3.0
@@ -243,11 +244,18 @@ def _assert_limitations(text: str) -> None:
     "text",
     [
         "最佳 threshold=1，平均 IC 0.5。另有 threshold=3，平均 IC 0.6。",
+        "最佳點為候選 1、threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
         "最佳 threshold=3，平均 IC -0.6。第一格 threshold=1，平均 IC -0.5。",
         "最佳 threshold=3，平均 IC 0.6。第一格 threshold=1.5，平均 IC 0.5。",
         "最佳 threshold=3，平均 IC 0.6。第一格 threshold=1，平均 IC 0.5e-2。",
     ],
-    ids=["wrong-best", "negative-values", "fractional-coordinate", "exponent"],
+    ids=[
+        "wrong-best",
+        "wrong-candidate",
+        "negative-values",
+        "fractional-coordinate",
+        "exponent",
+    ],
 )
 def test_initial_verifier_rejects_wrong_facts(text: str) -> None:
     with pytest.raises(AssertionError):
@@ -260,6 +268,10 @@ def test_initial_verifier_rejects_wrong_facts(text: str) -> None:
         (
             "signal",
             "最佳單點是 threshold 3，IC 為 0.6。第一格 threshold 1：平均 IC 0.5。",
+        ),
+        (
+            "signal",
+            "最佳點為候選 2，threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
         ),
         (
             "optimization",
