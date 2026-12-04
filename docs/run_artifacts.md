@@ -504,7 +504,7 @@ An invalid receipt or missing registered generation can fail inventory before co
 Each annual OHLCV request to the crawler ends at the earlier of the pre-fetch clock reading and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing.
 Raw CSV preserves the decoded crawler frame after UTC conversion. Processed bars are clipped to those bounds and cached reads to the outer request.
 For processed Parquet readback and full CSV reads, [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
-requires a complete ISO calendar date for text and a common lossless resolution. Convert numeric epochs using their source unit.
+requires a complete ISO calendar date in text and a common lossless resolution. Naive times use UTC, and offsets are converted to UTC. Convert numeric epochs using their source unit.
 Full reads reject any missing or invalid timestamp, including outside the request. The processed file contains only rows that survived provider decoding, UTC conversion and clipping. The receipt does not verify raw input. The engine checks ordering and uniqueness on the bars it receives. Extending the request to January 1 cannot recover bars clipped at the preceding year’s microsecond cutoff. [Bounded samples](#bounded-historical-sampling) validate the batches they read.
 A reusable receipt can point to unreadable times; loading then fails without a new fetch. The inspection fingerprint binds the request, requirements and OHLCV files found.
 A receipt is reusable only if it covers the requested
@@ -559,7 +559,7 @@ that the full research interval was queried.
 
 `DataService.load_sample` and crawler `fetch_sample` remain independent data
 utilities; MCP confirmation preparation does not call them. Sampling uses the
-selected market-data pipeline and effective settings and searches bounded calendar
+selected [market-data pipeline](#market-data-cache) and effective settings and searches bounded calendar
 windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
@@ -997,7 +997,7 @@ summary and artifact references supplied by `get_run_metrics`.
 Optimization rows carry `selection_evidence`, the search behind the run. The
 `scope_role` distinguishes the selected test, selected training trial, and other
 training trials. Each role refers to the same training search. Simple runs have
-`selection_evidence: null`. If a historical search cannot be verified, a readable ranking row keeps its metric
+`selection_evidence: null`. If a historical search cannot be verified, a readable temporary run selection keeps its metric
 and reports `selection_evidence.status: unavailable` with the reason. An
 unavailable search has an unknown count. The ranking's candidate count covers
 the selected rows, independent of each run's original search size.

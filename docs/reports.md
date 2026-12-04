@@ -347,7 +347,7 @@ all non-null values, preserving exact values in both interactive and static view
 labelled mean/std/min/max and valid-fold counts instead of a raw JSON cell. Precision
 notes accompany the tables; supported numeric sorting uses original values even when
 displays are equal. Precision controls require JavaScript; static numeric cells also
-carry full-value attributes and tooltips, and downloads always preserve original values.
+carry full-value attributes and tooltips.
 CSV exports use Traditional Chinese headers with units and translated known enums.
 Record columns follow a defined reading order rather than code-name sorting or
 object insertion order: time/sequence, direction/status, prices/quantities, costs/PnL
@@ -366,15 +366,16 @@ All rows and columns remain present in export order, independent of screen filte
 sorting or visibility; numeric values retain full precision. Rates remain
 fractions (1 = 100%), timestamp displays/exports are normalized to UTC, and
 missing values are empty cells. Ledger nested source fields are flattened with
-distinct headers; original records retain their source fields. Embedded observations and exports preserve saved UTC instants and precision, not the input offset spelling. Paired-trade
+distinct headers. Expandable records and embedded observations retain source field names,
+numeric precision and UTC instants. For the original timestamp spelling in a
+registered text file, use [artifact text retrieval](run_artifacts.md#reading-artifact-text). Paired-trade
 closing time/price are empty for open trades, whose final mark uses separate valuation
 columns; the source exit index still identifies that final valuation bar.
 The renderer prepares UTF-8 BOM CSV bytes with CRLF records and quoted fields;
 formula-leading text is prefixed with an apostrophe. Browsers download these embedded
 bytes directly without parsing or rounding numeric values. Programs consuming old
 code-based CSV headers must update their mappings for newly generated reports.
-Expandable raw records and embedded observations retain original field names and
-values. Presentation changes create a new template version and report
+Presentation changes create a new template version and report
 identity without modifying earlier reports or backtest results.
 
 The payload and manifest both preserve the full `ml` block, including `entry_ids`,

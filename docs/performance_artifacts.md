@@ -260,8 +260,7 @@ owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
 digests and the serialized pair. If approved research was recorded, the parent and child records and saved scope bounds must match. Only successful verification clears a leftover publication marker. Recovery binds the receipt to the child;
-[comparison reports](reports.md#composable-offline-reports) also compare its bars with the snapshot. Partial or corrupt output remains unavailable;
-recovery does not rerun strategy code or load a pipeline pickle. The worker's own
+[comparison reports](reports.md#composable-offline-reports) also compare its bars with the snapshot. A child with unverifiable output cannot be recovered as successful. Recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.
 
@@ -286,8 +285,7 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-An older bundle provides selection evidence only when its full scopes and original
-observations verify against the saved manifest. Read-time verification leaves the
+Without an embedded selection summary, the full scopes and original observations must verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 

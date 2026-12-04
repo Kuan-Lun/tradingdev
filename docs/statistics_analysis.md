@@ -48,11 +48,11 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 限所選訓練範圍。使用績效檔[內嵌的選擇摘要](performance_artifacts.md#optimization-selection-evidence)取得嘗試數。缺少摘要時 DSR 不可用。各訓練 trial 須以相同模式、本金、頻率、年化、無風險利率及 `return_std_ddof` 重算出有限 Sharpe。試驗間的相關性會影響修正幅度。 |
+| DSR | 限所選訓練範圍。使用績效檔[內嵌的選擇摘要](performance_artifacts.md#optimization-selection-evidence)取得嘗試數。來源已核驗且可進入每日推論後，重建母體時若缺少摘要或訓練範圍數與嘗試數不符，DSR 回報 `search_evidence_incomplete`。各訓練 trial 須以相同模式、本金、頻率、年化、無風險利率及 `return_std_ddof` 重算出有限 Sharpe。試驗間的相關性會影響修正幅度。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。其餘計算條件符合時，日期或所需 UTC 日界超出奈秒範圍會使相依摘要與每日推論回報 `unsupported_timestamp_range`；月統計按已形成的日收盤分組，月初超界本身不影響計算。損益兩平仍可依相異端點計算經過時間。
+選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。其餘計算條件符合時，日期或所需 UTC 日界超出奈秒範圍會使整個描述摘要及相依的每日推論回報 `unsupported_timestamp_range`；月統計按已形成的日收盤分組，月初超界本身不影響計算。損益兩平仍可依相異端點計算經過時間。
 整份來源及適用的研究證據核驗後才重建 DSR 母體。若此時無法選取某個訓練 trial，只有 DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與原因。只有其他 trial 的日期或間距不合時，DSR 同樣指出該 trial 及對應原因。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 

@@ -231,7 +231,7 @@ def register(
         Cost-free ML is signal research, not a backtest. No inferred run links.
         Absent series references are unavailable. Unverifiable or mismatched cited
         series block publication even when hidden. Flags and market comparability:
-        get_ml_contract().guidance.reports and .ranking.
+        see guidance.reports and guidance.ranking in get_ml_contract().
 
         get_report_sections lists views. Default: standard + selected ML (ML only:
         ['ml']); [] hides optional views. Listed order sets detail order. Fixed

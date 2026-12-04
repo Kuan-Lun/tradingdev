@@ -770,7 +770,7 @@ uv run --locked python -m tradingdev --config \
   src/tradingdev/domain/strategies/bundled/kd_strategy/config.yaml
 ```
 
-終端機會先顯示結果。成功保存後，可請助手查詢該次 run，或在 Dashboard 選取。
+終端機會先顯示結果。每次成功保存都會建立獨立 run，可請助手查詢，或在 Dashboard 選取。
 若要調整內建範例，先複製 YAML 作為自己的執行設定，再修改交易對、日期與參數。
 行情的 `backtest` 與 `data.requirements.market` 設定請保持一致；
 一般回測的日期欄位是時間邊界，僅填日期會解析為當日 00:00:00，不會自動包含終日。
