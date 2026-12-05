@@ -40,7 +40,8 @@ def register(mcp: MCPServer, service: JobService) -> None:
         )
     )
     def get_job_status(job_id: str) -> JobStatus | JobNotFound:
-        """Check job status and worker cleanup.
+        """Read progress; polling can persist a failed state for a vanished worker.
+        Use list_jobs to read persisted status without this reconciliation.
 
         Done can have empty metrics and detail_error if performance fails verification.
         Job metrics are raw; use get_run or get_run_metrics for display values.

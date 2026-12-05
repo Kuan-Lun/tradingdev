@@ -126,7 +126,8 @@ The engine uses the `timestamp` column when present. An invalid column fails
 even with a valid DatetimeIndex. Without the column it uses that index if available.
 Without either, date-dependent features such as the volume monthly loss breaker
 lack bar times. Text requires an ISO date with a day. An optional time accepts
-up to nine fractional digits. Convert numeric epochs using their source unit.
+up to nine fractional digits. Direct Python engine inputs also accept date and
+datetime values. Convert numeric epochs using their source unit.
 [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
 unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
@@ -502,7 +503,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Local feature times need at least a calendar day. Full reads validate the
+When reading existing feature files, times need at least a calendar day. Full reads validate the
 whole column and [bounded reads](run_artifacts.md#bounded-historical-sampling)
 validate returned batches. See [FeatureSpec.path](../src/tradingdev/domain/data/requirements.py)
 or MCP `get_strategy_contract(section="configuration")` for inputs and precision.

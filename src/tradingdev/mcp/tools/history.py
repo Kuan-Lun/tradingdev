@@ -119,14 +119,15 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
-        Verify all scopes. Bar and benchmark series each increase at lossless
-        common precision. Typed times use canonical UTC (2024-01-02T00:00:00+00:00).
-        Coverage endpoints validate individually. Ledger times must match bars
-        or return performance_artifact_invalid. Bound research requires times
-        within each applicable window or research_evidence_invalid. For readable
-        scopes without times, filters give timestamps_unavailable. A YYYY-MM-DD end
-        includes that UTC day. Instants are inclusive (naive UTC). If only observations
-        fail, use get_run_metrics. Originals: list_artifacts/get_artifact.
+        Verify all scopes. Each bar/benchmark series must strictly increase at a
+        lossless common precision. Typed dates require canonical UTC (for example
+        2024-01-02T00:00:00+00:00); coverage endpoints validate individually.
+        Invalid dates or ledger/bar mismatches return performance_artifact_invalid.
+        Bars outside approved research windows return research_evidence_invalid.
+        Filters need a YYYY-MM-DD prefix and saved times (timestamps_unavailable).
+        A date-only end includes the whole UTC day, even beyond the ns range.
+        Instants are inclusive, naive UTC. If only observations fail, use
+        get_run_metrics. Find originals with list_artifacts/get_artifact.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -226,8 +227,8 @@ def register(
         ML is cost-free signal research, not a backtest. Never infer a model/run
         link or missing series.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
-        For comparison_job_id use the terminal parent with a complete ledger. Show
-        all candidates and failed/cancelled/not_run reasons even with zero successes.
+        Pass the terminal comparison parent ID. A complete ledger shows every candidate
+        and failed/cancelled/not_run reasons even with zero successes or sections=[].
         All run scopes must verify (get_run_equity), even with sections=[].
         For successful children, invalid snapshot dates or a mismatch with a
         verified child timeline return comparison_report_invalid.

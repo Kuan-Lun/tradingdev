@@ -150,11 +150,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> OptimizationTrialsResponse | ErrorResponse:
         """Page grid positions and recorded outcomes, with separate test status.
 
-        completed includes observed null objectives; rankable counts finite values.
-        A numeric overflow gives null with metric_outside_numeric_range. All trials
-        must be observed for search_complete. Follow trials.next_offset. Partial
-        reads verify all trial hashes. get_run_metrics checks the selected trial.
-        For lifecycle use get_job_status.
+        completed includes undefined objectives; rankable counts finite values.
+        Overflow gives null with metric_outside_numeric_range. search_complete
+        requires all trials observed. Each page verifies all committed hashes.
+        Follow trials.next_offset. Use get_run_metrics(job ID, explicit scope)
+        for values and get_job_status for lifecycle.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -201,15 +201,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read scoped metrics with definitions, settings and null reasons. Published
-        runs (list_runs) default to the saved scope. Invalid benchmark dates in any
-        scope return performance_artifact_invalid. Only without an indexed run, use
-        the job ID and completed get_optimization_trials scope. After manifest
-        and ledger hashes verify, invalid saved times (get_run_equity) or bars outside
-        that trial's UTC days return optimization_evidence_invalid. Present
-        display_metrics. test_summary gives distributions across folds. Published
-        rolling traces give artifact_id for get_artifact and json_pointer within
-        the file. Partial traces are summaries.
+        """Read saved metrics, definitions, settings and null reasons. Published runs
+        use the default or named scope. Invalid benchmark dates in any scope give
+        performance_artifact_invalid. With no indexed run, pass the optimization
+        job ID and a completed get_optimization_trials scope. All trial hashes
+        must verify; invalid selected dates or split give optimization_evidence_invalid.
+        Use display_metrics. test_summary gives distributions across folds.
+        For published rolling traces, page artifact_id with get_artifact and find
+        json_pointer within the file. Partial traces are summaries.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

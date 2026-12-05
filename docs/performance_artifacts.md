@@ -348,7 +348,7 @@ the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
 Construction matches shared UTC instants and can fail on resolution overflow
 before publication. Reads check series ordering and canonical UTC spelling.
-For coverage endpoints, only the spelling is verified. The reader does not
+Each supplied coverage endpoint must denote a valid canonical UTC instant. The reader does not
 compare the endpoints to each other or the series. Counts must add up and `complete` must agree with
 `missing_bars`. Readers use those saved counts without recomputing coverage
 from the two series.

@@ -528,7 +528,9 @@ which can include later nanoseconds already on disk. A January 1 midnight end
 can trigger a new year's query. Reuse requires coverage of the requested year
 slice and acquisition at least seven days after its end. Recent intervals
 refresh on each load. Future endpoints fail. Providers can revise their data.
-Cached-only ML reads need reusable evidence and nonempty observations.
+Cached-only ML reads need reusable evidence and nonempty observations. A reusable
+receipt with invalid bar dates can have `market_available` and `market.errors`
+together. Even `ensure_data` reuses that generation; restore valid files and receipt.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
@@ -797,9 +799,10 @@ With a valid ledger, `list_jobs` derives completed and total counts from it.
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-A malformed ledger removes the listing counts. Listings and active status do not
-rehash trial observations. Terminal status checks those hashes and returns
-`detail_error` on failure. An independently verified published run remains available.
+If ledger structure or binding fails, listings omit counts and status reports
+`detail_error`. Listings and active status verify declared evidence is present;
+terminal status also verifies its digest. Independently valid published results
+remain accessible.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -829,16 +832,17 @@ candidates without a complete searchable grid, has no finite objective, or incur
 a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
-Read partial metrics with `get_run_metrics(run_id=job_id, scope=...)`, naming a
-completed scope such as `trial/0/train`. Failed or unattempted scopes have an
-unavailable reason. Without a saved ledger both return `optimization_evidence_unavailable`.
-With a ledger, both verify all committed
-trial hashes. A changed trial can block both. A completed ledger entry can still have invalid [saved
-dates](performance_artifacts.md#performance-scopes-and-provenance) or split
-bounds. That metric read returns `optimization_evidence_invalid` without a
-completeness verdict.
-Partial observations remain in SQLite. Completed-run history, reporting and
-ranking require published artifacts.
+Published runs read metrics from their performance bundle. When an optimization
+job has no indexed run, use `get_optimization_trials` to find a completed scope,
+then `get_run_metrics(run_id=job_id, scope=...)` to read it. This partial
+result has no default scope, even if the test completed. Failed or unattempted
+scopes report an unavailable reason. Both ledger queries verify all committed
+trial hashes and report `optimization_evidence_unavailable` if the ledger is
+missing. The metric read also checks the selected trial's [saved
+dates](performance_artifacts.md#performance-scopes-and-provenance) and split;
+a failure returns `optimization_evidence_invalid` without a completeness verdict.
+Partial observations remain in SQLite. Completed-run trade/equity queries,
+reporting and ranking require published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test
@@ -941,8 +945,10 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its original source disappears or changes, and
-report `source_available: false` with `unavailable_reason`. These snapshots allow
+Pinned choices retain their snapshot and report `source_available: false` if
+originals disappear, change or fail saved-date checks. Ordinary selections can
+still rank on valid performance when only observations fail. Historical search
+evidence requiring observations remains unavailable. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,
