@@ -505,8 +505,8 @@ default root; config inspection inventories the configured root.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
-records the current generation, identity, acquisition time and provider query bounds,
-including successful queries that returned zero bars.
+records the current generation, identity and acquisition time. Receipts cover
+the bounds requested from the provider for queries, including successful empty ones.
 Use `list_available_data` for cache identities and years. A receipt pointing to a
 missing Parquet file prevents inventory for that root. With `config_path`,
 `inspect_dataset` reports query coverage in `market.queries`. `market.exists`
