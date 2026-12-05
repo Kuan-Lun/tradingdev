@@ -155,7 +155,9 @@ trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 If source verification fails, an existing HTML report can still be delivered
-when its bytes match its registered digest. To generate a report, restore
+when its bytes match its registered digest. With only source IDs, follow the
+`generate_report` recovery instructions to locate the HTML and verify its paired
+manifest against the requested sources and options. To generate a report, restore
 verifiable sources and retry with the original source IDs and options. Fixed
 comparisons use the parent job ID. A new report can select other verified sources.
 Preserve the original files.

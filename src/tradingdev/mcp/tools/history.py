@@ -222,33 +222,31 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Select 1..8 run_ids or terminal parent comparison_job_id with complete
-        ledger.
-        ML alone or added: 1..50 distinct ml_entry_ids from evaluate_signal(record=True)
-        or rank_candidates(signal.<metric>). Set bare ml_ranking_metric. ML scores
-        exclude trading costs. Never infer model/run links or missing series. See
+        """Use 1..8 run_ids or terminal parent comparison_job_id with full ledger.
+        ML alone/added: 1..50 distinct ml_entry_ids from evaluate_signal(record=True)
+        or rank_candidates(signal.<metric>). Use bare ml_ranking_metric. ML scores
+        exclude trading costs. Do not infer model/run links or series. See
         get_ml_contract for ml_ options and frozen markets.
-        All run scopes verify before selection, even with []. Equity preview of
-        walk-forward needs a scalar fold. Invalid child evidence fails its history
-        checks. For successful children, invalid snapshot times (get_strategy_contract
-        core) or mismatch with a verified child give comparison_report_invalid.
-        HTML lists every candidate and failed/cancelled/not_run reasons even for
-        zero successes or [].
-        get_report_sections lists choices/recipes. Default: standard plus selected ML
-        (ML alone: ['ml']). A list selects/orders; [] hides details. Overview leads if
-        selected. Switching needs detail. Embedded scopes/config/trades/equity/ML
-        persist.
-        Supply summary, supported observations, hypotheses_and_limits, next_steps, exact
-        run/scope references (ML alone: [], name IDs). Cover candidates; mark unanalysed
-        scopes. Inspect evidence before specific loss/regime claims. Missing analysis
-        is labelled. Optional plain-text commentary: 20 entries, 20,000 chars total.
-        Returns artifact/server path without rerun/download. To recover HTML use a
-        known artifact ID/digest or page
-        list_artifacts(artifact_type="research_report_html")
-        without a run filter. Match manifest sources/options. Deliver via
-        get_artifact_download (HTTP) or verified get_artifact pages. Final reply:
-        readable link, selected IDs/scopes and navigation_instructions. Keep sources
-        and reports.
+        All scopes verify even with []. For child history errors including
+        performance_artifact_invalid, see get_run_equity. For successful children,
+        invalid snapshot times (get_strategy_contract core) or child mismatch give
+        comparison_report_invalid. HTML lists every candidate
+        and failure/cancellation/not_run reason even with zero successes or [].
+        get_report_sections: recipes. Default: standard + selected ML
+        (ML alone: ['ml']). Lists order details; [] hides them. Overview leads if
+        selected. Switching needs detail. HTML exposes all embedded scopes,
+        configs, trades, equity and selected ML even with [].
+        Provide summary, supported observations, hypotheses_and_limits, next_steps,
+        exact run/scope references (ML alone: [], name IDs). Cover all candidates;
+        mark unanalysed scopes. Inspect before loss/regime claims.
+        Missing analysis is labelled. Plain-text commentary: 20 entries, 20,000 chars.
+        Artifact/server path, no rerun/download. Use matching HTML artifact
+        ID/digest or page list_artifacts(artifact_type="research_report_html")
+        without run filter. Match sources/options in verified get_artifact text pages
+        of report:<report_id>:manifest.
+        Deliver via get_artifact_download (HTTP) or verified get_artifact pages.
+        Link readable file, IDs/scopes and navigation_instructions.
+        Keep sources and reports.
         """
         result = reports.generate_report(
             run_ids,

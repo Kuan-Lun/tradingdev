@@ -392,7 +392,7 @@ docker compose up -d --build
 **Walk-forward（分段訓練與測試）** 將資料分成一組或多組訓練與測試區間，
 用來觀察策略在不同期間的表現。具備訓練能力的策略會在每組訓練區間訓練，
 其他策略只會分段回測，不會自動學習或調整參數。
-研究期間須涵蓋明確指定的每個訓練日與測試日（完整 UTC 日）。若行情含奈秒資料，請依[分折日界](docs/strategy_contract.md#strategy-walk-forward-settings)設定研究終點，才能納入最後一微秒內的行情。
+研究期間須涵蓋明確指定的每個訓練日與測試日（完整 UTC 日）。若已有奈秒行情，請依[分折日界與年末取行情的限制](docs/strategy_contract.md#strategy-walk-forward-settings)設定研究終點。
 執行前請核對確認單上的實際區間，保存的策略版本不會因這次分段而改變。
 
 訓練標籤若使用未來價格，請說明向前看多少根 K 線，並要求助手避免訓練標籤與測試區間重疊。例如：
@@ -707,7 +707,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 即使只回測一個月，也可能需要下載該年度的行情。
 系統會重用符合條件的本機行情；只有在請求區間結束至少 7 天後成功查詢的資料才會重用，
 近期區間每次載入都會重新查詢。請勿指定未來日期，延長期間時也可能需要下載新資料。
-資料檢查顯示快取可用，仍可能缺棒或遇到來源修訂。若檔案含無效的時間，回測與只讀快取的 ML 建置都可能無法載入。
+資料檢查顯示快取可用，仍可能缺棒或遇到來源修訂。若時間失驗而無法回測或建立 ML 資料集，請依[行情快取的復原方式](docs/run_artifacts.md#market-data-cache)處理。
 
 舊版未記錄來源的快取會保留，但新研究需要重新下載行情。
 更新失敗不會刪除原資料；更新成功後也會保留舊版本，因此反覆更新會增加磁碟用量，
@@ -812,7 +812,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
   --comparison-job-id YOUR_COMPARISON_JOB_ID
 ```
 
-父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
+父工作須已完成、失敗或取消，每組候選的狀態已定案，且成功候選及其[共用行情快照](docs/reports.md#composable-offline-reports)可核驗。報告保留全部候選，
 包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。

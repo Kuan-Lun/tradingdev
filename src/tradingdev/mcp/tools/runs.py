@@ -209,8 +209,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
         For partial optimization, use job ID and a completed get_optimization_trials
         scope. Both verify all committed hashes. Only the metric read decodes the
         selected dates (canonical UTC) and split: optimization_evidence_invalid.
-        Use display_metrics. test_summary spans folds. For published rolling traces
-        page artifact_id via get_artifact and locate json_pointer. Partial: summaries.
+        Use display_metrics. test_summary gives fold distributions; numbered folds give
+        scalar results. For published rolling traces page artifact_id via get_artifact
+        and locate json_pointer. Partial: summaries.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

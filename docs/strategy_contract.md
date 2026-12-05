@@ -576,7 +576,8 @@ its last day. CLI `backtest` and MCP `research` take inclusive instants at micro
 date alone means midnight. In CLI YAML, use two zone-aware or two naive
 bounds so they can be compared. Preparation requires the first training midnight
 through the test day's final microsecond. For a June 30 end, July 1 midnight
-also admits June's last 999 nanoseconds while the fold still excludes July 1.
+admits any available final nanoseconds while the fold excludes July 1. A fresh
+December cache ends at the final microsecond, even when January 1 is requested.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).
 The loaded frame must have ascending timestamps, nonempty windows and no shared

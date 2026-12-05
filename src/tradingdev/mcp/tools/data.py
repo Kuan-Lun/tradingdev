@@ -121,12 +121,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache OHLCV on request. Markets: list_data_sources. Inclusive UTC
-        microseconds; a date means midnight. Preparation uses fixtures; approved runs
-        fetch independently. Reuse needs a covering query >=7d after interval end;
-        recent loads refresh. Gaps possible. Full reads validate dates before clipping.
-        A reusable receipt can coexist with market.errors and still be reused. Restore
-        valid files/receipt; diagnose via inspect_dataset(config_path).
+        """Download OHLCV on explicit request. Approved runs fetch independently.
+        Markets: list_data_sources. Inclusive UTC microseconds; dates mean midnight.
+        Reuse needs coverage acquired >=7d after the requested year slice ends.
+        Recent loads refresh; gaps are possible. Bad annual times fail before clipping
+        even with a reusable receipt. Operators restore valid files/receipt; retrying
+        alone reuses them. Check inspect_dataset(config_path) market.errors.
         """
         try:
             MarketDataRequest.model_validate(

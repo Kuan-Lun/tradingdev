@@ -42,8 +42,8 @@ are preserved but excluded. Builds never download, refresh or remove market data
 A covering receipt can point to unreadable bars. Selected timestamps must fit
 signed 64-bit nanoseconds. Request bounds are inclusive UTC instants with
 microsecond precision. An end at `23:59:59.999999` omits later nanoseconds.
-Using next midnight includes that instant and, at New Year, requests the next
-annual slice. See [cache read rules](run_artifacts.md#market-data-cache).
+Next midnight includes that instant and any available preceding bars. At New Year it
+requests the next year's slice. Fresh December queries stop at the final microsecond. See [cache read rules](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature
@@ -122,7 +122,7 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. Optimization’s four train/test split fields require dates without times ([OptimizationSpec.calendar_day](../src/tradingdev/domain/execution.py)). For MCP preparation, the [outer research interval](execution_plans.md) must match the first training midnight and final test microsecond in UTC. Explicit walk-forward settings use
+extend them to obtain missing labels. Optimization’s four train/test split fields require dates without times ([OptimizationSpec.calendar_day](../src/tradingdev/domain/execution.py)). For MCP, `prepare_optimization` requires the [approved outer interval](strategy_contract.md#research-inputs-and-simulation-policy) from first training midnight through the final test microsecond in UTC. Explicit walk-forward settings use
 [UTC calendar days](strategy_contract.md#strategy-walk-forward-settings).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,

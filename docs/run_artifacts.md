@@ -140,8 +140,10 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Publication verifies approved windows and every published optimization split.
-Ordinary history queries check windows for runs with bound research evidence.
+Backtest and walk-forward publication, ordinary history, reports and statistics
+check approved windows when research evidence is bound. Optimization publication
+checks every trial and the held-out split. Representative source checks also
+verify manifest windows independently of a research evidence record.
 For optimization selections, see [selection evidence](performance_artifacts.md#optimization-selection-evidence).
 Backtests and walk-forward runs use the inclusive outer interval. An explicit
 fold includes its first UTC midnight and excludes midnight after its last day.
@@ -512,12 +514,12 @@ the bounds requested from the provider for queries, including successful empty o
 Inspection exposes query coverage and observed rows separately. `market.rows`
 counts observations in readable annual files, including zero when they are
 empty. It is null if none were readable. Missing or unreadable years give a
-partial count. Check `market.exists` for paths in all requested years; a
-missing receipt can leave `market.errors` empty.
+partial count. Check both `market.errors` and `market.exists`. A missing receipt
+can leave errors empty. A receipt pointing to a missing file can stop inspection.
 
 Full market reads validate the entire timestamp column of the processed Parquet
-or standalone CSV before filtering. [File timestamp validation](../src/tradingdev/domain/data/observation_dates.py) normalizes
-to UTC at a common lossless resolution and preserves order and duplicates. Market
+or standalone CSV before filtering. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) accepts native dates and complete ISO calendar dates or datetimes.
+Convert numeric epochs using their source unit. UTC normalization preserves order and duplicates at a common lossless resolution. Market
 sampling deduplicates, and cached ML checks duplicates after clipping. Even an out-of-window row can invalidate the file.
 For a standalone file, correct invalid dates from its source or restore a valid copy.
 
@@ -587,7 +589,7 @@ the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 Market sampling uses the [annual query cutoff](#market-data-cache). In both
 market and feature Parquet, a native timestamp predicate can skip rows. All timestamps in each
-returned batch must normalize to UTC at a common lossless resolution before
+returned batch must satisfy the [file timestamp rules](#market-data-cache) before
 filtering or joining, even for out-of-window rows. A failed cache read stops
 sampling without downloading a replacement. Feature caches read only
 timestamps and the requested value, retaining exact matches to market bars.
@@ -800,8 +802,8 @@ alongside lifecycle status. Its outcome is `partial` for failed or cancelled job
 too; it does not change their lifecycle status.
 If ledger structure or binding fails, listings omit counts and status reports
 `detail_error`. Listings and active status verify declared evidence is present;
-terminal status also verifies its digest. Independently valid published results
-remain accessible.
+terminal status also verifies its digest. A done job with a verified published run
+still returns the run ID and saved metrics alongside `optimization: null` and the ledger error.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -836,8 +838,8 @@ job has no indexed run, use `get_optimization_trials` to find a completed scope,
 then `get_run_metrics(run_id=job_id, scope=...)` to read it. This partial
 result has no default scope, even if the test completed. Failed or unattempted
 scopes report an unavailable reason. Both ledger queries verify all committed
-trial hashes and report `optimization_evidence_unavailable` if the ledger is
-missing. The metric read also checks the selected trial's [saved
+trial hashes. A recorded manifest that fails verification gives
+`optimization_evidence_invalid` before a missing ledger can give `optimization_evidence_unavailable`. The metric read also checks the selected trial's [saved
 dates](performance_artifacts.md#performance-scopes-and-provenance) and split;
 a failure returns `optimization_evidence_invalid` without a completeness verdict.
 Partial observations remain in SQLite. Completed-run trade/equity queries,

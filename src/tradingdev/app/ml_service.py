@@ -164,13 +164,13 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Validate annual timestamps before clipping. "
-        "Bad dates: restore valid files/receipt. Coverage: ensure_data. "
+        "Cache only. Invalid annual timestamps fail before clipping. "
+        "Operator restores files/receipt. Missing coverage: request ensure_data. "
         "Bars: native dates/datetimes or ISO text; syntax/UTC: "
         "get_strategy_contract core. Reject duplicates on selected sorted rows. "
         "Inclusive UTC request strings use microseconds; dates mean midnight. "
-        "Next midnight includes the prior submicrosecond tail and midnight "
-        "itself, possibly another year. Selected bars must fit int64 ns. "
+        "Next midnight includes cached bars and may need another year. Dec 31 queries "
+        "stop by its last microsecond. Bars must fit int64 ns. "
         "Per symbol, before alignment: features and sign(close[t+horizon]/close[t]-1). "
         "Report warm-up/tail drops. ID binds request/data/feature code."
     ),
@@ -300,7 +300,7 @@ _ML_GUIDANCE = {
         "run.sharpe_ratio uses backtest costs. Mixing signal filters and run "
         "selections fails. Follow "
         "next_offset; keep totals, skipped reasons, caveats and conditions. "
-        "get_run_metrics gives scope definitions/evidence. Duplicate selections "
+        "get_run_metrics: definitions. get_run_equity: bad observations. Duplicates "
         "fail. Aggregate summaries return as skipped; pick a numbered fold. Direct "
         "runs can rank on verified performance after observation-only failure; this "
         "can block historical search evidence. Pinned snapshots persist but skip if "
