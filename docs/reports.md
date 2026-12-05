@@ -24,6 +24,7 @@ keeps every approved candidate and its parameters, rationale or failure reason.
 Successful runs link to their details when selected. A missing or mismatched
 registered child manifest or required shared snapshot/receipt blocks publication.
 See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) for the accepted job states and evidence bindings.
+The report verifies the parent’s declared research. Each successful child’s saved bar labels must match the ordered UTC labels in the shared snapshot.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels

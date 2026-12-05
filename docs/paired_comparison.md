@@ -1,6 +1,8 @@
 # 保存序列的配對比較
 
-要在相同時間點比較兩個回測或基準的平均報酬，或兩個已保存 ML 評估的平均 IC 或前瞻報酬，可使用 MCP 的 `compare_saved_series(a, b, ...)`。兩側都是訊號時，也可用 `compare_signal_series` 傳入兩組已保存的 ID 與欄位。已有訊號 ID 可直接使用；需要查找訊號時用 `get_evaluation_series_page` 探索，仍無法辨識才請求補充。從 `tools/list` 取得參數與回覆契約；自訂主機缺少查詢工具時，可提供已知 ID 和範圍或改用完整主機。工作區 Python 的 `PairedComparisonService.compare` 共用同一計算，下例以 A 減 B 計算差值，從各 run 的已發布範圍讀取，不重跑策略或更改原始成果。預設只傳回記憶體中的摘要。若只想比較累計損益等既有績效指標，可用 `compare_runs`。[已存績效指標](performance_artifacts.md)
+在工作區用 Python 比較已發布的 signal 回測範圍、保存的產品基準或登錄價格的零成本基準。也可比較採相同評估方式的兩個已保存 ML 訊號。結果是共同有效時間點上 A 減 B 的平均逐期報酬差或 IC 差及其區間。服務預設在記憶體計算，也可保存這次比較，原始結果保持不變。
+
+MCP 可用 `compare_saved_series`，兩側都是訊號時也可用 `compare_signal_series`。已有 ID 可直接使用，需要探索訊號時用 `get_evaluation_series_page`。從 `tools/list` 查詢輸入與回覆契約。自訂主機缺少查詢工具時，可提供已知 ID 和範圍或改用完整主機。
 
 ```python
 from pathlib import Path
@@ -21,13 +23,13 @@ else:
 
 ## 來源與資格
 
-用 `get_run` 查已發布範圍，可選不同 run、同一 run 的兩個範圍，也可兩次選到同一範圍。省略 `scope` 或傳 `None` 會選保存的預設，空字串則按名稱查詢。walk-forward 的預設 `test_summary` 沒有逐期觀察，請選個別 fold。最佳化須選已發布的逐期結果。
+用 `RunService.get_run` 或 MCP 的 `get_run` 查看 `available_scopes`。兩側可選相同或不同的 run 與範圍。省略 `scope` 或傳 `None` 會選保存的預設。walk-forward 的預設 `test_summary` 沒有逐棒觀察，請選個別分折。以 volume 策略權益作回測側、單有舊摘要或部分最佳化帳本的結果也無法作此比較。
 
 選定的績效、觀察及已宣告的 manifest 或研究證據均須通過歷史核驗。未曾登錄選用證據的 run 仍可比較。同一 run 的兩側共用一次核驗快照。`source_hash` 識別所選範圍的績效、觀察及參數。[歷史查詢](run_artifacts.md#mcp-lookup)、[研究證據](run_artifacts.md#research-evidence-records)
 
-比較兩個回測或產品基準時，頻率須能核實且等價。回測來源採用 signal 模式的含成本逐棒報酬，初始本金取自觀察檔，年化期數與無風險利率取自凍結的績效設定。產品基準則取自身設定。各項數值須相符，兩側可同為空值。回測觀察檔仍須記錄 `init_cash` 欄位。已記錄的年化期數與利率須符合 [BacktestConfig 的數值限制](../src/tradingdev/domain/backtest/schemas.py)。解讀時另核對期間、標的與費率；相同棒時間戳可能涵蓋不同持有期間。
+回測與產品基準須有等價的保存頻率。初始本金、年化期數、無風險利率須逐項相符，兩側可同為空值。回測觀察檔仍須記錄 `init_cash` 欄位。若任一範圍的保存時間標籤失驗，整份觀察檔無法配對。[觀察檔契約](performance_artifacts.md#performance-scopes-and-provenance)
 
-已有報酬陣列時按原值取用，包括負權益時保存的報酬與陣列內的空值。只有整條報酬未保存時才從權益推導，首期以初始本金、往後以上一期權益為分母。此時缺本金回報 `not_applicable`，初始本金非正、出現負權益或某期從零開始則回報 `nonpositive_capital`。末期從正值歸零仍是 −100%；權益缺值會使當期與下期都缺報酬。要比較誰虧得較少，將兩個**不同**的 run/scope 交給 `RunService.compare_runs`，指定 `metric_ids=["total_pnl"]`，核對期間、幣別、成本及 `metric_compatibility`。MCP 的 `compare_runs` 在 `selections` 傳入兩組 `run_id` 與 `scope`。[已存績效指標](performance_artifacts.md)
+選為回測側且有保存的逐期報酬時按原值取用，包括其中的空值。只有整條報酬未保存時才由權益推導，第一期以初始本金、其後以前一筆權益為分母。此時缺本金無法推導。權益缺值使當期與下一期都缺報酬。推導時初始本金非正、權益為負或某期從零起算，整條百分比序列不可用。末期由正值歸零仍是 −100%。要比較誰虧得較少，可用 `compare_runs` 取兩個範圍的[整段金額損益 `total_pnl`](performance_artifacts.md#performance-scopes-and-provenance)。 MCP 的 `compare_runs` 用 `selections` 傳入兩組 `run_id` 與 `scope`。
 
 ## 比較基準
 
@@ -55,11 +57,10 @@ artifact ID 綁定 manifest，`source_hash` 核驗 Parquet 原始位元組。檔
 
 ## 對齊與結果解讀
 
-回測與產品基準須使用固定 ISO 日期。回測棒時間戳須依 UTC 嚴格遞增，產品基準容許重排。無時區時按 UTC 解讀，帶偏移量時轉為 UTC。`overlap` 與 `common_period` 涵蓋精確交集中的所有座標，包括缺值或暖機期。兩側都有限的 `valid_observations` 須達 `MIN_BOOTSTRAP_OBSERVATIONS` 才進行估計；資料不足或無有效重抽樣皆會說明原因。[對齊稽核](../src/tradingdev/domain/statistics/alignment.py)、[樣本數下限](../src/tradingdev/domain/statistics/sharpe.py)
+`overlap` 包含有缺值的共同 UTC 時刻，`valid_observations` 只計兩側皆有限的配對。缺棒與缺值均不補，排除依側計數，同時刻雙側缺值算兩筆。報酬比較得到 `estimate=0.01` 表示 A 每筆平均高一個百分點，沒有年化。IC 差以係數為單位。兩種模式都需要[足夠的共同有限配對](../src/tradingdev/domain/statistics/sharpe.py)，且應核對標的、持有期間、幣別與成本。
 
-預設 `descriptive` 對共同有效列做成對區塊重抽樣，可能將缺口兩側視為相鄰。`inferential` 要求首個共同座標至末個座標間為完整 UTC 日頻或小時頻格點，且各側完整序列首次有限值之後，共同座標不得有缺值。`cadence_complete` 只稽核時間格點；即使缺失格點數為零，也可能有離格座標，或因其他頻率跳過稽核。排除依側計數，同時刻雙側缺值算兩筆。回覆提供總數與有限筆範例。
-
-比較報酬時，差 0.01 表示 A 的每期算術平均報酬比 B 高一個百分點，未年化也未扣除無風險利率。比較 IC 時以係數為單位。兩種模式均以相同區塊抽取 A、B 並計算百分位區間，雙尾 p 值由區間在零差值處反演。描述模式只呈現零在重抽樣分布中的位置；條件推論依賴所選樣本、區塊長度與平穩性假設，未校正多重比較。[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
+- 預設 `descriptive` 對有效配對做區塊重抽樣，可能把缺口兩端當作相鄰。區間及 p 值供描述。
+- `inferential` 在首末共同時刻間要求完整 UTC 日頻或小時格點。暖機逐側判定。一側在自己首筆有限值前可有缺值，出現首筆有限值之後，該側在共同座標上的非有限值會使推論失格。額外的共同離格點會失格。單側獨有的時刻記為另一側缺棒，若因此少了預期共同格點，推論也會失格。相同的四小時頻率可做描述比較。推論依賴區塊與平穩性假設，未校正多重比較。[align_masked_pair](../src/tradingdev/domain/statistics/alignment.py)、[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
 
 只有成功比較的兩側都是回測、且測試範圍均與已核准的研究紀錄相符時，`claim_scope` 才是 `verified_out_of_sample`。其他來源及不可用結果均標為 `in_sample_or_unknown`。解讀時仍須核對持有期間、選樣偏誤、資料洩漏及泛化能力。
 

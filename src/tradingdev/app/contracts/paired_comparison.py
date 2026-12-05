@@ -37,7 +37,7 @@ MAX_REPS = 10_000
 MIN_REPS = 100
 
 
-class SeriesSelection(ContractModel):
+class SeriesSelection(ContractModel, revalidate_instances="always"):
     """Required nonempty IDs (unreadable source: unavailable):
     run: run_id (signal mode)
     signal: artifact_id + column; pair only with a same-column signal

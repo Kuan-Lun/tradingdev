@@ -17,7 +17,6 @@ MCP 是主要產品介面；CLI 與 dashboard 共用 application services 的執
 | [ML 研究](docs/ml_research.md) | 資料、模型、驗證解讀與獨立保存契約 |
 | [執行計畫](docs/execution_plans.md) | 確認文件、使用者決策與提交狀態 |
 | [績效產物](docs/performance_artifacts.md)、[報告](docs/reports.md) | 指標與觀察值、離線呈現及匯出契約 |
-| [配對比較](docs/paired_comparison.md) | 保存序列的來源選擇、對齊／cadence、推論資格與離線逐筆配對明細 |
 | [單一結果統計分析](docs/statistics_analysis.md) | 已保存 run/scope 的摘要、推論限制與衍生分析檔契約 |
 | [參數平臺分析](docs/parameter_plateau.md) | 讀取已保存最佳化或訊號候選的來源條件、網格解讀與分析產物查詢 |
 | [開發指南](docs/development.md) | 開發環境、品質檢查、測試及 Git／PR 流程 |
@@ -366,7 +365,7 @@ QuantStats 提供報酬／風險統計，VectorBT 提供已平倉交易統計，
 或載入 pickle。Walk-forward 摘要是分折分布，最佳化區分 trial 與樣本外結果。
 完整取樣、年化、數值及比較限制見[績效產物契約](docs/performance_artifacts.md)。
 
-做時間序列配對時，先為無時區標籤指定實際來源時區，再分期或對齊。
+自行提供序列時，先為無時區標籤指定實際來源時區，再分期或對齊。
 [periods.py](src/tradingdev/domain/statistics/periods.py) 的 `to_utc_index` 將全無時區的輸入視為 UTC；
 `period_returns` 省略空期，以上一個有觀察的期末權益計算後續報酬，因此標籤相同的兩筆報酬仍可能涵蓋不同期間。
 
@@ -461,7 +460,10 @@ adapters/presentation 提供共用文件外殼，adapters/reporting 負責 HTML�
 MCP、report CLI 及 Dashboard 共用此服務。模型只供應評語與選擇，不替換計算值。
 QuantStats 原生報告是可追溯衍生分析，不能覆寫歷史指標。
 
-報告依所選章節組裝導覽，有已載入的結果與單組明細章節時才提供結果切換。固定比較保留全部候選及失敗原因。章節選擇只控制畫面，HTML 仍內嵌已載入的設定、交易紀錄及所選 ML 證據。導覽、匯出及出版契約見[報告契約](docs/reports.md)。
+報告以總覽連到各結果明細，固定比較保留所有候選與失敗原因。可選章節只控制畫面，
+不裁減 HTML 內嵌資料；分享時須考慮完整設定、交易紀錄及選取的 ML 證據。最終回覆須交付報告連結、
+所選結果與明細操作方式，失敗時沿用保存結果重試報告。互動、完整精度、匯出、
+版本與發佈完整性集中於[報告契約](docs/reports.md)。
 
 ### 設定與儲存一致性
 
