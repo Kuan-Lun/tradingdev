@@ -182,7 +182,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         For explicit folds, take calendar days after UTC conversion. Microsecond
         research bounds must include first training midnight through the last test
         day's final microsecond. Next midnight admits available finer bars. Folds
-        exclude that midnight. Fresh annual data stops at Dec 31's last microsecond.
+        exclude that midnight. New Year queries cap December at its final microsecond.
         Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await

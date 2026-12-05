@@ -531,7 +531,8 @@ slice and acquisition at least seven days after its end. Recent intervals
 refresh on each load. Future endpoints fail. Providers can revise their data.
 Cached-only ML reads need reusable evidence and nonempty observations. A reusable
 receipt with invalid bar dates can have `market_available` and `market.errors`
-together. Even `ensure_data` reuses that generation; restore valid files and receipt.
+together. Restore the valid generation and receipt in the affected config’s roots.
+`ensure_data` uses the default roots and reuses an eligible generation there.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
@@ -587,7 +588,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-Market sampling uses the [annual query cutoff](#market-data-cache). In both
+Market sampling applies the [annual cutoff](#market-data-cache) to cached and fetched slices. In both
 market and feature Parquet, a native timestamp predicate can skip rows. All timestamps in each
 returned batch must satisfy the [file timestamp rules](#market-data-cache) before
 filtering or joining, even for out-of-window rows. A failed cache read stops
@@ -770,8 +771,9 @@ Direct backtest CLI runs keep dashboard pickles under the processed-data `cache`
 `runs.artifact_dir` points to `runs/cli_<cache_key>_<execution_id>/` with the
 registered manifest and shared performance/observation JSON. Each save gets a
 fresh execution ID and separate pickle; rerunning the same request can preserve
-different results. Clearing the pickle leaves historical JSON readable but its
-dashboard unavailable. No previous backtest is automatically reused.
+different results. Clearing the pickle preserves the historical JSON files. Structured reads require
+[valid saved dates](performance_artifacts.md#performance-scopes-and-provenance);
+[registered raw text](#reading-artifact-text) remains independently verifiable. The dashboard needs its pickle. No previous backtest is automatically reused.
 
 The pipeline result embeds the executed config and manifest. Saving uses those
 snapshots, not a later YAML read; `config_path` is descriptive metadata. The cache
@@ -803,7 +805,9 @@ too; it does not change their lifecycle status.
 If ledger structure or binding fails, listings omit counts and status reports
 `detail_error`. Listings and active status verify declared evidence is present;
 terminal status also verifies its digest. A done job with a verified published run
-still returns the run ID and saved metrics alongside `optimization: null` and the ledger error.
+still returns the run ID and metrics alongside `optimization: null` and the ledger error.
+If published performance also fails, its error takes precedence. Read the ledger
+independently with `get_optimization_trials`.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite

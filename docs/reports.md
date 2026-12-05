@@ -35,6 +35,7 @@ match each verified child's UTC sequence. Invalid snapshot times or disagreement
 with a verified child return `comparison_report_invalid`, even with `sections=[]`. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
+A report for a child run alone does not verify its parent’s shared snapshot.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -155,9 +156,11 @@ trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 If source verification fails, an existing HTML report can still be delivered
-when its bytes match its registered digest. With only source IDs, follow the
-`generate_report` recovery instructions to locate the HTML and verify its paired
-manifest against the requested sources and options. To generate a report, restore
+when its bytes match its registered digest. An original HTML artifact ID or known digest permits direct HTML verification.
+With only source IDs, list registered HTML without a run filter. Check each paired
+manifest’s registered digest, report ID, HTML hash, recorded sources and recorded
+options. If several versions match, ask which to deliver. The selected manifest
+also gives the saved scopes and navigation instructions. To generate a report, restore
 verifiable sources and retry with the original source IDs and options. Fixed
 comparisons use the parent job ID. A new report can select other verified sources.
 Preserve the original files.

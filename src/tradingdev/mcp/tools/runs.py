@@ -210,8 +210,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         scope. Both verify all committed hashes. Only the metric read decodes the
         selected dates (canonical UTC) and split: optimization_evidence_invalid.
         Use display_metrics. test_summary gives fold distributions; numbered folds give
-        scalar results. For published rolling traces page artifact_id via get_artifact
-        and locate json_pointer. Partial: summaries.
+        scalar results. For a full published rolling trace, page its artifact_id with
+        get_artifact(include_content=true) and use json_pointer. Partial: summaries.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -233,11 +233,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Frozen settings, saved scalar scope (default or available_scopes).
-        All scopes verify: get_run_equity. Bad observations only: get_run_metrics.
-        Dates/UTC days beyond int64 ns: unsupported_timestamp_range for summary or
-        Sharpe; breakeven may survive. Other trial gaps/ranges block only DSR; see ID.
-        save_artifact: immutable Markdown via list_artifacts.
+        """Saved scalar scope (default/named), frozen settings, no rerun. All scopes
+        verify: get_run_equity. Observation-only failure: get_run_metrics.
+        Dates/UTC days beyond int64 ns may block summary/Sharpe; breakeven may
+        survive. Other verified trial gaps/ranges block only DSR. save_artifact
+        publishes immutable Markdown; find it via list_artifacts.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

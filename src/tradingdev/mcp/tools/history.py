@@ -90,10 +90,10 @@ def register(
         entry_start: str | None = None,
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
-        """Page paired trades, not orders. Open positions have a mark, not an exit.
-        Only entry-time filters omit unknown entries. UTC bounds and missing time
-        arrays: get_run_equity. Omit scope for default. Aggregates lack trades.
-        limit 1..500.
+        """Page paired trades (not orders); open positions have marks, not exits. Date
+        filters use entry time. Unknown time/status/direction cannot match its
+        filter. UTC bounds, missing times: get_run_equity. Omit scope for default.
+        No aggregate trades. limit 1..500.
         """
         result = history.get_run_trades(
             run_id,
@@ -121,13 +121,14 @@ def register(
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
         Verify all scopes. Each bar/benchmark series must strictly increase at a
         lossless common precision. Typed dates require canonical UTC (for example
-        2024-01-02T00:00:00+00:00); coverage endpoints validate individually.
+        2024-01-02T00:00:00+00:00). Coverage endpoints validate individually.
         Bad saved times or ledger/bar mismatches give performance_artifact_invalid.
         Bound research also verifies windows (research_evidence_invalid).
         Bad request bounds give invalid_history_query.
         Filters need a YYYY-MM-DD prefix and saved times (timestamps_unavailable).
         A date-only end includes the whole UTC day, even beyond the ns range.
-        Instants are inclusive, naive UTC. If only observations fail, use
+        Instants: inclusive, naive UTC, up to 9 fractional digits. If only
+        observations fail, use
         get_run_metrics. Find originals with list_artifacts/get_artifact.
         """
         result = history.get_run_equity(
@@ -196,9 +197,8 @@ def register(
 
     @mcp.tool(annotations=read_only)
     def get_report_sections() -> ReportSectionCatalog:
-        """Choose sections using their descriptions or optional recipes. Ledger shows
-        orders/accounts; trades shows paired PnL. Supply your interpretation;
-        the backend renders saved evidence.
+        """Read section descriptions/recipes. Ledger: orders/accounts. Trades: paired
+        PnL. Interpret the saved evidence rendered by the backend.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -222,31 +222,29 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Use 1..8 run_ids or terminal parent comparison_job_id with full ledger.
-        ML alone/added: 1..50 distinct ml_entry_ids from evaluate_signal(record=True)
-        or rank_candidates(signal.<metric>). Use bare ml_ranking_metric. ML scores
-        exclude trading costs. Do not infer model/run links or series. See
-        get_ml_contract for ml_ options and frozen markets.
-        All scopes verify even with []. For child history errors including
-        performance_artifact_invalid, see get_run_equity. For successful children,
-        invalid snapshot times (get_strategy_contract core) or child mismatch give
-        comparison_report_invalid. HTML lists every candidate
-        and failure/cancellation/not_run reason even with zero successes or [].
-        get_report_sections: recipes. Default: standard + selected ML
-        (ML alone: ['ml']). Lists order details; [] hides them. Overview leads if
-        selected. Switching needs detail. HTML exposes all embedded scopes,
-        configs, trades, equity and selected ML even with [].
-        Provide summary, supported observations, hypotheses_and_limits, next_steps,
-        exact run/scope references (ML alone: [], name IDs). Cover all candidates;
-        mark unanalysed scopes. Inspect before loss/regime claims.
-        Missing analysis is labelled. Plain-text commentary: 20 entries, 20,000 chars.
-        Artifact/server path, no rerun/download. Use matching HTML artifact
-        ID/digest or page list_artifacts(artifact_type="research_report_html")
-        without run filter. Match sources/options in verified get_artifact text pages
-        of report:<report_id>:manifest.
-        Deliver via get_artifact_download (HTTP) or verified get_artifact pages.
-        Link readable file, IDs/scopes and navigation_instructions.
-        Keep sources and reports.
+        """Use 1..8 run_ids OR terminal parent comparison_job_id with full ledger. ML
+        alone/added: 1..50 distinct ml_entry_ids from evaluate_signal(record=True)
+        or rank_candidates(signal.<metric>); pass bare ml_ranking_metric. ML
+        excludes costs. Never infer run/model links. Unsaved series unavailable;
+        bad referenced series block reports. get_ml_contract covers ml_
+        options/frozen markets. Even [] verifies all scopes. Child history keeps
+        its error (get_run_equity). For successful children, bad snapshot dates
+        (get_strategy_contract core) or snapshot/child timeline mismatch give
+        comparison_report_invalid. Every candidate and failed/cancelled/not_run
+        reason stays visible with [] or zero successes. get_report_sections:
+        recipes. Default: standard + selected ML (ML alone: ['ml']). Lists order
+        details; [] hides them. Overview leads if selected; switching needs detail.
+        HTML exposes all loaded scopes/config/trades/equity/ML even with []. Give
+        summary, evidence-based observations, hypotheses_and_limits, next_steps,
+        run/scope IDs (ML alone: [], name IDs). Cover all candidates; mark
+        unanalysed scopes. Inspect before loss/regime claims. Missing analysis
+        labelled. Plain-text commentary: 20 entries, 20,000 chars total.
+        Artifact/server path. No rerun/download. Original: verify HTML ID/digest.
+        With source IDs, page list_artifacts(artifact_type="research_report_html")
+        without run filter. Match recorded sources/options via verified
+        get_artifact text of report:<report_id>:manifest; disambiguate matches.
+        Deliver via get_artifact_download or verified text pages. Link readable
+        file, IDs/scopes and navigation_instructions. Keep reports/sources.
         """
         result = reports.generate_report(
             run_ids,

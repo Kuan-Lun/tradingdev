@@ -176,7 +176,8 @@ common lossless resolution. Order and account times must match their bars.
 Typed fields ([`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)),
 including present benchmark coverage endpoints, normalize accepted Python inputs to
 canonical UTC (e.g. `2024-01-02T00:00:00+00:00`). Serialized JSON must already use
-that spelling at publication and readback, even with matching hashes.
+that spelling at publication and readback. A matching hash does not admit another
+spelling of the same instant. At an exact second, `Z` and `.000000+00:00` both differ from the example above.
 
 [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) validates
 all scopes before publishing either file. A run row or job manifest may already

@@ -142,7 +142,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> BuildDatasetResponse | ErrorResponse:
-        """Build single-symbol features/labels from cache. See get_ml_contract for
+        """Save single-symbol features/labels from cache. See get_ml_contract for
         features and guidance.datasets for dates; list_data_sources for markets.
         Requires coverage acquired >=7 days after interval end. No downloads.
         Returns dropped rows and dataset_id for training/evaluation.

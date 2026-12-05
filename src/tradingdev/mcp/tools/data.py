@@ -93,12 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Omit config_path for inventory or pass server-readable run YAML. Bad
-        receipts or missing referenced Parquet block inventory. Missing caches allow
-        preparation. market_available reflects receipt reuse. Check market.errors,
-        market.exists and partial/zero/null market.rows; queries can have gaps.
-        Unreadable feature counts are unknown. get_strategy_contract: core for OHLCV
-        timestamps, configuration for feature paths.
+        """Inspect local caches without downloading. Omit config_path for inventory or
+        pass server-readable run YAML. Bad receipts or missing referenced files can
+        stop inspection. Preparation can proceed without caches. market_available
+        reflects receipt reuse. Check market.exists, market.errors and
+        partial/zero/null market.rows. Unreadable feature counts are unknown. Bar
+        dates/feature paths: get_strategy_contract core/configuration.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -122,11 +122,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
         """Download OHLCV on explicit request. Approved runs fetch independently.
-        Markets: list_data_sources. Inclusive UTC microseconds; dates mean midnight.
-        Reuse needs coverage acquired >=7d after the requested year slice ends.
-        Recent loads refresh; gaps are possible. Bad annual times fail before clipping
-        even with a reusable receipt. Operators restore valid files/receipt; retrying
-        alone reuses them. Check inspect_dataset(config_path) market.errors.
+        Markets: list_data_sources. Inclusive UTC microseconds; dates mean
+        midnight. Reuse needs coverage acquired >=7d after the requested year slice
+        ends. Recent loads refresh. Gaps possible. Bad annual times fail before
+        clipping despite reusable receipts. Operators restore valid files/receipt
+        in the default roots. inspect_dataset(config_path): market.errors.
         """
         try:
             MarketDataRequest.model_validate(
