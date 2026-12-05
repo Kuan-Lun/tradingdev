@@ -230,8 +230,8 @@ def register(
         timestamps. Show every candidate and reason, even with zero successes.
 
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
-        evaluate_signal(record=True); pass the bare ml_ranking_metric. Cost-free
-        signals imply no backtest or run link. Absent series stay unavailable;
+        evaluate_signal(record=True); pass the bare ml_ranking_metric. Signal
+        returns exclude costs. Never infer run links. Absent series stay unavailable;
         invalid cited series block even hidden views. For comparison options and
         market evidence, read get_ml_contract() guidance.reports and guidance.ranking.
 

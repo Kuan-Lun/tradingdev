@@ -100,8 +100,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Compare scopes without ranking. Resolved run/scope pairs must be distinct;
         omit scope for default, metric_ids for summaries. Check metric_source and
         compatibility of definitions, modes and settings. Bundles verify benchmark
-        dates independently of observations. Busy or invalid bundles fail; unscoped
-        unavailable bundles allow legacy_summary. Folds retain valid_count. Present
+        dates independently of observations. Busy or invalid bundles fail. Only
+        unscoped runs without a bundle registration allow legacy_summary.
+        Folds retain valid_count. Present
         display_metrics. For rolling traces, page get_artifact(include_content=true)
         by artifact_id and hash, then apply json_pointer.
         """
