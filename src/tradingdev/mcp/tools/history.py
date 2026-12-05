@@ -47,10 +47,9 @@ def register(
     ) -> RunDiagnostics | ErrorResponse:
         """Inspect bounded heuristic findings with saved metric evidence and limits.
 
-        Omitted scope selects the saved default; aggregate scopes are explicitly
-        unavailable. Suggestions are untested experiments, not causes or approval.
-        Market regimes/volatility sensitivity are not measured by this provider.
-        Read relevant trades/equity before making more specific claims.
+        Omit scope for the default. All scopes must verify (see get_run_equity);
+        aggregates lack diagnostics. Suggestions are untested, not causes or approval.
+        Inspect trades/equity for specific claims; regimes/volatility are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -122,7 +121,8 @@ def register(
         """Read per-bar equity or volume cumulative PnL (no initial capital).
         Bounds need YYYY-MM-DD prefixes. Naive means UTC; convert offsets to UTC.
         End dates include the day; instants are inclusive. On a verified scope with
-        null timestamps, omit date filters or receive timestamps_unavailable. Times in
+        null timestamps, date filters give timestamps_unavailable. For executions or
+        accounts, an absent ledger returns its availability reason first. Times in
         all scopes require canonical UTC (2024-01-02T00:00:00+00:00), even with
         valid hashes. Benchmark dates are verified in published performance.
         If only observations fail, read published metrics with get_run_metrics.
@@ -236,10 +236,10 @@ def register(
         lead; overview precedes details in their requested order. Result switching
         requires details. Even [] embeds all loaded scopes, settings, trades,
         equity and selected ML snapshots. Pointwise ML rows stay separate.
-        All runs need verified observations (date rules: get_run_equity). With a
-        comparison_job_id, successful child times must match the hashed snapshot
-        in UTC and in order, even with sections=[]. If only native analytics
-        fails, retry with explicit sections excluding metrics.
+        Run verification (see get_run_equity) precedes sections. For fixed comparisons,
+        snapshot bar times (get_strategy_contract, core) must match each verified
+        child's UTC sequence or yield comparison_report_invalid, even for [].
+        For native analytics failures, retry with sections excluding metrics.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references ([] for ML alone; name ML IDs).
         Cover each candidate and identify unanalysed scopes. Ground loss/regime

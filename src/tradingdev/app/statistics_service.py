@@ -139,8 +139,8 @@ _NEXT = {
         "Use a saved scope with recorded UTC timestamps for calendar analysis."
     ),
     "unsupported_timestamp_range": (
-        "Choose a saved scope whose UTC dates, required calendar boundaries and "
-        "elapsed time fit this statistic’s supported range."
+        "Use a saved run whose UTC dates and required calendar boundaries fit "
+        "this statistic. For DSR, check every training trial named in detail."
     ),
     "observation_gap_unsupported": (
         "Use a complete fixed-cadence saved run, or define a gap-aware inference "

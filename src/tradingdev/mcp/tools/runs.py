@@ -99,9 +99,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
         """Compare saved run scopes without ranking; check each metric's compatibility.
 
-        Each selection names a run and optional scope (omit for default). Compare
-        distinct scopes, including within one run. See get_run_metrics for benchmark
-        validation. Omit metric_ids for summaries or select stored metrics. Fold
+        Use distinct (run_id, resolved scope) pairs. Omit scope for default or
+        metric_ids for summaries. Benchmark checks: get_run_metrics. Fold
         statistics retain valid_count. See metric_source for bundle or legacy_summary.
         Incompatible definitions, modes, or settings are explicitly reported.
         Use display_metrics for presentation; raw metrics retain saved units.
@@ -210,14 +209,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Published metrics verify benchmark dates in all scopes independently of
-        observations. Omit scope for default. For partial optimization, pass job ID
-        and a completed scope. get_optimization_trials verifies committed hashes.
-        This read checks dates in the selected split (optimization_evidence_invalid).
-        Find unknown runs in list_runs; use returned choices for scopes or metrics.
-        Fold summaries describe distributions over folds.
-        Use display_metrics as formatted. For published rolling traces, use
-        artifact_id and json_pointer with get_artifact for details.
+        Find published IDs via list_runs; omit scope for default. Invalid benchmark
+        dates in any scope give performance_artifact_invalid independently of
+        observations. For partial jobs, pass job ID and a completed scope from
+        get_optimization_trials. Invalid split dates or UTC spelling there give
+        optimization_evidence_invalid even with verified hashes (get_run_equity).
+        Fold summaries describe folds. Present display_metrics; page rolling traces
+        via get_artifact using artifact_id and json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -241,11 +239,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Summary, breakeven and Sharpe inference use saved settings. Valid dates
-        outside statistical limits yield unsupported_timestamp_range per block.
-        Malformed saved dates fail with performance_artifact_invalid; bars outside
-        approved windows fail with research_evidence_invalid. If observations alone
-        fail, use get_run_metrics. save_artifact publishes immutable Markdown.
+        Each block reports its first limit. Daily statistics may return
+        unsupported_timestamp_range while breakeven uses trades and endpoints.
+        Invalid dates in any scope: performance_artifact_invalid. Bars outside
+        approved windows: research_evidence_invalid. For observation-only errors
+        use get_run_metrics. save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

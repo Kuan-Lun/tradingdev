@@ -93,10 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """List local caches offline. Pass an existing server-side config_path for
-        receipts, files, counts and market.errors. Coverage cannot prove candle
-        completeness. Counts may be partial or null even with a reusable receipt.
-        Missing caches allow preparation; approved backtests fetch independently.
+        """Inventory local caches offline. An invalid receipt or missing generation
+        can stop inventory. With an existing server-side config_path, market.errors
+        reports file read failures. Counts may be partial or null. Coverage does
+        not establish candle completeness. Missing caches allow preparation.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -124,8 +124,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Requires an explicit download request. Preparation uses synthetic fixtures;
         approved backtests fetch independently. See list_data_sources for markets.
         Recent intervals refresh on load. Reuse needs a query acquired >=7 days
-        after interval end. Coverage permits missing candles or no rows. One invalid
-        time anywhere in a reused file can block loading until repaired.
+        after interval end. Queries may have gaps or no candles. Any invalid time
+        blocks Parquet reads. Have the operator restore a valid generation and receipt.
         """
         try:
             MarketDataRequest.model_validate(

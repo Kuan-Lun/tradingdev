@@ -24,7 +24,7 @@ successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. Noncanonical [observation or benchmark times](performance_artifacts.md#performance-scopes-and-provenance) in a successful child fail with `performance_artifact_invalid`. For successful children, invalid [snapshot bar times](../src/tradingdev/domain/backtest/metrics.py) or a mismatch with the child’s ordered UTC observations fail with `comparison_report_invalid`, even with `sections=[]`. A failed or
+ledger, verified snapshot/receipt and successful child artifacts. For successful children, [`timestamp_index`](../src/tradingdev/domain/backtest/metrics.py) reads the snapshot’s timestamp column or DatetimeIndex using the [engine’s source-time rules](strategy_contract.md). Invalid snapshot times fail with `comparison_report_invalid`. Each child must independently pass [saved-time](performance_artifacts.md#performance-scopes-and-provenance) and applicable [research-window checks](run_artifacts.md#research-evidence-records). If a verified child’s UTC sequence differs from the snapshot, comparison fails with `comparison_report_invalid`, even with `sections=[]`. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
@@ -146,7 +146,7 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Redeliver verified published HTML. To regenerate a fixed comparison, retain its parent job ID and restore its verifiable sources. A child’s readable metrics cannot reproduce the parent report. For standalone runs, select a verifiable run. Keep invalid originals. See the [saved timestamp contract](performance_artifacts.md#performance-scopes-and-provenance).
+To redeliver published HTML, use its artifact ID and registered digest for [download or paged text](run_artifacts.md#reading-artifact-delivery). To regenerate a fixed comparison, retain its parent job ID and restore its verifiable sources. A child’s readable metrics cannot reproduce the parent report. For standalone runs, select a verifiable run. Keep invalid originals. See the [saved timestamp contract](performance_artifacts.md#performance-scopes-and-provenance).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -234,7 +234,7 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. If grouping the dates fails, generation returns `report_generation_failed`. With verified sources, use MCP or `tradingdev-report` to retry with explicit sections excluding `metrics`. Dashboard uses the standard recipe, which includes it. Saved metrics remain queryable. Unknown provider exceptions become `QuantStatsReportError`
+metrics remain readable. A date-grouping `ValueError` returns `report_generation_failed`. With verified sources, retry using `sections=["overview", "equity"]` or CLI `--sections overview equity`; this omits the native charts and saved metric tables. Dashboard always uses the standard recipe. Saved metrics remain available through `get_run_metrics`. Unknown provider exceptions become `QuantStatsReportError`
 and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores

@@ -276,7 +276,7 @@ MCP 的 `ArtifactDownloads` 負責短效網址、公開路徑設定與 HTTP 回�
 `app/data_manager.py` 協調年度查詢及更新，`domain/data/cache.py` 定義共用身分、
 成功查詢證據與重用政策，`adapters/storage/data_cache.py` 負責鎖、不可變版本與
 原子發布。DataService 的正式載入、只讀載入、可用性、檢查與取樣使用相同身分；
-不同來源、市場及原始代號不共用價格。保留舊版本讓讀取端不受更新影響，
+不同來源、市場及原始代號不共用價格。更新保留舊版本的路徑與內容，
 失敗只清除尚未發布的檔案。格式及限制見
 [Market Data Cache](docs/run_artifacts.md#market-data-cache)。
 

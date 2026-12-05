@@ -508,8 +508,7 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The application queries each requested UTC year through its end or acquisition
-time, whichever is earlier. A receipt is reusable only if it covers the requested
+The annual query ends at the earlier of acquisition or December 31 at 23:59:59.999999 UTC. The final 999 nanoseconds of that year are outside this loader's range. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful
@@ -652,9 +651,7 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+claim that the file still matches the registered `artifact.sha256`. To recover registered JSON or report HTML, use the trusted registered digest as `expected_sha256` from the first page through the last. Pinning the first observed digest only establishes consistency between reads. Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -798,8 +795,7 @@ candidate failure allows the worker to continue through the approved grid.
 Other errors from the synthetic checks, such as invalid execution settings or
 an exception the pinned runtime cannot classify, stop the job with a diagnostic.
 
-Infrastructure faults stop the job with status `failed`. Successfully committed
-trials remain available. An attempted trial that never committed a result is
+Infrastructure faults or invalid [bar times](strategy_contract.md) encountered before an evaluation commits stop the job with status `failed`. Previously committed trials remain available. An attempted trial that never committed a result is
 shown as interrupted once a failed or cancelled job ends.
 
 The held-out test runs only when the full training grid has observations and a
@@ -809,8 +805,8 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit completed scope from the ledger, such as `trial/0/train`. A completed ledger row verifies payload hashes. Its metric read also checks the selected observations against their split and [saved timestamp format](performance_artifacts.md#performance-scopes-and-provenance). An invalid date in that scope returns `optimization_evidence_invalid`; another completed scope with valid dates remains readable when all committed hashes match. The response
-reports partial completeness, with no default scope. A failed or unattempted
+with an explicit completed scope such as `trial/0/train`. Listing verifies committed hashes. Reading a scope also verifies its split and [canonical dates](performance_artifacts.md#performance-scopes-and-provenance).
+Invalid dates in that scope yield `optimization_evidence_invalid` without a completeness verdict. Other valid scopes remain readable when all hashes match. Successful reads and scope-selection errors identify the result as partial. There is no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run

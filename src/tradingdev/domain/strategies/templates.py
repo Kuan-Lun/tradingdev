@@ -76,12 +76,12 @@ def strategy_contract_payload(
                 "are rejected on fixtures and actual execution data. Never use "
                 "future rows or backfill indicators; emit zero "
                 "until required values are finite.",
-                "For bar time the engines read timestamp, otherwise a DatetimeIndex. "
-                "Without either, date-dependent controls have no bar time. Supply "
-                "dated values or complete ISO dates (up to 9 fractional digits). "
-                "Naive times use UTC; offsets normalize to UTC. Convert numeric epochs "
-                "using the source unit. All rows need distinct increasing instants "
-                "at a common lossless resolution.",
+                "Engines read timestamp, otherwise a DatetimeIndex. Without either, "
+                "date-dependent controls have no bar time. If supplied, bar times "
+                "must be dated values or complete ISO dates (up to 9 fractional "
+                "digits). Convert numeric epochs using the source unit. Naive times "
+                "use UTC; offsets normalize to UTC. Require UTC years 0001–9999 "
+                "and distinct increasing instants at a common lossless resolution.",
                 "Expose configurable values as constructor keyword parameters and "
                 "get_parameters(). YAML strategy.parameters supplies them. Defaults "
                 "must be finite JSON values. Generated constructors cannot accept "

@@ -164,8 +164,7 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache missing bars via ensure_data. For bad dates, "
-        "repair the file per get_strategy_contract(section='core'). "
+        "For missing bars or unreadable caches, see ensure_data. "
         "Selected bar times must fit int64 nanoseconds. "
         "Features and labels are computed separately per symbol before calendar "
         "alignment. Labels are sign(close[t+horizon]/close[t]-1); warm-up and "
