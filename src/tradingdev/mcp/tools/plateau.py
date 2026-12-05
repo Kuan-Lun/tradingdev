@@ -44,7 +44,8 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
         """Analyze saved parameter stability and save a fixed collection.
 
         Use run_id + run.<metric> for a complete published grid. All observations
-        must verify, including held-out data. Only training trials are scored.
+        must verify (get_run_equity date rules), including held-out data. Score
+        training only.
         For signals use entry_ids + signal.<metric>. Supply all numeric levels,
         even undefined.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window

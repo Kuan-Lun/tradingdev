@@ -97,14 +97,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare scopes without ranking. Resolved run/scope pairs must be distinct;
-        omit scope for default, metric_ids for summaries. Check metric_source and
-        compatibility of definitions, modes and settings. Bundles verify benchmark
-        dates independently of observations. Busy or invalid bundles fail. Only
-        unscoped runs without a bundle registration allow legacy_summary.
-        Folds retain valid_count. Present
-        display_metrics. For rolling traces, page get_artifact(include_content=true)
-        by artifact_id and hash, then apply json_pointer.
+        """Compare distinct run/scope pairs without ranking. Omit scope for the default,
+        metric_ids for summaries. Check metric_source, definitions, modes and settings.
+        Check saved benchmark dates separately. Busy/invalid bundles fail.
+        Only unscoped runs without bundle registration allow legacy_summary. Folds
+        retain valid_count. Use display_metrics. Page traces by artifact_id and hash
+        via get_artifact(include_content=true), then apply json_pointer.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -176,11 +174,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> SelectionEvidencePage | ErrorResponse:
-        """Page a ranked run’s training grid using selection_evidence.reference
-        (run_id, performance_sha256) and trials.next_offset. Both paths need valid
-        performance, including benchmark dates. Only fallback needs observations
-        across all scopes. Rows include parameters, objective, Sharpe, settings and
-        null reasons. Dependence is unknown; training cannot establish test DSR.
+        """Page the training grid via selection_evidence.reference (run_id,
+        performance_sha256) and trials.next_offset. Verify performance and any saved
+        benchmarks. Without an embedded selection summary, verify original observations
+        in all scopes (get_run_equity). Rows give parameters, objective, Sharpe,
+        settings and null reasons. Dependence is unknown; training cannot establish
+        test DSR.
         """
         try:
             return service.get_selection_evidence(
@@ -204,12 +203,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved scope metrics, definitions, settings and null reasons. With a run
         row, verify performance.json including benchmarks; omit scope for default.
-        Unknown published metric or scope: check returned choices. Without a run
-        row, use the optimization job ID and an explicit completed scope from
-        get_optimization_trials. This verifies every committed hash and decodes that
-        scope. Fold summaries are distributions. Present display_metrics. Partial
-        traces are summaries. For published traces page artifact_id via
-        get_artifact(include_content=true), pin its hash, then apply json_pointer.
+        For unknown IDs use returned choices. Ledger-only: pass the job ID and
+        a completed scope from get_optimization_trials. All hashes must verify;
+        selected times must be nonempty, strictly increasing canonical UTC within
+        the split, else optimization_evidence_invalid. Folds are distributions.
+        Present display_metrics. Partial traces are summaries; for published
+        traces page get_artifact(include_content=true) by artifact_id/hash and
+        apply json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

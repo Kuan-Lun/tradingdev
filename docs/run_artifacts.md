@@ -166,7 +166,7 @@ revision used by an existing job or completed run.
 ### Run Publication
 
 `RunPublisher` verifies the owning job, strategy/revision, executed manifest,
-configuration, source and performance identity before registering a result.
+configuration, source and performance identity before registering a result. For approved backtests and walk-forward runs, bars outside the research interval or an applicable [fold window](strategy_contract.md#strategy-walk-forward-settings) can fail publication after execution.
 `RunPublicationBinding` identifies job, run and expected manifest, but comparison
 children must also match the saved parent bundle and ledger; binding alone is not
 approval evidence. Each child has its own manifest and run-scoped artifact IDs.
@@ -334,7 +334,7 @@ comparison children, including orphaned manifests, and blocks ambiguous history.
 
 `ComparisonService` loads one merged dataset after approval and executes each
 candidate independently against fresh decodes of that snapshot. It creates no
-parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An ordinary execution error fails one candidate and the batch continues. This includes invalid engine input, such as a unitless numeric timestamp, even if the snapshot bytes verify. Manifest or strategy-readiness failures stop the batch. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
+parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An ordinary execution error fails one candidate and the batch continues. Invalid cached dates fail the shared load before snapshot capture. Invalid input reaching the engine after capture fails that candidate. Manifest or strategy-readiness failures stop the batch. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
 not replayed. The publisher binds each successful child to its parent, approved
 child manifest and snapshot receipt. Recovery after publication but before ledger
 update checks the receipt binding and [registered child artifacts, including saved dates](performance_artifacts.md#performance-scopes-and-provenance). Recovery does not reload the shared Parquet.
@@ -498,7 +498,7 @@ points to the current generation and records identity, successful query bounds
 and acquisition time. Receipts record the bounds sent to the crawler for all queries that succeed,
 including successful empty ones. Inspection
 reports counts, bounds and missing values across the annual files read, including rows outside the request.
-`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. A file disappearing after receipt lookup can reduce the count without an error. Even when every file is read, the requested interval can have gaps.
+`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. Check `market.errors` for rejected files even when both flags are true. A disappearing file can reduce the count without an error. Even when every file is read, the requested interval can have gaps.
 
 An invalid receipt or missing registered generation can fail inventory before counts are returned.
 Each annual OHLCV request to the crawler ends at the earlier of the pre-fetch clock reading and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing.
@@ -566,7 +566,7 @@ or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 [`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py) validates every timestamp returned by the scan before filtering.
-A native predicate can skip nulls; a text column can return invalid rows outside the window. A bounded sample therefore verifies only the scanned batches.
+A native predicate can skip nulls; a text column can return invalid rows outside the window. Cached sampling verifies only scanned batches. On a miss, the sampler clips the crawler’s decoded UTC frame and writes it without full-loader readback.
 Feature caches project the timestamp and requested value. The sampler checks projected row count before each join. Duplicate times can fit its budget and still fail execution.
 Both sampling and ordinary loading use exact left joins followed by forward fill
 from earlier matched values. Leading gaps remain missing; later observations

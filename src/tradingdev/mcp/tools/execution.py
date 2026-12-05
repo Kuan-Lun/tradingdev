@@ -178,8 +178,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
 
         Supply saved evidence_id. Omit validation_config to keep the selected settings
         or replace the section in full. automatic splits rows; purged requires positive
-        label_horizon. explicit uses UTC days (naive times are UTC; convert offsets).
-        One-day windows work. Train ends before test. Cover the first training midnight
+        label_horizon. explicit takes each bound's UTC date (naive: UTC), from
+        start midnight to before midnight after the end. Train ends before test. Cover
+        the first training midnight
         through the last test microsecond. For later bars, confirm extending to the
         next midnight once it has passed; the fold excludes it. Extending cannot
         recover Dec 31 bars clipped by the annual OHLCV cutoff.

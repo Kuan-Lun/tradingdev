@@ -150,9 +150,9 @@ Strategy development workflow
      15 minutes. get_research_archive refreshes saved ZIP links without source files.
      Link local ZIP/HTML paths only when the client can access the server filesystem.
      Missing/corrupt sources require repair or explicit note correction, never rerun.
-   - Completion or server shutdown never authorizes deleting reports or research
-     workspaces; deletion requires explicit user authorization. Do not deliver a
-     temporary path then delete it during cleanup.
-   - Explain generation or delivery failures. Retry transport with verified HTML.
-     Repair invalid evidence or select a verified alternative without rerunning.
+   - Retain reports and workspaces after shutdown. Delete only with explicit user
+     authorization; deliver a usable link.
+   - Explain failures. Retry delivery with verified HTML. Restore missing originals
+     and registrations together. For invalid saved dates preserve the source; select
+     a verified run or published HTML without rerunning.
 """

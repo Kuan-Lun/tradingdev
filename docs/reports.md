@@ -233,7 +233,7 @@ For a verified scope, unsupported data (including volume, fold summaries, absent
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
 metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
-and fail generation with `report_generation_failed`; process interrupts propagate.
+and fail generation with `report_generation_failed`; calendar grouping can also fail for verified dates. All selected scopes are rendered, including hidden ones. If saved evidence verifies, omit the `metrics` section to retry, or use `get_run_metrics` for saved values. Process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
@@ -311,7 +311,7 @@ ledger; a reversal can close one paired trade and open another in a single fill.
 
 Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid saved benchmark date blocks publication.
 The overview uses full-precision saved UTC endpoints to check first-to-last bar intervals across runs and between a run's training and test scopes. A shared endpoint counts; missing times leave overlap unknown. Overlap alone does not establish bar-by-bar alignment.
-Ordinary coverage shows UTC dates, and fixed comparisons can hide the column. Equity, drawdown and benchmark SVG endpoints show minutes. For exact strategy endpoints, read the overview table or settings if selected. With JavaScript, show Start/End UTC in the overview or fixed candidate table, or export that table. Embedded observations retain exact bar times. Benchmark coverage endpoints belong to the benchmark source details. Scalar
+Ordinary coverage shows UTC dates. Fixed tables initially hide coverage and Start/End UTC. Equity, drawdown and benchmark SVG endpoints show minutes. For exact strategy endpoints, read the overview table or settings if selected. With JavaScript, show Start/End UTC in the overview or fixed candidate table, or export that table. Embedded observations retain exact bar times. Benchmark coverage endpoints belong to the benchmark source details. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

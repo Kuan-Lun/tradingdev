@@ -223,31 +223,33 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render 1..8 run_ids or one terminal comparison_job_id. ML may accompany
-        either or stand alone. Fixed jobs need the final ledger and verified declared
-        research. Any attempted candidate, claimed data or either snapshot file
-        requires both files. Successful children must match the snapshot’s ordered
-        timestamps. Show every candidate and reason, even with zero successes.
+        """Render 1..8 run_ids or a terminal comparison_job_id. ML can accompany either
+        or stand alone. Fixed reports need the final ledger. Require snapshot and
+        receipt if any status differs from not_run, data is claimed or either exists.
+        Successful children need a registered copy of their accepted manifest and
+        must match all snapshot timestamps in order. Show all candidates and reasons.
 
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
-        evaluate_signal(record=True); pass the bare ml_ranking_metric. Signal
-        returns exclude costs. Never infer run links. Absent series stay unavailable;
-        invalid cited series block even hidden views. For comparison options and
-        market evidence, read get_ml_contract() guidance.reports and guidance.ranking.
+        evaluate_signal(record=True); pass the bare name as ml_ranking_metric.
+        ML is cost-free signal research, not a backtest. Never infer run links.
+        No series ID: no pointwise rows. Bad references block hidden views too.
+        Inspect via get_evaluation_series_page. See get_ml_contract() guidance.reports
+        and guidance.ranking.
 
-        get_report_sections lists views. Default: standard + selected ML (ML alone:
-        ['ml']); [] hides optional sections. Array order sets detail order. Fixed
-        candidates precede overview. Switching needs runs and detail. All loaded
-        scopes, settings, trades, equity and selected ML stay embedded; pointwise
-        ML rows are separate. Every run needs valid performance (including hidden
-        benchmarks), observations (get_run_equity) and declared research/execution.
+        Views: get_report_sections. Default: standard + selected ML (ML alone:
+        ['ml']); [] hides optional views. Order sets details; fixed candidates lead.
+        Switching needs runs and detail. All loaded scopes, settings, trades, equity
+        and selected ML stay embedded. Pointwise ML is separate. Verify performance
+        (including saved benchmarks), observations (get_run_equity) and any declared
+        research/execution.
 
-        In analysis cite inspected run/scope pairs ([] for ML only or zero successes).
-        Cover candidates, ML entries and unanalysed scopes. Missing analysis is
-        labelled. Up to 20 plain-text notes, 20,000 chars total. Link the server-local
-        path if shared; otherwise use get_artifact_download or copy via get_artifact.
-        Deliver link, IDs/scopes and navigation_instructions in the final. Keep report
-        and sources after shutdown. No rerun or market download.
+        Cite inspected run/scope pairs in analysis ([] for ML only or zero successes).
+        Name ML entry IDs, cover candidates and unanalysed scopes, and support
+        loss/regime claims with evidence. Missing analysis is labelled. Up to 20
+        plain-text notes, 20,000 chars total. Link the saved path if the reader can
+        open it. Otherwise use get_artifact_download or copy via get_artifact.
+        Link with IDs/scopes and navigation_instructions in the final answer.
+        Keep report and sources after shutdown. No rerun or market download.
         """
         result = reports.generate_report(
             run_ids,

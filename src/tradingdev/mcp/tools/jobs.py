@@ -40,14 +40,14 @@ def register(mcp: MCPServer, service: JobService) -> None:
         )
     )
     def get_job_status(job_id: str) -> JobStatus | JobNotFound:
-        """Polling may mark a lost worker failed. Missing: not_found.
-        list_jobs reads saved status; get_run/get_run_metrics format raw metrics.
-        Terminal optimization polls hash trials without decoding dates. Use
-        get_run_metrics for published performance or a completed ledger scope;
-        get_run_equity verifies published observations. Run errors precede ledger
-        errors in detail_error. Comparison done means all processed, even if all
-        failed. Inspect child run IDs; no parent run or combined metrics. Report via
-        generate_report(comparison_job_id=job_id). Keep cleanup_error control paths.
+        """Polling can mark lost workers failed; missing: not_found. list_jobs reads
+        saved status. Run errors precede ledger errors in detail_error. Terminal
+        optimization polls hash trials without decoding dates. get_run_metrics checks
+        completed scopes from get_optimization_trials. get_run_equity checks saved bars.
+        Comparison done includes all-failed jobs. Use child run IDs for metrics
+        and comparison_job_id for generate_report.
+        cleanup_error means unverified cleanup even after termination; retain
+        control paths. Recovery: get_strategy_contract(section="runtime").
         """
         return TypeAdapter(JobStatus | JobNotFound).validate_python(
             service.get_job_status(job_id)

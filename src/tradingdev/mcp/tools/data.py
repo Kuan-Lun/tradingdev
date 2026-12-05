@@ -96,10 +96,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Inspect offline. Omit config_path for inventory; counts need an existing
         server config. Bad receipts can fail. market_available checks reuse;
         market.exists checks annual references. market.rows sums whole files read,
-        even outside the request: null if none, zero if empty. Disappearing files
-        can silently reduce counts. Expect possible candle gaps. Missing/unreadable
-        features give rows=null; absent columns can give missing_values=null.
-        Gaps allow preparation. ensure_data requires an explicit download request.
+        including outside the request. Check market.errors for rejected years;
+        disappearing files can reduce counts silently. Null: no count; zero: empty.
+        Gaps allow preparation. Readable features can have rows but null
+        missing_values if neither requested nor fallback column exists. ensure_data
+        requires an explicit download request.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
