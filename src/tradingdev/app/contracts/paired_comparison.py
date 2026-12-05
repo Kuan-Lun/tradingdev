@@ -1,13 +1,33 @@
-"""Python contracts for comparing saved runs and benchmarks."""
+"""Python contracts for comparing saved run, benchmark and signal observations."""
 
 from __future__ import annotations
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, JsonValue, model_validator
 
 from tradingdev.app.contracts.common import ContractModel
+from tradingdev.domain.ml.evaluation.series import (
+    HoldoutRelationship,
+    SeriesKind,
+    TrainingStatus,
+)
 
+MAX_INLINE_SIGNAL_SOURCE_BYTES = 4096
+MAX_INLINE_PRODUCER_TAG_BYTES = 128
+
+type ComparisonColumn = Annotated[
+    Literal["realized_return", "pearson_ic", "spearman_ic"],
+    Field(
+        description=(
+            "Match column and evaluation settings except "
+            "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
+            "forward market return. Standard fold forward_return is not selectable. "
+            "Signals need regular UTC spacing and string producer tags. "
+            "Empty/'unknown' blocks inference; caller_array can qualify."
+        )
+    ),
+]
 type ComparisonMode = Literal["descriptive", "inferential"]
 type ClaimScope = Literal["verified_out_of_sample", "in_sample_or_unknown"]
 
@@ -18,16 +38,27 @@ MIN_REPS = 100
 
 
 class SeriesSelection(ContractModel, revalidate_instances="always"):
-    """Omit scope or use None to select the published default."""
+    """Required nonempty IDs (unreadable source: unavailable):
+    run: run_id (signal mode)
+    signal: artifact_id + column; pair only with a same-column signal
+    benchmark: run_id + benchmark_mode (+ price_artifact_id for zero_cost).
+    Unused fields must validate.
+    """
 
-    kind: Literal["run", "benchmark"]
-    run_id: str = Field(min_length=1)
+    kind: Literal["run", "benchmark", "signal"]
+    run_id: str | None = None
+    artifact_id: str | None = None
+    column: ComparisonColumn | None = None
     scope: str | None = None
     benchmark_mode: Literal["product", "zero_cost"] | None = None
     price_artifact_id: str | None = None
 
     @model_validator(mode="after")
-    def benchmark_is_selected(self) -> Self:
+    def source_is_selected(self) -> Self:
+        if self.kind in {"run", "benchmark"} and not self.run_id:
+            raise ValueError("run and benchmark sources require run_id")
+        if self.kind == "signal" and (not self.artifact_id or not self.column):
+            raise ValueError("signal sources require artifact_id and column")
         if self.kind == "benchmark":
             if self.benchmark_mode is None:
                 raise ValueError("benchmark_mode is required for benchmark sources")
@@ -39,11 +70,18 @@ class SeriesSelection(ContractModel, revalidate_instances="always"):
 
 
 class SourceIdentity(ContractModel):
-    """The selected snapshot hash excludes separately verified research evidence."""
+    """Bound identity or a placeholder when a selected source could not load."""
 
-    kind: Literal["run", "benchmark"]
+    kind: Literal["run", "benchmark", "signal"]
     label: str
-    source_hash: str
+    source_hash: str = Field(
+        description=(
+            "Signal: SHA-256 of verified Parquet bytes; artifact_id binds the manifest "
+            "and column identifies the selected values. For a run or product benchmark "
+            "this digest excludes separately verified research evidence. "
+            "A zero-cost benchmark uses the registered raw price file digest."
+        )
+    )
     run_id: str | None = None
     artifact_id: str | None = None
     benchmark_definition: str | None = None
@@ -56,7 +94,49 @@ class SourceIdentity(ContractModel):
     capital_basis: str | None = None
     cost_basis: str | None = None
     producer_source: str | None = None
+    column: ComparisonColumn | None = None
+    dataset_hash: str | None = None
+    entry_id: str | None = None
+    signal_fingerprint: str | None = None
+    training_dataset_id: str | None = None
+    training_status: str | None = None
+    holdout_relationship: str | None = None
+    fold_range: dict[str, JsonValue] | None = None
     settings: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class SignalSourceReference(ContractModel):
+    """A verified saved signal whose complete source identity exceeds the inline limit.
+
+    The artifact ID binds the entire manifest, including settings and the Parquet
+    hash. Load the saved manifest by artifact ID to recover its full settings.
+    """
+
+    kind: Literal["signal"] = "signal"
+    metadata_status: Literal["referenced"] = "referenced"
+    metadata_utf8_bytes: int = Field(
+        gt=MAX_INLINE_SIGNAL_SOURCE_BYTES,
+        description="Size of the full service source identity in compact UTF-8 JSON.",
+    )
+    label: str
+    artifact_id: str
+    column: ComparisonColumn
+    source_hash: str = Field(description="SHA-256 of the verified Parquet bytes.")
+    cost_basis: str
+    series_kind: SeriesKind
+    training_status: TrainingStatus
+    holdout_relationship: HoldoutRelationship
+    producer_source: str | None = Field(
+        description=(
+            f"Exact tag, or null above {MAX_INLINE_PRODUCER_TAG_BYTES} UTF-8 bytes. "
+            "Read the manifest for the complete tag."
+        )
+    )
+    producer_tag_allows_inference: bool = Field(
+        description="Only the tag check. Other inference requirements still apply."
+    )
+    manifest_row_count: int = Field(ge=1)
+    next_step: str
 
 
 class ComparisonUnavailable(ContractModel):
@@ -116,7 +196,9 @@ class PairedComparisonResponse(ContractModel):
     result: ComparisonResult | None = None
     unavailable: ComparisonUnavailable | None = None
     alignment: AlignmentRecord
-    sources: list[SourceIdentity] = Field(min_length=2, max_length=2)
+    sources: list[SourceIdentity | SignalSourceReference] = Field(
+        min_length=2, max_length=2
+    )
     limitations: list[str]
 
     @model_validator(mode="after")
