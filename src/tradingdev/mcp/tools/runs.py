@@ -150,11 +150,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> OptimizationTrialsResponse | ErrorResponse:
         """Page grid positions and recorded outcomes, with separate test status.
 
-        completed counts trials with observations, including undefined objectives.
-        search_complete requires all observed; rankable counts finite objectives.
-        See progress in outputSchema. Follow trials.next_offset. Partial reads
-        verify all ledger hashes; get_run_metrics(job_id, scope=...) checks the
-        selected trial separately. Lifecycle: get_job_status.
+        completed includes observed null objectives; rankable counts finite values.
+        A numeric overflow gives null with metric_outside_numeric_range. All trials
+        must be observed for search_complete. Follow trials.next_offset. Partial
+        reads verify all trial hashes. get_run_metrics checks the selected trial.
+        For lifecycle use get_job_status.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -207,9 +207,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
         the job ID and completed get_optimization_trials scope. After manifest
         and ledger hashes verify, invalid saved times (get_run_equity) or bars outside
         that trial's UTC days return optimization_evidence_invalid. Present
-        display_metrics. Folds summarize folds. Published rolling_trace summaries
-        link originals by artifact_id/json_pointer for get_artifact. Partial traces
-        are summary-only.
+        display_metrics. test_summary gives distributions across folds. Published
+        rolling traces give artifact_id for get_artifact and json_pointer within
+        the file. Partial traces are summaries.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -232,11 +232,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved scalar scope with observations (default if omitted).
-        No rerun. All scopes must verify (get_run_equity). get_run_metrics can
-        read valid performance if only observations fail. Daily inference needs
-        int64 ns dates. Out-of-range dates can fail before a structured response.
-        Frozen settings govern summary, breakeven and Sharpe inference.
-        save_artifact publishes immutable Markdown.
+        All scopes must verify (get_run_equity). If only observations fail,
+        get_run_metrics can read saved performance. Uses frozen settings for
+        summary, breakeven and Sharpe without a rerun. Set save_artifact to
+        publish immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

@@ -40,10 +40,10 @@ def register(mcp: MCPServer, service: JobService) -> None:
         )
     )
     def get_job_status(job_id: str) -> JobStatus | JobNotFound:
-        """Check progress, reconciling a vanished worker to persisted failed status.
+        """Check job status and worker cleanup.
 
-        When done, use run_id with get_run for display_metrics; job metrics are raw.
-        get_run_metrics supplies saved definitions and display values.
+        Done can have empty metrics and detail_error if performance fails verification.
+        Job metrics are raw; use get_run or get_run_metrics for display values.
         For optimization, use get_optimization_trials(job_id) to inspect observed,
         failed and unattempted candidates, including after a partial or failed job.
         Comparison jobs return all candidate outcomes and counts, without a parent

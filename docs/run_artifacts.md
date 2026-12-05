@@ -505,8 +505,8 @@ default root; config inspection inventories the configured root.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
-points to the current generation and records identity, successful query bounds
-and acquisition time.
+records the current generation, identity, acquisition time and provider query bounds,
+including successful queries that returned zero bars.
 Use `list_available_data` for cache identities and years. A receipt pointing to a
 missing Parquet file prevents inventory for that root. With `config_path`,
 `inspect_dataset` reports query coverage in `market.queries`. `market.exists`
@@ -797,9 +797,9 @@ With a valid ledger, `list_jobs` derives completed and total counts from it.
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
-reports `detail_error`; a completed job still exposes its published run when that
-run verifies.
+A malformed ledger removes the listing counts. Listings and active status do not
+rehash trial observations. Terminal status checks those hashes and returns
+`detail_error` on failure. An independently verified published run remains available.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -831,10 +831,12 @@ evaluation on the approved dates and does not establish generalization.
 
 Read partial metrics with `get_run_metrics(run_id=job_id, scope=...)`, naming a
 completed scope such as `trial/0/train`. Failed or unattempted scopes have an
-unavailable reason. Both the list and metric read first verify all committed
+unavailable reason. Without a saved ledger both return `optimization_evidence_unavailable`.
+With a ledger, both verify all committed
 trial hashes. A changed trial can block both. A completed ledger entry can still have invalid [saved
 dates](performance_artifacts.md#performance-scopes-and-provenance) or split
-bounds. Reading that trial's metrics then returns `optimization_evidence_invalid`.
+bounds. That metric read returns `optimization_evidence_invalid` without a
+completeness verdict.
 Partial observations remain in SQLite. Completed-run history, reporting and
 ranking require published artifacts.
 
@@ -874,9 +876,9 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
 A start date includes its UTC midnight; an end date excludes the next midnight.
-Exact timestamp bounds are inclusive. Supply at most nine fractional digits.
-If the date falls outside the range supported at that precision, the query
-returns `invalid_history_query`. Naive times
+Calendar dates may extend beyond the nanosecond range. Exact timestamp bounds
+are inclusive. Supply at most nine fractional digits. Dates outside the range
+supported at the supplied precision return `invalid_history_query`. Naive times
 use UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying

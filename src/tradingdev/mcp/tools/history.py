@@ -119,10 +119,10 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
-        After argument checks, verify every scope. Present bar/benchmark times
-        strictly increase at lossless common precision. Typed times, including
-        benchmark endpoints, use canonical UTC (2024-01-02T00:00:00+00:00); ledger times
-        match bars or performance_artifact_invalid. Bound research requires times
+        Verify all scopes. Bar and benchmark series each increase at lossless
+        common precision. Typed times use canonical UTC (2024-01-02T00:00:00+00:00).
+        Coverage endpoints validate individually. Ledger times must match bars
+        or return performance_artifact_invalid. Bound research requires times
         within each applicable window or research_evidence_invalid. For readable
         scopes without times, filters give timestamps_unavailable. A YYYY-MM-DD end
         includes that UTC day. Instants are inclusive (naive UTC). If only observations
@@ -194,11 +194,9 @@ def register(
 
     @mcp.tool(annotations=read_only)
     def get_report_sections() -> ReportSectionCatalog:
-        """Discover available report sections, their meanings and suggested recipes.
-
-        Recipes are optional. The client chooses sections and writes interpretation;
-        the backend renders saved evidence. Read section descriptions before choosing
-        ledger (order/account reconciliation) or trades (paired-trade PnL).
+        """Choose sections using their descriptions or optional recipes. Ledger shows
+        orders/accounts; trades shows paired PnL. Supply your interpretation;
+        the backend renders saved evidence.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -222,12 +220,11 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Select run_ids (1..8) or comparison_job_id, never both. ML works alone or
-        with either. Select 1..50 distinct ml_entry_ids from evaluate_signal or
-        rank_candidates with signal.<metric>. Pass the bare name as ml_ranking_metric.
-        Never infer model/run associations.
-        ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable.
+        """Choose run_ids (1..8) or comparison_job_id. ML works alone or with either:
+        use 1..50 distinct ml_entry_ids from evaluate_signal(record=True) or
+        rank_candidates with signal.<metric>. Pass its bare name as ml_ranking_metric.
+        ML is cost-free signal research, not a backtest. Never infer a model/run
+        link or missing series.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
         For comparison_job_id use the terminal parent with a complete ledger. Show
         all candidates and failed/cancelled/not_run reasons even with zero successes.

@@ -183,7 +183,8 @@ exist. Observation queries verify both files. Invalid benchmark dates in
 performance block history, `get_run_metrics` and `compare_runs` with
 `performance_artifact_invalid`. `get_run` returns empty metrics and `detail_error`.
 If only observations fail, `get_run`, `get_run_metrics` and eligible `compare_runs`
-selections still read verified performance.
+selections still read verified performance. See [saved-run ranking](run_artifacts.md#ranking-saved-run-scopes)
+for skipped candidates and pinned choices with unavailable sources.
 
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's

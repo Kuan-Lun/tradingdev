@@ -94,7 +94,7 @@ def register(mcp: MCPServer, service: DataService) -> None:
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
         """Inspect offline. Omit config_path for inventory or pass a server-readable
-        run YAML path. Broken receipts or missing referenced files block inventory.
+        run YAML path. Bad OHLCV receipts or missing referenced Parquet block inventory.
         Missing caches allow preparation. market_available checks receipt reuse.
         market.errors covers date errors throughout read years. Check market.exists
         and market.rows (partial, zero or null). Queries can have gaps.

@@ -40,6 +40,7 @@ from tradingdev.app.contracts.statistics import (
 )
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
+from tradingdev.app.run_service import RunService
 from tradingdev.app.statistics_service import StatisticsService
 from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
@@ -237,6 +238,11 @@ def test_diagnostics_reject_dates_in_an_unselected_scope(tmp_path: Path) -> None
     assert (
         error.code == "performance_artifact_invalid" and "canonical UTC" in error.error
     )
+    runs.register(server, RunService(workspace=workspace, store=store))
+    metrics = asyncio.run(
+        _call(server, "get_run_metrics", {"run_id": "folds", "scope": "fold/0/test"})
+    )
+    assert metrics["success"] and metrics["metrics"]["total_return"] == 0.0
 
 
 def test_history_tool_schemas_and_real_paginated_queries(

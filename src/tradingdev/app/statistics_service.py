@@ -99,8 +99,8 @@ _NEXT = {
     ),
     "performance_artifact_invalid": (
         "Check the performance or observation artifact named in the error. "
-        "Restore a known-valid original and its registration for changed or missing "
-        "bytes. For invalid original timestamps, choose another verified run. "
+        "Use another verified run or restore a valid file and matching registration "
+        "from backup. An invalid original date requires a different run. "
         "If only observations failed, MCP get_run_metrics can read valid performance."
     ),
     "execution_manifest_invalid": (
