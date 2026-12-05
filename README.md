@@ -392,7 +392,7 @@ docker compose up -d --build
 **Walk-forward（分段訓練與測試）** 將資料分成一組或多組訓練與測試區間，
 用來觀察策略在不同期間的表現。具備訓練能力的策略會在每組訓練區間訓練，
 其他策略只會分段回測，不會自動學習或調整參數。
-指定日期時，分折包含整個 UTC 訓練日與測試日，並受研究期間限制。使用奈秒行情時請核對[研究結束時間](docs/strategy_contract.md#strategy-walk-forward-settings)。
+指定分折須涵蓋完整的 UTC 訓練日與測試日。外層研究若只填最後測試日，會在該日零時結束；請依[研究期間與分折日界](docs/strategy_contract.md#strategy-walk-forward-settings)核對終點。
 執行前請核對確認單上的實際區間，保存的策略版本不會因這次分段而改變。
 
 訓練標籤若使用未來價格，請說明向前看多少根 K 線，並要求助手避免訓練標籤與測試區間重疊。例如：
@@ -790,7 +790,7 @@ CLI 直接讀取 YAML 不會重算或清除來源紀錄；留下原紀錄會讓�
 
 ### 從已保存的結果產生報告
 
-將 `YOUR_RUN_ID` 換成來源可核驗的 run ID，產生標準 HTML 報告。若來源失驗而先前已產生報告，請依[報告契約](docs/reports.md#composable-offline-reports)取回當時的 HTML。
+將 `YOUR_RUN_ID` 換成來源可核驗的 run ID，即可產生標準 HTML 報告。若要取回先前版本，請用已存 SHA-256 核對原 HTML，或請助手依[報告取回方式](docs/reports.md#composable-offline-reports)查找登錄。
 
 ```bash
 uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-workspace \
@@ -806,7 +806,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
   --comparison-job-id YOUR_COMPARISON_JOB_ID
 ```
 
-父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
+父工作須已完成、失敗或取消，每組候選狀態已定案，且父工作與成功子回測的證據均可核驗。這份報告保留全部候選，
 包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。

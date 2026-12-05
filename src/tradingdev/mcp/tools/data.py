@@ -93,10 +93,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect offline. Missing caches allow preparation. Bad receipts can fail.
-        With config_path, market_available checks reuse, market.exists all annual files.
-        Check exists/errors for partial counts; even readable caches may lack candles.
-        Feature counts: null is unknown; zero rows means empty.
+        """Inspect caches offline, optionally with a server-readable run YAML.
+        Missing caches allow preparation. Bad receipts may fail. With a config,
+        market_available checks reuse, market.exists checks files. Read exists/errors
+        for partial annual counts. Feature rows: null unknown, zero empty. Query
+        coverage does not prove complete observations.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -119,14 +120,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache queried OHLCV for the requested interval.
-
-        Requires an explicit download request. Preparation uses synthetic fixtures;
-        approved backtests fetch independently. See list_data_sources for markets.
-        Recent intervals refresh on load. Reuse needs a query acquired >=7 days
-        after interval end. Queries may be empty/gapped. Retries may reuse bad files;
-        ask operators for valid data and matching receipts. Full reads
-        check every timestamp; samples check returned batches.
+        """Download only on explicit request. Synthetic preparation needs no download;
+        approved backtests fetch independently. list_data_sources gives markets.
+        Recent intervals refresh. Reuse requires acquisition >=7 days after interval
+        end. Results may be empty/gapped. For an unreadable cache, ask the operator
+        to restore valid data and matching receipts before retrying.
+        Full reads check all timestamps, samples each returned Parquet batch.
+        Syntax: get_strategy_contract(section="configuration"), RunFeatureSpec.path.
         """
         try:
             MarketDataRequest.model_validate(

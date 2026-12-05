@@ -24,7 +24,14 @@ successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. When any child succeeded, [`timestamp_index`](../src/tradingdev/domain/backtest/metrics.py) reads the snapshot’s timestamp column or DatetimeIndex using the [engine’s source-time rules](strategy_contract.md). Invalid snapshot times fail with `comparison_report_invalid`. Each child must independently pass [saved-time](performance_artifacts.md#performance-scopes-and-provenance) and applicable [research-window checks](run_artifacts.md#research-evidence-records). If a verified child’s UTC sequence differs from the snapshot, comparison fails with `comparison_report_invalid`, even with `sections=[]`. A failed or
+ledger, verified snapshot/receipt and successful child artifacts. For each
+success, [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
+and applicable [research windows](run_artifacts.md#research-evidence-records)
+must verify. When any candidate succeeds, the snapshot's timestamp column or
+DatetimeIndex must satisfy the
+[engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
+match each child's UTC sequence. Invalid snapshot times or a mismatch return
+`comparison_report_invalid` even with `sections=[]`. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
@@ -146,7 +153,10 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Redeliver the verified published HTML when its source cannot be read. To regenerate a fixed comparison, retain its parent job ID and restore its verifiable sources. A child’s readable metrics cannot reproduce the parent report. For standalone runs, select a verifiable run. Keep invalid originals. See the [saved timestamp contract](performance_artifacts.md#performance-scopes-and-provenance).
+If sources fail verification, redeliver the published HTML by its saved digest.
+To regenerate a fixed comparison, restore its sources and use its parent job ID.
+A child's metrics cannot reproduce the parent report. For a standalone report,
+choose a verifiable run. Preserve the invalid originals.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -234,8 +244,11 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. A date-grouping `ValueError` returns `report_generation_failed`. With verified sources, request the intended sections excluding `metrics` (for example, MCP `sections=["overview", "equity"]` or CLI `--sections overview equity`). The overview keeps headline metrics. Dashboard always uses the standard recipe. Saved metrics remain available through `get_run_metrics`. Unknown provider exceptions become `QuantStatsReportError`
-and fail generation with `report_generation_failed`; process interrupts propagate.
+metrics remain readable. A date-grouping `ValueError` fails generation with `report_generation_failed`.
+Unknown provider exceptions become `QuantStatsReportError` with the same result.
+With verified sources, omit `metrics` to generate the other sections. Include
+`overview` for headline metrics (e.g. CLI `--sections overview equity`). Dashboard uses the standard recipe. `get_run_metrics`
+also reads saved metrics. Process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
@@ -311,7 +324,9 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. The overview compares the inclusive first and last UTC observations at full precision across runs and between training and test scopes within a run. The displayed dates and overlapping intervals do not establish bar-by-bar alignment. Scalar
+All scopes are validated, including sources of omitted sections. The overview
+compares inclusive first and last UTC instants at saved precision across runs
+and train/test scopes. Overlap does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -404,15 +419,19 @@ parent job identity.
 ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
-To recover an existing HTML without generating it again, verify its saved path against the original HTML SHA-256, or use `list_artifacts` by report type and `get_artifact` to find its registration. Omit the run filter for unbound reports. Generation returns the path, artifact IDs and HTML SHA-256.
-For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
-[reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. For a client copy, pass the
-registered digest on every [text page](run_artifacts.md#reading-artifact-text). Local paths require actual file access.
+Generation returns the path, artifact IDs and HTML SHA-256. To redeliver an
+existing report after a generation failure, use its saved path and digest.
+The CLI generates reports and Dashboard clears its current download on retry.
+Verify the accessible file against that digest or find its
+registration with `list_artifacts` by type and `get_artifact`. Omit the run
+filter for unbound reports. Use the artifact ID and digest for an
+[HTTP download](run_artifacts.md#reading-artifact-delivery) or pin the registered
+digest on every [text page](run_artifacts.md#reading-artifact-text).
 
-Generation via CLI, Dashboard or MCP first verifies its sources. The same source snapshots, options and template version can reuse an intact registration. A new template produces a different report ID; recover the earlier HTML by its saved identity and digest. Publication refuses changed content or missing registered files.
-Identical unregistered files may be registered on retry; conflicting registrations
-are rejected rather than overwritten.
+CLI, Dashboard and MCP verify sources before reuse. The same snapshots,
+options and template version can reuse an intact registration. A new template
+changes the ID. A missing or changed registered file fails publication.
+A retry can register identical unregistered files. Conflicts fail.
 A per-report busy marker coordinates publishers. Handled write/registration
 failures roll back newly created files and rows; files and SQLite are not a single
 cross-resource transaction, and an external kill can leave a busy marker. Reads

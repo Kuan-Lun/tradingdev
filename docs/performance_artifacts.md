@@ -129,7 +129,7 @@ make the omission explicit.
 
 For published runs, `rolls` and `unscored_bars` remain complete in
 `performance.json`. Use the returned `artifact_id` with
-[verified text paging](run_artifacts.md#reading-artifact-text): pass the registered `artifact.sha256` as `expected_sha256` on every `get_artifact(include_content=true)` call, starting at offset 0.
+[verified text paging](run_artifacts.md#reading-artifact-text) using its registered digest from page one.
 `json_pointer` locates the trace in the saved JSON document, with JSON Pointer
 escaping for slash and tilde in path components.
 The saved trace remains the source for reports.
@@ -170,9 +170,21 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. [Input timestamps](strategy_contract.md#signal-and-execution-semantics) normalize to UTC. Each bar and benchmark sequence must fit a common lossless resolution and increase strictly. Order and account times must match their referenced bars.
-Publication revalidates the serialized pair before writing or registering either artifact. An existing run row or job manifest may remain. [`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py) require canonical UTC text in these JSON fields, for example `2024-01-02T00:00:00+00:00`, including benchmark coverage endpoints. Other spellings of the same instant fail structured reads even when the file digest matches.
-Publication and observation queries verify the performance/observations pair across all scopes. Invalid typed benchmark timestamps or coverage endpoints in any scope block history, `get_run_metrics` and `compare_runs` with `performance_artifact_invalid`. `get_run` still returns the indexed run with empty metrics and `detail_error`. If only observations fail, `get_run`, `get_run_metrics` and eligible `compare_runs` selections still use the verified performance file. A complete metric result certifies only that read. See [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for the separate performance and observation reads.
+records. [Input times](strategy_contract.md#signal-and-execution-semantics)
+normalize to UTC. Each bar or benchmark sequence must increase strictly at a
+common lossless resolution. Order and account times must match their bars.
+[Saved timestamp fields](../src/tradingdev/domain/data/observation_dates.py),
+including benchmark coverage endpoints, require canonical UTC text such as
+`2024-01-02T00:00:00+00:00`. Equivalent spellings fail even with matching hashes.
+
+[PerformanceStore](../src/tradingdev/adapters/storage/performance.py) validates
+all scopes before publishing either file. A run row or job manifest may already
+exist. Observation queries verify both files. Invalid benchmark dates in
+performance block history, `get_run_metrics` and `compare_runs` with
+`performance_artifact_invalid`. `get_run` returns empty metrics and `detail_error`.
+If only observations fail, `get_run`, `get_run_metrics` and eligible `compare_runs`
+selections still read verified performance.
+
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -333,7 +345,9 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-Construction matches exact shared UTC instants. Reads check the series for canonical spelling and strict order, and the coverage record for canonical endpoints and consistent counts/flag. They do not realign bars or compare coverage endpoints and counts to the series. If aligning two timestamp resolutions would overflow, publication can fail before a performance bundle exists.
+Construction matches shared UTC instants and can fail on resolution overflow
+before publication. Reads validate series order and spelling and the coverage
+record's endpoints, counts and flag. They do not realign or cross-check the two.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline

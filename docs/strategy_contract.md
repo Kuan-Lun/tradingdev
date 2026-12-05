@@ -122,9 +122,14 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-The engine uses the `timestamp` column if supplied, then a DatetimeIndex if available. Without either, date-dependent features such as the volume monthly loss breaker cannot use bar times. Text must give an ISO calendar date including the day, optionally with a time and up to nine fractional digits.
-[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) interprets naive times as UTC, converts offsets to UTC and requires a common lossless resolution.
-If supplied, timestamps must be present on every row, unique, increasing and within UTC years 0001–9999. Convert numeric epochs using their source unit first.
+The engine uses the `timestamp` column when present. An invalid column fails
+even with a valid DatetimeIndex. Without the column it uses that index if available.
+Without either, date-dependent features such as the volume monthly loss breaker
+lack bar times. Text requires an ISO date with a day. An optional time accepts
+up to nine fractional digits. Convert numeric epochs using their source unit.
+[Timestamp normalization](../src/tradingdev/domain/data/observation_dates.py)
+treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
+unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
 
 Volume mode applies optional `size_weight` values to the following bar with
 `shift(1).fillna(1.0)`. The resulting weights must be finite and strictly positive;
@@ -497,8 +502,11 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Local timestamps must include at least the calendar day. Full reads require a valid timestamp column throughout the file; [bounded reads](run_artifacts.md#bounded-historical-sampling) validate returned batches. The [FeatureSpec.path definition](../src/tradingdev/domain/data/requirements.py) and MCP `get_strategy_contract(section="configuration")` give accepted inputs and precision. Feature values join market
-bars on exact timestamps. Earlier matched values may
+Local feature times need at least a calendar day. Full reads validate the
+whole column and [bounded reads](run_artifacts.md#bounded-historical-sampling)
+validate returned batches. See [FeatureSpec.path](../src/tradingdev/domain/data/requirements.py)
+or MCP `get_strategy_contract(section="configuration")` for inputs and precision.
+Feature values join market bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
 from the future; unmatched feature timestamps do not seed the fill.
@@ -562,9 +570,14 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-A fold includes the first UTC midnight and excludes the midnight following its last day.
-For [approved research](run_artifacts.md#research-evidence-records), publication and history also check these windows and the inclusive outer interval.
-CLI `backtest` and MCP `research` bounds are inclusive instants: a date alone means UTC midnight. Preparation rejects bounds that omit the first training midnight or the final test day's last microsecond. A June 30 test end therefore needs research through at least June 30 23:59:59.999999 UTC. A July 1 midnight end also admits June's final 999 nanoseconds. The fold excludes July 1. See [annual acquisition bounds](run_artifacts.md#market-data-cache).
+Each fold spans its first UTC midnight up to, and excluding, midnight after
+its last day. CLI `backtest` and MCP `research` take inclusive instants. A
+date alone means midnight. In CLI YAML, use two zone-aware or two naive
+bounds so they can be compared. Preparation requires the first training midnight
+through the test day's final microsecond. For a June 30 end, July 1 midnight
+also admits June's last 999 nanoseconds while the fold still excludes July 1.
+See [approved window checks](run_artifacts.md#research-evidence-records) and
+[annual acquisition bounds](run_artifacts.md#market-data-cache).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

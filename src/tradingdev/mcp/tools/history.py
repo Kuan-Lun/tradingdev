@@ -45,11 +45,10 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Inspect bounded heuristic findings with saved metric evidence and limits.
-
-        Omit scope for the default. All scopes must verify (see get_run_equity);
-        aggregates lack diagnostics. Suggestions are untested, not causes or approval.
-        Inspect trades/equity for specific claims; regimes/volatility are unmeasured.
+        """Read heuristic diagnostics (default scope if omitted). Whole-run checks:
+        get_run_equity. Aggregates return an unavailable result and reasons. Inspect
+        trades/equity for specific claims. Suggestions are untested. Regime and
+        volatility effects are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -119,17 +118,15 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
-        """Read per-bar equity or volume cumulative PnL (no initial capital).
-        Bounds need YYYY-MM-DD prefixes (invalid_history_query). Naive is UTC.
-        End dates exclude next midnight, even beyond ns range; instants are inclusive.
-        Filters without bar times: timestamps_unavailable. All recorded typed times
-        must be canonical UTC (2024-01-02T00:00:00+00:00). Each bar/benchmark
-        series must increase at a common lossless resolution, in every scope.
-        Violations: performance_artifact_invalid. Bars outside approved windows:
-        research_evidence_invalid. Check the approved interval/fold or trial split.
-        If only observations fail, use get_run_metrics. For original text, page
-        get_artifact with the registered expected_sha256.
-        limit 1..500.
+        """Page per-bar equity or cumulative volume PnL (no capital), limit 1..500.
+        Bounds require YYYY-MM-DD prefixes. Dates include the full UTC day at any
+        supported precision. Instants are inclusive, naive is UTC. Without bar
+        times, filters return timestamps_unavailable. All scopes require canonical
+        UTC (2024-01-02T00:00:00+00:00) and strictly increasing bar/benchmark series
+        at lossless common precision, else performance_artifact_invalid. Only bound
+        research is checked for research_evidence_invalid window violations.
+        If only observations fail, use get_run_metrics. Find originals with
+        list_artifacts(run_id=...) and use get_artifact verified text paging.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -155,9 +152,9 @@ def register(
         requested_price precedes slippage, filled_price is simulated. Before/after
         equity uses request price. Time identifies the bar, not an intrabar fill.
         Simulated VectorBT balances, not exchange margin. After run and bounds verify
-        (get_run_equity),
-        an absent ledger returns unavailable before time filtering. Never infer
-        missing orders. side filters fills only. limit 1..500.
+        (get_run_equity), check availability before interpreting empty records.
+        An absent ledger returns before time filtering. Never infer missing orders.
+        side filters fills only. limit 1..500.
         """
         result = history.get_run_executions(
             run_id,
@@ -182,12 +179,11 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunAccountHistoryResponse | HistoryQueryError:
-        """Read saved end-of-bar cash, free cash, signed position and equity.
-
-        Equity/asset_value use bar close. This is VectorBT generic accounting,
-        not exchange margin, funding or liquidation balances. After run and bounds
-        verify (get_run_equity), an absent legacy/volume ledger returns unavailable
-        before time filtering. No replay. limit 1..500.
+        """Page end-of-bar cash, free cash, signed position, asset value and equity.
+        Equity/asset value use bar close. Generic VectorBT accounting excludes
+        exchange margin, funding and liquidation. Run/date checks: get_run_equity.
+        Check availability before interpreting empty states: absent ledgers
+        return before time filtering. No replay. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -226,30 +222,31 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Report on 1..8 run_ids or a terminal comparison_job_id, never both.
-        ML alone or with either: select 1..50 distinct ml_entry_ids via rank_candidates
-        (signal.<metric>) or recorded evaluate_signal results. Pass the bare metric.
+        """Render saved runs (1..8) or a terminal comparison parent with a complete
+        ledger. Every candidate and failure reason remains visible even with [] or no
+        successes. All run scopes must verify (get_run_equity). Each successful
+        child must match the snapshot's UTC sequence (get_strategy_contract, core).
+        Invalid snapshot times or a mismatch: comparison_report_invalid.
+
+        ML alone or with either: select 1..50 distinct ml_entry_ids from evaluate_signal
+        or rank_candidates(metric="signal.<name>"). Pass <name> as ml_ranking_metric.
         ML is cost-free signal research. Never infer run links or missing series.
         get_ml_contract covers ML options and frozen market checks.
-        Use the parent ID even with zero successes. A complete ledger retains every
-        candidate and failed/cancelled/not_run reason.
 
-        get_report_sections lists choices. Default: standard plus selected ML, ['ml']
-        for ML alone. [] omits optional sections. Fixed candidates lead, overview
-        precedes ordered details; switching needs details. Even [] embeds all loaded
-        scopes, settings, trades, equity and selected ML snapshots. Pointwise ML
-        rows stay separate.
-        Run verification (see get_run_equity) precedes sections. For fixed comparisons,
-        snapshot bar times (get_strategy_contract, core) must match each verified
-        child's UTC sequence or yield comparison_report_invalid, even for [].
-        If native analytics fail, retry without the metrics section.
-        Analysis needs summary, evidence-based observations, hypotheses_and_limits,
-        next_steps and exact run/scope references ([] for ML alone; name ML IDs).
-        Cover each candidate and identify unanalysed scopes. Ground loss/regime
-        claims in inspected evidence. Missing analysis is labelled. Optional
-        plain-text commentary: 20 entries, 20,000 characters total. No rerun or
-        download. In the final answer deliver the readable link, selected IDs/scopes
-        and navigation_instructions. Preserve report and sources after shutdown.
+        get_report_sections lists sections/recipes. Default: standard plus selected ML,
+        ['ml'] for ML alone. [] omits optional sections. Overview leads ordered details;
+        switching needs a detail section. Hidden sections retain loaded evidence.
+        Pointwise series stay separate. For native analytics errors omit metrics.
+        Give analysis with summary, supported observations, hypotheses_and_limits,
+        next_steps and exact run/scope references ([] for ML alone, name ML IDs).
+        Cover every candidate and identify unanalysed scopes. Inspect evidence before
+        loss/regime claims. Missing analysis is labelled. Commentary is plain text
+        (20 entries, 20,000 characters total).
+
+        No strategy rerun or market download. Returns an artifact and server-local path.
+        Use get_artifact_download or verified get_artifact pages for remote delivery.
+        Give the readable link, selected IDs/scopes and navigation_instructions in
+        the final answer. Preserve report and sources after shutdown.
         """
         result = reports.generate_report(
             run_ids,

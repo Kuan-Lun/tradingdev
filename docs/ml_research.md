@@ -39,7 +39,11 @@ Use `ensure_data` with the same source/market when a download is needed. For rec
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
-A covering receipt can still point to unreadable bars. ML builders require selected timestamps to fit signed 64-bit nanoseconds. See [cache read rules](run_artifacts.md#market-data-cache).
+A covering receipt can point to unreadable bars. Selected timestamps must fit
+signed 64-bit nanoseconds. Request bounds are inclusive UTC instants with
+microsecond precision. An end at `23:59:59.999999` omits later nanoseconds.
+Using next midnight includes that instant and, at New Year, requests the next
+annual slice. See [cache read rules](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature

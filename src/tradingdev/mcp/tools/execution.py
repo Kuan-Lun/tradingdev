@@ -180,9 +180,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         Explicit folds require research from first training midnight through the final
-        test microsecond. A next-midnight end admits later saved bars but excludes
-        midnight from the fold. Jan 1 may trigger a new year query; fresh queries
-        stop at the last microsecond of each year. Supply saved evidence_id.
+        test microsecond. An end at next midnight admits later saved bars but excludes
+        midnight from the fold. At New Year it may add an annual query. After
+        approval a fresh annual query stops at acquisition or year-end's final
+        microsecond, whichever is earlier. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

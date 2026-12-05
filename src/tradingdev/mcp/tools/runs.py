@@ -97,15 +97,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare saved run scopes without ranking; check each metric's compatibility.
-
-        Use distinct (run_id, resolved scope) pairs. Omit scope for default,
-        metric_ids for summaries. Bad benchmark dates in any scope fail with
-        performance_artifact_invalid as in get_run_metrics. Check metric_source
-        (bundle/legacy_summary), definitions, modes and settings. Folds keep
-        valid_count. Present display_metrics; metrics retain saved units.
-        Page original traces by artifact_id via verified get_artifact reads,
-        then apply json_pointer.
+        """Compare distinct saved (run_id, scope) pairs. Omit scope for default,
+        metric_ids for summaries. Invalid benchmark dates fail as in get_run_metrics.
+        Check metric_source, definition, mode and settings. Folds retain valid_count.
+        Present display_metrics in place of raw units. Each rolling_trace summary
+        provides artifact_id and json_pointer for verified get_artifact paging.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -178,13 +174,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> SelectionEvidencePage | ErrorResponse:
-        """Page the saved training trials behind a ranked optimization run.
-
-        Use run_id and performance_sha256 from selection_evidence.reference;
-        follow trials.next_offset. Includes parameters, training objective and
-        Sharpe, settings and null reasons. Trial independence is unknown, and
-        training values cannot establish deflated Sharpe for test returns. Historical
-        fallback needs verified observations in every scope (get_run_equity).
+        """Page optimization training trials by selection_evidence.reference run_id
+        and performance_sha256. Follow trials.next_offset for parameters, objective,
+        Sharpe, settings and null reasons. source=trial_ledger reads the embedded
+        summary; verified_historical_bundle requires all observations. Independence
+        is unknown. Training trials cannot establish test deflated Sharpe.
         """
         try:
             return service.get_selection_evidence(
@@ -206,17 +200,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read saved metrics, definitions, settings and null reasons for one scope.
-
-        list_runs finds published IDs; omit scope for default. Invalid benchmark
-        dates in any scope: performance_artifact_invalid even without observations.
-        Partial jobs: pass job ID and a completed get_optimization_trials scope.
-        Manifest and all evidence hashes must verify first. Bad UTC spelling
-        (get_run_equity) or bars outside that trial's [start day, next midnight
-        after end day) then fail its read: optimization_evidence_invalid.
-        Present display_metrics. Folds summarize folds. Read published traces
-        by artifact_id/json_pointer via verified get_artifact pages; partial traces
-        are summary-only.
+        """Read scoped metrics with definitions, settings and null reasons. Published
+        runs (list_runs) default to the saved scope. Invalid benchmark dates in any
+        scope return performance_artifact_invalid. Only unpublished optimizations use
+        the job ID and a completed get_optimization_trials scope. After manifest
+        and ledger hashes verify, invalid saved times (get_run_equity) or bars outside
+        that trial's UTC days return optimization_evidence_invalid. Present
+        display_metrics. Folds summarize folds. Published rolling_trace summaries
+        link originals by artifact_id/json_pointer. Partial traces are summary-only.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -238,13 +229,13 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved run's default or specified scope without rerunning it.
-
-        Whole-run checks: get_run_equity. For summary and Sharpe inference, dates
-        and UTC day bounds must fit int64 ns (unsupported_timestamp_range). Inspect
-        block status/unavailable; breakeven may remain available. After verification,
-        range/cadence failures only in other training trials affect DSR alone: see
-        inference.dsr.unavailable.detail. save_artifact saves immutable Markdown.
+        """Analyze saved observations with frozen settings (run checks: get_run_equity).
+        Inspect block status/unavailable: dates or UTC day bounds beyond int64 ns can
+        disable summary or Sharpe inference (unsupported_timestamp_range). Breakeven
+        may remain available. Other training trials' range/cadence failures affect
+        only DSR (inference.dsr.unavailable.detail). save_artifact saves Markdown.
+        For prior versions find statistics_analysis via list_artifacts by run_id,
+        then use get_artifact verified text paging.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:
