@@ -155,15 +155,9 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If source verification fails, an existing HTML report can still be delivered
-when its bytes match its registered digest. An original HTML artifact ID or known digest permits direct HTML verification.
-With only source IDs, list registered HTML without a run filter. Check each paired
-manifest’s registered digest, report ID, HTML hash, recorded sources and recorded
-options. If several versions match, ask which to deliver. The selected manifest
-also gives the saved scopes and navigation instructions. To generate a report, restore
-verifiable sources and retry with the original source IDs and options. Fixed
-comparisons use the parent job ID. A new report can select other verified sources.
-Preserve the original files.
+If source verification fails, use the earlier delivery’s HTML artifact ID and
+registered SHA-256 to [retrieve the published report](run_artifacts.md#reading-artifact-delivery).
+To generate a report again, retain the sources and restore a verifiable copy.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.

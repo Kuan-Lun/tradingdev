@@ -96,8 +96,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Inspect local caches without downloading. Omit config_path for inventory or
         pass server-readable run YAML. Bad receipts or missing referenced files can
         stop inspection. Preparation can proceed without caches. market_available
-        reflects receipt reuse. Check market.exists, market.errors and
-        partial/zero/null market.rows. Unreadable feature counts are unknown. Bar
+        reflects receipt reuse, not complete bars. market.rows counts bars in readable
+        years before clipping (partial/zero/null). See market.exists and market.errors.
+        Unreadable feature counts are unknown. Bar
         dates/feature paths: get_strategy_contract core/configuration.
         """
         path = Path(config_path) if config_path else None
@@ -126,7 +127,7 @@ def register(mcp: MCPServer, service: DataService) -> None:
         midnight. Reuse needs coverage acquired >=7d after the requested year slice
         ends. Recent loads refresh. Gaps possible. Bad annual times fail before
         clipping despite reusable receipts. Operators restore valid files/receipt
-        in the default roots. inspect_dataset(config_path): market.errors.
+        in the default roots. For inspection, match the YAML market, dates and roots.
         """
         try:
             MarketDataRequest.model_validate(

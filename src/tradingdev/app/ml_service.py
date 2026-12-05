@@ -170,7 +170,8 @@ _ML_GUIDANCE = {
         "get_strategy_contract core. Reject duplicate selected times after sorting. "
         "Inclusive UTC microseconds; dates mean midnight. "
         "Next midnight may need another year. Fresh Dec 31 queries "
-        "stop by its last microsecond. Only selected bars must fit int64 ns. "
+        "end by its last microsecond. Annual bars need common lossless precision; "
+        "selected bars need int64 ns. "
         "Per symbol, before alignment: features and sign(close[t+horizon]/close[t]-1). "
         "Report warm-up/tail drops. ID binds request/data/feature code."
     ),

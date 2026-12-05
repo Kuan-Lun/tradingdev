@@ -14,7 +14,7 @@
 - **需求**：快取以來源、市場、原始代號及頻率識別，依成功查詢時間與覆蓋範圍判斷重用；更新發布新版本，失敗保留既有資料。
 - **驗收**：重用的成功查詢須覆蓋請求的年度區間，且取得時間至少晚於該區間結束七天；近期區間每次實際載入均重新查詢，舊下載不因等待七天而變成可重用。明示 cached-only 缺少可重用證據時失敗，不隱式下載；未記錄來源的舊快取不參與新研究。更新失敗保留已發布檔案及其版本路徑；完整讀取須在裁切前驗證所讀年度檔的整欄時間；不宣稱行情版本會自動淘汰。
 - **契約**：[行情快取](../run_artifacts.md#market-data-cache)、[DVOL 查詢](../run_artifacts.md#automatic-dvol-queries)。
-- **驗證**：[快取身分](../../tests/app/test_data_cache_identity.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py)核對重用與失敗保存，[行情檔讀取](../../tests/domain/data/test_loader.py)核對日期。
+- **驗證**：[快取身分](../../tests/app/test_data_cache_identity.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py)核對重用與失敗保存，[行情檔日期](../../tests/domain/data/test_loader.py)及[裁切前讀取](../../tests/app/test_sample_data_boundaries.py)核對時間驗證。
 
 ## FR-DATA-003 有界取樣與特徵對齊
 

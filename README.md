@@ -593,7 +593,7 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 報告保存在工作區的 `reports/`。若助手提供的檔案路徑無法在你的電腦開啟，
 請它透過客戶端取得檔案；執行 MCP 的主機上的路徑不是公開網址。
 關閉 MCP server 不會刪除報告或回測結果；離線 HTML 仍可閱讀，重新連接同一工作區
-可繼續查詢原結果。即使來源已失驗，仍可請助手取回先前發布且雜湊相符的原報告。要重新產生（含 `tradingdev-report`），須使用可核驗的保存結果或有效備份。
+可繼續查詢原結果。若來源失驗，仍可用先前交付的 HTML 產物 ID 與雜湊取回原報告。重新產生報告需要可核驗的保存結果。
 
 報告格式、指標口徑與程式查詢介面見
 [報告契約](docs/reports.md#composable-offline-reports)。
@@ -687,7 +687,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
   -- --run-id "YOUR_RUN_ID"
 ```
 
-側邊欄可產生並下載標準 HTML。若圖表可見但報告來源失驗，且同一工作區已發布所需報告，可請助手[取回原報告](#交易紀錄與-html-報告)。
+側邊欄可為所選回測產生並下載標準 HTML。
 請將 `YOUR_RUN_ID` 換成助手查到的實際值。最佳化結果請透過對話查詢或生成 HTML 報告，
 目前不產生 Dashboard 所需的圖表產物。結束圖表服務時，在終端機按 `Ctrl+C`。
 
@@ -707,7 +707,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 即使只回測一個月，也可能需要下載該年度的行情。
 系統會重用符合條件的本機行情；只有在請求區間結束至少 7 天後成功查詢的資料才會重用，
 近期區間每次載入都會重新查詢。請勿指定未來日期，延長期間時也可能需要下載新資料。
-資料檢查顯示快取可用，仍可能缺棒或遇到來源修訂。若時間失驗而無法回測或建立 ML 資料集，請依[行情快取的復原方式](docs/run_artifacts.md#market-data-cache)處理。
+查詢已覆蓋所需區間，仍可能缺棒。若 K 棒時間失驗，請檢查設定指定的本機檔，或[還原受影響的行情快取](docs/run_artifacts.md#market-data-cache)。
 
 舊版未記錄來源的快取會保留，但新研究需要重新下載行情。
 更新失敗不會刪除原資料；更新成功後也會保留舊版本，因此反覆更新會增加磁碟用量，
@@ -812,7 +812,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
   --comparison-job-id YOUR_COMPARISON_JOB_ID
 ```
 
-父工作須已完成、失敗或取消，每組候選的狀態已定案，且成功候選及其[共用行情快照](docs/reports.md#composable-offline-reports)可核驗。報告保留全部候選，
+父工作須已完成、失敗或取消，每組候選的狀態已定案。[固定比較報告](docs/reports.md#composable-offline-reports)會核驗已取得的共用行情與成功候選的保存結果。報告保留全部候選，
 包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。
@@ -872,7 +872,7 @@ uv run --locked python -m tradingdev.adapters.cli.research_notes \
 | 行情下載失敗或資料不足 | 依工作錯誤確認來源、交易對、頻率與期間，並檢查來源能否連線；資金費率／自訂特徵需有本機檔案，DVOL 則也可能在下載時失敗。已有快取不代表已更新到最新日期。 |
 | 助手回報策略檢查失敗 | 工具會提供診斷供助手修正；若需改變你的交易規則或補充資料，再確認需求。未通過檢查的自建版本不會取得回測資格。 |
 | 回測完成，Dashboard 卻找不到結果 | 確認 `TRADINGDEV_WORKSPACE` 與 MCP 的 `--workspace` 相同。Dashboard 需要該次回測保存的圖表資料；最佳化結果請改在對話中查詢或生成 HTML 報告。 |
-| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。若[保存時間](docs/performance_artifacts.md#performance-scopes-and-provenance)失驗，可取回仍能核驗的已出版 HTML。若只有觀察明細失驗，仍可查已存績效；績效檔本身失驗時，可還原可核驗的備份或另選回測。Dashboard 圖表原檔遺失或無法讀取時，請還原備份或另行回測。 |
+| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。若只有[觀察明細](docs/performance_artifacts.md#performance-scopes-and-provenance)失驗，仍可查已存績效；績效檔本身失驗時，可還原可核驗的備份或另選回測。Dashboard 圖表原檔遺失或無法讀取時，請還原備份或另行回測。 |
 | 更新 GLFT 後無法沿用設定，或更換 K 棒頻率後結果不同 | 舊設定不會自動遷移，請助手依[GLFT 參數說明](docs/strategies/glft_strategy.md#multi-timeframe)更新後建立新研究。策略要求固定間距行情，更換頻率也會改變持倉及預測的實際時長，詳見[時間尺度](docs/strategies/glft_strategy.md#時間尺度)。 |
 | 升級後無法查詢或取消舊工作 | 若涉及舊版等待確認的最佳化工作，依[升級舊工作區](#升級舊工作區)停止舊服務並另建工作區，保留原研究資料。 |
 | macOS 出現 `libomp.dylib` 載入錯誤 | XGBoost／LightGBM 需要 OpenMP runtime。有 Homebrew 的 macOS 可執行 `brew install libomp`；沒有 Homebrew（例如只有 Anaconda）請見下方「沒有 Homebrew 時設定 OpenMP」。修改後請重新啟動客戶端或命令。 |

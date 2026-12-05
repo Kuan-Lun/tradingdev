@@ -102,8 +102,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         Check metric_compatibility and reasons, source, units and settings.
         Folds retain valid_count.
         Prefer display_metrics. Label legacy raw values with saved units if known.
-        For rolling_trace, page the file by artifact_id with get_artifact. Locate the
-        trace in the JSON with json_pointer.
+        For rolling_trace, page its artifact_id with get_artifact(include_content=true)
+        and locate the trace with json_pointer.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -153,8 +153,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
 
         completed includes undefined objectives; rankable counts finite values.
         Overflow gives null with metric_outside_numeric_range. search_complete
-        requires all trials observed. Pages verify all hashes; a completed scope can
-        still fail metric date checks.
+        requires all trials observed. The leader uses observed trials. Pages verify
+        all hashes; a completed scope can still fail metric date checks.
         Follow trials.next_offset. Use get_run_metrics(job ID, explicit scope)
         for values and get_job_status for lifecycle.
         """

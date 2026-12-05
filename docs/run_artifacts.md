@@ -518,7 +518,7 @@ partial count. Check both `market.errors` and `market.exists`. A missing receipt
 can leave errors empty. A receipt pointing to a missing file can stop inspection.
 
 Full market reads validate the entire timestamp column of the processed Parquet
-or standalone CSV before filtering. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) accepts native dates and complete ISO calendar dates or datetimes.
+or standalone CSV before filtering. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) accepts native dates and a fixed ISO profile, for example `2024-02-01T12:00:00.123Z`. Use a decimal point for fractional seconds.
 Convert numeric epochs using their source unit. UTC normalization preserves order and duplicates at a common lossless resolution. Market
 sampling deduplicates, and cached ML checks duplicates after clipping. Even an out-of-window row can invalidate the file.
 For a standalone file, correct invalid dates from its source or restore a valid copy.
@@ -532,7 +532,7 @@ refresh on each load. Future endpoints fail. Providers can revise their data.
 Cached-only ML reads need reusable evidence and nonempty observations. A reusable
 receipt with invalid bar dates can have `market_available` and `market.errors`
 together. Restore the valid generation and receipt in the affected config’s roots.
-`ensure_data` uses the default roots and reuses an eligible generation there.
+Without a valid backup, acquire replacement data in clean roots and preserve the original files. `ensure_data` uses the default roots and reuses an eligible generation there.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
@@ -887,8 +887,8 @@ and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
 A start date includes its UTC midnight; an end date excludes the next midnight.
 Calendar dates may extend beyond the nanosecond range. Exact timestamp bounds
-are inclusive. Supply at most nine fractional digits. Dates outside the range
-supported at the supplied precision return `invalid_history_query`. Naive times
+are inclusive. Use at most nine fractional digits for exact filtering; finer
+bounds can be truncated. Out-of-range timestamps return `invalid_history_query`. Naive times
 use UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying

@@ -109,9 +109,9 @@ def register(
         """Read artifact metadata or a bounded UTF-8 text page.
 
         Set include_content=true for text; offsets count Unicode characters.
-        For confirmation_artifact, report HTML or other text with a trusted digest,
-        pass it as expected_sha256 on every page from offset=0. Without one, pin
-        the first content_sha256 for consistent paging; registration remains unverified.
+        To verify registered text (e.g. confirmation or report HTML), pass its
+        registered sha256 as expected_sha256 on every page from offset=0. Pinning
+        the first observed content_sha256 verifies consistency between pages.
         For full text, join pages via content_page.next_offset to null. Save exact
         UTF-8 for a client copy and verify its bytes against the trusted digest. Link
         the readable copy or explain delivery limits. Binary files: metadata only.

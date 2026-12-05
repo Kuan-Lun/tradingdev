@@ -10,7 +10,7 @@ MCP 用戶端可在 `analyze_run_statistics` 的描述查閱日期限制，並�
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
   提供同一份已核驗快照的績效與觀察值。任一範圍的[保存時間](performance_artifacts.md#performance-scopes-and-provenance)失驗會阻擋整項查詢。
-  若只有觀察檔失驗，MCP 可用 `get_run_metrics` 讀取績效。CLI 可改選有效 run。若檔案遺失或遭改寫，可從有效備份還原檔案與登錄。若原始日期本身失驗，可[核對已登錄的原始檔](run_artifacts.md#reading-artifact-text)，另選可核驗的 run 取得分析。績效檔的基準時間失驗時，兩者都會失敗。
+  若只有觀察檔失驗，MCP 可用 `get_run_metrics` 讀取績效。如需取回先前保存的分析，見[衍生 artifact](#衍生-artifact)。CLI 可另選有效 run 產生新分析。若檔案遺失或遭改寫，可從有效備份還原檔案與登錄。若原始日期本身失驗，可[核對已登錄的原始檔](run_artifacts.md#reading-artifact-text)，另選可核驗的 run 取得分析。績效檔的基準時間失驗時，兩者都會失敗。
   省略 `scope` 時使用預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），

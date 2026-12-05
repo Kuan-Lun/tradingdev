@@ -43,7 +43,7 @@ A covering receipt can point to unreadable bars. Selected timestamps must fit
 signed 64-bit nanoseconds. Request bounds are inclusive UTC instants with
 microsecond precision. An end at `23:59:59.999999` omits later nanoseconds.
 Next midnight includes that instant and any available preceding bars. At New Year it
-requests the next year's slice. Fresh December queries stop at the final microsecond. See [cache read rules](run_artifacts.md#market-data-cache).
+requests the next year's slice. Fresh December queries stop no later than the year's final microsecond. See [cache read rules](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature

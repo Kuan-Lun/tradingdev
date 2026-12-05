@@ -254,7 +254,8 @@ def strategy_contract_payload(
                 "when repairing. Bundled sample dates cannot supply missing choices.",
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
-                "when matching candles exist. Dates without timezone are interpreted "
+                "when matching candles exist. Bounds retain microseconds. "
+                "Dates without timezone are interpreted "
                 "as UTC; explicit offsets convert to UTC. Date-only values mean "
                 "00:00:00 UTC, not the whole final day. Review these exact resolved "
                 "bounds with the user. No history is read before approval, so actual "

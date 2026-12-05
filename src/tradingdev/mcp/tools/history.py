@@ -119,17 +119,16 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
-        Verify all scopes. Each bar/benchmark series must strictly increase at a
-        lossless common precision. Typed dates require canonical UTC (for example
+        All scopes verify. Bar/benchmark times must strictly increase at a common
+        lossless precision. Typed dates require canonical UTC (e.g.
         2024-01-02T00:00:00+00:00). Coverage endpoints validate individually.
         Bad saved times or ledger/bar mismatches give performance_artifact_invalid.
-        Bound research also verifies windows (research_evidence_invalid).
+        Bound windows: get_strategy_contract research (research_evidence_invalid).
         Bad request bounds give invalid_history_query.
         Filters need a YYYY-MM-DD prefix and saved times (timestamps_unavailable).
-        A date-only end includes the whole UTC day, even beyond the ns range.
-        Instants: inclusive, naive UTC, up to 9 fractional digits. If only
-        observations fail, use
-        get_run_metrics. Find originals with list_artifacts/get_artifact.
+        Date-only end includes the UTC day. Instants are inclusive, naive UTC;
+        over 9 fractional digits may truncate. Observation-only failure:
+        get_run_metrics. Originals: list_artifacts/get_artifact.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -222,29 +221,28 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Select 1..8 run_ids or a terminal comparison_job_id (full parent ledger).
-        ML only: omit run_ids. Select 1..50 distinct ml_entry_ids from recorded
-        evaluations or rank_candidates(signal.<metric>); use bare ml_ranking_metric.
-        ML excludes costs. Never infer run/model links. Unsaved series unavailable;
-        bad referenced series block reports. ML options/markets: get_ml_contract.
+        """No reruns or market downloads. Select 1..8
+        run_ids or a terminal parent comparison_job_id with full ledger. Add ML
+        to either; omit both for ML only. Use 1..50 distinct ml_entry_ids from
+        evaluate_signal(record=True) or rank_candidates(signal.<metric>); pass the
+        bare name as ml_ranking_metric. ML is cost-free, not a backtest. Never infer
+        run/model links. Unsaved series unavailable;
+        invalid referenced series block reports. ML options: get_ml_contract.
         All scopes verify even with sections=[]. Child errors: get_run_equity.
-        For successful children, invalid snapshot dates (get_strategy_contract
-        core) or snapshot/child timeline mismatch give
-        comparison_report_invalid. Every candidate and failed/cancelled/not_run
-        reason stays visible with [] or zero successes. Recipes: get_report_sections.
-        Default: standard + selected ML (ML alone: ['ml']). Lists order
-        details; [] hides them. Overview leads if selected; switching needs detail.
-        HTML exposes all loaded scopes/config/trades/equity/ML even with []. Give
+        For successful children, bad snapshot dates (get_strategy_contract core)
+        or mismatched child times give
+        comparison_report_invalid. All candidates and failed/cancelled/not_run
+        reasons remain with zero successes or []. Recipes: get_report_sections.
+        Default: standard + selected ML (ML alone: ['ml']). Lists order optional
+        sections; [] omits all. Overview leads; switching needs detail.
+        HTML embeds all loaded scopes/config/trades/equity/ML even with []. Give
         summary, evidence-based observations, hypotheses_and_limits, next_steps,
         run/scope IDs (ML alone: [], name IDs). Cover all candidates; mark
         unanalysed scopes. Inspect before loss/regime claims. Missing analysis
         labelled. Plain-text commentary: 20 entries, 20,000 chars total.
-        On success use get_artifact_download with the ID/hash for HTTP; otherwise
-        link a reader-accessible file or verified copy. Include IDs/scopes and
-        navigation_instructions. Keep reports/sources. Verify older HTML by ID/hash.
-        With source IDs only, page list_artifacts(artifact_type="research_report_html")
-        without a run filter. Compare verified report:<report_id>:manifest text
-        (get_artifact); disambiguate matches.
+        HTTP: get_artifact_download with returned ID/hash. Otherwise link an
+        accessible file or verified copy. Give IDs/scopes and navigation_instructions
+        in the final answer. Keep sources. Earlier HTML: use its ID/sha256.
         """
         result = reports.generate_report(
             run_ids,

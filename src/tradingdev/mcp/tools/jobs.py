@@ -43,8 +43,9 @@ def register(mcp: MCPServer, service: JobService) -> None:
         """Read progress; polling can persist a failed state for a vanished worker.
         Use list_jobs to read persisted status without this reconciliation.
 
-        Done can have empty metrics and detail_error if performance fails verification.
-        Job metrics are raw; use get_run or get_run_metrics for display values.
+        On done, pass run_id to get_run for display_metrics or get_run_metrics for
+        saved definitions. Job metrics are raw. Failed performance verification
+        leaves empty metrics and detail_error; observation-only failures retain metrics.
         For optimization, use get_optimization_trials(job_id) to inspect observed,
         failed and unattempted candidates, including after a partial or failed job.
         Comparison jobs return all candidate outcomes and counts, without a parent
