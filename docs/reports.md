@@ -235,7 +235,7 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. If native analysis fails on the saved dates, omit `metrics` to regenerate with the same verified sources. Unknown provider exceptions become `QuantStatsReportError`
+metrics remain readable. If grouping the dates fails, generation returns `report_generation_failed`. With verified sources, retry using an explicit section list excluding `metrics`; the default includes it. Saved metrics remain queryable. Unknown provider exceptions become `QuantStatsReportError`
 and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
@@ -312,7 +312,7 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. The overview compares observed intervals using their exact UTC endpoints; a shared endpoint counts as overlap. Interval overlap alone does not establish that all bars align. Scalar
+All saved scopes are validated, including sources of omitted sections. The overview checks intervals between different runs and between training and test scopes within one run. Exact UTC endpoints are inclusive; sharing an endpoint does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

@@ -171,8 +171,8 @@ use `null`.
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
 records. [Input timestamps](strategy_contract.md#signal-and-execution-semantics) normalize to UTC. Each bar and benchmark sequence must fit a common lossless resolution and increase strictly. Order and account times must match their referenced bars.
-Saved JSON requires canonical UTC text, for example `2024-01-02T00:00:00+00:00`, including benchmark coverage endpoints. Other spellings of the same instant fail structured reads even when the file digest matches.
-Publication and observation queries verify the performance/observations pair across all scopes. Published metric queries verify performance independently, including its benchmark dates. If only observations fail, saved metrics may still be read.
+When writing bar, order, account and benchmark times, construct or revalidate the typed models before serialization. [`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py) require canonical UTC text in these JSON fields, for example `2024-01-02T00:00:00+00:00`, including benchmark coverage endpoints. Other spellings of the same instant fail structured reads even when the file digest matches.
+Publication and observation queries verify the performance/observations pair across all scopes. An invalid benchmark date anywhere in performance fails both history and published metric reads (`performance_artifact_invalid`). If only observations fail, `get_run_metrics` can still read published performance.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable

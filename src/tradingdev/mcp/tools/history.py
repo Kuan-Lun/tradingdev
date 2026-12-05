@@ -92,13 +92,9 @@ def register(
         entry_start: str | None = None,
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
-        """Read saved position/trade records with UTC dates and stable pagination.
-
-        Open positions have a final mark, not an executed exit. These are paired
-        trades, not individual orders. Filter dates refer to entry time; date-only
-        end includes that entire UTC day, timestamps are inclusive instants.
-        Omitted scope selects the saved default; aggregate fold scopes have no
-        individual trades. limit is 1..500. Never recalculates or reruns a strategy.
+        """Page saved paired trades, not orders. Open positions have a mark, not
+        an executed exit. Bounds filter entry time. See get_run_equity for UTC
+        date rules. Omit scope for default. Aggregate folds lack trades. limit 1..500.
         """
         result = history.get_run_trades(
             run_id,
@@ -123,14 +119,13 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
-        """Read aligned saved per-bar equity or cumulative volume-mode PnL.
-
-        All stored bar times must use canonical UTC, e.g. 2024-01-02T00:00:00+00:00.
-        Invalid observations in any scope block history; get_run_metrics can still
-        read verified published performance. Date-only end includes the whole UTC
-        day; timestamps are inclusive
-        instants. limit is 1..500. Volume mode has no initial capital and its
-        observed values must not be described as account balances.
+        """Read per-bar equity or volume cumulative PnL (no initial capital).
+        Queries need YYYY-MM-DD prefixes; offsets convert to UTC, naive times use
+        UTC, end dates include the day and timestamp bounds include the instant.
+        Recorded times need canonical UTC (e.g. 2024-01-02T00:00:00+00:00) in
+        every scope. Without timestamps only unfiltered time ranges are available.
+        Older Z/offset spellings fail even with valid hashes. If only observations
+        fail, get_run_metrics can still read published performance. limit 1..500.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -158,8 +153,8 @@ def register(
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
         availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. limit 1..500; inclusive UTC dates, a date-only
-        end includes the whole day. side filters filled orders only.
+        reconstructs absent records. Date and filter rules: get_run_equity.
+        side filters filled orders only. limit 1..500.
         """
         result = history.get_run_executions(
             run_id,
@@ -189,8 +184,7 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay or reconstruction. limit 1..500. Date-only end
-        includes the entire UTC day; timestamp bounds are inclusive instants.
+        account ledger. No replay. Date and filter rules: get_run_equity. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -241,19 +235,18 @@ def register(
         Discover sections with get_report_sections. Default: standard plus selected
         ML, or ['ml'] for ML alone. [] omits optional sections. Fixed candidates
         lead; overview precedes details in their requested order. Result switching
-        requires a detail section. All loaded scopes/config/trades/equity stay
-        embedded. Invalid saved observation or benchmark times block a new report.
-        Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
-        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
-        require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        requires details. Even [] shares loaded run data and ML snapshots; pointwise
+        ML rows stay separate.
+        Every successful child must match the snapshot’s ordered canonical UTC
+        times (get_run_equity). Invalid source dates block all views. If only
+        native analytics fails, retry with explicit sections excluding metrics.
+        Analysis needs summary, evidence-based observations, hypotheses_and_limits,
+        next_steps and exact run/scope references ([] for ML alone; name ML IDs).
+        Cover each candidate and identify unanalysed scopes. Ground loss/regime
+        claims in inspected evidence. Missing analysis is labelled. Optional
+        plain-text commentary: 20 entries, 20,000 characters total. No rerun or
+        download. In the final answer deliver the readable link, selected IDs/scopes
+        and navigation_instructions. Preserve report and sources after shutdown.
         """
         result = reports.generate_report(
             run_ids,

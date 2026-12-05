@@ -563,8 +563,8 @@ Explicit dates are converted to UTC (naive dates mean UTC), then their time of d
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 A fold includes the first UTC midnight and excludes the midnight following its last day.
-Publication and subsequent history reads check the saved bars against both this window and the approved outer period.
-Preparation checks outer coverage through the test day's last microsecond. An explicit outer end caps the bars available to the fold.
+For [approved research](run_artifacts.md#research-evidence-records), publication and history also check these windows and the inclusive outer interval.
+Preparation rejects an outer start later than the first training midnight or an end earlier than the last test microsecond. The exact outer end still caps which bars can enter the fold.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

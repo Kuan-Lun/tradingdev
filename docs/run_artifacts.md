@@ -459,7 +459,7 @@ fields or incompatible normalization cause execution to fail, not reinterpret th
 request. Schema version 5 requires the version, effective strategy fields,
 performance settings, the fixed optimization direction, and the canonical
 top-level `random_seed`; versions 1/2/3/4 or unknown versions require a new submission. No manifest is migrated
-in place, and historical result metadata remains readable.
+in place. Manifest compatibility does not establish [saved performance or observation validity](performance_artifacts.md#performance-scopes-and-provenance).
 
 Workers receive only a job ID and load this fixed manifest path. They verify the
 supported schema, content digest, expected job hash, and strategy/mode identity
@@ -500,7 +500,7 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Full CSV and Parquet reads parse all timestamps as fixed UTC instants before clipping to the request. Empty successful queries have receipts too. Inspection
+or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Convert numeric epochs using their source unit. An invalid row anywhere can prevent loading; a reusable receipt can select that same file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
@@ -534,9 +534,7 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 either bound, including within one year, cannot reuse an unqueried interval.
 Successful empty queries are recorded independently of observed timestamps.
 The same seven-day acquisition rule, future-time rejection, file locks and
-immutable atomic publication used for OHLCV apply here. Failed refreshes preserve
-the previous query and data; old year-only files are retained but not inferred
-to cover any automatic query.
+[publication and readback rules](#market-data-cache) apply here. Failure before replacing the receipt keeps the old query current. A failed read after replacement leaves the new receipt current; neither full reads nor sampling fall back to the previous generation. Old year-only files do not establish query coverage.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
@@ -569,8 +567,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-Cached Parquet sampling validates timestamps in the batches it reads, interpreting timezone-naive timestamps
-as UTC just like ordinary loading. Feature caches project only the timestamp
+Market and feature sampling validate timestamps in returned Parquet batches before filtering or joining. A native predicate may skip rows; an invalid text timestamp in a returned batch can fail the sample even outside the window. See [full-file parsing](#market-data-cache). Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -912,6 +909,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
+If saved observation dates fail verification, the representative snapshot remains readable but cannot rank. Direct run metrics can still rank from verified performance and manifest. Invalid benchmark dates in performance block both.
 Reads retain the snapshot when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
@@ -1020,7 +1018,7 @@ Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 The reference also identifies the saved manifest. Its `source` is `trial_ledger`
 for the summary published from committed trial records, or
 `verified_historical_bundle` for a historical bundle verified against its manifest
-and saved observations.
+and saved observations. If only observation times fail, an embedded selection summary can still be read; the historical fallback cannot.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

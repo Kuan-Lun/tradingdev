@@ -211,9 +211,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
 
         Published reads verify performance, including benchmark dates, independently
         of observations. Omit scope for the default. Partial optimizations require
-        the job ID and a completed scope from get_optimization_trials. Its saved
-        dates must verify against the split. Unknown IDs
-        or scopes return choices. Fold summaries describe distributions over folds.
+        the job ID and a completed scope from get_optimization_trials. Listing
+        verifies all committed hashes without decoding dates. A metric read also
+        verifies the selected canonical UTC times in the split (end day included).
+        Invalid stored spellings fail even with correct hashes. For unknown runs
+        use list_runs. Check scope or metric choices when returned. Fold summaries
+        describe distributions over folds.
         Use display_metrics as formatted. For published rolling traces, use
         artifact_id and json_pointer with get_artifact for details.
         """

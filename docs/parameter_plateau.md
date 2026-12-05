@@ -30,7 +30,7 @@ metric definitions. The derived artifact freezes that chosen definition.
   defaults and recursively merged objects, rather than raw trial overrides.
   All training scopes must share the complete timestamp sequence after UTC
   normalization and the same saved metric calculation settings. Changed
-  interior timestamps reject the collection. Stored timestamps must use the
+  interior timestamps reject the collection. All saved scopes, including held-out test bars, must verify before scoring the training grid. Their typed times must use the
   [canonical UTC representation](performance_artifacts.md#performance-scopes-and-provenance).
 - Signal reads one complete atomic leaderboard generation, then selects all
   specified entries, including rows with undefined or unrecorded metrics. Dataset

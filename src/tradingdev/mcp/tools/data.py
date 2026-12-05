@@ -93,12 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches, optionally against an existing run config.
-
-        No downloads. Missing caches do not block preparation; approved backtests
-        fetch independently. ensure_data requires an explicit download request.
-        A covering receipt can still refer to rows with invalid timestamps.
-        Query coverage does not prove complete candles.
+        """Inspect caches offline. Receipt reuse and file existence do not verify bars.
+        Check market.errors: rows can be partial or null. Managed DVOL can be
+        reusable with a file but no readable counts. Missing caches allow
+        preparation. Approved backtests fetch; ensure_data needs an explicit request.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

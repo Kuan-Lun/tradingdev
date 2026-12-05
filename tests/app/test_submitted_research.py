@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 from tests.app.test_comparison_report import _fixture
 from tests.app.test_execution_submission import _Runner
@@ -60,6 +61,23 @@ def _single(
         RunPublicationBinding("job", "job", manifest),
         evidence,
     )
+
+
+def test_publication_rejects_bar_one_nanosecond_after_approved_end(
+    tmp_path: Path,
+) -> None:
+    jobs, publisher, binding, _ = _single(tmp_path)
+    assert binding.expected_manifest is not None
+    pipeline = _pipeline(binding.expected_manifest)
+    assert pipeline.backtest_result is not None
+    pipeline.backtest_result.timestamps = np.array(
+        ["2024-01-01", "2024-01-02T00:00:00.000000001"], dtype="datetime64[ns]"
+    )
+
+    with pytest.raises(ManifestError, match="outside the approved scope range"):
+        publisher.publish(binding, {"total_return": 0.1}, pipeline=pipeline)
+
+    assert jobs.store.get_run(binding.run_id) is None
 
 
 def test_saved_snapshot_and_run_need_no_original_source_or_confirmation(
