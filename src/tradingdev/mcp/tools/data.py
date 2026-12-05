@@ -93,13 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches offline. Empty/omitted config_path gives inventory; otherwise
-        supply server-readable run YAML. Missing caches allow preparation. Invalid
-        receipts may fail.
-        With a config, check market_available for reuse and market.exists/errors for
-        missing or unreadable years. Feature files can exist with unknown row counts
-        independently of market errors; zero means read and empty. Query coverage
-        can include gaps.
+        """Omit config_path for offline inventory or pass a server-readable run
+        YAML path. Invalid receipts or missing referenced files block root inventory.
+        Missing caches allow preparation. With a config, market_available means
+        reusable. market.rows can be partial, zero or null. Check market.exists
+        and market.errors. Queries can have gaps. Unreadable features
+        report unknown row counts separately.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

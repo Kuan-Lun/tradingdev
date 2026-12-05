@@ -505,12 +505,14 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time.
-Use `list_available_data` for cache identities and years. With `config_path`,
-`inspect_dataset` gives processed file paths and query timing in `market.paths` and
-`market.queries` and counts rows across readable annual generations, including
-successful empty ones (null if none are readable).
-Check `exists` and `errors` for missing or unreadable years. `ensure_data`
-counts only rows in the requested interval and may return zero.
+Use `list_available_data` for cache identities and years. A receipt pointing to a
+missing Parquet file prevents inventory for that root. With `config_path`,
+`inspect_dataset` reports query coverage in `market.queries`. `market.exists`
+requires a registered path for each requested year. `market.rows` counts rows
+in readable annual files.
+The count can be partial or zero. It is null if no file was readable.
+`market.errors` lists read failures. `ensure_data` counts rows within the
+requested interval. Even a successful query can have gaps.
 
 Full market reads validate the entire timestamp column of the processed Parquet
 or standalone CSV before filtering. Values must [normalize to UTC](strategy_contract.md#signal-and-execution-semantics)
