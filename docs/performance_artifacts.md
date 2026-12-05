@@ -170,7 +170,10 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns and normalized trades. Backtest scopes normalize accepted source dates to UTC ISO labels. At publication and read, each recorded label must be a fixed ISO date, unique and strictly increasing in UTC within its scope. Offset-free labels mean UTC. A relative label such as `today` invalidates the complete observations file, including reads of another scope. Metrics can still be read from a verified performance bundle. To inspect the [registered original](run_artifacts.md#reading-artifact-text), pass its expected hash.
-Volume returns and missing timestamps remain `null`. Available equity,
+In signal mode, standard backtests compute per-bar returns for a nonempty
+series when every opening equity is positive and every closing equity is nonnegative.
+Otherwise the series is absent. A nonfinite derived return fails the calculation. Volume returns
+and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.
@@ -207,9 +210,11 @@ For an incomplete optimization, use the trial ledger to discover explicitly
 queryable scopes. See [optimization trial results](run_artifacts.md#optimization-trial-results)
 for the partial result contract.
 
-`get_run_metrics` defaults to the run's saved default scope; omit `metric_ids` to
-read that scope in full. Unknown scopes and metric IDs produce structured errors
-with discovery information. Summary omission never affects calculation or storage.
+For published runs, `get_run_metrics` and `compare_runs` use the saved default
+scope for an omitted or null selector. An empty string is a named scope lookup.
+Without `metric_ids`, `get_run_metrics` reads the whole scope and `compare_runs` selects available summary columns across the rows, including stored legacy metrics. Missing values appear as null; explicit metrics must exist in every selected row. See [`RunService.compare_runs`](../src/tradingdev/app/run_service.py) for selection by metric source.
+An unknown scope or metric in a readable bundle returns discovery information.
+A named scope on a run without a registered performance bundle returns the storage error. Summary omission never affects calculation or storage.
 `get_run`, `get_run_metrics`, and each `compare_runs` row also return
 `display_metrics` alongside unchanged raw `metrics`. Display values use each
 run's saved definition: fractions are percentages with two decimal places and a
@@ -229,7 +234,10 @@ can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
+`legacy_summary` when the scope is omitted or null and no performance artifact is
+registered. Only then can `compare_runs` read the stored SQLite summary. An active
+publication, missing registered file or digest mismatch returns an error. A summary
+read does not verify the observations required for pairing or reporting. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
@@ -309,11 +317,14 @@ the provider's effective market setting rather than excluding all futures.
 
 Each entry always records `status` (`available`, `unavailable`, `undefined`),
 `values` and `metadata`; `values` stays empty when the baseline is not
-available. Every other field is optional and follows the entry's status: an
-`available` entry records the definition snapshot, the aligned `timestamps`,
-`equity_curve`, `returns`, `capital_basis` and the acquisition evidence it
-used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
-`fees`/`slippage`, `coverage`). `unavailable` and `undefined` entries always
+available. Other fields follow the entry's status. An `available` entry from a
+current run records the definition snapshot, aligned `timestamps` and `equity_curve`,
+`capital_basis`, and the acquisition evidence it used (`source`, `market_type`, `dataset_id`, `reused_run_frame`,
+`fees`/`slippage`, `coverage`). Even an available entry can have `returns=null` when the calculation
+produced no return series. Historical entries can also lack initial capital.
+Consumers comparing these series use the
+[paired source and capital rules](paired_comparison.md#來源與資格).
+`unavailable` and `undefined` entries always
 carry a `reason` and may omit `fees`, `slippage`, `capital_basis` and
 `coverage`; an entry that fails before alignment also omits the aligned
 series. `capital_basis` is `run_init_cash` when the scope had initial capital,
@@ -336,7 +347,8 @@ and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
-with its reason. A baseline is captured when the run executes. When the benchmark symbol equals the traded
+with its reason. An ordinary backtest acquires its baseline after the strategy calculation.
+Walk-forward acquires it after the folds complete. When the benchmark symbol equals the traded
 symbol, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
@@ -349,10 +361,10 @@ each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline
 after acquisition completes.
 
-Incomplete coverage retains the observed baseline values but prevents report
-differences and excess returns against the full strategy period. The overview
-also reports aligned/total bar counts. To compare per-period returns only on
-shared valid timestamps, see the [paired comparison contract](paired_comparison.md#比較基準).
+Partial overlap can produce an available baseline with coverage counts for the
+missing bars. When the two series share no observations, the baseline is
+unavailable with `no_shared_observations`.
+Read the [report contract](reports.md#composable-offline-reports) for coverage and excess return, or the [paired comparison contract](paired_comparison.md#比較基準) for returns on shared valid timestamps.
 
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization

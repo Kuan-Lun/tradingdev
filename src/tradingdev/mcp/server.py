@@ -19,6 +19,7 @@ from tradingdev.app.feature_request_service import FeatureRequestService
 from tradingdev.app.job_service import JobService
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.ml_service import MLService
+from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.app.plateau_service import PlateauService
 from tradingdev.app.report_service import ReportService
 from tradingdev.app.representative_service import RepresentativeService
@@ -135,6 +136,7 @@ def create_server(
     )
     execution_service = ExecutionPlanService(workspace, job_store=job_store)
     run_service = RunService(workspace=workspace, store=store)
+    paired_service = PairedComparisonService(workspace=workspace, store=store)
     artifact_service = ArtifactService(workspace=workspace, store=store)
     feature_request_service = FeatureRequestService(workspace=workspace, store=store)
 
@@ -143,7 +145,7 @@ def create_server(
     data.register(mcp, data_service)
     execution.register(mcp, execution_service)
     jobs.register(mcp, job_service)
-    runs.register(mcp, run_service)
+    runs.register(mcp, run_service, paired_service)
     runs.register_statistics(mcp, StatisticsService(workspace=workspace, store=store))
     history.register(
         mcp,
@@ -156,7 +158,11 @@ def create_server(
     research_notes.register(mcp, ResearchNoteService(workspace, store), downloads)
     representatives.register(mcp, RepresentativeService(workspace, store))
     feature_requests.register(mcp, feature_request_service)
-    ml.register(mcp, MLService(workspace=workspace, data_service=data_service))
+    ml.register(
+        mcp,
+        MLService(workspace=workspace, data_service=data_service),
+        paired_service,
+    )
     plateau.register(mcp, PlateauService(workspace=workspace, store=store))
     return mcp
 

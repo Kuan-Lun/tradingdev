@@ -1,4 +1,4 @@
-"""Python contracts for comparing saved run, benchmark and signal observations."""
+"""Public contracts for comparing saved run, benchmark and signal observations."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ type ComparisonColumn = Annotated[
     Literal["realized_return", "pearson_ic", "spearman_ic"],
     Field(
         description=(
-            "Match column and evaluation settings except "
+            "Known IDs or get_evaluation_series_page. Match column/settings except "
             "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
             "forward market return. Standard fold forward_return is not selectable. "
             "Signals need regular UTC spacing and string producer tags. "
@@ -70,30 +70,68 @@ class SeriesSelection(ContractModel, revalidate_instances="always"):
 
 
 class SourceIdentity(ContractModel):
-    """Bound identity or a placeholder when a selected source could not load."""
+    """Loaded source, or a placeholder that can echo unused selector fields.
+
+    Either source failing to load replaces both identities with placeholders.
+    """
 
     kind: Literal["run", "benchmark", "signal"]
     label: str
     source_hash: str = Field(
         description=(
-            "Signal: SHA-256 of verified Parquet bytes; artifact_id binds the manifest "
-            "and column identifies the selected values. For a run or product benchmark "
-            "this digest excludes separately verified research evidence. "
-            "A zero-cost benchmark uses the registered raw price file digest."
+            "Zero-cost: read raw artifact_id with get_artifact through its last page; "
+            "pass this hash as expected_sha256 on every page. "
+            "Check the saved dates and verify instrument, origin and run linkage "
+            "separately. For signals this hash identifies the Parquet "
+            "bytes; retain artifact_id for the manifest and column for the values. "
+            "A run/product hash covers the selected snapshot, excluding separate "
+            "research evidence for test scopes. It is not the performance_json "
+            "digest. 'unavailable' is a placeholder."
         )
     )
-    run_id: str | None = None
+    run_id: str | None = Field(
+        default=None,
+        description="Loaded zero_cost identities omit the run ID; retain the selector.",
+    )
     artifact_id: str | None = None
     benchmark_definition: str | None = None
     benchmark_costs: str | None = None
-    scope: str | None = None
+    scope: str | None = Field(
+        default=None,
+        description=(
+            "Resolved run/product scope. Omit scope or pass null to select the "
+            "saved default; test_summary has no observation series."
+        ),
+    )
     manifest_hash: str | None = None
     dataset_id: str | None = None
     mode: str | None = None
-    frequency: str | None = None
+    frequency: str | None = Field(
+        default=None,
+        description=(
+            "Runs and product benchmarks use their frozen frequency. Signals must "
+            "show regular spacing across each source's original UTC timestamps. "
+            "Zero-cost inputs can be intraday; daily returns carry UTC-midnight labels."
+        ),
+    )
     capital_basis: str | None = None
-    cost_basis: str | None = None
-    producer_source: str | None = None
+    cost_basis: str | None = Field(
+        default=None,
+        description=(
+            "Run returns include execution costs. For a missing whole series, "
+            "derivation requires positive starting capital, nonnegative equity "
+            "and a positive denominator for each period; "
+            "null entries stay gaps. Run/product fees, instruments and periods "
+            "may differ. List the run's execution_manifest with list_artifacts, read "
+            "config.backtest.fees and slippage with get_artifact and the registered "
+            "hash, or ask the operator to verify the manifest against manifest_hash. "
+            "Product costs are in benchmark_costs."
+        ),
+    )
+    producer_source: str | None = Field(
+        default=None,
+        description="A saved signal producer tag declares, but does not prove, origin.",
+    )
     column: ComparisonColumn | None = None
     dataset_hash: str | None = None
     entry_id: str | None = None
@@ -147,10 +185,16 @@ class ComparisonUnavailable(ContractModel):
 
 
 class AlignmentRecord(ContractModel):
-    """The exact UTC intersection is audited before nonfinite pairs are dropped."""
+    """Shared UTC index and exclusions. Counts are placeholders before alignment."""
 
     calendar_policy: Literal["exact_utc_intersection_no_fill"]
-    cadence: str
+    cadence: str = Field(
+        description=(
+            "UTC calendar audit (1d or 1h). 'unsupported' can accompany a successful "
+            "descriptive comparison of sources with the same verified frequency, such "
+            "as 15 minutes. It is also the placeholder before alignment."
+        )
+    )
     cadence_complete: bool
     original_lengths: dict[str, int]
     overlap: int
@@ -164,21 +208,56 @@ class AlignmentRecord(ContractModel):
 
 
 class ComparisonResult(ContractModel):
-    """Unannualized mean(A) minus mean(B), with paired bootstrap estimates."""
+    """Means and interval endpoints use the selected observation's units."""
 
-    estimate: float
+    estimate: float = Field(
+        description=(
+            "Mean(A) minus mean(B) over jointly finite observations. Return "
+            "differences are unannualized ratios (0.01 is one percentage point). "
+            "IC differences are in coefficient units."
+        )
+    )
     estimate_a: float
     estimate_b: float
     lower: float
     upper: float
-    p_value: float
-    p_value_interpretation: Literal["conditional_percentile", "descriptive_only"]
+    p_value: float = Field(
+        description=(
+            "Two-sided value from inverting the paired percentile interval at zero. "
+            "In exact arithmetic the interval excludes zero iff "
+            "p_value < 1 - confidence. If all finite bootstrap differences are "
+            "zero, the interval is [0, 0] and p is 1. Draws strictly on one side "
+            "give p = 0 for this finite bootstrap distribution. With at least two "
+            "valid draws, "
+            "0 < p < min(1, 2 / (valid_reps - 1)) uses only the two outermost "
+            "draws in one tail for interpolation."
+        )
+    )
+    p_value_interpretation: Literal["conditional_percentile", "descriptive_only"] = (
+        Field(
+            description=(
+                "conditional_percentile applies only to the chosen pair under the "
+                "inferential assumptions. descriptive_only does not test significance."
+            )
+        )
+    )
     confidence: float
     reps: int
-    valid_reps: int
+    valid_reps: int = Field(
+        description="Bootstrap draws with a finite paired difference."
+    )
     seed: int
-    block_size: int
-    correlation: float | None
+    block_size: int = Field(
+        description=(
+            "Mean bootstrap block length. An explicit positive integer must convert "
+            "to a finite float and may exceed the number of observations."
+        )
+    )
+    correlation: float | None = Field(
+        description=(
+            "Pearson correlation over paired values; null if either side is constant."
+        )
+    )
 
 
 class ComparisonArtifact[MediaType: Literal["text/markdown", "text/html"]](
@@ -192,7 +271,16 @@ class ComparisonArtifact[MediaType: Literal["text/markdown", "text/html"]](
 
 
 class PairedComparisonResponse(ContractModel):
-    """Expected data failures return status=unavailable and a recovery action."""
+    """Available results may reference both published files.
+
+    Unavailable results carry neither file and leave both_snapshots_verified false,
+    even after loading. For file lookup use get_artifact or the workspace operator.
+    Verify each original against its published SHA-256. For a copy start at offset
+    zero, set include_content=true and expected_sha256 on every page, follow
+    content_page.next_offset to null, join unchanged UTF-8, and verify the copy.
+    Link each verified file the reader can open. Identify the file and failed
+    lookup, verification, saving or sharing step if delivery is incomplete.
+    """
 
     success: Literal[True]
     schema_version: Literal[1]
@@ -200,7 +288,13 @@ class PairedComparisonResponse(ContractModel):
     mode: ComparisonMode
     statistic: Literal["mean"]
     difference_direction: Literal["a_minus_b"]
-    claim_scope: ClaimScope
+    claim_scope: ClaimScope = Field(
+        description=(
+            "Only two research-verified run test scopes can be verified_out_of_sample. "
+            "All signal pairs remain in_sample_or_unknown, even with different "
+            "instruments, datasets or actual label periods."
+        )
+    )
     qualification: dict[str, JsonValue]
     status: Literal["available", "unavailable"]
     result: ComparisonResult | None = None

@@ -144,9 +144,10 @@ def _signal_reference(
         producer_tag_allows_inference=producer_tag_allows_inference(producer),
         manifest_row_count=manifest.row_count,
         next_step=(
-            "Use EvaluationSeriesStore.load(artifact_id) on the saved workspace. "
-            "Inspect bundle.manifest for the complete settings and producer tag. "
-            "For a fold range, also read the first row of bundle.frame."
+            "Read the full manifest with get_evaluation_series_page(artifact_id, "
+            "offset=manifest_row_count, limit=1). For fold ranges also read the "
+            "first row. If the tool or client capacity prevents this, ask the "
+            "operator to use EvaluationSeriesStore.load(artifact_id)."
         ),
     ).model_dump(mode="json")
 

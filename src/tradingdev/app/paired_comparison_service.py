@@ -61,8 +61,9 @@ _NEXT = {
     "series_unavailable": "Select a verified bundle with a saved numeric column.",
     "source_qualification_unknown": "Select signals with a declared producer tag.",
     "zero_cost_prices_unavailable": (
-        'Use ArtifactService.list_artifacts_page(artifact_type="raw_price_series") '
-        "to find a workspace price file. Verify its bytes, provenance and dates."
+        "Use list_artifacts or Python ArtifactService.list_artifacts_page to find "
+        "raw_price_series. Ask the operator to register missing prices. Check "
+        "source, dates and positive closes, then verify provenance and run linkage."
     ),
     "benchmark_unavailable": (
         "Choose a saved product benchmark with returns or a capital basis."
@@ -73,7 +74,8 @@ _NEXT = {
         f"Select at least {MIN_BOOTSTRAP_OBSERVATIONS} jointly valid observations."
     ),
     "nonpositive_capital": (
-        'Use RunService.compare_runs with metric_ids=["total_pnl"] for two distinct '
+        'Use compare_runs (RunService.compare_runs) with metric_ids=["total_pnl"] '
+        "for two distinct "
         "scopes. Check metric_compatibility, periods, currencies, capital and costs. "
         "For product benchmarks inspect their own values.total_pnl. Unit-normalized "
         "values do not represent a monetary loss."
@@ -85,7 +87,10 @@ _NEXT = {
     "cadence_gap_unsupported": "Use a complete UTC daily/hourly pair for inference.",
     "timestamps_unavailable": "Choose a scope with fixed ISO observation dates.",
     "unknown_history_scope": "Check saved scopes with get_run or omit scope.",
-    "scope_has_no_observations": "Choose an individual saved fold, e.g. fold/0/test.",
+    "scope_has_no_observations": (
+        "Use get_run to choose an individual fold, e.g. fold/0/test, "
+        "from run.available_scopes."
+    ),
     "undefined_statistic": "Inspect the sample for nonfinite estimates.",
     "no_valid_resample": "Inspect the observations or choose an explicit block size.",
 }
@@ -413,9 +418,11 @@ class PairedComparisonService:
                 raise PairedComparisonError(
                     "artifact_publication_failed",
                     "Could not publish both files. Retry with save_artifact=false for "
-                    "statistics. List paired_comparison and paired_comparison_html "
-                    "without run_id, verify each SHA-256, then compare the sources, "
-                    "settings, results and full audit. Ask the workspace operator to "
-                    "locate unregistered files before retrying.",
+                    "statistics. With list_artifacts, find paired_comparison and "
+                    "paired_comparison_html without run_id. Verify each SHA-256 with "
+                    "get_artifact. Compare the sources, settings, results and full "
+                    "audit. Matching contents cannot identify a given call. Ask the "
+                    "workspace operator to locate unregistered files and resolve the "
+                    "error before retrying. New files require hard-link support.",
                 ) from exc
         return result

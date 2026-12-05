@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from mcp_types import ToolAnnotations
+from pydantic import StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.app.contracts.common import ErrorResponse
@@ -21,21 +22,34 @@ from tradingdev.app.contracts.ml import (
     RuleEvaluationResponse,
     TrainModelResponse,
 )
+from tradingdev.app.contracts.paired_comparison import (  # noqa: TC001
+    ComparisonColumn,
+    PairedComparisonResponse,
+)
 
 # Runtime import on purpose: the MCP schema builder calls get_type_hints on each
 # tool, so a type-checking-only import would fail to resolve `runs` at registration.
 from tradingdev.app.contracts.research import RunScopeSelection  # noqa: TC001
 from tradingdev.app.ranking_service import RankingService
 from tradingdev.domain.representatives import RepresentativeSelections  # noqa: TC001
+from tradingdev.mcp.tools.paired_guidance import (  # noqa: TC001
+    PairedMode,
+    PublishPairedFiles,
+)
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
 
     from tradingdev.app.ml_service import MLService
+    from tradingdev.app.paired_comparison_service import PairedComparisonService
 
 
-def register(mcp: MCPServer, service: MLService) -> None:
-    """Register the ML tools against a shared service instance."""
+def register(
+    mcp: MCPServer,
+    service: MLService,
+    paired: PairedComparisonService | None = None,
+) -> None:
+    """Register ML tools. Use create_server() for shared run and delivery tools."""
 
     read_only = ToolAnnotations(
         read_only_hint=True,
@@ -330,10 +344,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Page saved pointwise-series artifacts, or their rows by artifact_id.
-
-        For candidate IDs use rank_candidates with a signal metric, even without
-        saved series. Analyze selected IDs with analyze_parameter_plateau.
+        """Omit artifact_id to list, set it for rows. Across turns reuse it with
+        offset=next_offset until null. compare_signal_series uses series IDs;
+        analyze_parameter_plateau uses rank_candidates entry_id (signal metric).
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -377,3 +390,50 @@ def register(mcp: MCPServer, service: MLService) -> None:
         return EvaluationSeriesExportResponse.model_validate(
             {"success": True, **result}
         )
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+    )
+    def compare_signal_series(
+        artifact_id_a: str,
+        column_a: ComparisonColumn,
+        artifact_id_b: str,
+        column_b: ComparisonColumn,
+        mode: PairedMode = "descriptive",
+        reps: StrictInt = 1000,
+        seed: StrictInt = 20261127,
+        block_size: StrictInt | None = None,
+        confidence: StrictFloat = 0.95,
+        save_artifact: PublishPairedFiles = False,
+    ) -> PairedComparisonResponse | ErrorResponse:
+        """Mean A minus mean B for rolling IC or forward market returns on UTC pairs."""
+        from tradingdev.app.contracts.paired_comparison import SeriesSelection
+        from tradingdev.app.paired_comparison_service import (
+            PairedComparisonError,
+            PairedComparisonService,
+        )
+
+        paired_service = paired or PairedComparisonService(workspace=service.workspace)
+        try:
+            payload = paired_service.compare(
+                SeriesSelection(
+                    kind="signal", artifact_id=artifact_id_a, column=column_a
+                ),
+                SeriesSelection(
+                    kind="signal", artifact_id=artifact_id_b, column=column_b
+                ),
+                mode=mode,
+                reps=reps,
+                seed=seed,
+                block_size=block_size,
+                confidence=confidence,
+                save_artifact=save_artifact,
+            )
+        except PairedComparisonError as exc:
+            return ErrorResponse(success=False, code=exc.code, error=str(exc))
+        return PairedComparisonResponse.model_validate(payload)

@@ -57,6 +57,13 @@ _READ_ONLY_TOOLS = {
     "rank_candidates",
 }
 
+# Both comparison tools can publish a derived Markdown artifact, so they are
+# idempotent but not advertised as read-only.
+_PAIR_COMPARISON_HINTS = {
+    "compare_saved_series": (False, False, True, False),
+    "compare_signal_series": (False, False, True, False),
+}
+
 # readOnly, destructive, idempotent, openWorld: expected public behavior,
 # intentionally independent of the server's annotation helper.
 _MUTATING_HINTS = {
@@ -148,6 +155,7 @@ async def test_all_tools_advertise_constrained_output_schemas_and_hints(
     expected_hints = {
         **dict.fromkeys(_READ_ONLY_TOOLS, (True, False, True, False)),
         **_MUTATING_HINTS,
+        **_PAIR_COMPARISON_HINTS,
         # URL expiry changes across reads without modifying saved artifacts.
         "get_artifact_download": (True, False, False, False),
     }
@@ -325,6 +333,107 @@ async def test_missing_required_inputs_are_mcp_errors_without_side_effects(
         assert (await client.call("list_runs"))["items"] == []
         assert await client.call("list_feature_requests") == []
         assert not list(mcp_workspace.workspace.rglob("*.py"))
+
+
+async def test_paired_instructions_distinguish_signal_and_publication_ids(
+    mcp_workspace: MCPWorkspace,
+) -> None:
+    from tests.app.test_paired_signals import _publish_series
+    from tradingdev.adapters.storage.filesystem import WorkspacePaths
+
+    workspace = WorkspacePaths(mcp_workspace.workspace)
+    left = _publish_series(workspace, "left", ic=[0.2] * 30)
+    right = _publish_series(workspace, "right", ic=[0.1] * 30)
+    async with mcp_workspace.connect() as client:
+        guidance = " ".join(client.instructions.split())
+        assert (
+            "Use supplied IDs with compare_saved_series or compare_signal_series"
+            in guidance
+        )
+        assert (
+            "Missing signal IDs: get_evaluation_series_page(); "
+            "ask only if still unclear." in guidance
+        )
+        assert "Published file IDs: list_artifacts" in guidance
+        assert "In the final reply link each readable verified file" in guidance
+
+        assert not (await client.call("list_artifacts"))["items"]
+        signals = await client.call("get_evaluation_series_page")
+        assert {item["artifact_id"] for item in signals["items"]} == {left, right}
+        pair = await client.call(
+            "compare_signal_series",
+            artifact_id_a=left,
+            artifact_id_b=right,
+            column_a="pearson_ic",
+            column_b="pearson_ic",
+            save_artifact=True,
+        )
+        assert pair["status"] == "available"
+        files = await client.call("list_artifacts")
+        assert {item["artifact_id"] for item in files["items"]} == {
+            pair["artifact"]["artifact_id"],
+            pair["html_artifact"]["artifact_id"],
+        }
+
+
+async def test_paired_result_and_error_boundaries_over_stdio(
+    mcp_workspace: MCPWorkspace,
+) -> None:
+    from tests.app.test_paired_runs import _publish_run
+    from tradingdev.adapters.storage.filesystem import WorkspacePaths
+    from tradingdev.adapters.storage.sqlite import SQLiteStore
+
+    workspace = WorkspacePaths(mcp_workspace.workspace)
+    _publish_run(workspace, SQLiteStore(workspace), "saved-run")
+    saved = {"kind": "run", "run_id": "saved-run"}
+    missing = {"kind": "run", "run_id": "missing-run"}
+    async with mcp_workspace.connect() as client:
+        malformed = await client.session.call_tool(
+            "compare_saved_series", {"a": {"kind": "signal"}, "b": saved}
+        )
+        assert malformed.is_error and malformed.structured_content is None
+
+        signal = {
+            "artifact_id_a": "a",
+            "column_a": "pearson_ic",
+            "artifact_id_b": "b",
+            "column_b": "pearson_ic",
+        }
+        for invalid in (
+            {"artifact_id_a": ""},
+            {"confidence": "0.95"},
+            {"confidence": True},
+        ):
+            response = await client.session.call_tool(
+                "compare_signal_series", {**signal, **invalid}
+            )
+            assert response.is_error and response.structured_content is None
+
+        for out_of_range in ({"reps": 1}, {"confidence": 1}):
+            rejected = await client.call(
+                "compare_signal_series", **signal, **out_of_range
+            )
+            assert rejected["success"] is False
+            assert rejected["code"] == "invalid_comparison_request"
+
+        unavailable = await client.call("compare_saved_series", a=saved, b=missing)
+        assert unavailable["success"] is True and unavailable["status"] == "unavailable"
+        assert unavailable["unavailable"]["reason"] == "run_not_found"
+
+        (workspace.root / "paired_comparisons").write_text("Occupied output path")
+        failed = await client.call(
+            "compare_saved_series", a=saved, b=saved, save_artifact=True
+        )
+        assert failed["success"] is False
+        assert failed["code"] == "artifact_publication_failed"
+        assert "save_artifact=false" in failed["error"]
+        assert "list_artifacts" in failed["error"] and "get_artifact" in failed["error"]
+        recovered = await client.call(
+            "compare_saved_series", a=saved, b=saved, save_artifact=False
+        )
+        assert recovered["success"] is True and recovered["status"] == "available"
+        assert recovered["result"]["estimate"] == 0.0
+        assert recovered["artifact"] is None and recovered["html_artifact"] is None
 
 
 async def test_cleanup_previews_then_deletes_only_explicit_unused_drafts(

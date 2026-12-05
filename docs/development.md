@@ -620,6 +620,7 @@ Codex 產品流程的預設參考配置為 `gpt-6.1-sol` 與 `high`。解析順�
 | 自動 walk-forward 設定、尾端覆蓋與結果交付 | [test_llm_automatic_walk_forward.py](../tests/e2e/test_llm_automatic_walk_forward.py)（`-k automatic_walk_forward`） |
 | 固定參數比較、已保存 scope 排名、代表版本選取與參數提案 | [比較與排名](../tests/e2e/test_llm_comparison.py)、[代表版本](../tests/e2e/test_llm_representatives.py)（`-k representative`）、[參數提案](../tests/e2e/test_llm_research_proposal.py) |
 | 參數平臺 MCP 工具的模型相容性 | [test_llm_plateau.py](../tests/e2e/test_llm_plateau.py)（`-k plateau`） |
+| 保存回測報酬比較與同機雙檔交付；訊號比較與未知頻率拒絕 | [test_llm_paired_comparison.py](../tests/e2e/test_llm_paired_comparison.py)（`-k paired_comparison`）；遠端副本與瀏覽器操作見[成果驗收](requirements/results.md#fr-res-011-保存序列的配對比較)。 |
 | ML 研究與已保存序列 | [test_llm_ml.py](../tests/e2e/test_llm_ml.py)、[test_llm_evaluation_series.py](../tests/e2e/test_llm_evaluation_series.py)（序列情境用 `-k evaluation_series`） |
 | 已保存結果解讀、研究筆記更新、封存匯出與既有封存續讀 | [test_llm_research_delivery.py](../tests/e2e/test_llm_research_delivery.py) |
 | 單一已保存 run/scope 統計分析 | [test_llm_statistics.py](../tests/e2e/test_llm_statistics.py) |
