@@ -93,12 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Omit config_path for offline inventory or pass a server-readable run
-        YAML path. Invalid receipts or missing referenced files block root inventory.
-        Missing caches allow preparation. With a config, market_available means
-        reusable. market.rows can be partial, zero or null. Check market.exists
-        and market.errors. Queries can have gaps. Unreadable features
-        report unknown row counts separately.
+        """Inspect offline. Omit config_path for inventory or pass a server-readable
+        run YAML path. Broken receipts or missing referenced files block inventory.
+        Missing caches allow preparation. market_available checks receipt reuse.
+        market.errors covers date errors throughout read years. Check market.exists
+        and market.rows (partial, zero or null). Queries can have gaps.
+        Unreadable feature counts are independently unknown.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

@@ -14,11 +14,7 @@ from tradingdev.domain.performance.artifacts import (
 
 
 class OptimizationTrial(ContractModel):
-    """Stable approved position and its recorded outcome.
-
-    An out-of-range objective has target_value=null and reason
-    metric_outside_numeric_range.
-    """
+    """Stable approved position and its recorded outcome."""
 
     trial_index: int | None
     parameters: dict[str, JsonValue]
@@ -29,10 +25,7 @@ class OptimizationTrial(ContractModel):
 
 
 class OptimizationProgress(ContractModel):
-    """Grid coverage and separate test execution.
-
-    The leader is among observed trials with finite objectives.
-    """
+    """Grid coverage, finite selection evidence and separate test execution."""
 
     outcome: Literal["in_progress", "partial", "complete"]
     manifest_hash: str

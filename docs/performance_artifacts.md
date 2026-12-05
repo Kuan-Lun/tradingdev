@@ -346,8 +346,9 @@ Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
 Construction matches shared UTC instants and can fail on resolution overflow
-before publication. Reads check series order and date spelling, including any
-coverage endpoints. Counts must add up and `complete` must agree with
+before publication. Reads check series ordering and canonical UTC spelling.
+For coverage endpoints, only the spelling is verified. The reader does not
+compare the endpoints to each other or the series. Counts must add up and `complete` must agree with
 `missing_bars`. Readers use those saved counts without recomputing coverage
 from the two series.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,

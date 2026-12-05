@@ -31,8 +31,8 @@ must verify. The [history contract](run_artifacts.md#historical-observation-quer
 covers child read failures. When any candidate succeeds, the snapshot's timestamp column or
 DatetimeIndex must satisfy the
 [engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
-match each child's UTC sequence. Invalid snapshot times or a mismatch return
-`comparison_report_invalid` even with `sections=[]`. A failed or
+match each verified child's UTC sequence. Invalid snapshot times or disagreement
+with a verified child return `comparison_report_invalid`, even with `sections=[]`. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
@@ -154,10 +154,11 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If sources fail verification, redeliver the published HTML by its saved digest.
-To regenerate a fixed comparison, restore its sources and use its parent job ID.
-A child's metrics cannot reproduce the parent report. For a standalone report,
-choose a verifiable run. Preserve the invalid originals.
+If source verification fails, an existing HTML report can still be delivered
+when its bytes match its registered digest. To generate a report, restore
+verifiable sources and retry with the original source IDs and options. Fixed
+comparisons use the parent job ID. A new report can select other verified sources.
+Preserve the original files.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -389,8 +390,9 @@ The renderer prepares UTF-8 BOM CSV bytes with CRLF records and quoted fields;
 formula-leading text is prefixed with an apostrophe. Browsers download these embedded
 bytes directly without parsing or rounding numeric values. Programs consuming old
 code-based CSV headers must update their mappings for newly generated reports.
-Expandable raw records and embedded observations retain original field names and
-values. Presentation changes create a new template version and report
+Expandable records and embedded observations show saved fields and values.
+Observation timestamps use the saved UTC spelling. For exact registered bytes,
+use [verified artifact paging](run_artifacts.md#reading-artifact-text). Presentation changes create a new template version and report
 identity without modifying earlier reports or backtest results.
 
 The payload and manifest both preserve the full `ml` block, including `entry_ids`,

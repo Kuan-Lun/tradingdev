@@ -164,11 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Fetch missing coverage with ensure_data. Bad dates anywhere "
-        "in a loaded year block it. Restore valid files and their receipt. Bar "
-        "syntax: get_strategy_contract(section='core'). Before alignment compute "
-        "features and sign(close[t+horizon]/close[t]-1) per symbol. Report dropped "
-        "warm-up and unlabelled tail rows. ID binds request, data and feature code."
+        "Cache only. ensure_data for missing coverage. Bad dates in a read year: "
+        "restore valid files and receipt. get_strategy_contract(section='core') "
+        "gives bar syntax. "
+        "Inclusive UTC bounds: microseconds. Selected bars must fit int64 ns. "
+        "Per symbol before alignment: features, sign(close[t+horizon]/close[t]-1). "
+        "Report dropped warm-up/tail rows. ID binds request/data/feature code."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "

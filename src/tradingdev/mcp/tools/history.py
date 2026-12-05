@@ -222,37 +222,31 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
-
-        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
-        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
-        with a signal.<metric> or from recorded evaluate_signal results. For the
-        same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations.
+        """Select run_ids (1..8) or comparison_job_id, never both. ML works alone or
+        with either. Select 1..50 distinct ml_entry_ids from evaluate_signal or
+        rank_candidates with signal.<metric>. Pass the bare name as ml_ranking_metric.
+        Never infer model/run associations.
         ML is cost-free signal research, not a backtest;
         unsaved series stay unavailable.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
-        Use the terminal parent job ID. Its ledger must be complete. All candidates and
-        failed/cancelled/not_run reasons remain visible even with zero successes.
-        Even with sections=[], all run scopes must verify (get_run_equity).
-        Successful child timelines must match the verified UTC snapshot.
+        For comparison_job_id use the terminal parent with a complete ledger. Show
+        all candidates and failed/cancelled/not_run reasons even with zero successes.
+        All run scopes must verify (get_run_equity), even with sections=[].
+        For successful children, invalid snapshot dates or a mismatch with a
+        verified child timeline return comparison_report_invalid.
 
-        Discover section IDs with get_report_sections. Omit sections for the complete
-        standard report plus selected ML evidence (ML alone defaults to ['ml']),
-        select detail order, or use [] to omit optional sections.
-        overview is first when selected. Result switching requires a detail section.
-        Every report embeds all loaded scopes/config/trades/equity even with []; section
-        selection does not redact data. Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
+        get_report_sections lists sections. Default: standard plus selected ML
+        (ML alone: ['ml']). Order details or omit them with []. Overview leads
+        when selected. Switching needs a detail section. Even [] embeds all loaded
+        scopes/config/trades/equity and selected ML. Supply analysis with summary,
+        evidence-based observations, hypotheses_and_limits, next_steps and exact
+        run/scope references (ML-only: empty references, name the entry IDs).
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Commentary is optional, separately labelled plain text (20 entries,
+        20,000 characters total). Returns an artifact and local path without
+        rerunning or downloading. In the final answer deliver the link, selected
+        IDs/scopes and navigation_instructions. Keep reports and sources after shutdown.
         """
         result = reports.generate_report(
             run_ids,

@@ -99,9 +99,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
         """Compare saved pairs distinct after resolving scope. Omit scope for default,
         metric_ids for summaries. Invalid benchmark dates fail as in get_run_metrics.
-        Check metric_source, definition, mode and settings. Folds retain valid_count.
-        Present display_metrics in place of raw units. Each rolling_trace summary
-        provides artifact_id and json_pointer for verified get_artifact paging.
+        Check metric_source, definitions, mode and settings. Folds retain valid_count.
+        Prefer display_metrics. Label legacy raw values with saved units if known.
+        For rolling_trace, page the file by artifact_id with get_artifact. Locate the
+        trace in the JSON with json_pointer.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -230,10 +231,12 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved run's default or specified scope without rerunning it.
-
-        Returns a summary, breakeven and available Sharpe inference using frozen
-        settings. Set save_artifact to publish an immutable Markdown analysis.
+        """Analyze a saved scalar scope with observations (default if omitted).
+        No rerun. All scopes must verify (get_run_equity). get_run_metrics can
+        read valid performance if only observations fail. Daily inference needs
+        int64 ns dates. Out-of-range dates can fail before a structured response.
+        Frozen settings govern summary, breakeven and Sharpe inference.
+        save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

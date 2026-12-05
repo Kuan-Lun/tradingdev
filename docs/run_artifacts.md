@@ -251,6 +251,8 @@ reports unverified host/container cleanup independently of the saved outcome and
 not establish that a still-active supervisor has finished cleanup. Missing or failed
 acknowledgement retains the control path; a saved `done` result is not overwritten.
 
+A completed job can retain `done` with empty metrics when its saved performance
+fails verification. Check `detail_error` when reading the result.
 Status failure returns its persisted error immediately; launch failure saves the
 error and terminal timestamp before propagating. For response placement and codes,
 read [JobService](../src/tradingdev/app/job_service.py) and its
@@ -827,21 +829,14 @@ candidates without a complete searchable grid, has no finite objective, or incur
 a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
-Read partial metrics with `get_run_metrics(run_id=job_id, scope=...)`, naming
-a completed scope such as `trial/0/train`. Success and scope-selection errors
-identify partial results. Failed or unattempted scopes carry an unavailable reason.
-
-A hash mismatch in any committed trial blocks `get_optimization_trials` and
-partial metrics with `optimization_evidence_invalid`. Terminal `get_job_status`
-retains status with `optimization=null`. Check `detail_error`, which may instead
-describe a later result lookup failure.
-Active status and `list_jobs` can show progress without rehashing observations.
-If hashes match but a trial's split or [dates](performance_artifacts.md#performance-scopes-and-provenance)
-are invalid, it can still appear completed. Only finite training objectives count
-toward the ledger ranking. Its metric read returns the same error
-without a completeness verdict. A failed job without a ledger has no partial
-evidence. Partial observations stay in SQLite. History, reports and ranking
-require the completed run's published artifacts.
+Read partial metrics with `get_run_metrics(run_id=job_id, scope=...)`, naming a
+completed scope such as `trial/0/train`. Failed or unattempted scopes have an
+unavailable reason. Both the list and metric read first verify all committed
+trial hashes. A changed trial can block both. A completed ledger entry can still have invalid [saved
+dates](performance_artifacts.md#performance-scopes-and-provenance) or split
+bounds. Reading that trial's metrics then returns `optimization_evidence_invalid`.
+Partial observations remain in SQLite. Completed-run history, reporting and
+ranking require published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test
@@ -879,8 +874,9 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
 A start date includes its UTC midnight; an end date excludes the next midnight.
-Timestamp bounds are inclusive and retain saved
-precision, including outside the statistical nanosecond range. Naive times
+Exact timestamp bounds are inclusive. Supply at most nine fractional digits.
+If the date falls outside the range supported at that precision, the query
+returns `invalid_history_query`. Naive times
 use UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
