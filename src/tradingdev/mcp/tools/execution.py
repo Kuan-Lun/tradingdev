@@ -176,14 +176,11 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare training/validation using synthetic program checks only.
 
-        Supply saved evidence_id. Omit validation_config to keep the selected settings
-        or replace the section in full. automatic splits rows; purged requires positive
-        label_horizon. explicit takes each bound's UTC date (naive: UTC), from
-        start midnight to before midnight after the end. Train ends before test. Cover
-        the first training midnight
-        through the last test microsecond. For later bars, confirm extending to the
-        next midnight once it has passed; the fold excludes it. Extending cannot
-        recover Dec 31 bars clipped by the annual OHLCV cutoff.
+        validation_config replaces the complete validation section; omission keeps
+        the selected configuration. Choose mode=automatic folds, mode=explicit
+        inclusive UTC day windows, or mode=purged folds with positive label_horizon.
+        An explicit fold excludes the following midnight and must fit the approved
+        research period. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -214,7 +211,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        Inclusive UTC YYYY-MM-DD: train_start < train_end < test_start < test_end.
+        Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
         Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").

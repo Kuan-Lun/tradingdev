@@ -89,15 +89,14 @@ Strategy development workflow
 
 7. Inspect saved results and evidence.
    - Poll get_job_status; cancel_job aborts an active job. list_runs/get_run give
-     summaries; find_runs locates historical effective parameters. Check all pages
-     and issues before claiming completeness.
+     summaries; find_runs locates historical effective parameters. Follow all pages
+     and incomplete-discovery warnings before claiming completeness.
    - get_run_metrics supplies saved values, definitions and available_scopes;
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
-     Look beyond summary fields; preserve nulls. Check comparability and accounting
-     limits. get_run_trades, get_run_equity, get_run_executions and
-     get_run_account_history verify observations across the run. Published metrics
-     verify independently.
-     Never invent records or treat an open trade's final mark as an executed exit.
+     Missing summary fields are not missing metrics; null is not zero. Check
+     comparability before comparing or rerunning. Query saved equity/trades/executions/
+     account states as needed, respecting availability and accounting limits.
+     Never invent absent records or call an open trade's final mark an executed exit.
    - For incomplete optimization, get_optimization_trials shows grid and test status.
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.
    - Saved grid stability: analyze_parameter_plateau uses train trials or signal
@@ -150,9 +149,9 @@ Strategy development workflow
      15 minutes. get_research_archive refreshes saved ZIP links without source files.
      Link local ZIP/HTML paths only when the client can access the server filesystem.
      Missing/corrupt sources require repair or explicit note correction, never rerun.
-   - Retain reports and workspaces after shutdown. Delete only with explicit user
-     authorization; deliver a usable link.
-   - Explain failures. Retry delivery with verified HTML. Restore missing originals
-     and registrations together. For invalid saved dates preserve the source; select
-     a verified run or published HTML without rerunning.
+   - Completion or server shutdown never authorizes deleting reports or research
+     workspaces; deletion requires explicit user authorization. Do not deliver a
+     temporary path then delete it during cleanup.
+   - If reporting/delivery fails, explain and retain saved results for report retry
+     without rerunning the strategy.
 """

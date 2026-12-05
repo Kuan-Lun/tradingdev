@@ -93,14 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect offline. Omit config_path for inventory; counts need an existing
-        server config. Bad receipts can fail. market_available checks reuse;
-        market.exists checks annual references. market.rows sums whole files read,
-        including outside the request. Check market.errors for rejected years;
-        disappearing files can reduce counts silently. Null: no count; zero: empty.
-        Gaps allow preparation. Readable features can have rows but null
-        missing_values if neither requested nor fallback column exists. ensure_data
-        requires an explicit download request.
+        """Inspect local caches, optionally against an existing run config.
+
+        No downloads. Missing caches do not block preparation; approved backtests
+        fetch independently. ensure_data requires an explicit download request.
+        A covering receipt can still refer to rows with invalid timestamps.
+        Query coverage does not prove complete candles.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

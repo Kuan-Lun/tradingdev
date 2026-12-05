@@ -19,14 +19,14 @@
 ## FR-RES-003 紀錄查詢與可離線報告
 
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
-- **驗收**：報告沿用保存證據，不重跑或下載行情。回測表格可切換完整精度，匯出全部列與欄並保留數值精度。依比較工作產生報告時，保留每個候選的結果與原因，成功子回測的逐棒時間須與共用快照一致；零成功時仍可用可核驗的工作證據出版。即使隱藏章節，仍保留內嵌資料，並核驗所選 run 的必要觀察值、已保存的基準及所選 ML 候選已引用的序列；核驗失敗不得出版。所選章節缺少對應資料時須明示；未引用逐點序列的 ML 候選仍可呈現已保存分數。附加 ML 分析不代表模型曾用於該回測。
+- **驗收**：生成報告不重跑或下載行情；各範圍的觀察值與基準時間均須核驗，即使隱藏對應章節。明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
-- **驗證**：[報告與隱藏基準](../../tests/app/test_report_service.py)、[未選分折](../../tests/app/test_saved_walk_forward.py)、[固定比較快照](../../tests/app/test_comparison_report.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 引用](../../tests/app/test_ml_report_service.py)及[ML HTML](../../tests/adapters/test_ml_report_html.py)。瀏覽器互動另依 [NFR 的操作驗收](#nfr-ux-001-報告可閱讀與操作)核對。
+- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
 
 ## FR-RES-004 研究解讀與最終交付
 
 - **需求**：要求完成研究並解讀績效時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要摘要；建議不自動授權下一次實驗。
-- **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；交付失敗可重用已出版報告；生成失敗可用仍可核驗的來源重試，失驗時須還原相符證據或改選結果。HTTP 可提供綁定已保存確認單、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
+- **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；可重新交付已出版報告，或從可核驗的來源重試生成。HTTP 可提供綁定已保存確認單、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
 - **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 為離線驗證器測試；[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
 
@@ -60,10 +60,10 @@
 
 ## FR-RES-009 單一 run/scope 統計分析
 
-- **需求**：使用者可從已保存且完整性已核驗的單一 run/scope 取得適用的描述摘要、推論及其限制；MCP 與 CLI 都可取得這份分析，並可交付衍生且不可變的可讀分析檔。
-- **驗收**：以已保存的觀察值及凍結設定分析指定或預設範圍，不改寫歷史、不重跑或下載行情。任一範圍的必要觀察值失驗，整項查詢失敗。分析服務回報失敗時須識別請求的 run、範圍及復原步驟。成功分析識別來源；每項不可用的統計值須附原因與下一步。已核驗的日期僅超出統計範圍時，CLI 與 MCP 仍成功，相依區塊不可用，損益兩平另依成交與端點判定。保留缺期，volume 不計算報酬型 Sharpe。DSR 僅適用於被選中的訓練範圍，並需要完整訓練試驗母體；重建時若其他 trial 無法使用，只有 DSR 不可用，並指出該 trial 與原因。可用數值須有限。相同來源、設定、演算法及環境可重現，衍生檔保留版本、設定、結果、限制及來源。
+- **需求**：使用者可從已保存且完整性已核驗的單一 run/scope 取得描述摘要、可用的推論及其限制；MCP 與 CLI 都可取得這份分析，並可交付衍生且不可變的可讀分析檔。
+- **驗收**：分析預設或指定 scope 的原始觀察值與凍結設定，保留原始報告與指標，無須重跑或下載行情。缺期保留為缺期，volume 不計算報酬型 Sharpe，DSR 須有選定訓練範圍的完整試驗母體。若 run 與所選範圍通過核驗，但重建母體時無法讀取其他訓練 trial，僅 DSR 不可用，並指出該 trial 與原因。查詢本身若失敗，須識別所請求的 run 與範圍並提供復原步驟。成功分析識別已核驗的來源，可計算的數值須有限，超出統計支援日期的區塊及其他不可用指標，須保留缺值、原因與下一步。同一來源與設定在相同演算法及執行環境（含套件版本）可重現。衍生檔記錄版本、設定、結果、限制與來源。
 - **契約**：[統計分析契約](../statistics_analysis.md)。
-- **驗證**：[未選分折](../../tests/app/test_saved_walk_forward.py)、[統計計算與分析檔](../../tests/app/test_statistics_analysis.py)、[CLI 與 MCP 日期狀態](../../tests/mcp/test_history_contracts.py)及[CLI 結束碼](../../tests/adapters/test_statistics_cli.py)。
+- **驗證**：[統計分析 service](../../tests/app/test_statistics_analysis.py)、[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[CLI 入口](../../tests/adapters/test_statistics_cli.py) 核對共用入口、不可用語意與衍生檔。
 
 ## FR-RES-010 保存集合的參數平臺分析
 

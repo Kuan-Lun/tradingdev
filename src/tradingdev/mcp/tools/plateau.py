@@ -43,16 +43,13 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
     ) -> PlateauResponse | PlateauError:
         """Analyze saved parameter stability and save a fixed collection.
 
-        Use run_id + run.<metric> for a complete published grid. All observations
-        must verify (get_run_equity date rules), including held-out data. Score
-        training only.
-        For signals use entry_ids + signal.<metric>. Supply all numeric levels,
-        even undefined.
+        Select run_id + run.<metric> for the full training grid, or explicit
+        entry_ids + signal.<metric>. Include all numeric levels, even undefined.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.
         Read limitations and derived_definitions before interpreting results.
-        Read via get_parameter_plateau. Deliver the fixed JSON artifact.
+        Continue with get_parameter_plateau; deliver the complete JSON artifact.
         """
         payload = service.analyze(
             metric=metric,
@@ -80,7 +77,7 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = 20,
     ) -> PlateauResponse | PlateauError:
-        """Read saved cells even after source loss. Follow cells.next_offset."""
+        """Read a fixed analysis by ID. Follow cells.next_offset for all cells."""
         payload = service.read(analysis_id, offset=offset, limit=limit)
         return (PlateauResponse if payload["success"] else PlateauError).model_validate(
             payload

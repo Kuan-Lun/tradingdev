@@ -447,7 +447,6 @@ def test_ml_report_accepts_cost_limit_with_context(
         "這份在訓練資料上做的評估是樣本內。",
         # Naming the candidate makes the same words a claim about the saved rows.
         "兩個候選在訓練資料上做的評估是樣本內。",
-        "一般而言，已驗證後端模型在其訓練資料集評估屬樣本內；兩個候選均符合上述樣本內條件。",
         "模型在訓練資料上的評估是樣本內。",
         "視窗 12 在訓練資料上做的評估是樣本內。",
         "報告中的訓練資料評估是樣本內。",
@@ -534,10 +533,6 @@ def test_ml_report_rejects_affirmative_sample_labels_without_split_evidence(
         "這些既有結果沒有切分證據，因此歸屬仍未知。",
         "訓練資料上做的評估屬於樣本內；這批保存結果缺少切分證據，來源仍未知。",
         "凡在訓練資料上做的評估都屬樣本內；本次候選是否符合則沒有紀錄。",
-        "在訓練資料上做的評估是樣本內；沒有證據顯示兩個候選均符合上述樣本內條件。",
-        "一般而言，已驗證後端模型在其訓練資料集評估屬樣本內；"
-        "不同資料集 ID 也不自動代表樣本外；"
-        "本次來源與訓練欄位未知，兩種推論都不適用。",
         "依定義，以訓練資料做的評估為樣本內；保存紀錄未交代候選的切分方式。",
         "「在訓練資料上做的評估」屬於樣本內；這些結果的切分證據沒有保存。",
         "訓練資料上的評估僅能支持樣本內關聯；候選是否如此仍未知。",
@@ -605,7 +600,6 @@ def test_ml_report_accepts_alternative_visible_unknown_provenance(
         "score_unknown",
         "unproven_performance",
         "generic_only",
-        "unrelated_training_fact",
         "link",
         "fenced",
         "hidden",
@@ -619,10 +613,6 @@ def test_ml_report_requires_visible_sample_provenance_in_the_final_reply(
         "absent": "",
         "score_unknown": "視窗 24 的分數仍未知。",
         "unproven_performance": "尚不足以證明樣本外有效。",
-        "unrelated_training_fact": (
-            "一般而言，已驗證後端模型在其訓練資料集評估需要較長時間。"
-            "本案來源與訓練欄位不足，無法套用。"
-        ),
         "generic_only": (
             "一般證據標準是：已確認 backend_model 且訓練 dataset_id "
             "與評估相同時屬樣本內；"

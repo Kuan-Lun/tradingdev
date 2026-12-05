@@ -3,17 +3,17 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看區塊結構；各區塊實際指標與原因以回覆為準；
-成功與失敗回覆分別定義於 [`StatisticsAnalysisResponse` 與 `StatisticsQueryError`](../src/tradingdev/app/contracts/statistics.py)。
+MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
+開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
 
 ## 輸入與來源綁定
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
-  提供已核驗的績效與完整觀察值。還原時請待資料庫和檔案皆就緒後再查詢。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
+  提供同一份已核驗快照的績效與完整觀察值。任一範圍的[保存時間](performance_artifacts.md#performance-scopes-and-provenance)失驗時整項查詢失敗；可用 `get_run_metrics` 查詢可核驗的已發布績效。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
-  以及所選範圍的參數與執行設定。重現分析時一併核對 `algorithm_version` 與 `source_hash`。分析指紋以核驗並正規化的 UTC 觀察值計算。要辨識原始檔案位元組，請用登錄的 SHA-256。讀取時也會核對
-  run、manifest、scope 的關聯。若任一範圍的[保存格式或績效／觀察配對](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項查詢回報 `performance_artifact_invalid`。績效或觀察檔未登錄為 `performance_artifact_unavailable`，違反已核准研究範圍為 `research_evidence_invalid`。績效檔仍有效時，可用 `get_run_metrics` 讀取已發布指標。
+  以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
+  run、manifest、scope 的關聯；從備份還原時，請先完成檔案與資料庫的還原再查詢。
 - 分析沿用該次觀察值的本金、績效模式與凍結設定。缺少頻率或無風險利率時，相依結果不可用；
   若其他日報酬條件齊全，只缺年化設定，描述摘要仍可用，Sharpe 類結果回報 `missing_annualization`。
 - signal 模式需要正且有限的本金。具備本金與年化設定時，`return_std_ddof` 須為整數 1，
@@ -48,17 +48,14 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查看�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 限所選訓練範圍。使用績效檔[內嵌的選擇摘要](performance_artifacts.md#optimization-selection-evidence)取得嘗試數。來源已核驗且可進入每日推論後，重建母體時若缺少摘要或訓練範圍數與嘗試數不符，DSR 回報 `search_evidence_incomplete`。各訓練 trial 須以相同模式、本金、頻率、年化、無風險利率及 `return_std_ddof` 重算出有限 Sharpe。試驗間的相關性會影響修正幅度。 |
+| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-選定範圍及 DSR 母體的每個 trial 都須符合上述頻率。其餘計算條件符合時，日期或所需 UTC 日界超出奈秒範圍會使整個描述摘要及相依的每日推論回報 `unsupported_timestamp_range`；月統計按已形成的日收盤分組，月初超界本身不影響計算。損益兩平仍可依相異端點計算經過時間。
-整份來源及適用的研究證據核驗後才重建 DSR 母體。若此時無法選取某個訓練 trial，只有 DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與原因。只有其他 trial 的日期或間距不合時，DSR 同樣指出該 trial 及對應原因。頻率判定見
+這項核對適用於選定範圍及 DSR 使用的每個 trial。日期或必要日界超出奈秒範圍時，相依區塊標為 `unsupported_timestamp_range`，其他區塊仍可讀；損益兩平依可表示的成交與端點計算。DSR 若因其他 trial 的日期或間距失敗，原因會指出該 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-CLI 與 MCP 的成功回覆保留來源 run、scope 與指紋，即使各區塊都不可用。分析服務回報整項失敗時，`unavailable` 提供請求來源及下一步；省略範圍時以 `<run_id>:default` 識別。
-找不到 run 時先核對工作區與 ID；範圍無效可從 `available_scopes` 改選。未宣告 manifest 的舊 run 使用保存的範圍參數。已宣告的 manifest 通過核驗後，若所選範圍的參數仍無法核對，會回報 `parameters_unavailable`，此時清單可為空。沒有可用範圍或研究證據失驗時，核對原始紀錄或改選已核驗的 run。
-CLI 成功時回傳 0，即使日期超界使個別區塊不可用。分析失敗回傳 JSON 與結束碼 1，命令列語法錯誤則為 2。
+查詢失敗時，回覆在 `unavailable.source` 識別所請求的 run 與範圍，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
 先看區塊的 `status`。整個區塊不可用時，從該區塊的 `unavailable.reason` 與 `unavailable.next_step` 查原因和下一步；有結果而個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
@@ -68,11 +65,12 @@ CLI 成功時回傳 0，即使日期超界使個別區塊不可用。分析失�
 
 ## 衍生 artifact
 
-在 MCP 設定 `save_artifact=true`，或執行 `tradingdev-statistics --run-id ID --save-artifact`，可另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
+`save_artifact=true` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
 內容相同時重用原檔，內容改變會產生新 ID；已登錄的路徑或完整 SHA-256 不符時，保存失敗。
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
-首次寫檔成功而登錄失敗時，檔案留在原處，回覆 `statistics_artifact_failed`。排除錯誤後用相同來源與設定重試；內容及雜湊相符即可重用原檔，登錄後可由 artifact 工具查詢。
+首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
+artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保存，服務會核對完整 SHA-256 後重用檔案。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)
@@ -81,5 +79,5 @@ MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `a
 ## 驗證入口
 
 需求與驗收測試入口見 [FR-RES-009](requirements/results.md#fr-res-009-單一-runscope-統計分析)。
-[自然需求情境](../tests/e2e/test_llm_statistics.py) 以固定測資核對最終回答、不可用原因及觀測到的工具呼叫，執行方式見
+自然語言情境以保存結果核對模型交付的統計值、不可用原因與全部工具嘗試，執行方式見
 [開發指南](development.md#選擇性-llm-測試)。

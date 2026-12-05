@@ -122,8 +122,8 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-The engine uses the `timestamp` column if supplied, then a DatetimeIndex if available. Without either, date-dependent features such as the volume monthly loss breaker cannot use bar times. Supply complete ISO dates or datetimes with at most nine fractional digits.
-[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) converts them to UTC at a common lossless resolution.
+The engine uses the `timestamp` column if supplied, then a DatetimeIndex if available. Without either, date-dependent features such as the volume monthly loss breaker cannot use bar times. Text must give an ISO calendar date including the day, optionally with a time and up to nine fractional digits.
+[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) rejects a series that cannot share a lossless UTC resolution.
 Bar times must be nonmissing, unique and increasing; convert numeric epochs using their source unit first.
 
 Volume mode applies optional `size_weight` values to the following bar with
@@ -336,7 +336,7 @@ MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_for
 `prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. Research inputs accept ISO datetimes at microsecond precision; finer digits are truncated before filtering bars.
+examples or inferred from available data. The period occupies two input fields.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
@@ -413,15 +413,13 @@ policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
-training/test dates in `YYYY-MM-DD` form, with `train_start < train_end < test_start < test_end`.
-MCP optimization preparation requires the research period to match the first training midnight through 23:59:59.999999 UTC on the last test day.
-Each split excludes the midnight after its end date. The outer cutoff also excludes later submicrosecond bars on the final test day. CLI and direct Python execution with a complete
+training/test calendar dates, and the resolved research period must equal
+`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
+is rejected, not silently expanded. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
-
-Direct execution YAML requires two naive UTC bounds or two offset-aware bounds. MCP research inputs normalize each bound separately.
 
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
@@ -563,11 +561,12 @@ saved historical results are not rewritten.
 
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
-`train_start <= train_end < test_start <= test_end`. A fold includes the start midnight and excludes
-the midnight after its end date, which must be representable. When preparing an execution from a config, the outer bounds must cover the first
-training midnight through the test day's last microsecond. To include later bars, confirm an outer end
-at the following midnight after it has passed; the fold excludes it. A January 1 query cannot recover bars already clipped at the [preceding UTC year’s last microsecond](run_artifacts.md#market-data-cache).
-The explicit splitter needs an ordered `timestamp` column comparable to UTC-aware bounds. Unordered bars, empty selections or overlapping train/test bars raise `WalkForwardSplitError`.
+`train_start <= train_end < test_start <= test_end`. All four dates are required.
+A fold includes the first UTC midnight and excludes the midnight following its last day.
+Publication and subsequent history reads check the saved bars against both this window and the approved outer period.
+Preparation checks outer coverage through the test day's last microsecond. An explicit outer end caps the bars available to the fold.
+The loaded frame must have ascending timestamps, nonempty windows and no shared
+train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes

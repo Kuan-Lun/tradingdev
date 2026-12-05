@@ -20,14 +20,13 @@ Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
 terminal with a complete ledger. This selector includes every approved candidate;
-successes link to selected run detail views when available, while failures, cancellations and
+successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. A failed or cancelled job can omit both snapshot files only when every candidate is `not_run`, the parent claims no data and neither file exists.
-Otherwise both files must verify, the snapshot must decode and any recorded parent data identity must match. Declared parent research is checked even with no successes.
-For `comparison_job_id`, ordered snapshot times are checked only when at least one child succeeded. Each success needs a registered, verified execution manifest, matching research and an identical ordered timestamp sequence after history verification, even with `sections=[]`. Malformed saved child timestamps give `performance_artifact_invalid`; a bar outside a recorded approved research period gives `research_evidence_invalid`. Invalid snapshot times or a mismatch give `comparison_report_invalid`. Selecting a child by run ID uses ordinary history checks.
-See [`load_report_comparison`](../src/tradingdev/app/report_comparison.py) and [child history checks](run_artifacts.md#historical-observation-queries).
+ledger, verified snapshot/receipt and successful child artifacts. Successful child observations must match the shared snapshot’s UTC instants in order. A failed or
+cancelled job with only `not_run` candidates may have no snapshot if loading failed
+before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -84,7 +83,11 @@ recompute metrics. The separate artifact lets a reader later
 inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
-Each generation request verifies cited series on first read. Within-request reuse follows the [series verification contract](ml_research.md#saved-pointwise-evaluation-series).
+Report verification, row paging and export share the
+[series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
+content checks run on first read or when the saved file signature changes. An
+unchanged signature can reuse the previously verified snapshot, including after
+a rewrite that preserves that signature.
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -118,7 +121,7 @@ replace computed values or inject HTML. The client selects information and write
 interpretation; the server renders tables, charts and document structure.
 
 Report schema 3 uses two navigation levels within one offline HTML
-file when the report contains a run and at least one detail section (`settings`, `metrics`, `benchmark`,
+file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
 principal saved metrics, and the baseline symbol, its buy-and-hold return and the
@@ -143,11 +146,11 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Retry delivery with the saved report. If generation failed, resolve the cause and retry with verified sources.
+Retry delivery with the published HTML. Regeneration requires verified sources; preserve invalid originals and select a verifiable run.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
-The fixed candidate table leads a comparison. A selected overview heads the remaining sections, followed by details in their requested order.
+The overview, if selected, stays first; other sections keep their requested order.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
 `benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
@@ -168,8 +171,8 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Read saved order and account detail with `get_run_executions` and `get_run_account_history`.
-Existing reports retain their original versions.
+or compatibility shim. Their MCP history query tools and saved observations are
+unchanged. Existing reports retain their original versions and remain untouched.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -229,11 +232,11 @@ the separate configured required return. The native EOY table's `Return` sums da
 returns within each year; `Cumulative` compounds within each year, not across years.
 Both columns use percentage units. These differences are disclosed.
 
-For a verified scope, unsupported data (including volume, fold summaries, absent dates/settings,
+Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
-and fail generation with `report_generation_failed`; calendar grouping can also fail for verified dates. All selected scopes are rendered, including hidden ones. If saved evidence verifies, omit the `metrics` section to retry, or use `get_run_metrics` for saved values. Process interrupts propagate.
+metrics remain readable. If native analysis fails on the saved dates, omit `metrics` to regenerate with the same verified sources. Unknown provider exceptions become `QuantStatsReportError`
+and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
@@ -309,9 +312,7 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-Every selected run passes [history checks](run_artifacts.md#historical-observation-queries) before sections are hidden; an invalid saved benchmark date blocks publication.
-The overview uses full-precision saved UTC endpoints to check first-to-last bar intervals across runs and between a run's training and test scopes. A shared endpoint counts; missing times leave overlap unknown. Overlap alone does not establish bar-by-bar alignment.
-Ordinary coverage shows UTC dates. Fixed tables initially hide coverage and Start/End UTC. Equity, drawdown and benchmark SVG endpoints show minutes. For exact strategy endpoints, read the overview table or settings if selected. With JavaScript, show Start/End UTC in the overview or fixed candidate table, or export that table. Embedded observations retain exact bar times. Benchmark coverage endpoints belong to the benchmark source details. Scalar
+All saved scopes are validated, including sources of omitted sections. The overview compares observed intervals using their exact UTC endpoints; a shared endpoint counts as overlap. Interval overlap alone does not establish that all bars align. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -347,7 +348,7 @@ all non-null values, preserving exact values in both interactive and static view
 labelled mean/std/min/max and valid-fold counts instead of a raw JSON cell. Precision
 notes accompany the tables; supported numeric sorting uses original values even when
 displays are equal. Precision controls require JavaScript; static numeric cells also
-carry full-value attributes and tooltips.
+carry full-value attributes and tooltips, and downloads always preserve original values.
 CSV exports use Traditional Chinese headers with units and translated known enums.
 Record columns follow a defined reading order rather than code-name sorting or
 object insertion order: time/sequence, direction/status, prices/quantities, costs/PnL
@@ -366,16 +367,15 @@ All rows and columns remain present in export order, independent of screen filte
 sorting or visibility; numeric values retain full precision. Rates remain
 fractions (1 = 100%), timestamp displays/exports are normalized to UTC, and
 missing values are empty cells. Ledger nested source fields are flattened with
-distinct headers. Expandable records and embedded observations retain source field names,
-numeric precision and UTC instants. For the original timestamp spelling in a
-registered text file, use [artifact text retrieval](run_artifacts.md#reading-artifact-text). Paired-trade
+distinct headers; original records retain source fields and timestamps. Paired-trade
 closing time/price are empty for open trades, whose final mark uses separate valuation
 columns; the source exit index still identifies that final valuation bar.
 The renderer prepares UTF-8 BOM CSV bytes with CRLF records and quoted fields;
 formula-leading text is prefixed with an apostrophe. Browsers download these embedded
 bytes directly without parsing or rounding numeric values. Programs consuming old
 code-based CSV headers must update their mappings for newly generated reports.
-Presentation changes create a new template version and report
+Expandable raw records and embedded observations retain original field names and
+values. Presentation changes create a new template version and report
 identity without modifying earlier reports or backtest results.
 
 The payload and manifest both preserve the full `ml` block, including `entry_ids`,
@@ -406,12 +406,14 @@ ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
 The response gives path, artifact IDs
-and the HTML byte digest (`sha256`, or `html_sha256` in the manifest). The header’s Report SHA-256 identifies the report payload.
+and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. For a client copy, [use `get_artifact` to page and verify the HTML](run_artifacts.md#reading-artifact-text) using its published SHA-256. Local paths require file access.
+short-lived link, verification and refresh contract. `get_artifact` supports text
+retrieval for verified client copies; local paths require actual file access.
 
-Publication prevents overwriting different content. An intact report with the same ID is reused; missing or modified registered files are errors.
+Publication prevents overwriting different content. Identical requests reuse an
+intact registered report; missing/modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
@@ -427,12 +429,13 @@ and hashes the same bytes supplied to the download button. This in-process
 interface returns HTML bytes on success, or an error without content; it does not
 add document bytes to MCP responses. Missing, modified or unreadable files remove
 the download from the dashboard and display an error. A failed generation also
-clears the previous download. The report CLI prints the error as JSON and exits 1. Neither returns an earlier report on failure. Reads do not repair or regenerate the report.
+clears the previous download, so an integrity error cannot fall back to a stale
+file. Reads do not repair or regenerate the report.
 
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. All [observation scopes](run_artifacts.md#historical-observation-queries) must verify before rules run. Omitted scope selects the saved default.
+market data or rerunning a strategy. Omitted scope selects the saved default.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.

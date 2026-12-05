@@ -18,9 +18,20 @@ metric definitions. The derived artifact freezes that chosen definition.
 
 [`plateau_sources`](../src/tradingdev/app/plateau_sources.py) owns source adapters:
 
-- Optimization uses one published run that passes [history and research checks](run_artifacts.md#historical-observation-queries), including the held-out observations. Only `trial/<index>/train` scopes contribute cells.
-  Even without approved research, [`verify_research_scopes`](../src/tradingdev/domain/research_scope.py) checks the complete grid, winning trial and bar membership in each manifest split. Axes must match the grid exactly. Coordinates use effective constructor parameters, including captured defaults and recursively merged overrides.
-  All training scopes must share the entire [verified UTC bar sequence](performance_artifacts.md#performance-scopes-and-provenance) and metric calculation settings.
+- Optimization loads one integrity-checked `TradeHistoryService.load_run`
+  snapshot and verifies its manifest, complete trial grid, scope conditions and
+  selected training scope and observations using `verify_research_scopes`. Only
+  `trial/<index>/train` contributes cells. The selected test and fold summaries
+  never become grid points. Axes must exactly cover the declared saved search;
+  missing or additional levels are rejected. A partial, unpublished or historical
+  search without verifiable grid evidence is unavailable; completed trials are
+  not reconstructed from a leaderboard, and worker failure persistence is unchanged.
+  Coordinates use the manifest's effective constructor overlay, including captured
+  defaults and recursively merged objects, rather than raw trial overrides.
+  All training scopes must share the complete timestamp sequence after UTC
+  normalization and the same saved metric calculation settings. Changed
+  interior timestamps reject the collection. Stored timestamps must use the
+  [canonical UTC representation](performance_artifacts.md#performance-scopes-and-provenance).
 - Signal reads one complete atomic leaderboard generation, then selects all
   specified entries, including rows with undefined or unrecorded metrics. Dataset
   bytes and manifest are verified against each entry's saved context. Selection is
@@ -110,9 +121,10 @@ Call `service.read(analysis_id, offset=offset, limit=limit)` on the
 `PlateauService` instance to read a bounded page. It verifies the artifact
 registration and exact file content before returning the page. Each page carries the same source
 hash, settings, summary and artifact reference. Candidate updates, new candidates
-or server restart do not change existing pages. Source changes require a new analysis.
-Existing pages and delivery use the registered derived artifact independently of its sources.
-Hashes detect inconsistency while the expected digest is trusted.
+or server restart do not change existing pages. Changes to source data require a
+new analysis. The artifact can be read independently; the original sources and
+older reports are preserved. Hashes detect inconsistency while the expected digest
+is trusted, not an attacker controlling both files and database.
 
 Publication uses a same-directory staging file and non-replacing link. Identical
 retries verify existing bytes; changed artifacts fail without replacement. Staging

@@ -110,7 +110,6 @@ Model units do not rescale captured values.
 
 The backend builds a version 2 typed document with fixed strategy, market, parameters,
 execution, validation, optimization, preflight and limitations sections.
-For explicit folds, the confirmation shows the configured dates and their [effective UTC windows](strategy_contract.md#strategy-walk-forward-settings).
 Non-applicable sections remain explicit. Known cost/rate semantics have backend
 formatters; unknown effective setting fields fail preparation rather than being
 silently omitted. Model explanations are labelled separately from backend

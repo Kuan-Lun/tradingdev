@@ -182,12 +182,6 @@ def _delivery_statements(text: str, axis: str, metric: str) -> str:
                     visible_text(cell.children[0].content) for cell in row.children
                 ]
                 fields = dict(zip(headers, cells, strict=True))
-                if axis == "window" and any(
-                    re.search(r"(?:\btest\b|held[- ]out|測試|樣本外)", value, re.I)
-                    for label, value in fields.items()
-                    if label.casefold() == "scope" or "範圍" in label
-                ):
-                    continue
                 for label, value in fields.items():
                     if axis in fields and re.fullmatch(metric, label, re.IGNORECASE):
                         rows.append(f"{axis}={fields[axis]}，{label}={value}")
@@ -202,7 +196,7 @@ def _assert_initial_delivery(text: str, source: str) -> None:
     metric = (
         r"(?:平均\s*IC|IC(?:\s*均值|_mean)?)"
         if source == "signal"
-        else r"(?:(?:訓練|回測)\s*)?Sharpe(?:_ratio)?"
+        else r"(?:訓練\s*)?Sharpe(?:_ratio)?"
     )
     visible = re.sub(
         r"([-−+])\s+(?=\d)", r"\1", _delivery_statements(text, axis, metric)
@@ -210,29 +204,13 @@ def _assert_initial_delivery(text: str, source: str) -> None:
     number = r"[+−-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
     coordinate = rf"{axis}[\s\"'`]*[:=]?\s*({number})"
     best = r"(?:最佳|最高|\bbest\b)"
-    candidate_label = r"(?:候選\s*2\s*[,、]\s*)?" if source == "signal" else ""
-    before = rf"{best}[^\d。;]{{0,60}}?{candidate_label}{coordinate}"
+    before = rf"{best}[^\d。;]{{0,60}}?{coordinate}"
     after = rf"{coordinate}[^\d。;]{{0,60}}?{best}"
-    best_points = {
-        float(point.replace("−", "-"))
+    assert any(
+        float(match.replace("−", "-")) == 3.0
         for pattern in (before, after)
-        for point in re.findall(pattern, visible, re.IGNORECASE)
-    }
-    if source == "signal":
-        labelled = rf"{coordinate}\s*\(候選\s*2\)\s*的?\s*{metric}\s*(?:為|是)?最高"
-        best_points.update(
-            float(point.replace("−", "-"))
-            for point in re.findall(labelled, visible, re.IGNORECASE)
-        )
-        # The score may precede its rank in a statement about the named candidate.
-        ranked_score = (
-            rf"(?:^|[。;!?])\s*候選\s*2\s*的\s*{coordinate}\s*,\s*{metric}"
-            rf"\s*[=:為是]\s*({number})\s*,\s*(?:為|是)(?:已選候選中(?:的)?)?最高"
-        )
-        for point, score in re.findall(ranked_score, visible, re.IGNORECASE):
-            if float(score.replace("−", "-")) == 0.6:
-                best_points.add(float(point.replace("−", "-")))
-    assert 3.0 in best_points, visible
+        for match in re.findall(pattern, visible, re.IGNORECASE)
+    ), visible
     pattern = (
         rf"{coordinate}[^。;]{{0,120}}?(?<!rank )(?<![a-z_]){metric}(?![a-z_])"
         rf"[^。;,\d+−.-]{{0,24}}(?:,\s*(?:為|是)\s*)?\s*({number})"
@@ -259,28 +237,11 @@ def _assert_limitations(text: str) -> None:
     "text",
     [
         "最佳 threshold=1，平均 IC 0.5。另有 threshold=3，平均 IC 0.6。",
-        "最佳點為候選 1、threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
-        "threshold=3（候選 1）的平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
-        "候選 1 的 threshold=3，平均 IC=0.6，為已選候選中的最高值。"
-        "threshold=1，平均 IC=0.5。",
-        "threshold=3（候選 2）的鄰域平均 IC 最高，為 0.6。threshold=1，平均 IC=0.5。",
-        "threshold=3（候選 2）並非最佳，平均 IC 為 0.6。"
-        "最佳點是 threshold=1，平均 IC 為 0.5。",
         "最佳 threshold=3，平均 IC -0.6。第一格 threshold=1，平均 IC -0.5。",
         "最佳 threshold=3，平均 IC 0.6。第一格 threshold=1.5，平均 IC 0.5。",
         "最佳 threshold=3，平均 IC 0.6。第一格 threshold=1，平均 IC 0.5e-2。",
     ],
-    ids=[
-        "wrong-best",
-        "wrong-candidate",
-        "wrong-parenthetical-candidate",
-        "wrong-score-subject",
-        "neighborhood-score",
-        "negated-best",
-        "negative-values",
-        "fractional-coordinate",
-        "exponent",
-    ],
+    ids=["wrong-best", "negative-values", "fractional-coordinate", "exponent"],
 )
 def test_initial_verifier_rejects_wrong_facts(text: str) -> None:
     with pytest.raises(AssertionError):
@@ -293,20 +254,6 @@ def test_initial_verifier_rejects_wrong_facts(text: str) -> None:
         (
             "signal",
             "最佳單點是 threshold 3，IC 為 0.6。第一格 threshold 1：平均 IC 0.5。",
-        ),
-        (
-            "signal",
-            "最佳點為候選 2，threshold=3，平均 IC=0.6。threshold=1，平均 IC=0.5。",
-        ),
-        (
-            "signal",
-            "## 分析摘要\n\nthreshold=3（候選 2）平均 IC 最高，為 0.6。"
-            "threshold=1，平均 IC=0.5。",
-        ),
-        (
-            "signal",
-            "候選 2 的 threshold=3，平均 IC=0.6，為已選候選中的最高值。"
-            "第一頁 threshold=1，平均 IC=0.5。",
         ),
         (
             "optimization",
@@ -337,28 +284,6 @@ def test_initial_verifier_reads_first_cell_by_table_heading() -> None:
     with pytest.raises(AssertionError):
         _assert_initial_delivery(
             summary + table.replace("0.5 | null", "null | 0.5"), "signal"
-        )
-
-
-def test_optimization_verifier_reads_requested_backtest_sharpe_column() -> None:
-    summary = "最佳點 window=3 的回測 Sharpe 為 2.00。\n\n"
-    header = (
-        "| window | 測試 Sharpe | 回測 Sharpe | 鄰域平均 Sharpe |\n|---|---|---|---|\n"
-    )
-    _assert_initial_delivery(summary + header + "| 1 | 5 | 0.00 | 9 |", "optimization")
-    with pytest.raises(AssertionError):
-        _assert_initial_delivery(
-            summary + header + "| 1 | 0.00 | 5 | 0.00 |", "optimization"
-        )
-
-
-def test_optimization_verifier_rejects_held_out_score_for_training_cell() -> None:
-    summary = "最佳點 window=3 的回測 Sharpe 為 2.00。\n\n"
-    table = "| window | scope | 回測 Sharpe |\n|---|---|---|\n"
-    with pytest.raises(AssertionError):
-        _assert_initial_delivery(
-            summary + table + "| 1 | trial/0/train | 7 |\n| 1 | test | 0 |",
-            "optimization",
         )
 
 

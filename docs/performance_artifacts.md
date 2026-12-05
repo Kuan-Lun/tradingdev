@@ -169,16 +169,10 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns, UTC bar times and normalized trades.
-[Engine input rules](strategy_contract.md#signal-and-execution-semantics) apply before publication. Dates alone mean midnight UTC; naive times use UTC and offset times are converted.
-Bar and benchmark sequences must increase strictly at a common lossless resolution. Orders can share bars; order and account times must match their referenced bars.
-In saved JSON, [`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py) require canonical UTC text such as `2024-01-02T00:00:00+00:00`, including each supplied benchmark coverage endpoint. Endpoint spelling alone does not verify coverage against the series.
-An absent stream means unknown; [approved research](run_artifacts.md#research-evidence-records) can require a nonempty stream.
-
-Publication and structured observation reads verify the serialized performance/observations pair across all scalar scopes.
-After changing timestamps, rebuild the Python model from field values (for example, pass `model_dump()` to `model_validate`). Publication and readback reject noncanonical serialized text (including `Z` or a non-UTC offset), even with a matching digest. Published metric queries independently verify performance against the run and its recorded manifest hash.
-If only observations fail, verified published metrics remain readable. Invalid performance, including benchmark series or coverage dates, leaves `get_run` with empty metrics and a `detail_error` and fails `compare_runs` for a selected run.
-[Partial trial metrics](run_artifacts.md#optimization-trial-results), [ranking](run_artifacts.md#ranking-saved-run-scopes) and [raw text paging](run_artifacts.md#reading-artifact-text) have separate read contracts.
+initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
+records. [Input timestamps](strategy_contract.md#signal-and-execution-semantics) normalize to UTC. Each bar and benchmark sequence must fit a common lossless resolution and increase strictly. Order and account times must match their referenced bars.
+Saved JSON requires canonical UTC text, for example `2024-01-02T00:00:00+00:00`, including benchmark coverage endpoints. Other spellings of the same instant fail structured reads even when the file digest matches.
+Publication and observation queries verify the performance/observations pair across all scopes. Published metric queries verify performance independently, including its benchmark dates. If only observations fail, saved metrics may still be read.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
@@ -259,12 +253,16 @@ Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests and the serialized pair. If approved research was recorded, the parent and child records and saved scope bounds must match. Only successful verification clears a leftover publication marker. Recovery binds the receipt to the child;
-[comparison reports](reports.md#composable-offline-reports) also compare its bars with the snapshot. A child with unverifiable output cannot be recovered as successful. Recovery does not rerun strategy code or load a pipeline pickle. The worker's own
+digests, and the complete performance/observations pair before removing a leftover
+marker and recording success. Partial or corrupt output remains unavailable;
+recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.
 
-For a stored run with no active publication marker or performance registration, `get_run` and unscoped `compare_runs` can return the historical summary; `get_run_metrics` returns `performance_artifact_unavailable`. A missing registered file gives `performance_artifact_invalid`. Reads do not migrate or recompute results.
+Historical runs without performance artifacts remain readable through ordinary
+run lookup, marked as lacking detailed provenance. `get_run_metrics` reports
+`performance_artifact_unavailable`; reads never migrate, unpickle or recompute
+those results. Historical values are not asserted to follow the new definitions.
 
 ## Optimization Selection Evidence
 
@@ -285,7 +283,8 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-Without an embedded selection summary, the full scopes and original observations must verify against the saved manifest. Read-time verification leaves the
+An older bundle provides selection evidence only when its full scopes and original
+observations verify against the saved manifest. Read-time verification leaves the
 historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 
