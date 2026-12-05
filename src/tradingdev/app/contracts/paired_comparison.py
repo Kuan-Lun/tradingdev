@@ -17,7 +17,7 @@ MAX_REPS = 10_000
 MIN_REPS = 100
 
 
-class SeriesSelection(ContractModel):
+class SeriesSelection(ContractModel, revalidate_instances="always"):
     """Omit scope or use None to select the published default."""
 
     kind: Literal["run", "benchmark"]

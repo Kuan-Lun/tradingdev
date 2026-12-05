@@ -27,6 +27,7 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
+The report verifies the parent’s declared research and matches each successful child’s saved bar labels to the market snapshot’s ordered ISO timestamps. An equivalent UTC spelling accepted by an individual history read can fail that check.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels

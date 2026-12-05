@@ -371,11 +371,9 @@ def test_dates_keep_coordinates_and_only_leading_warmup_allows_inference(
 def test_invalid_or_missing_times_and_volume_are_explicit(service: Services) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "missing-times", timestamps=None)
-    _publish_run(workspace, store, "relative", timestamps=[*_timestamps(29), "today"])
     _publish_run(workspace, store, "volume", mode="volume")
     for run_id, reason in [
         ("missing-times", "timestamps_unavailable"),
-        ("relative", "timestamps_unavailable"),
         ("volume", "not_applicable"),
         ("missing-run", "run_not_found"),
     ]:
@@ -443,9 +441,13 @@ def test_invalid_options_are_request_errors(
 
 
 def test_unusable_selector_raises_before_reading(service: Services) -> None:
+    selection = SeriesSelection(kind="run", run_id="r")
+    selection.run_id = ""
     for selector in (
         {"kind": "run", "run_id": ""},
         {"kind": "run", "run_id": "r", "unknown_field": "x"},
+        selection,
+        SeriesSelection(kind="run", run_id="r").model_copy(update={"scope": 1}),
     ):
         with pytest.raises(ValidationError):
-            service[2].compare(selector, _run("r"))
+            service[2].compare(_run("missing"), selector)

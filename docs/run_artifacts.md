@@ -126,35 +126,23 @@ and confirmation again; historical results and disclosures are not rewritten.
 `submitted_research/<job_id>.json` retains the complete target and approved snapshot
 before worker launch; the job stores its expected `research_evidence_hash`. The
 canonical envelope is limited to 4 MiB, with its size checked before confirmation.
-Successful runs receive a copy in `research_evidence.json`, registered
+Successful runs receive an independently readable `research_evidence.json`, registered
 as artifact type `research_evidence` with its byte hash, parent job ID and approved
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
 Removing the original draft, confirmation HTML or submitted copy does not invalidate
-a completed run's registered copy for ordinary history reads. The run manifest,
-registration, file hash and parent job's manifest and approved-content hashes
-are still required. Fixed-comparison recovery and reports selected by comparison
-job ID also need the submitted copy. Missing or changed declared evidence is an error;
+a completed run's registered copy for an individual history read. Missing or changed declared evidence is an error;
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-`TradeHistoryService.load_run` verifies scope membership when it loads approved
-research evidence. `get_run` and `get_run_metrics` can describe saved performance
-alone. Representative capture and optimization plateau analysis separately check
-the observations against the manifest. For selection evidence, a saved search
-summary can be verified from manifest and performance; rebuilding a legacy
-search also checks observation dates.
+When approved research is recorded, history verifies all scope memberships before selecting one. Invalid or absent required evidence yields `research_evidence_invalid`.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
-Scope verification requires the complete numbered walk-forward fold set and summary,
+Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Scope verification converts offsets to UTC and treats naive times as UTC. Ordinary
-backtest and outer walk-forward bounds include both exact endpoints. Within those
-bounds, explicit folds include the last nanosecond of the UTC end day and exclude
-the following midnight. Optimization train/test ranges also use half-open UTC
-calendar days. Automatic folds establish recorded ordering; assessing the original
-dataset and split geometry requires separate evidence.
+Offset-free observations mean UTC. Explicit folds cover their UTC end day up to the next midnight, subject to the exact outer research bounds. Automatic
+fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
 
@@ -862,7 +850,7 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. When the scope has a timestamp array, individual trades with an
+times are UTC. The [observations contract](performance_artifacts.md#performance-scopes-and-provenance) applies to the complete saved file. The historical trade, equity, execution and account projections require dashed dates for the labels they parse with [_parse_time](../src/tradingdev/app/trade_history_service.py). When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
