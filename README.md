@@ -590,7 +590,10 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 報告保存在工作區的 `reports/`。若助手提供的檔案路徑無法在你的電腦開啟，
 請它透過客戶端取得檔案；執行 MCP 的主機上的路徑不是公開網址。
 關閉 MCP server 不會刪除報告或回測結果；離線 HTML 仍可閱讀，重新連接同一工作區
-可繼續查詢原結果。交付失敗可重新取得已發布的 HTML。若無法產生新報告，請保留原檔；僅觀察紀錄失驗時，仍可查詢同一回測已核驗的績效。可依[報告契約](docs/reports.md#composable-offline-reports)重試。
+可繼續查詢原結果。若報告產生或交付失敗，請沿用已完成的結果重試，不必重新回測。
+
+報告格式、指標口徑與程式查詢介面見
+[報告契約](docs/reports.md#composable-offline-reports)。
 
 ### 保存研究筆記與打包分享
 
@@ -806,7 +809,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
   --comparison-job-id YOUR_COMPARISON_JOB_ID
 ```
 
-父工作須已完成、失敗或取消，每組候選狀態已定案，且父工作與成功子回測的證據均可核驗。這份報告保留全部候選，
+父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
 包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。
@@ -839,7 +842,8 @@ uv run --locked tradingdev-statistics \
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。
 
-結束碼 1 表示查詢失敗。結束碼 0 時，請先檢查各區塊狀態再取值；日期超出統計範圍時，整個區塊也可能無法計算。詳見[統計分析契約](docs/statistics_analysis.md)。
+腳本可用結束碼 1 判斷整體查詢失敗。結束碼 0 時，個別指標仍可能無法計算；
+原因與結果的讀法見[統計分析契約](docs/statistics_analysis.md)。
 
 ### 從終端機操作研究筆記
 

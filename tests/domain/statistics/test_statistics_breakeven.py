@@ -1,7 +1,6 @@
 """Tests for the break-even win rate and turnover cost statistics."""
 
 import math
-from datetime import date
 from decimal import Decimal
 
 import numpy as np
@@ -213,18 +212,6 @@ class TestTurnoverCost:
 
 
 class TestValidation:
-    def test_duration_preserves_long_spans_and_nanoseconds(self) -> None:
-        days = (date(2200, 1, 1) - date(1700, 1, 1)).days
-        for suffix in ("", "T00:00:00.000000000Z"):
-            summary = summarize_breakeven(
-                [], start="1700-01-01" + suffix, end="2200-01-01" + suffix
-            )
-            assert summary.years == days / 365.25
-        summary = summarize_breakeven(
-            [], start="2024-01-01", end="2024-01-01T00:00:00.000000001Z"
-        )
-        assert summary.years == 1 / (365.25 * 86_400 * 10**9)
-
     @pytest.mark.parametrize(
         "missing", [None, pd.NaT, math.nan, ""], ids=["None", "NaT", "nan", "empty"]
     )

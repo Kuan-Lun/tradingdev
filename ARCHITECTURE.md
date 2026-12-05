@@ -378,7 +378,7 @@ Bootstrap 內部的 `comparison.align_returns` 拒絕非有限報酬後取標籤
 
 需要從原始觀察值獨立計算時，`domain/statistics/periods.py` 提供 UTC 期間權益、
 損益及報酬序列，基準是首筆觀察值；`performance.summarize_performance` 接受權益、
-時間戳、交易紀錄與明示的原始本金、頻率、年化及無風險利率設定，依[統計契約的日期範圍](docs/statistics_analysis.md#推論與不可用語意)獨立驗算。
+時間戳、交易紀錄與明示的原始本金、頻率、年化及無風險利率設定，依績效契約獨立驗算。
 `sharpe.py` 的 `sharpe_ratio` 計算比率，`sharpe_interval_outcome` 提供 bootstrap
 區間或不可用原因；`probabilistic_sharpe_ratio` 與 `deflated_sharpe_ratio` 分別計算
 相對指定門檻及搜尋調整門檻的機率。各函式的 docstring 維護報酬輸入、年化設定、
@@ -462,7 +462,7 @@ QuantStats 原生報告是可追溯衍生分析，不能覆寫歷史指標。
 
 報告以總覽連到各結果明細，固定比較保留所有候選與失敗原因。可選章節只控制畫面，
 不裁減 HTML 內嵌資料；分享時須考慮完整設定、交易紀錄及選取的 ML 證據。最終回覆須交付報告連結、
-所選結果與明細操作方式。互動、完整精度、匯出、
+所選結果與明細操作方式，失敗時沿用保存結果重試報告。互動、完整精度、匯出、
 版本與發佈完整性集中於[報告契約](docs/reports.md)。
 
 ### 設定與儲存一致性

@@ -121,8 +121,7 @@ def daily_excess_returns(
     first observation. This is the exact excess-return series used by
     :func:`summarize_performance` for its Sharpe ratio, exposed so inference
     callers do not substitute the generic first-observation return series.
-    Observed UTC day boundaries must fit nanosecond precision. Missing calendar
-    days are omitted, never filled. The sample standard
+    Missing calendar days are omitted, never filled. The sample standard
     deviation used by the Sharpe functions is ``ddof=1``.
     """
     capital = _positive(init_cash, "init_cash")
@@ -131,7 +130,7 @@ def daily_excess_returns(
     if risk_free <= -1:
         raise ValueError("risk_free_rate must be greater than -1")
     equity = equity_series(equity_curve, timestamps)
-    return _daily_returns(_daily_closes(equity), capital, periods, risk_free)[1]
+    return _daily_returns(equity, capital, periods, risk_free)[1]
 
 
 def summarize_performance(
@@ -160,9 +159,8 @@ def summarize_performance(
     Raises:
         ValueError: For invalid settings or trades, or nonfinite derived
             equity changes, period rates or aggregate P&L. Undefined ratios
-            are returned with reasons. Equity and timestamps use equity_series.
-            UTC day boundaries must also fit nanoseconds. Monthly summaries
-            group those days without converting the month start.
+            are returned with reasons. Equity/timestamp validation and
+            conversion errors follow equity_series.
     """
     capital = None if init_cash is None else _positive(init_cash, "init_cash")
     periods = (
@@ -186,9 +184,8 @@ def summarize_performance(
     if not np.isfinite(changes).all() or not np.isfinite(drawdowns).all():
         raise ValueError("derived equity changes must be finite")
 
-    daily = _daily_closes(equity)
-    dates = pd.DatetimeIndex(daily.index)
-    monthly = daily.groupby([dates.year, dates.month], sort=False).last()
+    daily = equity.resample("D").last().dropna()
+    monthly = equity.resample("MS").last().dropna()
     daily_pnl = _period_changes(daily, initial)
     monthly_pnl = _period_changes(monthly, initial)
     unavailable: dict[str, str] = {}
@@ -239,7 +236,7 @@ def summarize_performance(
             unavailable["sharpe_ratio"] = "insufficient_data"
             unavailable["return_information_ratio"] = "insufficient_data"
         else:
-            returns, excess = _daily_returns(daily, initial, periods, risk_free)
+            returns, excess = _daily_returns(equity, initial, periods, risk_free)
             sharpe = _ratio(excess, periods, "sharpe_ratio", unavailable)
             return_information = _ratio(
                 returns, periods, "return_information_ratio", unavailable
@@ -292,17 +289,11 @@ def _ratio(
     return ratio
 
 
-def _daily_closes(equity: pd.Series[float]) -> pd.Series[float]:
-    # Resampling normalizes the first midnight with a generic ValueError.
-    # Validate it explicitly so callers can distinguish an out-of-range UTC day.
-    pd.Timestamp(equity.index[0]).floor("D")
-    return equity.resample("D").last().dropna()
-
-
 def _daily_returns(
-    daily: pd.Series[float], initial: float, periods: float, risk_free: float
+    equity: pd.Series[float], initial: float, periods: float, risk_free: float
 ) -> tuple[pd.Series[float], pd.Series[float]]:
     """Raw and risk-free-adjusted daily returns on the capital-inclusive basis."""
+    daily = equity.resample("D").last().dropna()
     daily_opening = daily.shift(1).fillna(initial)
     returns = _period_changes(daily, initial) / daily_opening
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):

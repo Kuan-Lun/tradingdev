@@ -943,14 +943,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Invalid [saved times](performance_artifacts.md#performance-scopes-and-provenance)
-block saving a representative. Keep the requested ID/version in the ranking
-request and report its reason in `skipped` if verification fails.
-For a separately requested direct comparison, `rank_candidates` with `runs` and
-a `run.<metric>` can still rank on verified performance and manifest when only
-observations fail. `get_run_metrics` reads those values.
-Invalid performance benchmark dates block both. Reads retain the snapshot
-when its original source disappears or changes, and
+Reads retain the snapshot when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on

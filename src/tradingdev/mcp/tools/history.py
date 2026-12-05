@@ -222,34 +222,37 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Select run_ids (1..8) or comparison_job_id, never both. The comparison
-        parent must be terminal with a complete ledger. Every candidate and failure
-        reason remains visible even with [] or no
-        successes. All run scopes must verify (get_run_equity). Each successful
-        child must match the snapshot's UTC sequence (get_strategy_contract, core).
-        Invalid snapshot times or mismatched verified timelines:
-        comparison_report_invalid.
+        """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        ML alone or with either: select 1..50 distinct ml_entry_ids from evaluate_signal
-        or rank_candidates(metric="signal.<name>").
-        Use the bare name as ml_ranking_metric.
-        ML is cost-free, not a backtest. Never infer run links or missing series.
-        get_ml_contract covers ML options and frozen market checks.
+        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
+        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
+        with a signal.<metric> or from recorded evaluate_signal results. For the
+        same score, pass the bare name as ml_ranking_metric. Never infer model/run
+        associations.
+        ML is cost-free signal research, not a backtest;
+        unsaved series stay unavailable.
+        Read get_ml_contract for ml_ comparison options and frozen market checks.
+        Use the terminal parent job ID. Its ledger must be complete. All candidates and
+        failed/cancelled/not_run reasons remain visible even with zero successes.
+        Even with sections=[], all run scopes must verify (get_run_equity).
+        Successful child timelines must match the verified UTC snapshot.
 
-        get_report_sections lists sections/recipes. Default: standard plus selected ML,
-        ['ml'] for ML alone. [] omits optional sections. Overview leads ordered details;
-        switching needs detail. Even [] embeds scopes, configs, trades, equity and ML
-        in shared HTML. Pointwise rows stay separate. For native errors omit metrics.
-        Give analysis with summary, supported observations, hypotheses_and_limits,
-        next_steps and exact run/scope references ([] for ML alone, name ML IDs).
-        Cover every candidate and identify unanalysed scopes. Inspect evidence before
-        loss/regime claims. Missing analysis is labelled. Commentary is plain text
-        (20 entries, 20,000 characters total).
-
-        No strategy rerun or market download. Returns an artifact and server-local path.
-        Use get_artifact_download or verified get_artifact pages for remote delivery.
-        Give the readable link, selected IDs/scopes and navigation_instructions in
-        the final answer. Preserve report and sources after shutdown.
+        Discover section IDs with get_report_sections. Omit sections for the complete
+        standard report plus selected ML evidence (ML alone defaults to ['ml']),
+        select detail order, or use [] to omit optional sections.
+        overview is first when selected. Result switching requires a detail section.
+        Every report embeds all loaded scopes/config/trades/equity even with []; section
+        selection does not redact data. Supply analysis with summary, evidence-based
+        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
+        references. ML-only: empty references; name selected entry IDs in prose.
+        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
+        require inspected evidence. Missing analysis is visibly not provided.
+        Commentary is optional supplementary plain text, labelled
+        separately from calculations (at most 20 entries, 20,000 total characters).
+        Returns an artifact and local path; no strategy or market download runs. Deliver
+        the link with selected IDs/scopes and the returned navigation_instructions
+        in the final answer, not only an intermediate message. Preserve reports and
+        source evidence after server shutdown.
         """
         result = reports.generate_report(
             run_ids,

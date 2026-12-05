@@ -230,13 +230,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze the specified or default saved scope with frozen settings. For
-        aggregates, select an observed scope from available_scopes. After whole-run
-        checks (get_run_equity), dates or required UTC day bounds outside int64 ns
-        can disable summary or Sharpe (unsupported_timestamp_range). Breakeven can
-        remain available. Gaps or statistical range failures confined to another
-        training trial disable only DSR; inference.dsr.unavailable.detail names it.
-        save_artifact publishes immutable Markdown. Find saved files via list_artifacts.
+        """Analyze a saved run's default or specified scope without rerunning it.
+
+        Returns a summary, breakeven and available Sharpe inference using frozen
+        settings. Set save_artifact to publish an immutable Markdown analysis.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

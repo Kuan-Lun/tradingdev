@@ -219,14 +219,7 @@ def _years_between(start: object, end: object) -> float:
     last = _utc_timestamp(end, "end")
     if last <= first:
         raise ValueError("end must be after start")
-    elapsed_ns = _epoch_nanoseconds(last) - _epoch_nanoseconds(first)
-    return elapsed_ns / pd.Timedelta(days=DAYS_PER_YEAR).value
-
-
-def _epoch_nanoseconds(timestamp: pd.Timestamp) -> int:
-    # A valid pair of endpoints can span more nanoseconds than int64 holds.
-    ticks = int(timestamp.asm8.view("i8"))
-    return ticks * pd.Timedelta(1, unit=timestamp.unit).value
+    return (last - first) / pd.Timedelta(days=DAYS_PER_YEAR)
 
 
 def _utc_timestamp(value: object, label: str) -> pd.Timestamp:
