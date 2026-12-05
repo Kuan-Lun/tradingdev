@@ -232,12 +232,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze saved scalar observations (default scope) with frozen settings.
-        All scopes verify. Dates/UTC day bounds beyond int64 ns can abort before a
-        result; choose an in-range scope. For observation-only failure try
-        get_run_metrics.
-        Summary, breakeven and Sharpe without rerun; save_artifact writes immutable
-        Markdown.
+        """Frozen settings, saved scalar scope (default or available_scopes).
+        All scopes verify: get_run_equity. Bad observations only: get_run_metrics.
+        Dates/UTC days beyond int64 ns: unsupported_timestamp_range for summary or
+        Sharpe; breakeven may survive. Other trial gaps/ranges block only DSR; see ID.
+        save_artifact: immutable Markdown via list_artifacts.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

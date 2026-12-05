@@ -845,8 +845,7 @@ uv run --locked tradingdev-statistics \
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。
 
-腳本可用結束碼 1 判斷整體查詢失敗。結束碼 0 時，個別指標仍可能無法計算；
-原因與結果的讀法見[統計分析契約](docs/statistics_analysis.md)。
+結束碼 1 表示查詢失敗。結束碼 0 時，請先檢查各區塊狀態再取值；日期超出統計範圍時，整個區塊也可能無法計算。詳見[統計分析契約](docs/statistics_analysis.md)。
 
 ### 從終端機操作研究筆記
 

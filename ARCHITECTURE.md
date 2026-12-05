@@ -378,7 +378,7 @@ Bootstrap 內部的 `comparison.align_returns` 拒絕非有限報酬後取標籤
 
 需要從原始觀察值獨立計算時，`domain/statistics/periods.py` 提供 UTC 期間權益、
 損益及報酬序列，基準是首筆觀察值；`performance.summarize_performance` 接受權益、
-時間戳、交易紀錄與明示的原始本金、頻率、年化及無風險利率設定，依績效契約獨立驗算。
+時間戳、交易紀錄與明示的原始本金、頻率、年化及無風險利率設定，依[統計契約的日期範圍](docs/statistics_analysis.md#推論與不可用語意)獨立驗算。
 `sharpe.py` 的 `sharpe_ratio` 計算比率，`sharpe_interval_outcome` 提供 bootstrap
 區間或不可用原因；`probabilistic_sharpe_ratio` 與 `deflated_sharpe_ratio` 分別計算
 相對指定門檻及搜尋調整門檻的機率。各函式的 docstring 維護報酬輸入、年化設定、

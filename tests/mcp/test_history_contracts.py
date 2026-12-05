@@ -80,6 +80,7 @@ def _publish(
     run_id: str = "run",
     missing_entry: bool = False,
     timestamps: bool = True,
+    year: int = 2024,
     settings: dict[str, Any] | None = None,
 ) -> None:
     params = {"fast": 12, "slow": 26, "nested": {"signal": 9}}
@@ -88,8 +89,8 @@ def _publish(
         "backtest": {
             "symbol": "BTC/USDT",
             "timeframe": "1d",
-            "start_date": "2024-01-01",
-            "end_date": "2024-01-03",
+            "start_date": f"{year:04d}-01-01",
+            "end_date": f"{year:04d}-01-03",
             "init_cash": 1000.0,
             "fees": 0.0004,
             "slippage": 0.0,
@@ -146,11 +147,7 @@ def _publish(
         init_cash=1000.0,
         equity_curve=[1000.0, 1010.0, 1015.0],
         returns=[0.0, 0.01, 0.004950495],
-        timestamps=[
-            "2024-01-01T00:00:00Z",
-            "2024-01-02T00:00:00Z",
-            "2024-01-03T00:00:00Z",
-        ]
+        timestamps=[f"{year:04d}-01-{day:02d}T00:00:00Z" for day in (1, 2, 3)]
         if timestamps
         else None,
         trades=[
@@ -705,6 +702,62 @@ def test_statistics_tools_share_one_service_and_keep_unavailable_explicit(
     asyncio.run(check())
 
 
+@pytest.mark.parametrize(
+    "case", ["available", "outside_calendar", "invalid_saved_time"]
+)
+def test_saved_dates_have_consistent_cli_and_mcp_outcomes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    store = SQLiteStore(workspace)
+    _publish(workspace, store, year=1650 if case == "outside_calendar" else 2024)
+    if case == "invalid_saved_time":
+        # Reproduce a registered old spelling with a correct byte digest.
+        path = workspace.runs / "run" / "observations.json"
+        data = json.loads(path.read_bytes())
+        data["scopes"]["full"]["timestamps"][0] = "2024-01"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with store.connection() as connection:
+            row = connection.execute(
+                "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+                (sha256_file(path), "run:observations_json"),
+            )
+            assert row.rowcount == 1
+
+    server = StrictMCPServer("statistics-date-contract")
+    runs.register_statistics(
+        server, StatisticsService(workspace=workspace, store=store)
+    )
+    result = asyncio.run(_call(server, "analyze_run_statistics", {"run_id": "run"}))
+    arguments = ["--workspace", str(workspace.root), "--run-id", "run"]
+    if case == "invalid_saved_time":
+        with pytest.raises(SystemExit) as caught:
+            statistics_cli(arguments)
+        assert caught.value.code == 1
+        error = StatisticsQueryError.model_validate(result)
+        assert error.code == "performance_artifact_invalid"
+        assert error.unavailable is not None
+        assert error.unavailable.source == "run:default"
+        assert "get_run_metrics" in error.unavailable.next_step
+        assert (
+            StatisticsQueryError.model_validate_json(capsys.readouterr().out) == error
+        )
+    else:
+        statistics_cli(arguments)
+        analysis = StatisticsAnalysisResponse.model_validate(result)
+        assert analysis.source.run_id == "run" and analysis.source.scope == "full"
+        assert analysis.source.source_hash
+        if case == "outside_calendar":
+            problem = analysis.summary.unavailable
+            assert problem and problem.reason == "unsupported_timestamp_range"
+            assert problem.next_step and "run" in problem.source
+        else:
+            assert analysis.summary.status == "available"
+
+        cli = StatisticsAnalysisResponse.model_validate_json(capsys.readouterr().out)
+        assert cli == analysis
+
+
 def test_statistics_mcp_reports_missing_return_ddof(tmp_path: Path) -> None:
     workspace = WorkspacePaths(tmp_path / "workspace")
     store = SQLiteStore(workspace)
@@ -777,38 +830,3 @@ def test_statistics_output_schema_documents_result_semantics(tmp_path: Path) -> 
         "selected training scope",
     ):
         assert phrase in text
-
-
-def test_invalid_saved_time_is_rejected_by_cli_and_mcp(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    workspace = WorkspacePaths(tmp_path / "workspace")
-    store = SQLiteStore(workspace)
-    _publish(workspace, store)
-    # Register the changed bytes so the failure exercises timestamp validation.
-    path = workspace.runs / "run" / "observations.json"
-    data = json.loads(path.read_bytes())
-    data["scopes"]["full"]["timestamps"][0] = "2024-01"
-    path.write_text(json.dumps(data), encoding="utf-8")
-    with store.connection() as connection:
-        row = connection.execute(
-            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
-            (sha256_file(path), "run:observations_json"),
-        )
-        assert row.rowcount == 1
-
-    server = StrictMCPServer("statistics-date-contract")
-    runs.register_statistics(
-        server, StatisticsService(workspace=workspace, store=store)
-    )
-    result = asyncio.run(_call(server, "analyze_run_statistics", {"run_id": "run"}))
-    arguments = ["--workspace", str(workspace.root), "--run-id", "run"]
-    with pytest.raises(SystemExit) as caught:
-        statistics_cli(arguments)
-    assert caught.value.code == 1
-    error = StatisticsQueryError.model_validate(result)
-    assert error.code == "performance_artifact_invalid"
-    assert error.unavailable is not None
-    assert error.unavailable.source == "run:default"
-    assert "get_run_metrics" in error.unavailable.next_step
-    assert StatisticsQueryError.model_validate_json(capsys.readouterr().out) == error
