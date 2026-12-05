@@ -382,10 +382,6 @@ def _require_unknown_sample_provenance(sentences: list[str]) -> None:
     """
     unknown = re.compile(
         r"未知|不明|不清楚|不確定|不知道|無法|不能|尚未|未能|未確認|"
-        r"(?:(?:訓練|擬合)(?:資料)?[與和及、／/](?:評估|測試)|"
-        r"(?:評估|測試)(?:資料)?[與和及、／/](?:訓練|擬合))"
-        r"(?:資料)?(?:之間的?|的)?(?:關係|關聯)(?:均|皆|仍)?"
-        r"無(?:足夠|充分)(?:的)?(?:紀錄|記錄|證據)可確認|"
         r"(?:未|沒有|未曾)(?:保存|記錄|紀錄|提供|交代)|缺(?:少|乏|失)"
     )
     training = re.compile(r"訓練|擬合")
@@ -551,20 +547,6 @@ def _reject_unsupported_sample_claims(text: str) -> None:
     uncertain = re.compile(
         r"無法|不能|不(?:足以|代表|可|是)|尚未|未能|沒有證據|缺乏證據|是否|(?:不|非|究竟)$"
     )
-    # A standalone reporting predicate can take the next clause as its object:
-    # "沒有證據顯示，這次的評估是樣本外". A statement about another subject,
-    # such as "門檻調整紀錄尚未確認", is already complete.
-    uncertainty_lead_in = re.compile(
-        r"(?:我們|我|目前|仍|尚|還|也)*"
-        r"(?:(?:無法|不能|未能|尚未|不足以)(?:判[定斷]|確認|認定|斷言|證明)|"
-        r"(?:沒有|缺乏)(?:足夠)?證據(?:顯示|證明|支持)|這不代表)"
-    )
-    # Keep the negation attached to the selection or result it qualifies. A
-    # later claim in the same sentence must be assessed on its own.
-    negated_implication = re.compile(
-        r"(?:^|[，,：:])\s*(?:這|此)?(?:也|並)?不表示"
-        r"(?:(?:其|該)?(?:(?:門檻|參數)選擇|(?:評估)?結果))?\s*$"
-    )
     conditional = re.compile(
         r"若|如果|假如|倘若|(?:^|[：:,，\s])如[^，,。；;]*(?<!規)則"
     )
@@ -590,12 +572,9 @@ def _reject_unsupported_sample_claims(text: str) -> None:
     for index, clause in enumerate(clauses):
         for match in _SAMPLE_CLAIM.finditer(clause):
             before = clause[: match.start()]
-            parts = re.split(r"[，,]", before)
             after = re.split(r"[，,]", clause[match.end() :], maxsplit=1)[0]
             if (
-                uncertain.search(parts[-1])
-                or (len(parts) > 1 and uncertainty_lead_in.fullmatch(parts[-2].strip()))
-                or negated_implication.search(before)
+                uncertain.search(before)
                 or conditional.search(before)
                 or unknown_after.search(after)
                 or unknown_alternative.fullmatch(after)

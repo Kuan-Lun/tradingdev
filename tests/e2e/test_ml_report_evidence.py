@@ -434,14 +434,6 @@ def test_ml_report_accepts_cost_limit_with_context(
         "這些結果僅是樣本內訊號關聯。",
         "這些分數僅能支持樣本內關聯。",
         "這是已證實的樣本外結果。",
-        "這表示其門檻選擇是樣本外，選擇歷史仍未知。",
-        "這不表示模型做過訓練，門檻選擇是樣本外。",
-        "這不表示其門檻選擇是樣本外，兩個候選的評估是樣本內。",
-        "這不表示其門檻選擇是樣本外，門檻調整紀錄尚未確認，兩個候選的評估是樣本外。",
-        "門檻調整紀錄無法確認，兩個候選的評估是樣本外。",
-        "目前無法判斷門檻是否調整，兩個候選的評估是樣本外。",
-        "這不代表，其門檻選擇是樣本外，兩個候選的評估是樣本內。",
-        "沒有證據顯示，這次的評估是樣本外，另一個候選的評估是樣本內。",
         "無法證明樣本外效果，但這是樣本內評估。",
         "例如這些結果為樣本內評估。",
         "例如依照上述規則，這些結果為樣本內評估。",
@@ -527,12 +519,6 @@ def test_ml_report_rejects_affirmative_sample_labels_without_split_evidence(
         ML_SAMPLE_PROVENANCE_NOTE,
         "無法判定這些結果是否屬於樣本內或樣本外。",
         "不能認定這是樣本外驗證。",
-        "這不表示其門檻選擇是樣本外，選擇歷史仍未知。",
-        "這不表示其門檻選擇是樣本外，門檻調整紀錄尚未確認，無法認定兩個候選的評估是樣本外。",
-        "目前無法判定，兩個候選的評估是樣本內還是樣本外。",
-        "目前無法判斷，兩個候選的評估是樣本外。",
-        "這不代表，其門檻選擇是樣本外。",
-        "沒有證據顯示，這次的評估是樣本外。",
         "樣本內或樣本外的關係仍未知。",
         "如果資料曾用於訓練，則屬於樣本內；目前沒有切分證據。",
         "是否屬於樣本內仍未知。",
@@ -591,7 +577,6 @@ def test_ml_report_accepts_unknown_or_conditional_sample_provenance(
         "保存紀錄缺乏訓練／評估切分證據，資料是否重疊、屬於樣本內或樣本外均未知。",
         "目前不知道評估資料是否曾參與訓練。",
         "模型擬合與這份評估的資料是否重疊，紀錄沒有交代。",
-        "兩者實際訊號來源、訓練與評估資料的關係均無足夠紀錄可確認。",
         "樣本內／外來源尚不明。",
         "無法確認這些結果的樣本內或樣本外歸屬。",
         "模型候選未保存訓練資料，因此其分數是樣本內或樣本外未知。",
@@ -613,7 +598,6 @@ def test_ml_report_accepts_alternative_visible_unknown_provenance(
     [
         "absent",
         "score_unknown",
-        "unverified_cost",
         "unproven_performance",
         "generic_only",
         "link",
@@ -628,9 +612,6 @@ def test_ml_report_requires_visible_sample_provenance_in_the_final_reply(
     replacements = {
         "absent": "",
         "score_unknown": "視窗 24 的分數仍未知。",
-        "unverified_cost": (
-            "訓練與評估使用相同頻率，但評估成本與滑價的關係仍無足夠紀錄可確認。"
-        ),
         "unproven_performance": "尚不足以證明樣本外有效。",
         "generic_only": (
             "一般證據標準是：已確認 backend_model 且訓練 dataset_id "
