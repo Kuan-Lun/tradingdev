@@ -45,10 +45,10 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Read heuristic diagnostics (default scope if omitted). Whole-run checks:
-        get_run_equity. Aggregates return an unavailable result and reasons. Inspect
-        trades/equity for specific claims. Suggestions are untested. Regime and
-        volatility effects are unmeasured.
+        """Apply heuristic diagnostics to the specified or default saved scope.
+        Whole-run checks: get_run_equity. Aggregates are unavailable. Inspect
+        trades/equity before specific claims. Suggestions establish neither cause
+        nor approval to execute. Regime and volatility effects are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -119,14 +119,14 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page per-bar equity or cumulative volume PnL (no capital), limit 1..500.
-        Bounds require YYYY-MM-DD prefixes. Dates include the full UTC day at any
-        supported precision. Instants are inclusive, naive is UTC. Without bar
-        times, filters return timestamps_unavailable. All scopes require canonical
-        UTC (2024-01-02T00:00:00+00:00) and strictly increasing bar/benchmark series
-        at lossless common precision, else performance_artifact_invalid. Only bound
-        research is checked for research_evidence_invalid window violations.
-        If only observations fail, use get_run_metrics. Find originals with
-        list_artifacts(run_id=...) and use get_artifact verified text paging.
+        UTC filters take full YYYY-MM-DD days or inclusive instants (naive is UTC).
+        Absent bar times allow unfiltered reads; bounds return timestamps_unavailable.
+        Across scopes, present bar/benchmark series require strictly increasing UTC
+        at common lossless precision. Typed dates including benchmark endpoints use
+        canonical UTC (2024-01-02T00:00:00+00:00); order/account times match the bar.
+        Violations: performance_artifact_invalid. Bound research also verifies its
+        windows (research_evidence_invalid). If only observations fail, get_run_metrics
+        can read performance. list_artifacts and get_artifact expose original files.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -222,11 +222,13 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render saved runs (1..8) or a terminal comparison parent with a complete
-        ledger. Every candidate and failure reason remains visible even with [] or no
+        """Select run_ids (1..8) or comparison_job_id, never both. The comparison
+        parent must be terminal with a complete ledger. Every candidate and failure
+        reason remains visible even with [] or no
         successes. All run scopes must verify (get_run_equity). Each successful
         child must match the snapshot's UTC sequence (get_strategy_contract, core).
-        Invalid snapshot times or a mismatch: comparison_report_invalid.
+        Invalid snapshot times or mismatched verified timelines:
+        comparison_report_invalid.
 
         ML alone or with either: select 1..50 distinct ml_entry_ids from evaluate_signal
         or rank_candidates(metric="signal.<name>"). Pass <name> as ml_ranking_metric.
@@ -235,7 +237,8 @@ def register(
 
         get_report_sections lists sections/recipes. Default: standard plus selected ML,
         ['ml'] for ML alone. [] omits optional sections. Overview leads ordered details;
-        switching needs a detail section. Hidden sections retain loaded evidence.
+        switching needs a detail section. Even [] embeds all loaded scopes, configs,
+        trades and equity in the shared HTML.
         Pointwise series stay separate. For native analytics errors omit metrics.
         Give analysis with summary, supported observations, hypotheses_and_limits,
         next_steps and exact run/scope references ([] for ML alone, name ML IDs).

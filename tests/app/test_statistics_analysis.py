@@ -107,8 +107,7 @@ def _publish(
     trial_parameters: dict[str, dict[str, int]] | None = None,
     trial_settings: dict[str, dict[str, Any]] | None = None,
     summary: bool = False,
-    trial_skip_days: dict[str, int] | None = None,
-    trial_missing_timestamps: set[str] | None = None,
+    trial_timestamps: dict[str, list[str] | None] | None = None,
 ) -> None:
     equity = _equity(30) if equity is None else equity
     timestamps = _timestamps(len(equity)) if timestamps is None else timestamps
@@ -188,19 +187,11 @@ def _publish(
     for name in names:
         slope = 2.0 if name == "trial/1/train" else 1.0
         scalars = _equity(len(equity), mode=mode, slope=slope)
-        skip_day = (trial_skip_days or {}).get(name)
-        scope_timestamps = (
-            _timestamps(len(equity) + 1, skip_day=skip_day)
-            if skip_day is not None
-            else timestamps
-        )
         value = ScopeObservations(
             init_cash=observations.init_cash,
             equity_curve=equity if name == names[0] else scalars,
             returns=None,
-            timestamps=None
-            if name in (trial_missing_timestamps or set())
-            else scope_timestamps,
+            timestamps=(trial_timestamps or {}).get(name, timestamps),
             trades=trades,
         )
         raw[name] = value
@@ -813,7 +804,7 @@ def test_non_selected_trial_without_timestamps_makes_dsr_unavailable(
         workspace,
         store,
         optimization=True,
-        trial_missing_timestamps={"trial/0/train"},
+        trial_timestamps={"trial/0/train": None},
     )
     response = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
@@ -898,23 +889,39 @@ def test_weekly_cadence_does_not_produce_daily_inference(
     assert response.inference.dsr.status == "unavailable"
 
 
-def test_dsr_is_unavailable_when_a_non_selected_trial_has_a_gap(
+@pytest.mark.parametrize(
+    ("trial_dates", "reason"),
+    [
+        (_timestamps(31, skip_day=7), "observation_gap_unsupported"),
+        (
+            [f"2400-01-{day:02d}T00:00:00+00:00" for day in range(1, 31)],
+            "unsupported_timestamp_range",
+        ),
+    ],
+)
+def test_unusable_dates_in_another_training_trial_only_block_dsr(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    trial_dates: list[str],
+    reason: str,
 ) -> None:
     workspace, store, service = storage
+    trial = "trial/0/train"
     _publish(
         workspace,
         store,
         optimization=True,
-        trial_skip_days={"trial/0/train": 7},
+        backtest_bounds=("2024-01-01", "2400-01-30"),
+        trial_timestamps={trial: trial_dates},
     )
     response = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
     )
-    outcome = response.inference.dsr
-    assert outcome.status == "unavailable"
-    assert outcome.unavailable is not None
-    assert outcome.unavailable.reason == "observation_gap_unsupported"
+    assert response.summary.status == response.inference.psr.status == "available"
+    assert response.inference.interval.status == "available"
+    assert response.inference.dsr.status == "unavailable"
+    unavailable = response.inference.dsr.unavailable
+    assert unavailable is not None and unavailable.reason == reason
+    assert unavailable.detail is not None and trial in unavailable.detail
 
 
 @pytest.mark.parametrize("change", ["trial_observation", "fold_metadata"])

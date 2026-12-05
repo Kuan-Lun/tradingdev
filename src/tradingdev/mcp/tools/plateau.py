@@ -43,11 +43,10 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
     ) -> PlateauResponse | PlateauError:
         """Analyze saved parameter stability and save a fixed collection.
 
-        Select run_id + run.<metric> for the full training grid, or explicit
-        entry_ids + signal.<metric>. Every trial and held-out test needs saved times
-        (get_run_equity) within its manifest split. Only training contributes cells.
-        Timestamps and metric settings must match
-        across training trials. Include unscored numeric levels.
+        For run_id + run.<metric>, verify all trial and held-out times against
+        their manifest splits. Only training trials supply cells; their timestamps
+        and metric settings must match. For entry_ids + signal.<metric>, candidates
+        need matching raw bars and evaluation rows. Include unscored numeric levels.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.

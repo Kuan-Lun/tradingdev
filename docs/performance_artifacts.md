@@ -129,7 +129,7 @@ make the omission explicit.
 
 For published runs, `rolls` and `unscored_bars` remain complete in
 `performance.json`. Use the returned `artifact_id` with
-[verified text paging](run_artifacts.md#reading-artifact-text) using its registered digest from page one.
+[verified text paging](run_artifacts.md#reading-artifact-text) with the registered `artifact.sha256` on every request, starting at offset zero.
 `json_pointer` locates the trace in the saved JSON document, with JSON Pointer
 escaping for slash and tilde in path components.
 The saved trace remains the source for reports.
@@ -173,8 +173,8 @@ initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trad
 records. [Input times](strategy_contract.md#signal-and-execution-semantics)
 normalize to UTC. Each bar or benchmark sequence must increase strictly at a
 common lossless resolution. Order and account times must match their bars.
-[Saved timestamp fields](../src/tradingdev/domain/data/observation_dates.py),
-including benchmark coverage endpoints, require canonical UTC text such as
+Typed fields ([`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)),
+including present benchmark coverage endpoints, require canonical UTC text such as
 `2024-01-02T00:00:00+00:00`. Equivalent spellings fail even with matching hashes.
 
 [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) validates
@@ -346,8 +346,9 @@ Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
 Construction matches shared UTC instants and can fail on resolution overflow
-before publication. Reads validate series order and spelling and the coverage
-record's endpoints, counts and flag. They do not realign or cross-check the two.
+before publication. Reads check series order, timestamp spelling (including any
+coverage endpoints), counts and completeness. They neither require ordered coverage
+endpoints nor compare them with the series.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline

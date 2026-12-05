@@ -97,7 +97,7 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare distinct saved (run_id, scope) pairs. Omit scope for default,
+        """Compare saved pairs distinct after resolving scope. Omit scope for default,
         metric_ids for summaries. Invalid benchmark dates fail as in get_run_metrics.
         Check metric_source, definition, mode and settings. Folds retain valid_count.
         Present display_metrics in place of raw units. Each rolling_trace summary
@@ -202,12 +202,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read scoped metrics with definitions, settings and null reasons. Published
         runs (list_runs) default to the saved scope. Invalid benchmark dates in any
-        scope return performance_artifact_invalid. Only unpublished optimizations use
-        the job ID and a completed get_optimization_trials scope. After manifest
+        scope return performance_artifact_invalid. Only without an indexed run, use
+        the job ID and completed get_optimization_trials scope. After manifest
         and ledger hashes verify, invalid saved times (get_run_equity) or bars outside
         that trial's UTC days return optimization_evidence_invalid. Present
         display_metrics. Folds summarize folds. Published rolling_trace summaries
-        link originals by artifact_id/json_pointer. Partial traces are summary-only.
+        link originals by artifact_id/json_pointer for get_artifact. Partial traces
+        are summary-only.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -229,13 +230,13 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze saved observations with frozen settings (run checks: get_run_equity).
-        Inspect block status/unavailable: dates or UTC day bounds beyond int64 ns can
-        disable summary or Sharpe inference (unsupported_timestamp_range). Breakeven
-        may remain available. Other training trials' range/cadence failures affect
-        only DSR (inference.dsr.unavailable.detail). save_artifact saves Markdown.
-        For prior versions find statistics_analysis via list_artifacts by run_id,
-        then use get_artifact verified text paging.
+        """Analyze the specified or default saved scope with frozen settings. For
+        aggregates, select an observed scope from available_scopes. After whole-run
+        checks (get_run_equity), dates or required UTC day bounds outside int64 ns
+        can disable summary or Sharpe (unsupported_timestamp_range). Breakeven can
+        remain available. Gaps or statistical range failures confined to another
+        training trial disable only DSR; inference.dsr.unavailable.detail names it.
+        save_artifact publishes immutable Markdown. Find saved files via list_artifacts.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

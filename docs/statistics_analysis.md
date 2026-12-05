@@ -10,7 +10,7 @@ MCP 用戶端可在 `analyze_run_statistics` 的描述查閱日期限制，並�
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
   提供同一份已核驗快照的績效與觀察值。任一範圍的[保存時間](performance_artifacts.md#performance-scopes-and-provenance)失驗會阻擋整項查詢。
-  若只有觀察檔失驗，MCP 可用 `get_run_metrics` 讀取績效。CLI 可改選有效 run 或請管理者還原原檔與登錄。績效檔的基準時間失驗時，兩者都會失敗。
+  若只有觀察檔失驗，MCP 可用 `get_run_metrics` 讀取績效。CLI 可改選有效 run。若檔案遺失或遭改寫，可從已驗證的備份還原檔案與登錄。績效檔的基準時間失驗時，兩者都會失敗。
   省略 `scope` 時使用預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
@@ -85,7 +85,7 @@ Sharpe 區間、PSR 和 DSR 共用所選範圍的日報酬檢查，失敗時三�
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
 artifact 工具查到。排除錯誤後重試保存，只有產生相同內容才會核對完整 SHA-256 並重用原檔。
 
-MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
+MCP 的 `path` 是 server 本機路徑。可用 `list_artifacts` 依 run 與 `statistics_analysis` 類型查到已保存版本，再用其登錄的 ID 與 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)
 取回後續頁面。HTTP 下載目前未提供統計分析檔。
 

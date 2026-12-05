@@ -27,7 +27,7 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. For each
 success, [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
 and applicable [research windows](run_artifacts.md#research-evidence-records)
-must verify. When any candidate succeeds, the snapshot's timestamp column or
+must verify (`performance_artifact_invalid` or `research_evidence_invalid` respectively). When any candidate succeeds, the snapshot's timestamp column or
 DatetimeIndex must satisfy the
 [engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
 match each child's UTC sequence. Invalid snapshot times or a mismatch return

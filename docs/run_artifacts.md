@@ -833,7 +833,8 @@ retains status with `optimization=null`. Check `detail_error`, which may instead
 describe a later result lookup failure.
 Active status and `list_jobs` can show progress without rehashing observations.
 If hashes match but a trial's split or [dates](performance_artifacts.md#performance-scopes-and-provenance)
-are invalid, it can appear completed. Its metric read returns the same error
+are invalid, it can still appear completed. Only finite training objectives count
+toward the ledger ranking. Its metric read returns the same error
 without a completeness verdict. A failed job without a ledger has no partial
 evidence. Partial observations stay in SQLite. History, reports and ranking
 require the completed run's published artifacts.
@@ -941,8 +942,8 @@ Invalid [saved times](performance_artifacts.md#performance-scopes-and-provenance
 block saving a representative. Keep the requested ID/version in the ranking
 request and report its reason in `skipped` if verification fails.
 For a separately requested direct comparison, `rank_candidates` with `runs` and
-a `run.<metric>` uses verified performance and manifest. If only observations
-fail, `get_run_metrics` can still read the values.
+a `run.<metric>` can still rank on verified performance and manifest when only
+observations fail. `get_run_metrics` reads those values.
 Invalid performance benchmark dates block both. Reads retain the snapshot
 when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
