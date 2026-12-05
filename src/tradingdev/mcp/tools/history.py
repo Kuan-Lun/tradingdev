@@ -231,8 +231,9 @@ def register(
         comparison_report_invalid.
 
         ML alone or with either: select 1..50 distinct ml_entry_ids from evaluate_signal
-        or rank_candidates(metric="signal.<name>"). Pass <name> as ml_ranking_metric.
-        ML is cost-free signal research. Never infer run links or missing series.
+        or rank_candidates(metric="signal.<name>").
+        Use the bare name as ml_ranking_metric.
+        ML is cost-free, not a backtest. Never infer run links or missing series.
         get_ml_contract covers ML options and frozen market checks.
 
         get_report_sections lists sections/recipes. Default: standard plus selected ML,

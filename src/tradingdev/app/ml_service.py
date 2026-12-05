@@ -295,7 +295,7 @@ _ML_GUIDANCE = {
         "feature_set and family, or metric='run.<name>' with "
         "runs=[{run_id, scope}] for saved backtest scopes; a null scope selects "
         "that run's default. Bare, empty and unknown prefixes are refused. "
-        "Signal IDs, directions, units and definitions: ranking.sources. Run metrics: "
+        "Signal IDs, directions, units, description: ranking.sources. Run metrics: "
         "get_metric_catalog. Follow metric direction. Bad observations skip pinned "
         "representatives; direct runs can rank on verified performance. Invalid "
         "benchmark dates skip both run sources. signal.* ranks independently. See "
