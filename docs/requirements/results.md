@@ -75,9 +75,9 @@
 ## FR-RES-011 保存序列的配對比較
 
 - **需求**：研究者可用工作區 Python 比較已發布的 signal 回測、保存的產品基準或有登錄價格的零成本基準，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。兩個已保存 ML 訊號可比較所選 IC 或前瞻報酬的平均差。
-- **驗收**：允許相同或不同的 run／scope。兩種模式都要核驗來源與等價頻率。回測與產品基準另核對自身保存的本金與年化設定，零成本基準須核驗原始價格，兩個訊號可來自不同候選，所選欄位與評估設定須相同且頻率可核實。大型來源身分可回查完整產物。按 UTC 精確配對，完成對齊後揭露實測配對與排除數。預設區間供描述比較。條件推論另須滿足格點與逐側暖機規則。只有兩側都選回測且核驗為已核准研究的測試範圍才可標記樣本外。輸入無效應在讀取前拒絕，資料不足或不相容應提供原因及下一步。
+- **驗收**：允許相同或不同的 run／scope。兩種模式都要核驗來源與等價頻率。回測與產品基準另核對自身保存的本金與年化設定，零成本基準須核驗原始價格，兩個訊號可來自不同候選，所選欄位與評估設定須相同且頻率可核實。大型來源身分可回查完整產物。按 UTC 精確配對，完成對齊後揭露實測配對與排除數。預設區間供描述比較。條件推論另須滿足格點與逐側暖機規則。只有兩側都選回測且核驗為已核准研究的測試範圍才可標記樣本外。輸入無效應在讀取前拒絕，資料不足或不相容應提供原因及下一步。要求保存時，成功比較交付可分別核驗的 Markdown 與離線互動 HTML，部分出版失敗時可找回已登錄檔案並重試。
 - **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)。
-- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[兩種基準](../../tests/app/test_paired_benchmarks.py)、[訊號設定與來源核驗](../../tests/app/test_paired_signals.py)、[研究證據與訓練／測試範圍](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。以相同的有效觀察比較已核准的測試、訓練及未記錄研究的範圍，核對樣本外標記。來源核驗通過、設定相容且有效配對足量的四小時資料應可作描述比較，推論應回報 `cadence_gap_unsupported`。
+- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[兩種基準](../../tests/app/test_paired_benchmarks.py)、[訊號設定與來源核驗](../../tests/app/test_paired_signals.py)、[雙檔內容與復原](../../tests/app/test_paired_publication.py)、[研究證據與訓練／測試範圍](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。以相同的有效觀察比較已核准的測試、訓練及未記錄研究的範圍，核對樣本外標記。來源核驗通過、設定相容且有效配對足量的四小時資料應可作描述比較，推論應回報 `cadence_gap_unsupported`。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 
@@ -89,6 +89,6 @@
 ## NFR-UX-001 報告可閱讀與操作
 
 - **需求**：MCP 確認文件與研究成果提供可閱讀的白話說明；報告可離線開啟，研究者能從總覽到明細、檢視完整精度並匯出資料。
-- **驗收**：在交付環境開啟實際報告 HTML，操作明細、篩選、排序及匯出，核對所選結果與原數值。MCP 確認文件須可離線閱讀，不能把未執行檢查呈現為已通過；確認文件的驗收不包含互動表格。未實測的瀏覽器與遠端客戶端交付能力須明示。
-- **契約**：[報告呈現](../reports.md#composable-offline-reports)、[確認文件](../execution_plans.md#execution-plans-and-confirmation-documents)。
-- **驗證**：人工驗收：在目標瀏覽器離線閱讀保存的 MCP 確認 HTML，核對檢查狀態；另以單次及比較報告操作明細、篩選、排序及匯出，核對下載內容。記錄當次瀏覽器與結果，本需求引用不表示已完成操作驗收。
+- **驗收**：在交付環境開啟實際報告 HTML，操作明細、篩選、排序及匯出，核對所選結果與原數值。MCP 確認文件須可離線閱讀，不能把未執行檢查呈現為已通過；確認文件的驗收不包含互動表格。配對分析 HTML 可依 UTC 日期篩選、排序及翻頁，匯出所有有效觀察的原始順序與精度。未實測的瀏覽器與遠端客戶端交付能力須明示。
+- **契約**：[報告呈現](../reports.md#composable-offline-reports)、[配對分析明細](../paired_comparison.md#出版閱讀與復原)、[確認文件](../execution_plans.md#execution-plans-and-confirmation-documents)。
+- **驗證**：人工驗收：在目標瀏覽器離線閱讀保存的 MCP 確認 HTML，核對檢查狀態；另以單次、比較報告及配對分析操作明細、篩選、排序及匯出，核對下載內容。記錄當次瀏覽器與結果，本需求引用不表示已完成操作驗收。

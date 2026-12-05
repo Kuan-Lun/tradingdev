@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import Counter
 from typing import TYPE_CHECKING, Any
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from pydantic import TypeAdapter, ValidationError
 
+from tradingdev.adapters.reporting.paired_publication import publish_paired_analysis
 from tradingdev.app.contracts.paired_comparison import (
     MAX_EXCLUDED_IN_RESPONSE,
     MAX_MISSING_IN_RESPONSE,
@@ -247,11 +249,18 @@ class PairedComparisonService:
         seed: int = 20261127,
         block_size: int | None = None,
         confidence: float = 0.95,
+        save_artifact: bool = False,
     ) -> dict[str, Any]:
         """Return the paired mean difference and a bounded alignment audit."""
         choices = [SeriesSelection.model_validate(side) for side in (a, b)]
         _validate_options(mode, reps, seed, block_size, confidence)
+        if type(save_artifact) is not bool:
+            raise PairedComparisonError(
+                "invalid_comparison_request", "save_artifact must be a boolean"
+            )
         reply: dict[str, Any] = {
+            "artifact": None,
+            "html_artifact": None,
             "success": True,
             "schema_version": 1,
             "algorithm_version": "paired-comparison-v1",
@@ -356,7 +365,7 @@ class PairedComparisonService:
         interpretation = (
             "conditional_percentile" if mode == "inferential" else "descriptive_only"
         )
-        return {
+        result: dict[str, Any] = {
             **reply,
             "status": "available",
             "unavailable": None,
@@ -388,3 +397,25 @@ class PairedComparisonService:
                 "correlation": outcome.correlation,
             },
         }
+        if save_artifact:
+            try:
+                result["artifact"], result["html_artifact"] = publish_paired_analysis(
+                    self._history.workspace,
+                    self._history.store,
+                    result,
+                    sources=[left.identity, right.identity],
+                    aligned=aligned,
+                )
+            except Exception as exc:  # noqa: BLE001 - file and registry operation boundary
+                logging.getLogger(__name__).exception(
+                    "Paired comparison publication failed"
+                )
+                raise PairedComparisonError(
+                    "artifact_publication_failed",
+                    "Could not publish both files. Retry with save_artifact=false for "
+                    "statistics. List paired_comparison and paired_comparison_html "
+                    "without run_id, verify each SHA-256, then compare the sources, "
+                    "settings, results and full audit. Ask the workspace operator to "
+                    "locate unregistered files before retrying.",
+                ) from exc
+        return result

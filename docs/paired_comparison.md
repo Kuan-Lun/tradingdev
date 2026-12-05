@@ -1,6 +1,6 @@
 # 保存序列的配對比較
 
-在工作區用 Python 比較已發布的 signal 回測範圍、保存的產品基準或登錄價格的零成本基準。也可比較採相同評估方式的兩個已保存 ML 訊號。結果是共同有效時間點上 A 減 B 的平均逐期報酬差或 IC 差及其區間。服務在記憶體計算，保留原始結果。
+在工作區用 Python 比較已發布的 signal 回測範圍、保存的產品基準或登錄價格的零成本基準。也可比較採相同評估方式的兩個已保存 ML 訊號。結果是共同有效時間點上 A 減 B 的平均逐期報酬差或 IC 差及其區間。服務預設在記憶體計算，也可保存這次比較，原始結果保持不變。
 
 ```python
 from pathlib import Path
@@ -61,3 +61,11 @@ artifact ID 綁定 manifest，`source_hash` 核驗 Parquet 原始位元組。檔
 成功比較時，只有在兩側均選回測、且都是已核准研究並經核驗的測試範圍時，`claim_scope` 才為 `verified_out_of_sample`。其他來源及不可用結果標為 `in_sample_or_unknown`。相同格點或樣本外標記都無法證明持有期間一致或沒有資料洩漏。
 
 選擇器格式或統計選項無效時會在讀取前拋出例外。合法請求即使 `success=True` 也應先看 `status`，若為 `unavailable`，依 `reason` 與 `next_step` 處理。兩側序列尚未都建成時，`sources` 保留兩個請求占位。完成來源建構後才有解析身分，完成對齊後才有實測計數。`overlap` 包含有缺值的共同時間，`valid_observations` 是實際配對數。`excluded_counts` 按原因及側別計數，同一時刻可兩側各計一次，明細只給有限範例。略過格點稽核時，缺格數為零也無法證明時間完整。[回覆欄位與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)、[選項與失敗回覆](../src/tradingdev/app/paired_comparison_service.py)
+
+## 出版、閱讀與復原
+
+在同次 `compare(..., save_artifact=True)` 呼叫中可要求保存成功的比較。回覆的 `artifact`（Markdown）與 `html_artifact`（HTML）各有 ID、媒體類型及完整 SHA-256；比較不可用時不出版。兩檔記錄相同的完整來源、統計、共同時間戳的有效遮罩、排除明細、缺日期，以及實際送入統計的每列 UTC、A、B 與差額。單列差額溢位時保留 A、B，差額為空值。分享任一檔都會揭露完整配對紀錄。
+
+離線開啟 HTML，可依 UTC 日期篩選、點欄名排序或翻頁。JSON 匯出包含所有有效觀察，維持原始時間順序與精度；停用 JavaScript 仍可展開完整證據。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若原檔無法直接存取，用 `ArtifactService.get_artifact` 從字元 offset 0 開始，每頁傳 `include_content=True` 與該檔 `expected_sha256`，依 `content_page.next_offset` 讀完，照原文寫入 UTF-8 後核對副本雜湊。只讀 metadata 無法核驗檔案。這兩類檔案沒有簽署下載網址。[產物讀取契約](run_artifacts.md#reading-artifact-text)
+
+新檔需要工作區支援硬連結。若收到 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。檔案可能已分別寫入或登錄；以 `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。修正原因後以相同來源及設定重試，會沿用既有的相同成果；遇到衝突會回報錯誤。
