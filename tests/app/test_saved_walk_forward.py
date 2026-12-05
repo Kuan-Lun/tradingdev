@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -16,7 +17,7 @@ from tradingdev.adapters.storage.submitted_research import SubmittedResearchStor
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.trade_history_service import TradeHistoryService
+from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import ScopeObservations, build_artifacts
 
@@ -184,3 +185,37 @@ def test_paired_scope_requires_verified_research_for_both_runs(tmp_path: Path) -
         )
         assert result["status"] == "available", result
         assert result["claim_scope"] == expected
+
+
+@pytest.mark.parametrize(("approved", "relative"), [(True, "today"), (False, "now")])
+def test_unselected_relative_time_invalidates_registered_observations(
+    tmp_path: Path, approved: bool, relative: str
+) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    manifest, artifacts = _paired_fold_artifacts()
+    _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=approved)
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    comparison = PairedComparisonService(history=history)
+    selection = {"kind": "run", "run_id": "old", "scope": "fold/0/test"}
+    assert comparison.compare(selection, selection, reps=100)["status"] == "available"
+
+    # Simulate registered historical bytes from before fixed dates were required.
+    path = jobs.workspace.runs / "old" / "observations.json"
+    saved = json.loads(path.read_bytes())
+    saved["scopes"]["fold/0/train"]["timestamps"][-1] = relative
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    digest = sha256_file(path)
+    with jobs.store.connection() as connection:
+        updated = connection.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (digest, "old:observations_json"),
+        )
+        assert updated.rowcount == 1
+
+    with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
+        history.load_scope("old", "fold/0/test")
+    assert exc.value.code == "performance_artifact_invalid"
+    rejected = comparison.compare(selection, selection)
+    assert rejected["unavailable"]["reason"] == "performance_artifact_invalid"
+    assert rejected["result"] is None
+    assert sha256_file(path) == digest
