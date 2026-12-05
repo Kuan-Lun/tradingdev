@@ -392,7 +392,7 @@ docker compose up -d --build
 **Walk-forward（分段訓練與測試）** 將資料分成一組或多組訓練與測試區間，
 用來觀察策略在不同期間的表現。具備訓練能力的策略會在每組訓練區間訓練，
 其他策略只會分段回測，不會自動學習或調整參數。
-指定日期時，研究期間須涵蓋完整的 UTC 訓練日與測試日。[分折與研究期間的關係](docs/strategy_contract.md#strategy-walk-forward-settings)
+指定日期時，分折包含整個 UTC 訓練日與測試日，並受研究期間限制。使用奈秒行情時請核對[研究結束時間](docs/strategy_contract.md#strategy-walk-forward-settings)。
 執行前請核對確認單上的實際區間，保存的策略版本不會因這次分段而改變。
 
 訓練標籤若使用未來價格，請說明向前看多少根 K 線，並要求助手避免訓練標籤與測試區間重疊。例如：

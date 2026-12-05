@@ -564,7 +564,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 A fold includes the first UTC midnight and excludes the midnight following its last day.
 For [approved research](run_artifacts.md#research-evidence-records), publication and history also check these windows and the inclusive outer interval.
-Preparation rejects an outer start later than the first training midnight or an end earlier than the last test microsecond. To include supplied bars in the final 999 nanoseconds, the microsecond-precision outer end must reach the following midnight, which the fold excludes. The [annual cache](run_artifacts.md#market-data-cache) has its own acquisition cutoff.
+Preparation requires the outer start at or before the first training midnight. For a June 30 test end, an outer end at June 30 23:59:59.999999 UTC passes preparation. An outer end at July 1 00:00 also admits supplied bars in the final 999 nanoseconds of June; the fold still excludes July 1. The [annual cache](run_artifacts.md#market-data-cache) acquires data only through the last microsecond of each UTC year.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

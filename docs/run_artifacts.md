@@ -500,7 +500,7 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Use dated values or complete ISO dates. Missing times fail; naive times use UTC. Convert numeric epochs using their source unit. One invalid row can block a full read, even outside the request. Receipt reuse can select that file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
+or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Use dated values or complete ISO dates. Missing times fail; naive times use UTC. Convert numeric epochs using their source unit. A full read requires a common lossless UTC resolution across the entire column, including rows outside the request. Receipt reuse can select that file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
@@ -794,7 +794,7 @@ candidate failure allows the worker to continue through the approved grid.
 Other errors from the synthetic checks, such as invalid execution settings or
 an exception the pinned runtime cannot classify, stop the job with a diagnostic.
 
-Infrastructure faults or invalid [bar times](strategy_contract.md) encountered before an evaluation commits stop the job with status `failed`. Previously committed trials remain available. An attempted trial that never committed a result is
+Infrastructure faults and [bar-time errors](strategy_contract.md#signal-and-execution-semantics) detected during cache reading, execution or evidence validation stop the job before the evaluation commits. Previously committed trials remain available. An attempted trial that never committed a result is
 shown as interrupted once a failed or cancelled job ends.
 
 The held-out test runs only when the full training grid has observations and a

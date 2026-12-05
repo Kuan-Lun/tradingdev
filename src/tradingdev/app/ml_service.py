@@ -164,12 +164,14 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Builds read reusable caches only. For missing coverage use ensure_data. "
-        "Report gaps within coverage. Operators repair unreadable files. Dates: "
-        "get_strategy_contract(section='core'); selected times must fit int64 ns. "
-        "Before alignment, compute per-symbol features and labels "
-        "(sign(close[t+horizon]/close[t]-1)). Drop and report warm-up and "
-        "unlabelled tails. Same request, data and feature code share an immutable ID."
+        "Cache only. Use ensure_data for missing coverage. Report gaps; operators "
+        "repair files. "
+        "Validate timestamp columns before clipping to inclusive UTC bounds (dates: "
+        "midnight). Bar syntax: get_strategy_contract core. Selected times fit "
+        "int64 ns."
+        " Per symbol before alignment: compute features and sign(close[t+h]/close[t]-1)"
+        " labels. Report dropped warm-up/tail rows. Request, data and feature code"
+        " determine the immutable ID."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "
