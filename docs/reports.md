@@ -24,7 +24,7 @@ successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. Successful child observations must match the shared snapshot’s UTC instants in order. A failed or
+ledger, verified snapshot/receipt and successful child artifacts. Noncanonical [observation or benchmark times](performance_artifacts.md#performance-scopes-and-provenance) in a successful child fail with `performance_artifact_invalid`. For successful children, invalid [snapshot bar times](../src/tradingdev/domain/backtest/metrics.py) or a mismatch with the child’s ordered UTC observations fail with `comparison_report_invalid`, even with `sections=[]`. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
@@ -311,7 +311,7 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. The overview checks intervals between different runs and between training and test scopes within one run. Exact UTC endpoints are inclusive; sharing an endpoint does not establish bar-by-bar alignment. Scalar
+All saved scopes are validated, including sources of omitted sections. The overview compares the inclusive first and last UTC observations at full precision across runs and between training and test scopes within a run. The displayed dates and overlapping intervals do not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all

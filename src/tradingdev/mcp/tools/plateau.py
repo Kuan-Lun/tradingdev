@@ -45,7 +45,7 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
 
         Select run_id + run.<metric> for the full training grid, or explicit
         entry_ids + signal.<metric>. Run grids require verified observations
-        in every scope (get_run_equity). Keep levels whose metric is undefined.
+        in all scopes (get_run_equity). Include all numeric levels, even if unscored.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.

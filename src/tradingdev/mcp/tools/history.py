@@ -121,9 +121,10 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read per-bar equity or volume cumulative PnL (no initial capital).
         Bounds need YYYY-MM-DD prefixes. Naive means UTC; convert offsets to UTC.
-        End dates include the day; timestamp bounds include the instant. Without
-        timestamps omit date filters. Every scope needs canonical stored UTC, e.g.
-        2024-01-02T00:00:00+00:00. Other spellings fail even with correct hashes.
+        End dates include the day; instants are inclusive. On a verified scope with
+        null timestamps, omit date filters or receive timestamps_unavailable. Times in
+        all scopes require canonical UTC (2024-01-02T00:00:00+00:00), even with
+        valid hashes. Benchmark dates are verified in published performance.
         If only observations fail, read published metrics with get_run_metrics.
         limit 1..500.
         """

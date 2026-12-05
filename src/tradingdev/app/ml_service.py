@@ -164,8 +164,9 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Datasets read cached market bars. Request missing data with ensure_data; "
-        "invalid timestamps in a saved file require repairing its source. "
+        "Cache missing bars via ensure_data. For bad dates, "
+        "repair the file per get_strategy_contract(section='core'). "
+        "Selected bar times must fit int64 nanoseconds. "
         "Features and labels are computed separately per symbol before calendar "
         "alignment. Labels are sign(close[t+horizon]/close[t]-1); warm-up and "
         "unlabelled tail rows are dropped and reported. Identical request, data "

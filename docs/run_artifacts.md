@@ -500,7 +500,7 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Times must be nonmissing and identify a calendar day. Naive times use UTC. Convert numeric epochs using their source unit. One invalid row can block a full read, even outside the request. Receipt reuse can select that file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
+or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Use dated values or complete ISO dates. Missing times fail; naive times use UTC. Convert numeric epochs using their source unit. One invalid row can block a full read, even outside the request. Receipt reuse can select that file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
@@ -550,7 +550,7 @@ local files may use another source label; they are read without downloading.
 
 Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
-a successful empty query has zero rows and its receipt. Explicit local files
+an empty result has zero rows. An unreadable feature file can have a reusable receipt and `exists: true` with unknown row and missing-value counts. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
@@ -809,7 +809,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit completed scope from the ledger, such as `trial/0/train`. Listing verifies payload hashes. Reading partial metrics additionally checks the selected observations against their split and [saved timestamp format](performance_artifacts.md#performance-scopes-and-provenance). The response
+with an explicit completed scope from the ledger, such as `trial/0/train`. A completed ledger row verifies payload hashes. Its metric read also checks the selected observations against their split and [saved timestamp format](performance_artifacts.md#performance-scopes-and-provenance). An invalid date in that scope returns `optimization_evidence_invalid`; another completed scope with valid dates remains readable when all committed hashes match. The response
 reports partial completeness, with no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
