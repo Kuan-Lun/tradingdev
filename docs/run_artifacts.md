@@ -505,8 +505,7 @@ exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
 years are missing or unreadable. Callers must also inspect `exists` and `errors`;
-a known row count does not establish that every requested year was read or that
-the requested interval has complete observations.
+a known count does not establish complete coverage. A local feature file that fails to load can likewise exist with unknown rows and missing-value counts. Inspect that feature separately from OHLCV `market.errors`.
 
 The annual query ends at the earlier of acquisition or December 31 at 23:59:59.999999 UTC. The final 999 nanoseconds of that year are outside this loader's range. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -566,7 +565,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-Market and feature sampling interpret naive times as UTC and validate each returned Parquet batch before filtering or joining. A native predicate may skip rows; an invalid text timestamp in a returned batch can fail the sample even outside the window. See [full-file parsing](#market-data-cache). Feature caches project only the timestamp
+Market and feature sampling interpret naive times as UTC and validate each returned Parquet batch before filtering or joining. A native predicate may skip rows; a returned invalid timestamp can fail even outside the window. The read error propagates without downloading or falling back to an older file. See [full-file parsing](#market-data-cache). Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -805,7 +804,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit completed scope such as `trial/0/train`. Listing verifies committed hashes. Reading a scope also verifies its split and [canonical dates](performance_artifacts.md#performance-scopes-and-provenance).
+with an explicit completed scope such as `trial/0/train`. Listing verifies hashes for every committed training trial and held-out test before paging. Reading a scope also verifies its split and [canonical dates](performance_artifacts.md#performance-scopes-and-provenance).
 Invalid dates in that scope yield `optimization_evidence_invalid` without a completeness verdict. Other valid scopes remain readable when all hashes match. Successful reads and scope-selection errors identify the result as partial. There is no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -905,7 +904,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-If saved observation dates fail verification, the representative snapshot remains readable but cannot rank. Use the `runs` source of `rank_candidates` for direct ranking from verified performance and manifest, or `get_run_metrics` to read the values. Invalid benchmark dates in performance block both.
+If saved observation dates fail verification, the representative snapshot remains readable but cannot rank. Use `rank_candidates(metric="run.<metric>", runs=[...])` for direct ranking from verified performance and manifest, or `get_run_metrics` to read the values. Invalid benchmark dates in performance block both.
 Reads retain the snapshot when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.

@@ -119,14 +119,13 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Read per-bar equity or volume cumulative PnL (no initial capital).
-        Bounds need YYYY-MM-DD prefixes. Naive means UTC; convert offsets to UTC.
-        End dates include the day; instants are inclusive. On a verified scope with
-        null timestamps, date filters give timestamps_unavailable. For executions or
-        accounts, an absent ledger returns its availability reason first. Times in
-        all scopes require canonical UTC (2024-01-02T00:00:00+00:00), even with
-        valid hashes. Benchmark dates are verified in published performance.
-        If only observations fail, read published metrics with get_run_metrics.
-        limit 1..500.
+        Bounds need YYYY-MM-DD prefixes (invalid_history_query). Naive is UTC.
+        End dates exclude next midnight, even beyond ns range; instants are inclusive.
+        Filtering null times gives timestamps_unavailable; absent ledgers report
+        availability first. Bar/order/account and benchmark times in all scopes need
+        canonical UTC (2024-01-02T00:00:00+00:00) or performance_artifact_invalid.
+        If only observations fail, use get_run_metrics. Recover original UTF-8 via
+        get_artifact using the registered sha256. limit 1..500.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

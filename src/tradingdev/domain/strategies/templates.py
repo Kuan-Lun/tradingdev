@@ -78,8 +78,9 @@ def strategy_contract_payload(
                 "until required values are finite.",
                 "Engines read timestamp, otherwise a DatetimeIndex. Without either, "
                 "date-dependent controls have no bar time. If supplied, bar times "
-                "must be dated values or complete ISO dates (up to 9 fractional "
-                "digits). Convert numeric epochs using the source unit. Naive times "
+                "must be dated values or ISO strings with a full calendar date "
+                "(e.g. 2024-02-01T12:00Z, up to 9 fractional digits). Convert "
+                "numeric epochs using the source unit. Naive times "
                 "use UTC; offsets normalize to UTC. Require UTC years 0001–9999 "
                 "and distinct increasing instants at a common lossless resolution.",
                 "Expose configurable values as constructor keyword parameters and "

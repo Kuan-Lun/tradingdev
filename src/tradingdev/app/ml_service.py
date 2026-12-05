@@ -164,12 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "For missing bars or unreadable caches, see ensure_data. "
-        "Selected bar times must fit int64 nanoseconds. "
-        "Features and labels are computed separately per symbol before calendar "
-        "alignment. Labels are sign(close[t+horizon]/close[t]-1); warm-up and "
-        "unlabelled tail rows are dropped and reported. Identical request, data "
-        "and feature implementation share an immutable dataset ID."
+        "Builds read reusable caches only. For missing coverage use ensure_data. "
+        "Report gaps within coverage. Operators repair unreadable files. Dates: "
+        "get_strategy_contract(section='core'); selected times must fit int64 ns. "
+        "Before alignment, compute per-symbol features and labels "
+        "(sign(close[t+horizon]/close[t]-1)). Drop and report warm-up and "
+        "unlabelled tails. Same request, data and feature code share an immutable ID."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "
@@ -331,8 +331,8 @@ _ML_GUIDANCE = {
         "Mentioning latest or highest score does not authorize reselection. "
         "For a representative ranking, take only the requested saved ID/version "
         "pairs, even when newer or higher-scoring runs exist. Pass them in "
-        "representatives with run.<metric>. The source is reverified; lost or "
-        "changed artifacts keep the historical snapshot with an unavailable reason "
+        "representatives with run.<metric>. Unverifiable sources, including bad "
+        "saved dates (get_run_equity), keep the snapshot with source_available=false "
         "and cannot rank. Snapshots contain metrics/definitions, not raw observations "
         "or recomputation inputs. No execution or automatic publication occurs. "
         "A fold summary is not a tradable path; choose an original scalar scope. "

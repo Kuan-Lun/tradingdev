@@ -28,7 +28,7 @@ class FeatureSpec(BaseModel):
             "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
             "numeric epochs using their source unit. Text allows up to 9 fractional "
             "digits. Full reads require nonmissing times at a common lossless "
-            "resolution; bounded scans check each returned batch. "
+            "resolution; bounded scans validate each returned batch before filtering. "
             "An initial explicit-path DVOL download uses the provider frame directly."
         ),
     )

@@ -38,6 +38,7 @@ from tradingdev.app.contracts.statistics import (
     StatisticsAnalysisResponse,
     StatisticsQueryError,
 )
+from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
 from tradingdev.app.statistics_service import StatisticsService
 from tradingdev.app.trade_history_service import TradeHistoryService
@@ -205,6 +206,34 @@ async def _call(
     response = payload.get("result", payload)
     assert isinstance(response, dict)
     return response
+
+
+def test_diagnostics_reject_dates_in_an_unselected_scope(tmp_path: Path) -> None:
+    from tests.app.test_saved_walk_forward import _save_fold_run
+    from tests.app.test_submitted_research import register_saved_bar_time
+    from tests.domain.test_research_walk_forward import _EXPLICIT, _artifacts
+
+    workspace = WorkspacePaths(tmp_path)
+    store = SQLiteStore(workspace)
+    jobs = JobStore(workspace=workspace, store=store)
+    manifest, artifacts = _artifacts(_EXPLICIT)
+    _save_fold_run(jobs, "folds", manifest, artifacts, with_evidence=True)
+    register_saved_bar_time(jobs, "folds", "fold/0/train", "2024-01-01T00:00:00Z")
+    server = StrictMCPServer("historical-diagnostics")
+    history.register(
+        server,
+        TradeHistoryService(workspace=workspace, store=store),
+        ReportService(workspace=workspace, store=store),
+    )
+    result = asyncio.run(
+        _call(
+            server, "get_run_diagnostics", {"run_id": "folds", "scope": "fold/0/test"}
+        )
+    )
+    error = ErrorResponse.model_validate(result)
+    assert (
+        error.code == "performance_artifact_invalid" and "canonical UTC" in error.error
+    )
 
 
 def test_history_tool_schemas_and_real_paginated_queries(

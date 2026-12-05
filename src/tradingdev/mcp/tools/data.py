@@ -93,10 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inventory local caches offline. An invalid receipt or missing generation
-        can stop inventory. With an existing server-side config_path, market.errors
-        reports file read failures. Counts may be partial or null. Coverage does
-        not establish candle completeness. Missing caches allow preparation.
+        """Inspect caches offline. A bad receipt or missing file may stop inventory.
+        With server-side config_path, market_available means reusable receipts,
+        market.exists means files exist. Check market.errors for OHLCV read errors.
+        Counts can be partial or null; coverage does not prove candle completeness.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

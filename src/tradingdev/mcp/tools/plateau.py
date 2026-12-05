@@ -44,8 +44,8 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
         """Analyze saved parameter stability and save a fixed collection.
 
         Select run_id + run.<metric> for the full training grid, or explicit
-        entry_ids + signal.<metric>. Run grids require verified observations
-        in all scopes (get_run_equity). Include all numeric levels, even if unscored.
+        entry_ids + signal.<metric>. Run grids need dated observed trials and test;
+        train grids must match (saved dates: get_run_equity). Include unscored levels.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.

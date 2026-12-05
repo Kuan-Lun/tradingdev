@@ -211,11 +211,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
 
         Find published IDs via list_runs; omit scope for default. Invalid benchmark
         dates in any scope give performance_artifact_invalid independently of
-        observations. For partial jobs, pass job ID and a completed scope from
-        get_optimization_trials. Invalid split dates or UTC spelling there give
-        optimization_evidence_invalid even with verified hashes (get_run_equity).
-        Fold summaries describe folds. Present display_metrics; page rolling traces
-        via get_artifact using artifact_id and json_pointer.
+        observations. For partial jobs, use job ID and a completed train/test scope
+        from get_optimization_trials. With verified ledger hashes, bad split dates
+        or UTC spelling (format: get_run_equity) fail only the selected metric read.
+        Code: optimization_evidence_invalid. Present display_metrics. Fold summaries
+        describe folds. Page published traces via get_artifact with artifact_id and
+        json_pointer; partial traces are summary-only.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -239,11 +240,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Each block reports its first limit. Daily statistics may return
-        unsupported_timestamp_range while breakeven uses trades and endpoints.
-        Invalid dates in any scope: performance_artifact_invalid. Bars outside
-        approved windows: research_evidence_invalid. For observation-only errors
-        use get_run_metrics. save_artifact publishes immutable Markdown.
+        Saved settings govern summary, breakeven, Sharpe intervals, PSR and DSR.
+        Each block reports its first limit; unsupported_timestamp_range can affect
+        daily statistics alone. Whole-run date checks: get_run_equity. Bars outside
+        approved windows: research_evidence_invalid. Save immutable Markdown with
+        save_artifact.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:
