@@ -392,7 +392,7 @@ docker compose up -d --build
 **Walk-forward（分段訓練與測試）** 將資料分成一組或多組訓練與測試區間，
 用來觀察策略在不同期間的表現。具備訓練能力的策略會在每組訓練區間訓練，
 其他策略只會分段回測，不會自動學習或調整參數。
-明確指定[分折日期](docs/strategy_contract.md#strategy-walk-forward-settings)時，研究起點須涵蓋首個訓練日的 UTC 零時，終點須涵蓋整個末次測試日。結束時間只填日期會取該日零時。
+明確指定[分折日期](docs/strategy_contract.md#strategy-walk-forward-settings)時，研究期間至少從首個訓練日的 UTC 零時涵蓋到末次測試日的最後一微秒。若行情有更細的時間，可將研究終點設在次日零時，分折仍只計到測試日結束。
 執行前請核對確認單上的實際區間，保存的策略版本不會因這次分段而改變。
 
 訓練標籤若使用未來價格，請說明向前看多少根 K 線，並要求助手避免訓練標籤與測試區間重疊。例如：
@@ -790,7 +790,7 @@ CLI 直接讀取 YAML 不會重算或清除來源紀錄；留下原紀錄會讓�
 
 ### 從已保存的結果產生報告
 
-將 `YOUR_RUN_ID` 換成來源可核驗的 run ID，即可產生標準 HTML 報告。若要取回先前版本，請用已存 SHA-256 核對原 HTML，或請助手依[報告取回方式](docs/reports.md#composable-offline-reports)查找登錄。
+將 `YOUR_RUN_ID` 換成實際的 run ID，即可產生標準 HTML 報告：
 
 ```bash
 uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-workspace \

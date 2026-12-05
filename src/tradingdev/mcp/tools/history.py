@@ -118,15 +118,15 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
-        """Page per-bar equity or cumulative volume PnL (no capital), limit 1..500.
-        UTC filters take full YYYY-MM-DD days or inclusive instants (naive is UTC).
-        Absent bar times allow unfiltered reads; bounds return timestamps_unavailable.
-        Across scopes, present bar/benchmark series require strictly increasing UTC
-        at common lossless precision. Typed dates including benchmark endpoints use
-        canonical UTC (2024-01-02T00:00:00+00:00); order/account times match the bar.
-        Violations: performance_artifact_invalid. Bound research also verifies its
-        windows (research_evidence_invalid). If only observations fail, get_run_metrics
-        can read performance. list_artifacts and get_artifact expose original files.
+        """Page equity or cumulative volume PnL (no capital), limit 1..500.
+        After argument checks, verify every scope. Present bar/benchmark times
+        strictly increase at lossless common precision. Typed times, including
+        benchmark endpoints, use canonical UTC (2024-01-02T00:00:00+00:00); ledger times
+        match bars or performance_artifact_invalid. Bound research requires times
+        within each applicable window or research_evidence_invalid. For readable
+        scopes without times, filters give timestamps_unavailable. A YYYY-MM-DD end
+        includes that UTC day. Instants are inclusive (naive UTC). If only observations
+        fail, use get_run_metrics. Originals: list_artifacts/get_artifact.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -237,9 +237,8 @@ def register(
 
         get_report_sections lists sections/recipes. Default: standard plus selected ML,
         ['ml'] for ML alone. [] omits optional sections. Overview leads ordered details;
-        switching needs a detail section. Even [] embeds all loaded scopes, configs,
-        trades and equity in the shared HTML.
-        Pointwise series stay separate. For native analytics errors omit metrics.
+        switching needs detail. Even [] embeds scopes, configs, trades, equity and ML
+        in shared HTML. Pointwise rows stay separate. For native errors omit metrics.
         Give analysis with summary, supported observations, hypotheses_and_limits,
         next_steps and exact run/scope references ([] for ML alone, name ML IDs).
         Cover every candidate and identify unanalysed scopes. Inspect evidence before

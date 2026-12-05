@@ -141,7 +141,8 @@ Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
 Publication verifies approved windows and every published optimization split.
-Historical observation reads check windows only for runs with bound research evidence.
+Ordinary history queries check windows for runs with bound research evidence.
+For optimization selections, see [selection evidence](performance_artifacts.md#optimization-selection-evidence).
 Backtests and walk-forward runs use the inclusive outer interval. An explicit
 fold includes its first UTC midnight and excludes midnight after its last day.
 Optimization uses each trial's training or test days independently of the outer
@@ -514,7 +515,8 @@ counts only rows in the requested interval and may return zero.
 Full market reads validate the entire timestamp column of the processed Parquet
 or standalone CSV before filtering. Values must [normalize to UTC](strategy_contract.md#signal-and-execution-semantics)
 at a common lossless resolution. Even an out-of-window row can invalidate the file.
-Restore a known-valid generation with its matching receipt before retrying.
+For a managed cache, restore a valid generation with its matching receipt. For
+a standalone file, restore valid data or correct the dates from its source.
 
 Annual queries stop at the earlier of the pre-fetch clock reading and December
 31 23:59:59.999999 UTC. The receipt records acquisition after processing. Full reads clip saved rows to the inclusive request,
@@ -874,7 +876,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
-A date covers its full UTC day. Instants are inclusive and retain saved
+A start date includes its UTC midnight; an end date excludes the next midnight.
+Timestamp bounds are inclusive and retain saved
 precision, including outside the statistical nanosecond range. Naive times
 use UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass

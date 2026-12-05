@@ -27,7 +27,8 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. For each
 success, [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
 and applicable [research windows](run_artifacts.md#research-evidence-records)
-must verify (`performance_artifact_invalid` or `research_evidence_invalid` respectively). When any candidate succeeds, the snapshot's timestamp column or
+must verify. The [history contract](run_artifacts.md#historical-observation-queries)
+covers child read failures. When any candidate succeeds, the snapshot's timestamp column or
 DatetimeIndex must satisfy the
 [engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
 match each child's UTC sequence. Invalid snapshot times or a mismatch return
@@ -419,19 +420,20 @@ parent job identity.
 ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
-Generation returns the path, artifact IDs and HTML SHA-256. To redeliver an
-existing report after a generation failure, use its saved path and digest.
-The CLI generates reports and Dashboard clears its current download on retry.
-Verify the accessible file against that digest or find its
-registration with `list_artifacts` by type and `get_artifact`. Omit the run
-filter for unbound reports. Use the artifact ID and digest for an
-[HTTP download](run_artifacts.md#reading-artifact-delivery) or pin the registered
-digest on every [text page](run_artifacts.md#reading-artifact-text).
+The response gives path, artifact IDs
+and HTML SHA-256 without placing an unbounded document into the MCP response.
+For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
+[reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
+short-lived link, verification and refresh contract. Find an existing registration
+with `list_artifacts(artifact_type="research_report_html")`; omit `run_id` for an
+unbound report. For a verified client copy, use [text paging](run_artifacts.md#reading-artifact-text).
+Local paths require file access.
 
-CLI, Dashboard and MCP verify sources before reuse. The same snapshots,
-options and template version can reuse an intact registration. A new template
-changes the ID. A missing or changed registered file fails publication.
-A retry can register identical unregistered files. Conflicts fail.
+To verify an existing HTML file, use its registered digest. During generation, verified
+sources and identical options under the same template version can reuse an
+intact registered report; missing/modified files for a registered report are errors.
+Identical unregistered files may be registered on retry; conflicting registrations
+are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
 failures roll back newly created files and rows; files and SQLite are not a single
 cross-resource transaction, and an external kill can leave a busy marker. Reads
