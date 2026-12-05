@@ -33,7 +33,7 @@ serialization. Process cleanup has its own deadline. The request contains only
 Omitted optional choices are not serialized as `null`. The worker resolves the
 research against the selected strategy before capturing the manifest; it cannot
 inherit bundled example dates or silently change an optimization's requested
-period. MCP preparation no longer accepts the former flat market/date arguments,
+period. For explicit walk-forward folds, check the [outer period and UTC fold bounds](strategy_contract.md#strategy-walk-forward-settings) in the confirmation. MCP preparation no longer accepts the former flat market/date arguments,
 `minimum_history_bars` or `sample_bars`. It does not load cached or remote market
 data, run a backtest
 engine, train a model or serialize performance results.

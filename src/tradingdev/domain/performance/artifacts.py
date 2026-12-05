@@ -6,7 +6,6 @@ import math
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal, Self
 
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 # Pydantic resolves these nested schemas at runtime.
@@ -19,6 +18,11 @@ from tradingdev.domain.benchmark import (
     BenchmarkEvidence,
     aligned_closes,
     buy_and_hold,
+)
+from tradingdev.domain.data.observation_dates import (
+    BarTimestamp,
+    BarTimestamps,
+    observation_time_index,
 )
 from tradingdev.domain.performance.catalog import METRIC_CATALOG, MetricScalar
 from tradingdev.domain.research_policy import DEFAULT_FEES, DEFAULT_SLIPPAGE
@@ -84,8 +88,8 @@ class BenchmarkCoverage(ArtifactModel):
     aligned_bars: int = Field(ge=0)
     missing_bars: int = Field(ge=0)
     complete: bool
-    start: str | None = None
-    end: str | None = None
+    start: BarTimestamp | None = None
+    end: BarTimestamp | None = None
 
     @model_validator(mode="after")
     def consistent_counts(self) -> Self:
@@ -118,7 +122,7 @@ class BenchmarkScope(ArtifactModel):
     fees: float | None = None
     slippage: float | None = None
     coverage: BenchmarkCoverage | None = None
-    timestamps: list[str] | None = None
+    timestamps: BarTimestamps | None = None
     equity_curve: list[float | None] | None = None
     returns: list[float | None] | None = None
     values: dict[str, MetricScalar] = Field(default_factory=dict)
@@ -260,7 +264,7 @@ class ScopeObservations(ArtifactModel):
     init_cash: float | None
     equity_curve: list[float | None]
     returns: list[float | None] | None
-    timestamps: list[str] | None
+    timestamps: BarTimestamps | None
     trades: list[dict[str, JsonValue]]
     execution_records: list[ExecutionRecord] | None = None
     account_history: list[AccountState] | None = None
@@ -271,22 +275,10 @@ class ScopeObservations(ArtifactModel):
         count = len(self.equity_curve)
         if self.returns is not None and len(self.returns) != count:
             raise ValueError("Returns and equity observations have different lengths")
-        if self.timestamps is not None:
-            if len(self.timestamps) != count:
-                raise ValueError(
-                    "Timestamps and equity observations have different lengths"
-                )
-            parsed = pd.to_datetime(
-                self.timestamps, utc=True, errors="raise", format="ISO8601"
+        if self.timestamps is not None and len(self.timestamps) != count:
+            raise ValueError(
+                "Timestamps and equity observations have different lengths"
             )
-            if (
-                parsed.hasnans
-                or not parsed.is_monotonic_increasing
-                or parsed.has_duplicates
-            ):
-                raise ValueError(
-                    "Observation timestamps must be valid and strictly ordered"
-                )
         for trade in self.trades:
             for key in ("entry_idx", "exit_idx"):
                 if key in trade:
@@ -373,13 +365,7 @@ class PerformanceArtifacts(ArtifactModel):
 def _timestamps(result: BacktestResult) -> list[str] | None:
     if result.timestamps is None:
         return None
-    values = result.timestamps
-    if values.dtype.kind in {"i", "u", "f", "b"}:
-        raise ValueError("Numeric observation indices are not timestamps")
-    converted = pd.to_datetime(values, utc=True, errors="raise")
-    if converted.hasnans:
-        raise ValueError("Missing observation timestamp")
-    return [timestamp.isoformat() for timestamp in converted]
+    return [stamp.isoformat() for stamp in observation_time_index(result.timestamps)]
 
 
 def scope_from_backtest(
@@ -644,7 +630,7 @@ def _benchmark_scope(
         )
     if timestamps is None:
         return _absent_benchmark(evidence, "unavailable", "missing_timestamps")
-    index = pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True))
+    index = observation_time_index(timestamps)
     aligned_index, closes, missing = aligned_closes(evidence, index)
     coverage = {
         "scope_bars": len(index),

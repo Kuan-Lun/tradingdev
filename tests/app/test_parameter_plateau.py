@@ -9,10 +9,12 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import pytest
 from tests.adapters.test_ml_datasets import _frame
+from tests.app.test_submitted_research import register_saved_bar_time
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.app.job_store import JobStore
 from tradingdev.app.ml_surface import dataset_context
 from tradingdev.app.plateau_service import PlateauService
 from tradingdev.domain.data.cache import DataIdentity
@@ -23,6 +25,7 @@ from tradingdev.domain.ml.leaderboard import (
 )
 from tradingdev.domain.ml.market_evidence import raw_market_series
 from tradingdev.domain.ml.registry.leaderboard_store import LeaderboardStore
+from tradingdev.domain.performance.artifacts import ScopeObservations
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -820,8 +823,9 @@ def _publish_custom_optimization(
     if different_grid:
         for scope_id, values in list(observed.items()):
             if scope_id.endswith("/train"):
-                observed[scope_id] = values.model_copy(
-                    update={
+                observed[scope_id] = ScopeObservations.model_validate(
+                    {
+                        **values.model_dump(),
                         "equity_curve": [1000.0, 1050.0, 1100.0],
                         "returns": [0.0, 0.05, 1100.0 / 1050.0 - 1.0],
                         "timestamps": [
@@ -832,8 +836,9 @@ def _publish_custom_optimization(
                     }
                 )
     if different_grid or timezone_alias:
-        observed["trial/2/train"] = observed["trial/2/train"].model_copy(
-            update={
+        observed["trial/2/train"] = ScopeObservations.model_validate(
+            {
+                **observed["trial/2/train"].model_dump(),
                 "timestamps": (
                     [
                         "2024-01-01T00:00:00Z",
@@ -842,15 +847,16 @@ def _publish_custom_optimization(
                     ]
                     if different_grid
                     else ["2023-12-31T19:00:00-05:00", "2024-01-01T19:00:00-05:00"]
-                )
+                ),
             }
         )
     if wrong_dates:
         for scope_id, values in list(observed.items()):
             if scope_id.endswith("/train"):
-                observed[scope_id] = values.model_copy(
-                    update={
-                        "timestamps": ["2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"]
+                observed[scope_id] = ScopeObservations.model_validate(
+                    {
+                        **values.model_dump(),
+                        "timestamps": ["2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z"],
                     }
                 )
     ExecutionManifestStore(workspace).publish("custom-grid", manifest)
@@ -890,6 +896,20 @@ def test_nested_search_uses_effective_coordinates(collection: Collection) -> Non
         2,
         3,
     ]
+
+
+def test_invalid_saved_test_date_blocks_training_plateau(
+    collection: Collection,
+) -> None:
+    workspace, sql, service = collection
+    _publish_custom_optimization(workspace, sql)
+    jobs = JobStore(workspace=workspace, store=sql)
+    register_saved_bar_time(jobs, "custom-grid", "test", "2024-02-02T00:00:00Z")
+    result = service.analyze(
+        metric="run.sharpe_ratio", axes={"/window": [1, 2, 3]}, run_id="custom-grid"
+    )
+    assert not result["success"] and "canonical UTC" in result["error"]
+    assert not service.artifacts.root.exists()
 
 
 def test_optimization_checks_observation_range_without_research_record(

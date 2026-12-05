@@ -122,8 +122,14 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-When supplied, the `timestamp` column or DatetimeIndex must contain valid,
-nonmissing, unique, increasing timestamps; they are normalized to UTC.
+The engine uses the `timestamp` column when present. An invalid column fails
+even with a valid DatetimeIndex. Without the column it uses that index if available.
+Without either, date-dependent features such as the volume monthly loss breaker
+lack bar times. Text requires an ISO date with a day. An optional time accepts
+up to nine fractional digits. Convert numeric epochs using their source unit.
+[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
+treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
+unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
 
 Volume mode applies optional `size_weight` values to the following bar with
 `shift(1).fillna(1.0)`. The resulting weights must be finite and strictly positive;
@@ -477,7 +483,7 @@ Read `get_metric_catalog` for current definitions and optimization directions,
 or `get_run_metrics` for saved values and their definition/settings snapshots.
 Summary omission does not mean a metric was not computed; missing is not zero.
 
-Feature sources are explicit:
+Configure local feature files under `data.requirements.features`:
 
 ```yaml
 data:
@@ -496,6 +502,10 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
+Local feature times need at least a calendar day. Full reads validate the
+whole column and [bounded reads](run_artifacts.md#bounded-historical-sampling)
+validate returned batches. See [FeatureSpec.path](../src/tradingdev/domain/data/requirements.py)
+or MCP `get_strategy_contract(section="configuration")` for inputs and precision.
 Feature values join market bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -560,9 +570,14 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The complete UTC days must fit inside the requested research period; preparation
-rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
+Each fold spans its first UTC midnight up to, and excluding, midnight after
+its last day. CLI `backtest` and MCP `research` take inclusive instants. A
+date alone means midnight. In CLI YAML, use two zone-aware or two naive
+bounds so they can be compared. Preparation requires the first training midnight
+through the test day's final microsecond. For a June 30 end, July 1 midnight
+also admits June's last 999 nanoseconds while the fold still excludes July 1.
+See [approved window checks](run_artifacts.md#research-evidence-records) and
+[annual acquisition bounds](run_artifacts.md#market-data-cache).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

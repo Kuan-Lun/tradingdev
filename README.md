@@ -392,7 +392,7 @@ docker compose up -d --build
 **Walk-forward（分段訓練與測試）** 將資料分成一組或多組訓練與測試區間，
 用來觀察策略在不同期間的表現。具備訓練能力的策略會在每組訓練區間訓練，
 其他策略只會分段回測，不會自動學習或調整參數。
-你可以描述希望的切分方式；指定日期時以 UTC 完整日計算，訓練與測試區間都須落在研究期間內。
+明確指定[分折日期](docs/strategy_contract.md#strategy-walk-forward-settings)時，研究期間至少從首個訓練日的 UTC 零時涵蓋到末次測試日的最後一微秒。若行情有更細的時間，可將研究終點設在次日零時，分折仍只計到測試日結束。
 執行前請核對確認單上的實際區間，保存的策略版本不會因這次分段而改變。
 
 訓練標籤若使用未來價格，請說明向前看多少根 K 線，並要求助手避免訓練標籤與測試區間重疊。例如：
@@ -415,8 +415,8 @@ docker compose up -d --build
 訓練與測試日期按 UTC 日曆日計算，包含終日且不得重疊。
 結果應同時查看訓練表現與保留測試表現；部分指標可能因交易或資料不足而無法計算。
 如果工作只留下部分結果，可用 job ID 請助手列出各組的完成、失敗、逾時、中斷及未嘗試狀態。
-工作失敗或取消後，已開始但尚未提交結果的試驗會標為中斷。你仍可查到已完成試驗的指標，
-並確認搜尋是否完整，以及是否實際執行保留測試。
+工作失敗或取消後，已開始但尚未提交結果的試驗會標為中斷。可查詢已完成試驗中證據有效的指標，
+並確認搜尋是否完整及是否執行保留測試。
 [最佳化試驗產物](docs/run_artifacts.md#optimization-trial-results)說明可查的內容。
 
 **建議預留最終評估資料。** 開始開發前，可以先保留一段資料作為最終評估，等規則、特徵與參數
@@ -590,10 +590,7 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 報告保存在工作區的 `reports/`。若助手提供的檔案路徑無法在你的電腦開啟，
 請它透過客戶端取得檔案；執行 MCP 的主機上的路徑不是公開網址。
 關閉 MCP server 不會刪除報告或回測結果；離線 HTML 仍可閱讀，重新連接同一工作區
-可繼續查詢原結果。若報告產生或交付失敗，請沿用已完成的結果重試，不必重新回測。
-
-報告格式、指標口徑與程式查詢介面見
-[報告契約](docs/reports.md#composable-offline-reports)。
+可繼續查詢原結果。交付失敗可重新取得已發布的 HTML。若無法產生新報告，請保留原檔；僅觀察紀錄失驗時，仍可查詢同一回測已核驗的績效。可依[報告契約](docs/reports.md#composable-offline-reports)重試。
 
 ### 保存研究筆記與打包分享
 
@@ -704,7 +701,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 即使只回測一個月，也可能需要下載該年度的行情。
 系統會重用符合條件的本機行情；只有在請求區間結束至少 7 天後成功查詢的資料才會重用，
 近期區間每次載入都會重新查詢。請勿指定未來日期，延長期間時也可能需要下載新資料。
-已有快取或資料檢查通過，不保證每根 K 棒齊全，也不排除來源日後修正資料。
+資料檢查顯示快取可用，仍可能缺棒或遇到來源修訂。若檔案含無效的時間，回測與只讀快取的 ML 建置都可能無法載入。
 
 舊版未記錄來源的快取會保留，但新研究需要重新下載行情。
 更新失敗不會刪除原資料；更新成功後也會保留舊版本，因此反覆更新會增加磁碟用量，
@@ -714,7 +711,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 DVOL 未指定檔案路徑時，會依完整研究期間從 Deribit 取得，並使用上述 7 天重用政策；
 延長或更換期間會查詢新的範圍，下載失敗會保留既有版本。
 若指定本機 DVOL 檔案，已有檔案不會因研究期間延長而自動更新，須自行確認資料範圍。
-資金費率與自訂特徵需要設定指定的本機 Parquet 檔案。
+資金費率與自訂特徵須指定本機 Parquet 檔。三種本機特徵檔均須提供完整日期，整數時間請先按來源單位轉換。[YAML 契約的 `data.requirements.features` 範例](docs/strategy_contract.md#yaml-contract)
 額外特徵的開頭若缺資料，會保留缺值，不會用較晚的資料回填。
 策略須處理這些缺值，該期間可能無法產生有效訊號。
 
@@ -809,7 +806,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
   --comparison-job-id YOUR_COMPARISON_JOB_ID
 ```
 
-父工作須已完成、失敗或取消，且每組候選的狀態都已定案。這份報告保留全部候選，
+父工作須已完成、失敗或取消，每組候選狀態已定案，且父工作與成功子回測的證據均可核驗。這份報告保留全部候選，
 包括失敗、取消與未執行的原因；即使沒有任何成功結果，仍可產生報告，並說明缺少可用績效。
 `--comparison-job-id` 與 `--run-id` 不能同時使用。兩種命令都會輸出報告的本機路徑；
 自選章節與評語參數可用 `uv run --locked tradingdev-report --help` 查看。
@@ -842,8 +839,7 @@ uv run --locked tradingdev-statistics \
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。
 
-腳本可用結束碼 1 判斷整體查詢失敗。結束碼 0 時，個別指標仍可能無法計算；
-原因與結果的讀法見[統計分析契約](docs/statistics_analysis.md)。
+結束碼 1 表示查詢失敗。結束碼 0 時，請先檢查各區塊狀態再取值；日期超出統計範圍時，整個區塊也可能無法計算。詳見[統計分析契約](docs/statistics_analysis.md)。
 
 ### 從終端機操作研究筆記
 
@@ -870,7 +866,7 @@ uv run --locked python -m tradingdev.adapters.cli.research_notes \
 | 行情下載失敗或資料不足 | 依工作錯誤確認來源、交易對、頻率與期間，並檢查來源能否連線；資金費率／自訂特徵需有本機檔案，DVOL 則也可能在下載時失敗。已有快取不代表已更新到最新日期。 |
 | 助手回報策略檢查失敗 | 工具會提供診斷供助手修正；若需改變你的交易規則或補充資料，再確認需求。未通過檢查的自建版本不會取得回測資格。 |
 | 回測完成，Dashboard 卻找不到結果 | 確認 `TRADINGDEV_WORKSPACE` 與 MCP 的 `--workspace` 相同。Dashboard 需要該次回測保存的圖表資料；最佳化結果請改在對話中查詢或生成 HTML 報告。 |
-| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。舊結果可讀範圍取決於當時保存的資料，完整新版圖表可能需要重新回測。 |
+| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。若舊結果的[保存時間格式](docs/performance_artifacts.md#performance-scopes-and-provenance)失驗，可取回已出版的 HTML。若缺少 Dashboard 圖表原檔，請從備份還原，或另行回測以產生新圖表。 |
 | 更新 GLFT 後無法沿用設定，或更換 K 棒頻率後結果不同 | 舊設定不會自動遷移，請助手依[GLFT 參數說明](docs/strategies/glft_strategy.md#multi-timeframe)更新後建立新研究。策略要求固定間距行情，更換頻率也會改變持倉及預測的實際時長，詳見[時間尺度](docs/strategies/glft_strategy.md#時間尺度)。 |
 | 升級後無法查詢或取消舊工作 | 若涉及舊版等待確認的最佳化工作，依[升級舊工作區](#升級舊工作區)停止舊服務並另建工作區，保留原研究資料。 |
 | macOS 出現 `libomp.dylib` 載入錯誤 | XGBoost／LightGBM 需要 OpenMP runtime。有 Homebrew 的 macOS 可執行 `brew install libomp`；沒有 Homebrew（例如只有 Anaconda）請見下方「沒有 Homebrew 時設定 OpenMP」。修改後請重新啟動客戶端或命令。 |

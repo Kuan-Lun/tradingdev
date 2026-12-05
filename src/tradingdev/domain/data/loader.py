@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.shared.utils.logger import setup_logger
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ class DataLoader:
             DataFrame with UTC-aware timestamp column.
         """
         df = pd.read_parquet(path)
-        df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+        df["timestamp"] = observation_time_index(df["timestamp"])
         logger.info("Loaded %d rows from %s", len(df), path)
         return df
 
@@ -38,7 +39,7 @@ class DataLoader:
         Returns:
             DataFrame with parsed timestamp column.
         """
-        df = pd.read_csv(path, parse_dates=["timestamp"])
-        df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+        df = pd.read_csv(path, dtype={"timestamp": "string"})
+        df["timestamp"] = observation_time_index(df["timestamp"])
         logger.info("Loaded %d rows from %s", len(df), path)
         return df

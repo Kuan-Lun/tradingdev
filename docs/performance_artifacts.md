@@ -129,7 +129,7 @@ make the omission explicit.
 
 For published runs, `rolls` and `unscored_bars` remain complete in
 `performance.json`. Use the returned `artifact_id` with
-`get_artifact(include_content=true)` and its bounded text pagination.
+[verified text paging](run_artifacts.md#reading-artifact-text) with the registered `artifact.sha256` on every request, starting at offset zero.
 `json_pointer` locates the trace in the saved JSON document, with JSON Pointer
 escaping for slash and tilde in path components.
 The saved trace remains the source for reports.
@@ -150,7 +150,7 @@ scored-frame position, unless that position appears in `unscored_bars`.
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
 `metadata.strategy_parameters` contains the strategy's complete reported values.
-Previously published artifacts are read unchanged. In older artifacts, full and
+Published parameter values are preserved. In older artifacts, full and
 summary parameters may be empty and fold parameters may contain fitted values;
 queries do not infer missing values from current strategy files.
 
@@ -170,7 +170,22 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. Volume returns and missing timestamps remain `null`. Available equity,
+records. [Input times](strategy_contract.md#signal-and-execution-semantics)
+normalize to UTC. Each bar or benchmark sequence must increase strictly at a
+common lossless resolution. Order and account times must match their bars.
+Typed fields ([`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)),
+including present benchmark coverage endpoints, require canonical UTC text such as
+`2024-01-02T00:00:00+00:00`. Equivalent spellings fail even with matching hashes.
+
+[PerformanceStore](../src/tradingdev/adapters/storage/performance.py) validates
+all scopes before publishing either file. A run row or job manifest may already
+exist. Observation queries verify both files. Invalid benchmark dates in
+performance block history, `get_run_metrics` and `compare_runs` with
+`performance_artifact_invalid`. `get_run` returns empty metrics and `detail_error`.
+If only observations fail, `get_run`, `get_run_metrics` and eligible `compare_runs`
+selections still read verified performance.
+
+Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.
@@ -330,7 +345,11 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-Bars align on shared UTC timestamps only:
+Construction matches shared UTC instants and can fail on resolution overflow
+before publication. Reads check series order and date spelling, including any
+coverage endpoints. Counts must add up and `complete` must agree with
+`missing_bars`. Readers use those saved counts without recomputing coverage
+from the two series.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
@@ -356,5 +375,4 @@ also reports aligned/total bar counts.
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization
 worker does not capture a baseline for them in this version, so they have none.
-Artifacts saved before this field existed load unchanged and simply have no
-`benchmarks` mapping; reads do not recompute them.
+An absent `benchmarks` mapping supplies no baseline; reads do not recompute one.

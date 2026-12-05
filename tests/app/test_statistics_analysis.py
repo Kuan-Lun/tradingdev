@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from pathlib import Path
 from typing import Any
@@ -102,11 +103,11 @@ def _publish(
     settings: dict[str, Any] | None = None,
     optimization: bool = False,
     trial_count: int = 3,
+    backtest_bounds: tuple[str, str] = ("2024-01-01", "2024-02-01"),
     trial_parameters: dict[str, dict[str, int]] | None = None,
     trial_settings: dict[str, dict[str, Any]] | None = None,
     summary: bool = False,
-    trial_skip_days: dict[str, int] | None = None,
-    trial_missing_timestamps: set[str] | None = None,
+    trial_timestamps: dict[str, list[str] | None] | None = None,
 ) -> None:
     equity = _equity(30) if equity is None else equity
     timestamps = _timestamps(len(equity)) if timestamps is None else timestamps
@@ -117,8 +118,8 @@ def _publish(
         "backtest": {
             "symbol": "BTC/USDT",
             "timeframe": "1d",
-            "start_date": "2024-01-01",
-            "end_date": "2024-02-01",
+            "start_date": backtest_bounds[0],
+            "end_date": backtest_bounds[1],
             "mode": mode,
             "init_cash": None if mode == "volume" else 1000.0,
             "periods_per_year": 365.0,
@@ -127,15 +128,16 @@ def _publish(
     }
     if summary:
         config["validation"] = {"mode": "automatic"}
+    train_end = pd.Timestamp(backtest_bounds[1])
     search = (
         OptimizationSpec.model_validate(
             {
                 "param_ranges": {"fast": list(range(10, 10 + trial_count))},
                 "optimization_metric": "sharpe_ratio",
-                "train_start": "2024-01-01",
-                "train_end": "2024-02-01",
-                "test_start": "2024-02-02",
-                "test_end": "2024-03-01",
+                "train_start": pd.Timestamp(backtest_bounds[0]).date(),
+                "train_end": train_end.date(),
+                "test_start": (train_end + pd.DateOffset(days=1)).date(),
+                "test_end": (train_end + pd.DateOffset(months=1)).date(),
             }
         )
         if optimization
@@ -185,19 +187,11 @@ def _publish(
     for name in names:
         slope = 2.0 if name == "trial/1/train" else 1.0
         scalars = _equity(len(equity), mode=mode, slope=slope)
-        skip_day = (trial_skip_days or {}).get(name)
-        scope_timestamps = (
-            _timestamps(len(equity) + 1, skip_day=skip_day)
-            if skip_day is not None
-            else timestamps
-        )
         value = ScopeObservations(
             init_cash=observations.init_cash,
             equity_curve=equity if name == names[0] else scalars,
             returns=None,
-            timestamps=None
-            if name in (trial_missing_timestamps or set())
-            else scope_timestamps,
+            timestamps=(trial_timestamps or {}).get(name, timestamps),
             trades=trades,
         )
         raw[name] = value
@@ -400,6 +394,57 @@ def test_first_equity_is_not_the_capital_basis(
     assert response.algorithm_version == ALGORITHM_VERSION
 
 
+@pytest.mark.parametrize(
+    "start",
+    [
+        "1650-01-01",
+        "2262-04-09",
+        "1677-09-21T06:00:00",
+    ],
+)
+def test_calendar_limits_only_disable_the_affected_statistics(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    start: str,
+) -> None:
+    workspace, store, service = storage
+    days = pd.date_range(start, periods=3, freq="D", tz="UTC", unit="us")
+    _publish(
+        workspace,
+        store,
+        backtest_bounds=(days[0].isoformat(), days[-1].isoformat()),
+        timestamps=[day.isoformat() for day in days],
+        equity=[1000.0, 1010.0, 1005.0],
+    )
+    result = StatisticsAnalysisResponse.model_validate(service.analyze("run"))
+    problem = result.summary.unavailable
+    assert problem is not None and problem.reason == "unsupported_timestamp_range"
+    assert "UTC" in problem.next_step and "run" in problem.source
+    assert result.breakeven.status == "available"
+    for item in (result.inference.interval, result.inference.psr, result.inference.dsr):
+        assert item.unavailable is not None
+        assert item.unavailable.reason == "unsupported_timestamp_range"
+
+
+def test_daily_trial_sharpes_do_not_require_a_representable_month_boundary(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    days = pd.date_range("1677-09-22", periods=9, freq="D", tz="UTC", unit="us")
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        backtest_bounds=(days[0].date().isoformat(), days[-1].date().isoformat()),
+        timestamps=[day.isoformat() for day in days],
+        equity=_equity(len(days)),
+    )
+    result = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    assert _summary(result).n_months == 1
+    assert result.inference.psr.status == result.inference.dsr.status == "available"
+
+
 def test_nonzero_risk_free_uses_independent_daily_return_basis(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
 ) -> None:
@@ -426,6 +471,35 @@ def test_nonzero_risk_free_uses_independent_daily_return_basis(
     assert response.inference.interval.status == "available"
     interval = _interval(response)
     assert interval.valid_reps > 0
+
+
+def test_equivalent_saved_utc_labels_give_the_same_statistics(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    timestamps = _timestamps(30)
+    mixed = timestamps.copy()
+    mixed[0] = "2024-01-01T00:00:00"
+    mixed[1] = "2024-01-01T19:00:00-05:00"
+    scope = "trial/1/train"
+    _publish(workspace, store, run_id="utc", timestamps=timestamps, optimization=True)
+    _publish(workspace, store, run_id="mixed", timestamps=mixed, optimization=True)
+    observations = workspace.runs / "mixed" / "observations.json"
+    original = observations.read_bytes()
+    assert json.loads(original)["scopes"][scope]["timestamps"] == timestamps
+    baseline = StatisticsAnalysisResponse.model_validate(service.analyze("utc", scope))
+    result = StatisticsAnalysisResponse.model_validate(service.analyze("mixed", scope))
+
+    for expected, actual in (
+        (baseline.summary, result.summary),
+        (baseline.breakeven, result.breakeven),
+        (baseline.inference.interval, result.inference.interval),
+        (baseline.inference.psr, result.inference.psr),
+        (baseline.inference.dsr, result.inference.dsr),
+    ):
+        assert expected.status == actual.status == "available"
+        assert actual.result == expected.result
+    assert observations.read_bytes() == original
 
 
 def test_closed_and_marked_open_groups_keep_saved_mark(
@@ -730,7 +804,7 @@ def test_non_selected_trial_without_timestamps_makes_dsr_unavailable(
         workspace,
         store,
         optimization=True,
-        trial_missing_timestamps={"trial/0/train"},
+        trial_timestamps={"trial/0/train": None},
     )
     response = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
@@ -815,23 +889,39 @@ def test_weekly_cadence_does_not_produce_daily_inference(
     assert response.inference.dsr.status == "unavailable"
 
 
-def test_dsr_is_unavailable_when_a_non_selected_trial_has_a_gap(
+@pytest.mark.parametrize(
+    ("trial_dates", "reason"),
+    [
+        (_timestamps(31, skip_day=7), "observation_gap_unsupported"),
+        (
+            [f"2400-01-{day:02d}T00:00:00+00:00" for day in range(1, 31)],
+            "unsupported_timestamp_range",
+        ),
+    ],
+)
+def test_unusable_dates_in_another_training_trial_only_block_dsr(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    trial_dates: list[str],
+    reason: str,
 ) -> None:
     workspace, store, service = storage
+    trial = "trial/0/train"
     _publish(
         workspace,
         store,
         optimization=True,
-        trial_skip_days={"trial/0/train": 7},
+        backtest_bounds=("2024-01-01", "2400-01-30"),
+        trial_timestamps={trial: trial_dates},
     )
     response = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
     )
-    outcome = response.inference.dsr
-    assert outcome.status == "unavailable"
-    assert outcome.unavailable is not None
-    assert outcome.unavailable.reason == "observation_gap_unsupported"
+    assert response.summary.status == response.inference.psr.status == "available"
+    assert response.inference.interval.status == "available"
+    assert response.inference.dsr.status == "unavailable"
+    unavailable = response.inference.dsr.unavailable
+    assert unavailable is not None and unavailable.reason == reason
+    assert unavailable.detail is not None and trial in unavailable.detail
 
 
 @pytest.mark.parametrize("change", ["trial_observation", "fold_metadata"])

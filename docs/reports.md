@@ -14,8 +14,8 @@ Saved ML candidates can instead be selected with `ml_entry_ids`, either alone or
 alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs from
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
-Newly generated reports include interpretation and diagnostic fields under template
-version 24, so their identity differs from earlier templates even without ML.
+[`REPORT_TEMPLATE_VERSION`](../src/tradingdev/domain/presentation/reports.py) participates in
+report identity, including reports without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
@@ -24,7 +24,15 @@ successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. A failed or
+ledger, verified snapshot/receipt and successful child artifacts. For each
+success, [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
+and applicable [research windows](run_artifacts.md#research-evidence-records)
+must verify. The [history contract](run_artifacts.md#historical-observation-queries)
+covers child read failures. When any candidate succeeds, the snapshot's timestamp column or
+DatetimeIndex must satisfy the
+[engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
+match each child's UTC sequence. Invalid snapshot times or a mismatch return
+`comparison_report_invalid` even with `sections=[]`. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
 Final conversational delivery may identify the complete comparison by its exact
@@ -120,7 +128,7 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 3 / template 24 uses two navigation levels within one offline HTML
+Report schema 3 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
@@ -146,8 +154,10 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If report generation or delivery fails, the client should preserve those sources
-and retry reporting instead of running the strategy again.
+If sources fail verification, redeliver the published HTML by its saved digest.
+To regenerate a fixed comparison, restore its sources and use its parent job ID.
+A child's metrics cannot reproduce the parent report. For a standalone report,
+choose a verifiable run. Preserve the invalid originals.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -172,8 +182,7 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history query tools and saved observations are
-unchanged. Existing reports retain their original versions and remain untouched.
+or compatibility shim. Their MCP history tools remain available for runs with verified observations. Existing reports retain their original versions and remain untouched.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -236,8 +245,11 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
-and fail generation with `report_generation_failed`; process interrupts propagate.
+metrics remain readable. A date-grouping `ValueError` fails generation with `report_generation_failed`.
+Unknown provider exceptions become `QuantStatsReportError` with the same result.
+With verified sources, omit `metrics` to generate the other sections. Include
+`overview` for headline metrics (e.g. CLI `--sections overview equity`). Dashboard uses the standard recipe. `get_run_metrics`
+also reads saved metrics. Process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
@@ -313,7 +325,9 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All saved scopes are validated, including sources of omitted sections. Scalar
+All scopes are validated, including sources of omitted sections. The overview
+compares inclusive first and last UTC instants at saved precision across runs
+and train/test scopes. Overlap does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -410,10 +424,13 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. `get_artifact` supports text
-retrieval for verified client copies; local paths require actual file access.
+short-lived link, verification and refresh contract. Find an existing registration
+with `list_artifacts(artifact_type="research_report_html")`; omit `run_id` for an
+unbound report. For a verified client copy, use [text paging](run_artifacts.md#reading-artifact-text).
+Local paths require file access.
 
-Publication prevents overwriting different content. Identical requests reuse an
+To verify an existing HTML file, use its registered digest. During generation, verified
+sources and identical options under the same template version can reuse an
 intact registered report; missing/modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
@@ -436,7 +453,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. Omitted scope selects the saved default.
+market data or rerunning a strategy. The [history check](run_artifacts.md#historical-observation-queries) covers every scope before selecting the requested or default scope.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.

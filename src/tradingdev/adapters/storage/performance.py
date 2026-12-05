@@ -36,6 +36,10 @@ class PerformanceArtifactError(ValueError):
         self.code = code
 
 
+class InvalidObservationsError(PerformanceArtifactError):
+    """The registered observations failed schema or scope-pair validation."""
+
+
 class PerformanceStore:
     """Publish a matching JSON pair; load values without importing pickle."""
 
@@ -352,25 +356,24 @@ class PerformanceStore:
         """Bind original observations to the digest of exactly the validated bytes."""
         performance = self._load(run_id)
         content, _, digest = self._read(run_id, "observations")
-        try:
-            observations = ObservationsBundle.model_validate_json(content)
-            PerformanceArtifacts(performance=performance, observations=observations)
-            return observations, digest
-        except ValueError as exc:
-            raise PerformanceArtifactError(
-                "performance_artifact_invalid", str(exc)
-            ) from exc
+        return _validated_observations(performance, content), digest
 
     def _load_observations(
         self, run_id: str, *, allow_pending: bool = False
     ) -> ObservationsBundle:
         performance = self._load(run_id, allow_pending=allow_pending)
         content, _, _ = self._read(run_id, "observations", allow_pending=allow_pending)
-        try:
-            observations = ObservationsBundle.model_validate_json(content)
-            PerformanceArtifacts(performance=performance, observations=observations)
-            return observations
-        except ValueError as exc:
-            raise PerformanceArtifactError(
-                "performance_artifact_invalid", str(exc)
-            ) from exc
+        return _validated_observations(performance, content)
+
+
+def _validated_observations(
+    performance: PerformanceBundle, content: bytes
+) -> ObservationsBundle:
+    try:
+        observations = ObservationsBundle.model_validate_json(content)
+        PerformanceArtifacts(performance=performance, observations=observations)
+    except ValueError as exc:
+        raise InvalidObservationsError(
+            "performance_artifact_invalid", str(exc)
+        ) from exc
+    return observations

@@ -21,7 +21,21 @@ class FeatureSpec(BaseModel):
     type: Literal["dvol", "funding_rate", "custom"]
     source: str
     column: str
-    path: str | None = None
+    path: str | None = Field(
+        default=None,
+        description=(
+            "Local timestamps require complete ISO days or dated values; naive means "
+            "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
+            "numeric epochs using their source unit. Text allows up to 9 fractional "
+            "digits. Full reads require nonmissing times at a common lossless "
+            "resolution. Reads of existing Parquet samples validate each returned "
+            "batch before filtering. A native Parquet timestamp predicate can skip "
+            "rows; "
+            "text timestamps are filtered after validation. Fresh DVOL fetches "
+            "for a missing explicit file or an uncached bounded sample use the "
+            "provider frame directly."
+        ),
+    )
     raw_path: str | None = None
 
     @model_validator(mode="after")

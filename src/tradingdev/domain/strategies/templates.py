@@ -76,6 +76,16 @@ def strategy_contract_payload(
                 "are rejected on fixtures and actual execution data. Never use "
                 "future rows or backfill indicators; emit zero "
                 "until required values are finite.",
+                "Use the timestamp column when present. Invalid entries fail even with "
+                "a valid DatetimeIndex. Without the column, use that index if present. "
+                "Without either, date-dependent controls lack bar times. Use "
+                "date/datetime values or "
+                "text with a complete ISO calendar date "
+                "(e.g. 2024-02-01T12:00Z, up to 9 fractional digits). Callers convert "
+                "numeric epochs using the source unit before engine input. "
+                "Strategies preserve supplied timestamps. Naive times "
+                "use UTC; offsets normalize to UTC. Require UTC years 0001–9999 "
+                "and distinct increasing instants at a common lossless resolution.",
                 "Expose configurable values as constructor keyword parameters and "
                 "get_parameters(). YAML strategy.parameters supplies them. Defaults "
                 "must be finite JSON values. Generated constructors cannot accept "

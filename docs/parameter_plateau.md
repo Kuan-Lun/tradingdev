@@ -29,8 +29,7 @@ metric definitions. The derived artifact freezes that chosen definition.
   Coordinates use the manifest's effective constructor overlay, including captured
   defaults and recursively merged objects, rather than raw trial overrides.
   All training scopes must share the complete timestamp sequence after UTC
-  normalization and the same saved metric calculation settings. Changed
-  interior timestamps reject the collection; equivalent timezone spellings do not.
+  normalization and the same saved metric calculation settings. Every training trial and the held-out test must pass the [saved-time checks](performance_artifacts.md#performance-scopes-and-provenance) and their approved splits before the grid can be scored or published.
 - Signal reads one complete atomic leaderboard generation, then selects all
   specified entries, including rows with undefined or unrecorded metrics. Dataset
   bytes and manifest are verified against each entry's saved context. Selection is

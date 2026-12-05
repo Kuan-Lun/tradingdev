@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from tradingdev.adapters.presentation.html import escape, json_text
+from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.performance.sampling import daily_observation_unavailable_reason
 
 if TYPE_CHECKING:
@@ -115,7 +116,7 @@ def _daily_returns(scope: dict[str, Any], settings: dict[str, Any]) -> pd.Series
     if not all(isinstance(stamp, str) for stamp in timestamps):
         raise _UnavailableInputError("invalid_timestamps")
     try:
-        dates = pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True, errors="raise"))
+        dates = observation_time_index(timestamps)
     except (ValueError, TypeError) as error:
         raise _UnavailableInputError("invalid_timestamps") from error
     if dates.hasnans or dates.has_duplicates or not dates.is_monotonic_increasing:
