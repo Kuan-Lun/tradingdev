@@ -14,6 +14,7 @@ from tests.app.test_run_publisher import _manifest, _pipeline
 from tests.domain.test_comparison_confirmation import comparison_fixture
 from tests.domain.test_confirmation_presentation import _manifest as simple_manifest
 from tests.domain.test_research_evidence import evidence_draft
+from tests.domain.test_research_walk_forward import _EXPLICIT, _artifacts
 
 from tradingdev.adapters.storage.comparisons import ComparisonStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
@@ -28,7 +29,7 @@ from tradingdev.app.run_publisher import RunPublicationBinding, RunPublisher
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.approved_research import ApprovedResearch
 from tradingdev.domain.comparison import ComparisonManifest
-from tradingdev.domain.execution import ManifestError
+from tradingdev.domain.execution import ExecutionManifest, ManifestError
 from tradingdev.domain.research_evidence import ResearchEvidenceRecord
 
 if TYPE_CHECKING:
@@ -41,6 +42,24 @@ def approve(target: ExecutionTarget) -> ApprovedResearch:
     return ApprovedResearch.create(
         ResearchEvidenceRecord.create(evidence_draft(target)), target
     )
+
+
+def register_saved_bar_time(
+    jobs: JobStore, run_id: str, scope: str, timestamp: str
+) -> str:
+    """Model a historical observation whose registered digest matches its bytes."""
+    path = jobs.workspace.runs / run_id / "observations.json"
+    saved = json.loads(path.read_bytes())
+    saved["scopes"][scope]["timestamps"][-1] = timestamp
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    digest = sha256_file(path)
+    with jobs.store.connection() as conn:
+        updated = conn.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (digest, f"{run_id}:observations_json"),
+        )
+        assert updated.rowcount == 1
+    return digest
 
 
 def _single(
@@ -61,6 +80,72 @@ def _single(
         RunPublicationBinding("job", "job", manifest),
         evidence,
     )
+
+
+@pytest.mark.parametrize(
+    ("outer_end", "accepted", "rejected"),
+    [
+        ("2024-12-01", "2024-11-30T23:59:59.999999999", "2024-12-01T00:00:00"),
+        (
+            "2024-11-30T23:59:59.999999",
+            "2024-11-30T23:59:59.999999",
+            "2024-11-30T23:59:59.999999999",
+        ),
+    ],
+)
+def test_final_fold_bar_is_checked_at_publication_and_readback(
+    tmp_path: Path,
+    outer_end: str,
+    accepted: str,
+    rejected: str,
+) -> None:
+    source = tmp_path / "strategy.py"
+    source.write_text("# pinned strategy")
+    validation = {**_EXPLICIT, "test_end": "2024-11-30"}
+    base = _manifest(source, 1)
+    config = base.config_copy()
+    config["backtest"]["end_date"] = outer_end
+    config["validation"] = validation
+    manifest = ExecutionManifest.create(
+        kind="walk_forward", config=config, strategy_execution=base.strategy_execution
+    )
+    _, artifacts = _artifacts(validation, manifest)
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path))
+    ExecutionSubmissionService(jobs, _Runner()).submit(
+        PreparedExecution(manifest, source, research_evidence=approve(manifest)),
+        job_id="job",
+    )
+    jobs.update_job("job", dataset_id="fixture")
+    publisher = RunPublisher(jobs.workspace, jobs.store)
+    binding = RunPublicationBinding("job", "job", manifest)
+    scopes = artifacts.observations.scopes
+    observed = scopes["fold/0/test"]
+    scopes["fold/0/test"] = observed.model_copy(
+        update={"timestamps": [rejected + "+00:00"]}
+    )
+    with pytest.raises(ManifestError, match="outside the approved scope range"):
+        publisher.publish(
+            binding, {"n_folds": 1}, performance=artifacts, execution_manifest=manifest
+        )
+    assert jobs.store.get_run("job") is None
+
+    scopes["fold/0/test"] = observed.model_copy(
+        update={"timestamps": [accepted + "+00:00"]}
+    )
+    publisher.publish(
+        binding, {"n_folds": 1}, performance=artifacts, execution_manifest=manifest
+    )
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    assert history.load_scope("job", "fold/0/test").observations.timestamps == [
+        accepted + "+00:00"
+    ]
+
+    register_saved_bar_time(jobs, "job", "fold/0/test", rejected + "+00:00")
+    with pytest.raises(
+        HistoryReadError, match="outside the approved scope range"
+    ) as error:
+        history.load_scope("job", "fold/0/test")
+    assert error.value.code == "research_evidence_invalid"
 
 
 def test_publication_rejects_bar_one_nanosecond_after_approved_end(

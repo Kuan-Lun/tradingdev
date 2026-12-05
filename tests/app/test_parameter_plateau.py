@@ -9,10 +9,12 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import pytest
 from tests.adapters.test_ml_datasets import _frame
+from tests.app.test_submitted_research import register_saved_bar_time
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.app.job_store import JobStore
 from tradingdev.app.ml_surface import dataset_context
 from tradingdev.app.plateau_service import PlateauService
 from tradingdev.domain.data.cache import DataIdentity
@@ -894,6 +896,20 @@ def test_nested_search_uses_effective_coordinates(collection: Collection) -> Non
         2,
         3,
     ]
+
+
+def test_invalid_saved_test_date_blocks_training_plateau(
+    collection: Collection,
+) -> None:
+    workspace, sql, service = collection
+    _publish_custom_optimization(workspace, sql)
+    jobs = JobStore(workspace=workspace, store=sql)
+    register_saved_bar_time(jobs, "custom-grid", "test", "2024-02-02T00:00:00Z")
+    result = service.analyze(
+        metric="run.sharpe_ratio", axes={"/window": [1, 2, 3]}, run_id="custom-grid"
+    )
+    assert not result["success"] and "canonical UTC" in result["error"]
+    assert not service.artifacts.root.exists()
 
 
 def test_optimization_checks_observation_range_without_research_record(

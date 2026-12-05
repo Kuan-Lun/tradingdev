@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.app.test_submitted_research import approve
+from tests.app.test_submitted_research import approve, register_saved_bar_time
 from tests.domain.test_research_walk_forward import _EXPLICIT, _artifacts
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
@@ -162,16 +161,7 @@ def test_unselected_invalid_bar_time_blocks_structured_reads(
 
     # Simulate registered historical bytes from before fixed dates were required.
     path = jobs.workspace.runs / "old" / "observations.json"
-    saved = json.loads(path.read_bytes())
-    saved["scopes"]["fold/0/train"]["timestamps"][-1] = invalid
-    path.write_text(json.dumps(saved), encoding="utf-8")
-    digest = sha256_file(path)
-    with jobs.store.connection() as connection:
-        updated = connection.execute(
-            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
-            (digest, "old:observations_json"),
-        )
-        assert updated.rowcount == 1
+    digest = register_saved_bar_time(jobs, "old", "fold/0/train", invalid)
 
     with pytest.raises(HistoryReadError, match="fixed ISO date|canonical UTC") as exc:
         history.load_scope("old", "fold/0/test")
