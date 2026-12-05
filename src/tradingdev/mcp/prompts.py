@@ -149,7 +149,8 @@ Strategy development workflow
      15 minutes. get_research_archive refreshes saved ZIP links without source files.
      Link local ZIP/HTML paths only when the client can access the server filesystem.
      Missing/corrupt sources require repair or explicit note correction, never rerun.
-   - Keep reports and workspaces after shutdown. Delete only with user approval.
-   - Redeliver verified HTML. New reports need verifiable sources; preserve
-     invalid originals. If only observations fail, use get_run_metrics.
+   - Keep reports, delivered copies and workspaces until the user authorizes deletion.
+   - Explain generation or delivery failures. Redeliver verified HTML or retry from
+     verified sources without rerunning. Preserve invalid originals. If only
+     observations fail, identify the saved metrics available through get_run_metrics.
 """

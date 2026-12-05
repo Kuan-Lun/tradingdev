@@ -120,12 +120,12 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Read per-bar equity or volume cumulative PnL (no initial capital).
-        Queries need YYYY-MM-DD prefixes; offsets convert to UTC, naive times use
-        UTC, end dates include the day and timestamp bounds include the instant.
-        Recorded times need canonical UTC (e.g. 2024-01-02T00:00:00+00:00) in
-        every scope. Without timestamps only unfiltered time ranges are available.
-        Older Z/offset spellings fail even with valid hashes. If only observations
-        fail, get_run_metrics can still read published performance. limit 1..500.
+        Bounds need YYYY-MM-DD prefixes. Naive means UTC; convert offsets to UTC.
+        End dates include the day; timestamp bounds include the instant. Without
+        timestamps omit date filters. Every scope needs canonical stored UTC, e.g.
+        2024-01-02T00:00:00+00:00. Other spellings fail even with correct hashes.
+        If only observations fail, read published metrics with get_run_metrics.
+        limit 1..500.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -147,14 +147,12 @@ def register(
     ) -> RunExecutionsResponse | HistoryQueryError:
         """Read saved order attempts, fill costs and before/after account states.
 
-        Distinct from paired trades: one reversal fill may close and open positions.
-        OHLC are bar market references, requested_price is before slippage, and
-        filled_price is simulated execution. Equity marks before/after at the
-        request price. Time identifies the bar, not an exact intrabar execution.
-        Generic VectorBT accounting is not an exchange margin wallet. Check
-        availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. Date and filter rules: get_run_equity.
-        side filters filled orders only. limit 1..500.
+        One reversal fill may close and open positions. OHLC are bar references;
+        requested_price precedes slippage, filled_price is simulated. Before/after
+        equity uses request price. Time identifies the bar, not an intrabar fill.
+        Generic VectorBT accounting, not exchange margin. Check availability
+        for missing legacy/volume ledgers; never infer absent orders. UTC bounds:
+        get_run_equity. side filters fills only. limit 1..500.
         """
         result = history.get_run_executions(
             run_id,
@@ -184,7 +182,7 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay. Date and filter rules: get_run_equity. limit 1..500.
+        account ledger. No replay. UTC bound syntax: get_run_equity. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -235,11 +233,12 @@ def register(
         Discover sections with get_report_sections. Default: standard plus selected
         ML, or ['ml'] for ML alone. [] omits optional sections. Fixed candidates
         lead; overview precedes details in their requested order. Result switching
-        requires details. Even [] shares loaded run data and ML snapshots; pointwise
-        ML rows stay separate.
-        Every successful child must match the snapshot’s ordered canonical UTC
-        times (get_run_equity). Invalid source dates block all views. If only
-        native analytics fails, retry with explicit sections excluding metrics.
+        requires details. Even [] embeds all loaded scopes, settings, trades,
+        equity and selected ML snapshots. Pointwise ML rows stay separate.
+        All runs need verified observations (date rules: get_run_equity). With a
+        comparison_job_id, successful child times must match the hashed snapshot
+        in UTC and in order, even with sections=[]. If only native analytics
+        fails, retry with explicit sections excluding metrics.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references ([] for ML alone; name ML IDs).
         Cover each candidate and identify unanalysed scopes. Ground loss/regime

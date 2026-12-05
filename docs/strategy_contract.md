@@ -123,7 +123,7 @@ logged order attempts. Volume mode checks OHLC across all bars, using `close` fo
 absent `open`, `high`, or `low` columns.
 
 The engine uses the `timestamp` column if supplied, then a DatetimeIndex if available. Without either, date-dependent features such as the volume monthly loss breaker cannot use bar times. Text must give an ISO calendar date including the day, optionally with a time and up to nine fractional digits.
-[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) rejects a series that cannot share a lossless UTC resolution.
+[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) interprets naive times as UTC, converts offsets to UTC and requires a common lossless resolution.
 Bar times must be nonmissing, unique and increasing; convert numeric epochs using their source unit first.
 
 Volume mode applies optional `size_weight` values to the following bar with
@@ -564,7 +564,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 A fold includes the first UTC midnight and excludes the midnight following its last day.
 For [approved research](run_artifacts.md#research-evidence-records), publication and history also check these windows and the inclusive outer interval.
-Preparation rejects an outer start later than the first training midnight or an end earlier than the last test microsecond. The exact outer end still caps which bars can enter the fold.
+Preparation rejects an outer start later than the first training midnight or an end earlier than the last test microsecond. For bars in the final 999 nanoseconds, the microsecond-precision outer end must reach the following midnight. The fold still excludes that midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

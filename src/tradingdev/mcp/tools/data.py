@@ -93,10 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches offline. Receipt reuse and file existence do not verify bars.
-        Check market.errors: rows can be partial or null. Managed DVOL can be
-        reusable with a file but no readable counts. Missing caches allow
-        preparation. Approved backtests fetch; ensure_data needs an explicit request.
+        """List local caches offline. Pass an existing server-side config_path for
+        receipts, files, counts and market.errors. Coverage cannot prove candle
+        completeness. Counts may be partial or null even with a reusable receipt.
+        Missing caches allow preparation; approved backtests fetch independently.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -121,11 +121,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Cache queried OHLCV for the requested interval.
 
-        Requires an explicit download request. Preparation uses code/settings and
-        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse needs a query acquired >=7 days after the interval ended. Queries may be
-        empty and do not prove complete candles.
+        Requires an explicit download request. Preparation uses synthetic fixtures;
+        approved backtests fetch independently. See list_data_sources for markets.
+        Recent intervals refresh on load. Reuse needs a query acquired >=7 days
+        after interval end. Coverage permits missing candles or no rows. One invalid
+        time anywhere in a reused file can block loading until repaired.
         """
         try:
             MarketDataRequest.model_validate(

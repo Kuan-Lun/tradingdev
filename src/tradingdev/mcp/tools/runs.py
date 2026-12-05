@@ -185,7 +185,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         Use run_id and performance_sha256 from selection_evidence.reference;
         follow trials.next_offset. Includes parameters, training objective and
         Sharpe, settings and null reasons. Trial independence is unknown, and
-        training values cannot establish deflated Sharpe for test returns.
+        training values cannot establish deflated Sharpe for test returns. Historical
+        fallback needs verified observations in every scope (get_run_equity).
         """
         try:
             return service.get_selection_evidence(
@@ -209,14 +210,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Published reads verify performance, including benchmark dates, independently
-        of observations. Omit scope for the default. Partial optimizations require
-        the job ID and a completed scope from get_optimization_trials. Listing
-        verifies all committed hashes without decoding dates. A metric read also
-        verifies the selected canonical UTC times in the split (end day included).
-        Invalid stored spellings fail even with correct hashes. For unknown runs
-        use list_runs. Check scope or metric choices when returned. Fold summaries
-        describe distributions over folds.
+        Published metrics verify performance and benchmark dates independently of
+        observations; omit scope for default. For partial optimization, pass job ID
+        and a completed scope from get_optimization_trials. Listing verifies hashes;
+        metrics also verify canonical UTC dates within that split’s inclusive days.
+        Find unknown runs in list_runs; use returned choices for scopes or metrics.
+        Fold summaries describe distributions over folds.
         Use display_metrics as formatted. For published rolling traces, use
         artifact_id and json_pointer with get_artifact for details.
         """
@@ -242,10 +241,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Returns a summary, breakeven and available Sharpe inference using frozen
-        settings. Dates outside the statistical range leave affected sections
-        unavailable (unsupported_timestamp_range). Invalid stored dates fail the
-        query. Set save_artifact to publish an immutable Markdown analysis.
+        Summary, breakeven and Sharpe inference use saved settings. Unsupported
+        dates leave affected blocks unavailable (unsupported_timestamp_range).
+        Invalid saved dates in any scope fail the query (performance_artifact_invalid).
+        If only observations fail, use get_run_metrics. Save immutable Markdown with
+        save_artifact.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

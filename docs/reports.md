@@ -146,7 +146,7 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Retry delivery with the published HTML. Regeneration requires verified sources; preserve invalid originals and select a verifiable run.
+Redeliver verified published HTML. To regenerate a fixed comparison, retain its parent job ID and restore its verifiable sources. A child’s readable metrics cannot reproduce the parent report. For standalone runs, select a verifiable run. Keep invalid originals. See the [saved timestamp contract](performance_artifacts.md#performance-scopes-and-provenance).
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -171,8 +171,7 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history query tools and saved observations are
-unchanged. Existing reports retain their original versions and remain untouched.
+or compatibility shim. Their MCP history tools remain available for runs with verified observations. Existing reports retain their original versions and remain untouched.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -235,7 +234,7 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. If grouping the dates fails, generation returns `report_generation_failed`. With verified sources, retry using an explicit section list excluding `metrics`; the default includes it. Saved metrics remain queryable. Unknown provider exceptions become `QuantStatsReportError`
+metrics remain readable. If grouping the dates fails, generation returns `report_generation_failed`. With verified sources, use MCP or `tradingdev-report` to retry with explicit sections excluding `metrics`. Dashboard uses the standard recipe, which includes it. Saved metrics remain queryable. Unknown provider exceptions become `QuantStatsReportError`
 and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores

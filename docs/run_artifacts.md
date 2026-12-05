@@ -459,7 +459,7 @@ fields or incompatible normalization cause execution to fail, not reinterpret th
 request. Schema version 5 requires the version, effective strategy fields,
 performance settings, the fixed optimization direction, and the canonical
 top-level `random_seed`; versions 1/2/3/4 or unknown versions require a new submission. No manifest is migrated
-in place. Manifest compatibility does not establish [saved performance or observation validity](performance_artifacts.md#performance-scopes-and-provenance).
+in place. Historical run identities remain discoverable even if their [saved performance or observations](performance_artifacts.md#performance-scopes-and-provenance) fail verification.
 
 Workers receive only a job ID and load this fixed manifest path. They verify the
 supported schema, content digest, expected job hash, and strategy/mode identity
@@ -500,7 +500,7 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Convert numeric epochs using their source unit. An invalid row anywhere can prevent loading; a reusable receipt can select that same file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
+or last returned candle. Market loads read the receipt’s processed Parquet and then clip to the request. [DataLoader](../src/tradingdev/domain/data/loader.py) parses full Parquet and standalone CSV timestamp columns with [observation_time_index](../src/tradingdev/domain/data/observation_dates.py). Times must be nonmissing and identify a calendar day. Naive times use UTC. Convert numeric epochs using their source unit. One invalid row can block a full read, even outside the request. Receipt reuse can select that file again. Restore or republish valid data before retrying. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the loaded annual generations,
 including successful empty ones. This count can be partial when other requested
@@ -567,7 +567,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-Market and feature sampling validate timestamps in returned Parquet batches before filtering or joining. A native predicate may skip rows; an invalid text timestamp in a returned batch can fail the sample even outside the window. See [full-file parsing](#market-data-cache). Feature caches project only the timestamp
+Market and feature sampling interpret naive times as UTC and validate each returned Parquet batch before filtering or joining. A native predicate may skip rows; an invalid text timestamp in a returned batch can fail the sample even outside the window. See [full-file parsing](#market-data-cache). Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -833,7 +833,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 ## Historical Observation Queries
 
 History, statistics, diagnostics and reports verify [saved observations](performance_artifacts.md#performance-scopes-and-provenance) across scopes before selection.
-Invalid performance or observations, execution manifest, or approved research evidence returns `performance_artifact_invalid`, `execution_manifest_invalid` or `research_evidence_invalid`, respectively.
+When loading a single saved run, invalid performance or observations, execution manifest, or approved research evidence returns `performance_artifact_invalid`, `execution_manifest_invalid` or `research_evidence_invalid`, respectively.
 After an observation failure, `get_run_metrics` can still read verified published performance, including a successful comparison child's `full` scope.
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
@@ -909,7 +909,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-If saved observation dates fail verification, the representative snapshot remains readable but cannot rank. Direct run metrics can still rank from verified performance and manifest. Invalid benchmark dates in performance block both.
+If saved observation dates fail verification, the representative snapshot remains readable but cannot rank. Use the `runs` source of `rank_candidates` for direct ranking from verified performance and manifest, or `get_run_metrics` to read the values. Invalid benchmark dates in performance block both.
 Reads retain the snapshot when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
