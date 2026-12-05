@@ -413,7 +413,9 @@ policy and selected revision without duplicating the effective values.
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
 not accepted by MCP preparation tools. Optimization still requires its separate
 training/test calendar dates, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
+`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC.
+The optimizer's half-open calendar splits can only use these loaded observations,
+so the last 999 ns of the test end day fall outside its input. A mismatch
 is rejected, not silently expanded. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
@@ -560,9 +562,17 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The complete UTC days must fit inside the requested research period; preparation
-rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
+Preparation requires the inclusive research period to cover the first training
+midnight through at least `23:59:59.999999` UTC on the final test day. The loader
+applies that outer period before splitting. To include bars in the last 999 ns,
+set the outer end to the next UTC midnight. YAML string bounds resolve to
+microseconds, even if additional fractional digits are supplied. The loader may then include midnight
+itself, which the explicit test fold excludes. At New Year, loading this endpoint
+can require a [query for the next year](run_artifacts.md#market-data-cache), which
+must succeed before splitting. Changing the outer endpoint also changes the
+[managed DVOL query](run_artifacts.md#automatic-dvol-queries), which is keyed by its
+exact period. A date-only outer end means midnight. Optimization
+has its own [fixed research period](#research-inputs-and-simulation-policy).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

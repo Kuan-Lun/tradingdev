@@ -582,7 +582,7 @@ def test_partial_and_empty_candidates_show_the_actual_merged_constructor_values(
     assert manifest.model_dump(mode="json") == before
 
 
-def test_optimization_timeout_explains_each_trial_and_held_out_scope() -> None:
+def test_optimization_discloses_trial_limits_and_held_out_cutoff() -> None:
     document = _document(_manifest("optimization"))
     text = render_confirmation_text(document)
     html = unescape(render_confirmation_html(document))
@@ -590,6 +590,7 @@ def test_optimization_timeout_explains_each_trial_and_held_out_scope() -> None:
         assert "單次試驗與保留測試時限" in rendered
         assert "每組參數及保留測試各自使用此時限" in rendered
         assert "首組未完成時不提供估時" in rendered
+        assert "當日 23:59:59.999999 UTC，晚於此刻的 K 棒不參與測試" in rendered
 
 
 def test_model_unit_never_changes_the_authoritative_parameter_value() -> None:
@@ -780,6 +781,8 @@ def test_explicit_validation_displays_effective_utc_bounds_in_text_and_html(
     for rendered in (text, html):
         assert "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒" in rendered
         assert "包含起訖 UTC 整日" in rendered
+        assert "只使用研究期間內已載入的 K 棒" in rendered
+        assert "排除次日零時" in rendered
         assert f"原始設定：{validation['train_start']}" in rendered
 
 

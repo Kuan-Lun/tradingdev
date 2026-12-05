@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,6 +16,7 @@ import pytest
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.data_manager import DataManager
 from tradingdev.app.data_service import DataService
+from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
 from tradingdev.domain.data.crawlers.base import BaseCrawler
 from tradingdev.domain.data.processor import DataProcessor
 from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
@@ -122,6 +124,36 @@ def _manager(
     )
 
 
+def test_daily_cache_keeps_the_dated_close_and_leaves_other_days_missing(
+    tmp_path: Path,
+) -> None:
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = pd.DataFrame(
+        {
+            "timestamp": ["2023-12", "2024-01", "2024-01-02"],
+            "open": [3, 7, 50],
+            "high": [3, 7, 52],
+            "low": [3, 7, 48],
+            "close": [3, 7, 51],
+            "volume": 1,
+        }
+    )
+    now = [datetime(2025, 1, 20, tzinfo=UTC)]
+    bars, path = _manager(
+        tmp_path, crawler, now, start="2024-01-02", end="2024-01-02"
+    ).load()
+    assert bars["close"].tolist() == [51]
+    assert pd.read_parquet(path)["timestamp"].tolist() == [
+        pd.Timestamp("2024-01-02", tz=UTC)
+    ]
+    missing, _ = _manager(
+        tmp_path, crawler, now, start="2024-01-01", end="2024-01-01"
+    ).load()
+    assert missing.empty
+    assert crawler.fetch.call_count == 1
+
+
 def test_extended_and_still_forming_intervals_refresh_until_settled(
     tmp_path: Path,
 ) -> None:
@@ -210,11 +242,118 @@ def test_empty_success_records_query_coverage_and_reuses_history(
     frame, _ = manager.load()
     assert frame.empty
     receipt = manager.cache.receipt("2025")
-    assert receipt is not None and receipt.query_end == datetime(
-        2025, 12, 31, 23, 59, 59, 999999, tzinfo=UTC
+    assert receipt is not None and receipt.query_end == pd.Timestamp(
+        "2025-12-31T23:59:59.999999999Z"
     )
     manager.load()
     assert crawler.fetch.call_count == 1
+
+
+def test_yearly_files_keep_the_last_nanosecond_and_own_their_midnight(
+    tmp_path: Path,
+) -> None:
+    midnight = pd.Timestamp("2025-01-01", tz="UTC")
+    bars = pd.DataFrame(
+        {
+            "timestamp": [midnight - pd.Timedelta(1, "ns"), midnight],
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = lambda **args: bars.loc[
+        bars["timestamp"].between(args["start"], args["end"])
+    ]
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2026, 1, 10, tzinfo=UTC)],
+        start="2024-12-31",
+        end="2025-01-01",
+    )
+    selected, first_path = manager.load()
+    pd.testing.assert_frame_equal(selected, bars)
+    assert pd.read_parquet(first_path)["timestamp"].tolist() == [bars["timestamp"][0]]
+    again, _ = manager.load()
+    pd.testing.assert_frame_equal(again, bars)
+    assert crawler.fetch.call_count == 2
+
+    # A valid microsecond receipt cannot attest to the final 999 nanoseconds.
+    receipt_path = manager.cache.processed_dir / "2024.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    receipt["query_end"] = "2024-12-31T23:59:59.999999Z"
+    receipt_path.write_text(json.dumps(receipt))
+    service = DataService(WorkspacePaths(tmp_path / "workspace"))
+    assert not service.data_available(
+        "BTC/USDT",
+        "1d",
+        "2024-12-31",
+        "2025-01-01",
+        raw_config={
+            "data": {
+                "source": "binance_api",
+                "raw_dir": str(tmp_path / "raw"),
+                "processed_dir": str(tmp_path / "processed"),
+            }
+        },
+    )
+    for invalid in ("09:15:00+00:00", 20240101, "9999-12-31T23:01:00-02:00"):
+        receipt["query_end"] = invalid
+        receipt_path.write_text(json.dumps(receipt))
+        with pytest.raises(
+            ValueError, match="fixed ISO date|calendar date|calendar year"
+        ):
+            manager.cache.receipt("2024")
+
+
+@pytest.mark.parametrize(
+    ("acquired", "last"),
+    [
+        ("2025-01-01T00:30+01:00", "2024-12-31T23:30:00Z"),
+        ("2024-12-31T23:30-01:00", "2024-12-31T23:59:59.999999999Z"),
+    ],
+)
+def test_annual_query_uses_the_utc_year_of_acquisition(
+    tmp_path: Path, acquired: str, last: str
+) -> None:
+    manager = _manager(
+        tmp_path,
+        _crawler(),
+        [datetime.fromisoformat(acquired)],
+        start="2024-12-30",
+        end="2024-12-31",
+    )
+    manager.load()
+    receipt = manager.cache.receipt("2024")
+    assert receipt is not None and receipt.query_end == pd.Timestamp(last)
+
+
+def test_early_year_cache_receipt_keeps_its_representable_end(tmp_path: Path) -> None:
+    from tests.data_cache import seed_market_cache
+
+    frame = pd.DataFrame({"timestamp": [pd.Timestamp("1600-01-01", tz="UTC")]})
+    path = seed_market_cache(tmp_path, frame, year=1600)
+    receipt = CacheReceipt.model_validate_json((path.parent / "1600.json").read_bytes())
+    assert receipt.query_end == datetime(1600, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
+
+
+def test_cache_settlement_is_exact_near_the_nanosecond_limit() -> None:
+    end = pd.Timestamp("1677-09-22T00:00:00.000000001Z")
+    identity = DataIdentity(
+        source="binance_api", market_type="spot", symbol="BTC/USDT", timeframe="1d"
+    )
+    for age, settled in (
+        (pd.Timedelta(0), False),
+        (pd.Timedelta(days=7) - pd.Timedelta(1, "ns"), False),
+        (pd.Timedelta(days=7), True),
+    ):
+        receipt = CacheReceipt(
+            identity=identity,
+            generation="a" * 32,
+            query_start=end,
+            query_end=end,
+            fetched_at=end + age,
+        )
+        assert receipt.reusable(end, end) is settled
 
 
 def test_year_boundary_refresh_keeps_previous_readable_version(tmp_path: Path) -> None:
