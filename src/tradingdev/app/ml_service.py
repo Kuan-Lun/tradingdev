@@ -311,7 +311,7 @@ _ML_GUIDANCE = {
         "backend_model, equality with dataset_id means the model scored its "
         "training data; a caller array with a model label is only a claim, and "
         "inequality proves nothing. "
-        "Signal sensitivity across window, horizon or n_quantiles: use "
+        "Signal-only opt-ins: for window/horizon/n_quantiles sweeps use "
         "allow_parameter_axes on compatible inputs. allow_mixed permits display "
         "order across incompatible contexts. market_comparison gives raw_baseline "
         "and evaluation_rows separate verified/mismatch/unknown statuses and reasons. "

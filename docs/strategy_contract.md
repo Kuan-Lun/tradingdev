@@ -580,7 +580,7 @@ admits any available final nanoseconds while the fold excludes July 1. While Dec
 A January 1 end cannot fetch later December bars than the annual cutoff.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).
-The loaded frame must have ascending timestamps, nonempty windows and no shared
+Explicit folds need an ascending timestamp column, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.

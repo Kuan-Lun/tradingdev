@@ -147,9 +147,8 @@ verify manifest windows independently of a research evidence record.
 For optimization selections, see [selection evidence](performance_artifacts.md#optimization-selection-evidence).
 Backtests and walk-forward runs use the inclusive outer interval. An explicit
 fold includes its first UTC midnight and excludes midnight after its last day.
-Optimization loads the outer interval, then slices training and test data.
 All scopes subject to these checks require recorded, nonempty strategy timestamps.
-Every published optimization trial and held-out series must fit its own UTC days. Automatic checks cannot reconstruct the original split geometry.
+Automatic checks cannot reconstruct the original split geometry.
 
 ## SQLite Tables
 
@@ -520,7 +519,7 @@ can leave errors empty. A receipt pointing to a missing file can stop inspection
 Full market reads validate the entire timestamp column of the processed Parquet
 or standalone CSV before filtering. [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) accepts native dates and a fixed ISO profile, for example `2024-02-01T12:00:00.123Z`. Use a decimal point for fractional seconds.
 Convert numeric epochs using their source unit. UTC normalization preserves order and duplicates at a common lossless resolution. Market
-sampling deduplicates, and cached ML checks duplicates after clipping. Even an out-of-window row can invalidate the file.
+sampling deduplicates, and cached ML checks duplicates after clipping. A missing timestamp (including NaT) invalidates the full read even outside the requested window.
 For a standalone file, correct invalid dates from its source or restore a valid copy.
 
 Annual queries stop at the earlier of the pre-fetch clock reading and December
@@ -847,7 +846,7 @@ trial hashes. A recorded manifest that fails verification gives
 dates](performance_artifacts.md#performance-scopes-and-provenance) and split;
 a failure returns `optimization_evidence_invalid` without a completeness verdict.
 Partial observations remain in SQLite. Completed-run trade/equity queries,
-reporting and ranking require published artifacts.
+reporting, statistics and ranking require published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test

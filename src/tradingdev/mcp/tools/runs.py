@@ -177,11 +177,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> SelectionEvidencePage | ErrorResponse:
-        """Page optimization training trials by selection_evidence.reference run_id
-        and performance_sha256. Follow trials.next_offset for parameters, objective,
-        Sharpe, settings and null reasons. source=trial_ledger reads the embedded
-        summary; verified_historical_bundle requires all observations. Independence
-        is unknown. Training trials cannot establish test deflated Sharpe.
+        """Page training trials with run_id and performance_sha256 from rank_candidates'
+        selection_evidence.reference. Follow trials.next_offset for parameters,
+        objective, Sharpe, settings and null reasons. source=trial_ledger reads the
+        embedded summary; verified_historical_bundle requires all observations.
+        Independence is unknown. Training trials cannot establish test deflated Sharpe.
         """
         try:
             return service.get_selection_evidence(
@@ -234,7 +234,7 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Saved scalar scope (default/named), frozen settings, no rerun. All scopes
-        verify: get_run_equity. Observation-only failure: get_run_metrics.
+        verify: get_run_equity. For saved performance alone use get_run_metrics.
         Dates/UTC days beyond int64 ns may block summary/Sharpe; breakeven may
         survive. Other verified trial gaps/ranges block only DSR. save_artifact
         publishes immutable Markdown; find it via list_artifacts.

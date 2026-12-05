@@ -47,7 +47,8 @@ REPORT_SECTIONS = MappingProxyType(
                 "metrics",
                 "績效分析與保存指標",
                 "QuantStats HTML analysis derived from saved returns, plus original "
-                "values, definitions and explicit unavailable reasons.",
+                "values, definitions and explicit unavailable reasons. If QuantStats "
+                "cannot group verified dates, omit metrics and use get_run_metrics.",
             ),
             ReportSectionDefinition(
                 "benchmark",

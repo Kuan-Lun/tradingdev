@@ -95,8 +95,8 @@ def register(mcp: MCPServer, service: RepresentativeService) -> None:
     ) -> RepresentativeRead | RepresentativeList | ErrorResponse:
         """Read current/historical versions by ID, or page current choices by group.
 
-        Check source_available and unavailable_reason. rank_candidates skips invalid
-        versions. Pass IDs/versions via representatives. run_id pages all references.
+        Check source_available and unavailable_reason. Pass IDs/versions via
+        representatives to rank_candidates. run_id pages all references.
         """
         return TypeAdapter(
             RepresentativeRead | RepresentativeList | ErrorResponse

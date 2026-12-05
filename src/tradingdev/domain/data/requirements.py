@@ -28,7 +28,7 @@ class FeatureSpec(BaseModel):
             "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
             "numeric epochs using their source unit. Text allows up to 9 fractional "
             "digits. Full reads require nonmissing times at a common lossless "
-            "resolution. Reads of existing Parquet samples validate each returned "
+            "resolution. Sampling from a source Parquet file validates each returned "
             "batch before filtering. A native Parquet timestamp predicate can skip "
             "rows; "
             "text timestamps are filtered after validation. Fresh DVOL fetches "

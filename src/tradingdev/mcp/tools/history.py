@@ -119,16 +119,14 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
-        All scopes verify. Bar/benchmark times must strictly increase at a common
-        lossless precision. Typed dates require canonical UTC (e.g.
-        2024-01-02T00:00:00+00:00). Coverage endpoints validate individually.
-        Bad saved times or ledger/bar mismatches give performance_artifact_invalid.
-        Bound windows: get_strategy_contract research (research_evidence_invalid).
-        Bad request bounds give invalid_history_query.
-        Filters need a YYYY-MM-DD prefix and saved times (timestamps_unavailable).
-        Date-only end includes the UTC day. Instants are inclusive, naive UTC;
-        over 9 fractional digits may truncate. Observation-only failure:
-        get_run_metrics. Originals: list_artifacts/get_artifact.
+        All scopes verify. Bar/benchmark times strictly increase at common lossless
+        precision. Typed dates need canonical UTC (2024-01-02T00:00:00+00:00).
+        Coverage endpoints verify separately. Bad saved times or ledger/bar mismatch:
+        performance_artifact_invalid. Bound outer/train/test: research_evidence_invalid.
+        Filters need YYYY-MM-DD prefix (invalid_history_query) and saved times
+        (timestamps_unavailable). Date-only end includes its UTC day. Instants:
+        inclusive, naive UTC, fractions beyond 9 digits may truncate. For saved
+        metrics use get_run_metrics. Originals: list_artifacts/get_artifact.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -229,20 +227,20 @@ def register(
         run/model links. Unsaved series unavailable;
         invalid referenced series block reports. ML options: get_ml_contract.
         All scopes verify even with sections=[]. Child errors: get_run_equity.
-        For successful children, bad snapshot dates (get_strategy_contract core)
-        or mismatched child times give
-        comparison_report_invalid. All candidates and failed/cancelled/not_run
+        Bad successful-child snapshot dates (get_strategy_contract core) or mismatched
+        times: comparison_report_invalid. All candidates and failed/cancelled/not_run
         reasons remain with zero successes or []. Recipes: get_report_sections.
         Default: standard + selected ML (ML alone: ['ml']). Lists order optional
-        sections; [] omits all. Overview leads; switching needs detail.
+        sections; [] omits them. Overview leads if selected; switching needs detail.
         HTML embeds all loaded scopes/config/trades/equity/ML even with []. Give
-        summary, evidence-based observations, hypotheses_and_limits, next_steps,
-        run/scope IDs (ML alone: [], name IDs). Cover all candidates; mark
-        unanalysed scopes. Inspect before loss/regime claims. Missing analysis
-        labelled. Plain-text commentary: 20 entries, 20,000 chars total.
-        HTTP: get_artifact_download with returned ID/hash. Otherwise link an
-        accessible file or verified copy. Give IDs/scopes and navigation_instructions
-        in the final answer. Keep sources. Earlier HTML: use its ID/sha256.
+        summary, evidence-based observations, hypotheses_and_limits, next_steps and
+        run/scope IDs (ML only: analysis.references=[], name entry IDs in prose).
+        Cover all candidates; mark unanalysed scopes. Inspect before loss/regime
+        claims. Missing analysis labelled. Commentary: plain text, 20 entries,
+        20,000 chars total. HTTP: get_artifact_download with returned ID/hash.
+        Otherwise link an accessible file or verified copy. Give IDs/scopes and
+        navigation_instructions in the final answer. Keep sources. Retrieve prior
+        HTML by artifact_id/sha256.
         """
         result = reports.generate_report(
             run_ids,

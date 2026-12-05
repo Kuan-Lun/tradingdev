@@ -155,9 +155,7 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If source verification fails, use the earlier delivery’s HTML artifact ID and
-registered SHA-256 to [retrieve the published report](run_artifacts.md#reading-artifact-delivery).
-To generate a report again, retain the sources and restore a verifiable copy.
+Retain saved sources and retry after a delivery failure. If sources no longer verify, an intact registered HTML can still be delivered. Use its artifact ID and registered SHA-256 to [retrieve the intended version](run_artifacts.md#reading-artifact-delivery). If none can be identified and verified, restore valid sources before generating it again.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -421,7 +419,8 @@ parent job identity.
 ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
-The response gives path, artifact IDs
+If the original delivery lacks an artifact ID, page registered `research_report_html` entries with `list_artifacts`. Confirm the intended version if several match.
+The response to generation gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the

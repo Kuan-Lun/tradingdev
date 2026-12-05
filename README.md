@@ -593,7 +593,7 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 報告保存在工作區的 `reports/`。若助手提供的檔案路徑無法在你的電腦開啟，
 請它透過客戶端取得檔案；執行 MCP 的主機上的路徑不是公開網址。
 關閉 MCP server 不會刪除報告或回測結果；離線 HTML 仍可閱讀，重新連接同一工作區
-可繼續查詢原結果。若來源失驗，仍可用先前交付的 HTML 產物 ID 與雜湊取回原報告。重新產生報告需要可核驗的保存結果。
+可繼續查詢原結果。交付失敗時，可用已保存的結果重試。若來源失驗，可請助手在同一工作區尋找仍可核驗的已發布 HTML；無法辨識原件時須還原有效來源才能重建報告。
 
 報告格式、指標口徑與程式查詢介面見
 [報告契約](docs/reports.md#composable-offline-reports)。
@@ -687,7 +687,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
   -- --run-id "YOUR_RUN_ID"
 ```
 
-側邊欄可為所選回測產生並下載標準 HTML。
+側邊欄可為所選回測產生並下載標準 HTML；這也需要[可核驗的保存結果](#交易紀錄與-html-報告)。
 請將 `YOUR_RUN_ID` 換成助手查到的實際值。最佳化結果請透過對話查詢或生成 HTML 報告，
 目前不產生 Dashboard 所需的圖表產物。結束圖表服務時，在終端機按 `Ctrl+C`。
 
@@ -717,7 +717,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 DVOL 未指定檔案路徑時，會依完整研究期間從 Deribit 取得，並使用上述 7 天重用政策；
 延長或更換期間會查詢新的範圍，下載失敗會保留既有版本。
 若指定本機 DVOL 檔案，已有檔案不會因研究期間延長而自動更新，須自行確認資料範圍。
-資金費率與自訂特徵須指定本機 Parquet 檔。三種本機特徵檔均須提供完整日期，整數時間請先按來源單位轉換。[YAML 契約的 `data.requirements.features` 範例](docs/strategy_contract.md#yaml-contract)
+資金費率與自訂特徵須指定本機 Parquet 檔。三種本機特徵檔均須提供完整日期，數字時間須先按來源單位轉換。[YAML 契約的 `data.requirements.features` 範例](docs/strategy_contract.md#yaml-contract)
 額外特徵的開頭若缺資料，會保留缺值，不會用較晚的資料回填。
 策略須處理這些缺值，該期間可能無法產生有效訊號。
 

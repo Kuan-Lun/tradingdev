@@ -122,8 +122,7 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. Optimization’s four train/test split fields require dates without times ([OptimizationSpec.calendar_day](../src/tradingdev/domain/execution.py)). For MCP, `prepare_optimization` uses the [optimization period rules](strategy_contract.md#research-inputs-and-simulation-policy). Explicit walk-forward settings use
-[UTC calendar days](strategy_contract.md#strategy-walk-forward-settings).
+extend them to obtain missing labels. Optimization’s four train/test split fields require dates without times ([OptimizationSpec.calendar_day](../src/tradingdev/domain/execution.py)). For MCP, `prepare_optimization` uses the [optimization period rules](strategy_contract.md#research-inputs-and-simulation-policy). Review explicit walk-forward [UTC calendar days](strategy_contract.md#strategy-walk-forward-settings) together with the resolved research bounds.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
