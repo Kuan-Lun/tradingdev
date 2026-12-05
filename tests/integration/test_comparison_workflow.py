@@ -9,10 +9,10 @@ import re
 from contextlib import closing
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pandas as pd
 import pytest
 
 from tests.e2e.conversation import ModelTurn, links_to_file, visible_text
@@ -100,11 +100,11 @@ class ComparisonUser(ObservedPlanUser):
             assert config["strategy"]["id"] == "kd_crossover"
             assert config["backtest"]["symbol"] == "BTC/USDT"
             assert config["backtest"]["timeframe"] == "1h"
-            assert datetime.fromisoformat(config["backtest"]["start_date"]) == datetime(
-                2024, 1, 1, tzinfo=UTC
+            assert pd.Timestamp(config["backtest"]["start_date"]) == pd.Timestamp(
+                "2024-01-01T00:00:00Z"
             )
-            assert datetime.fromisoformat(config["backtest"]["end_date"]) == datetime(
-                2024, 1, 8, tzinfo=UTC
+            assert pd.Timestamp(config["backtest"]["end_date"]) == pd.Timestamp(
+                "2024-01-08T23:59:59.999999999Z"
             )
             for checked in plan.preflight.candidates:
                 assert checked.receipt.synthetic_fixture_rows == [80, 240]

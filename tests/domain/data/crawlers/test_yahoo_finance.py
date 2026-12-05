@@ -145,7 +145,7 @@ class TestYahooFinanceCrawler:
                 symbol="AAPL",
                 timeframe="1d",
                 start=datetime(2024, 1, 2, tzinfo=UTC),
-                end=datetime(2024, 1, 5, tzinfo=UTC),
+                end=pd.Timestamp("2024-01-05T23:59:59.999999999Z"),
             )
 
         url = mock_get.call_args.args[0]
@@ -153,6 +153,7 @@ class TestYahooFinanceCrawler:
         assert url.endswith("/chart/AAPL")
         assert params["interval"] == "1d"
         assert params["period1"] == base
+        assert params["period2"] == base + 4 * day
         assert df["close"].tolist() == [100.0, 101.0]
 
     def test_fetch_clamps_future_end_to_now(self) -> None:

@@ -35,7 +35,7 @@ def test_market_request_checks_order_after_timezone_conversion(reverse: bool) ->
         "symbol": "BTC/USDT",
         "timeframe": "1h",
         "start_date": "2024-01-01T08:00:00+08:00",
-        "end_date": "2023-12-31T15:00:00-08:00" if reverse else "2024-01-01",
+        "end_date": "2023-12-31T15:00:00-08:00" if reverse else "2024-01-01T00:00:00Z",
     }
     if reverse:
         with pytest.raises(

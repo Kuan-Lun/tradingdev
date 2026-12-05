@@ -63,6 +63,8 @@ def test_confirmation_shows_each_candidate_without_combining_capital_or_results(
     )
     html = unescape(render_confirmation_html(document))
     summary = render_confirmation_summary(document, mode="signal")
+    for bound in ("2024-01-01T00:00:00Z", "2024-12-31T23:59:59.999999999Z"):
+        assert bound in summary and bound in html
     assert "固定參數比較（3 組獨立回測）" in summary
     assert "10000" in summary and "30000" not in summary
     assert document.identity.manifest_hash == manifest.manifest_hash

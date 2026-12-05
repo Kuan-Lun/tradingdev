@@ -236,7 +236,7 @@ def test_utc_daily_compounding_preserves_first_return_and_missing_days(
         "2024-01-01T20:00:00-05:00",
         "2024-01-02T02:00:00+00:00",
         "2024-01-05T10:00:00+08:00",
-        "2024-01-05T03:00:00+00:00",
+        "2024-01-05T23:59:59.999999999+00:00",
     ]
     captured: list[float] = []
 

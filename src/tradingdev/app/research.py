@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import TypeAdapter
 
 from tradingdev.domain.backtest.schemas import BacktestRunConfig
+from tradingdev.domain.data.calendar_periods import calendar_bound
 from tradingdev.domain.data.crawlers.registry import describe_sources
 from tradingdev.domain.performance.sampling import daily_observation_unavailable_reason
 from tradingdev.domain.research import (
@@ -188,7 +189,7 @@ def _annualization(
 
 def _equivalent(field: str, left: object, right: object) -> bool:
     if field in {"start_date", "end_date"}:
-        return research_datetime(left) == research_datetime(right)
+        return research_datetime(calendar_bound(left, end=field == "end_date")) == right
     # True == 1 and NaN coercions must not turn invalid input into agreement.
     if isinstance(left, bool):
         return False
@@ -246,7 +247,7 @@ def _resolve(
                 f"The selected revision has no {name}; provide it explicitly"
             )
         if name in {"start_date", "end_date"}:
-            value = research_datetime(value)
+            value = research_datetime(calendar_bound(value, end=name == "end_date"))
         backtest[name] = value
         sources[f"/backtest/{name}"] = source
     for name, default in _COST_DEFAULTS.items():

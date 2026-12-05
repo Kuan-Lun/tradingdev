@@ -186,8 +186,12 @@ def verify_workflow(root: Path, scenario_name: str) -> None:
     assert config["strategy"]["parameters"] == scenario.parameters
     bt = BacktestConfig(**config["backtest"])
     assert (bt.symbol, bt.timeframe, bt.mode) == ("BTC/USDT", "1h", "signal")
-    assert str(bt.start_date.date()) == "2024-01-01"
-    assert str(bt.end_date.date()) == "2024-01-08"
+    assert pd.to_datetime(bt.start_date, utc=True) == pd.Timestamp(
+        "2024-01-01T00:00:00Z"
+    )
+    assert pd.to_datetime(bt.end_date, utc=True) == pd.Timestamp(
+        "2024-01-08T23:59:59.999999999Z"
+    )
     assert bt.init_cash == 10000 and bt.fees == 0 and bt.slippage == 0
     assert config.get("random_seed") == 42, (
         "Expected top-level random_seed=42; "
@@ -228,9 +232,8 @@ def verify_workflow(root: Path, scenario_name: str) -> None:
     run = runs[0]
     assert run["strategy_id"] == scenario.strategy_id
     assert run["revision_id"] == spec.revision_id
-    # Ordinary backtests treat end_date as a timestamp (midnight here).
     selected = frame.loc[
-        frame["timestamp"] <= pd.Timestamp("2024-01-08", tz="UTC")
+        frame["timestamp"] < pd.Timestamp("2024-01-09", tz="UTC")
     ].copy()
     run_parameters = scenario.overrides if scenario.experiment else scenario.parameters
     selected["signal"] = expected_signals(selected, scenario, run_parameters)

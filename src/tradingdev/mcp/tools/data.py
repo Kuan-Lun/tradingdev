@@ -50,11 +50,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """List cached OHLCV identities: source, market, symbol, timeframe.
-
-        Exact filters; sorted in that order. Reads receipts, excluding unidentified
-        legacy files. Follow next_offset; restart at 0 after changes (no snapshot).
-        inspect_dataset(config_path) reads custom roots, query bounds and observations.
+        """Default cached OHLCV by source/market type/symbol/timeframe. Exact filters
+        precede paging. Listed years have receipts/files; reuse needs settled coverage.
+        Bad receipts or missing files can fail before filters. Follow next_offset;
+        restart at 0 on changes. Custom roots: inspect_dataset(config_path).
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -93,11 +92,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches, optionally against an existing run config.
-
-        No downloads. Missing caches do not block preparation; approved backtests
-        fetch independently. ensure_data requires an explicit download request.
-        Query coverage does not prove complete candles.
+        """Default OHLCV inventory. Server YAML also checks its UTC period and roots.
+        Bad receipts or missing files can fail. market_available checks reuse, even
+        for zero bars. market.rows counts bars across readable annual files; see
+        market.exists/errors.
+        ensure_data downloads to default roots.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -120,13 +119,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache queried OHLCV for the requested interval.
+        """Download OHLCV on explicit request. Approved runs fetch independently.
 
-        Requires an explicit download request. Preparation uses code/settings and
-        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse needs a query acquired >=7 days after the interval ended. Queries may be
-        empty and do not prove complete candles.
+        Markets: list_data_sources. Dates: get_strategy_contract(section="research").
+        Equal instants select one time. End must have elapsed. Reuse a UTC year
+        slice only if a covering query was fetched >=7d after its end; else refetch.
+        Bad receipts/missing files fail. Success allows gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(

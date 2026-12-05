@@ -35,7 +35,7 @@ metadata and participates in its identity.
 Each requested year slice requires a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
-Use `ensure_data` with the same source/market when a download is needed. For recent
+Report missing or unsettled coverage. Use `ensure_data` with matching request inputs only when the user asks to download. For recent
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
@@ -98,36 +98,11 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
-bounds with an offset are converted to UTC. Rows are selected with
-`start_date <= timestamp <= end_date`, including both endpoints. A date-only
-`end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the
-end of January 31. For all hourly bars dated within January, use explicit bounds,
-for example these `build_dataset` arguments:
-
-```json
-{
-  "symbol": "BTC/USDT",
-  "timeframe": "1h",
-  "start_date": "2024-01-01T00:00:00Z",
-  "end_date": "2024-01-31T23:59:59.999999Z",
-  "feature_set": "returns",
-  "horizon": 1
-}
-```
-
-The selected end bounds the source bars, so trailing rows whose forward label
-needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+`DataService.load_cached`. For all January bars, pass `"2024-01"` at both bounds.
+Both builders clip each symbol's bars before computing features and forward labels.
+A label that needs a bar beyond the cutoff is dropped. Each symbol must retain a complete
+row before panel alignment. See [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy)
+or `get_strategy_contract(section="research")` for exact instants and offsets.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -135,8 +110,7 @@ frames. `intersection` keeps common timestamps. `union` uses `missing_policy`:
 `drop` removes dates that any symbol cannot supply, `error` rejects gaps, and
 `forward_fill` carries prior observations up to `max_staleness` shared calendar
 positions (`null` leaves that carry unbounded). Leading gaps cannot be filled
-from future observations. Read the returned calendar coverage, dropped dates
-and filled-row counts; filled rows are carried observations, not new trades.
+from future observations. A retained panel date can use an earlier observation. Coverage and drops refer to labelled frames, after warm-up and unavailable forward labels have been removed.
 `calendar.dropped_dates` and each `calendar.coverage[].missing` list contain at
 most the first 50 dates; `n_dropped_dates` and each `n_missing` remain exact.
 The saved manifest uses the same bounded calendar summary.
@@ -525,7 +499,7 @@ warm-up rows, labelling or aligning panels. The SHA-256 input starts with
 UTF-8 `tradingdev.ml.raw_market.v1` and a NUL byte. Each row then contributes
 48 little-endian bytes in order: `timestamp` as signed 64-bit UTC epoch
 nanoseconds, then `open, high, low, close, volume` as IEEE-754 binary64.
-Naive times are interpreted as UTC; missing or duplicate timestamps fail.
+The request bounds may resolve at microsecond precision outside this range. Actual selected bar and label timestamps must fit signed 64-bit nanoseconds; an out-of-range selected timestamp fails the build. Naive times are interpreted as UTC; missing or duplicate timestamps fail.
 Missing numeric values use the bit pattern `0x7ff8000000000000`. The hash
 preserves bar order and excludes the DataFrame index, provider metadata and
 file encoding. Provider and market type are compared as separate identity
@@ -549,7 +523,9 @@ so candidates with different horizons can share the same row coordinates.
 
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
-feature code and the saved data bytes all participate in identity. Rebuilding
+feature code and saved data bytes all participate in identity. The manifest keeps
+the original date strings: two equivalent UTC intervals can have different dataset IDs.
+Use the saved ID to retrieve the original rows and labels. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and
 does not change dataset identity.

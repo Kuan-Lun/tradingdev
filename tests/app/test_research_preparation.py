@@ -39,7 +39,7 @@ def test_selected_revision_research_and_origin_reach_captured_manifest(
     assert isinstance(prepared.manifest, ExecutionManifest)
     config = prepared.manifest.config_copy()
     assert config["backtest"]["fees"] == 0
-    assert config["backtest"]["end_date"].startswith("2024-02-01T00:00:00")
+    assert config["backtest"]["end_date"].startswith("2024-02-01T23:59:59.999999999")
     assert (
         config["research"]["selected_revision"]["revision_id"]
         == (request.arguments["revision_id"])

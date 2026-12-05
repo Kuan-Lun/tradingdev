@@ -296,9 +296,8 @@ class TestPublishedRuns:
         assert row["conditions"] == {
             "symbol": "BTC/USDT",
             "timeframe": "1d",
-            # Calendar dates are resolved to midnight timestamps by the manifest.
-            "start_date": "2024-01-01T00:00:00",
-            "end_date": "2024-03-01T00:00:00",
+            "start_date": "2024-01-01T00:00:00+00:00",
+            "end_date": "2024-03-01T23:59:59.999999999+00:00",
             "fees": 0.0006,
             "slippage": 0.0005,
         }

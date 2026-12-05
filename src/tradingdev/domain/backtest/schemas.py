@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt  # noqa: TC003
 from typing import Any, Literal, Self
 
 from pydantic import (
@@ -14,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from tradingdev.domain.data.calendar_periods import CalendarEnd, CalendarStart
+from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.data.requirements import FeatureSpec, MarketDataSpec
 from tradingdev.domain.data.schemas import DataConfig
 from tradingdev.domain.research import ResearchMetadata
@@ -30,8 +31,8 @@ class BacktestConfig(BaseModel):
 
     symbol: str
     timeframe: str
-    start_date: dt.datetime
-    end_date: dt.datetime
+    start_date: CalendarStart
+    end_date: CalendarEnd
     init_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     fees: float = DEFAULT_FEES
     slippage: float = DEFAULT_SLIPPAGE
@@ -70,7 +71,7 @@ class BacktestConfig(BaseModel):
     @model_validator(mode="after")
     def end_after_start(self) -> Self:
         """Validate that end_date is after start_date."""
-        if self.end_date <= self.start_date:
+        if utc_instant(self.end_date) <= utc_instant(self.start_date):
             msg = "end_date must be after start_date"
             raise ValueError(msg)
         return self

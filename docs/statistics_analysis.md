@@ -3,8 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
-開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
+`analyze_run_statistics.outputSchema` 說明回覆結構與主要指標。開發者可查閱完整摘要與損益兩平欄位，見[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `PerformanceSummaryRecord` 與 `BreakevenSummaryRecord`。
 
 ## 輸入與來源綁定
 
@@ -39,6 +38,10 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 
 ## 推論與不可用語意
 
+若觀測時刻或所需的 UTC 日界超出奈秒範圍，描述摘要或日報酬推論會在各自的 `unavailable.reason` 回報
+`unsupported_timestamp_range`，並在同一區塊的 `unavailable.next_step` 說明如何改選範圍。損益兩平分析獨立檢查起訖與經過時間，若其計算越界亦回報此原因。先遇到其他限制的區塊會回報該限制。
+來源核驗成功時，即使部分結果不可用，查詢也可回傳 `success: true`，CLI 輸出 JSON 並以 0 結束。
+
 每個推論各自回報方法、有效觀察數、頻率、執行設定、來源與演算法版本。bootstrap
 另記錄抽樣設定。確切參數以回覆的 `config` 與 `result` 為準。區間、PSR 和 DSR 的公式、
 樣本下限與不可用條件分別見 [sharpe.py](../src/tradingdev/domain/statistics/sharpe.py) 中的
@@ -48,7 +51,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
+| DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。若可讀 trial 的凍結設定與所選範圍相異，DSR 回報 `trial_basis_differs`。設定相符後才檢查日期與間隔，越界時回報 `unsupported_timestamp_range`。兩者都在 `unavailable.detail` 指出 trial。若所選範圍本身無法形成日超額報酬，三項推論都沿用該原因。試驗間的相關性可能讓修正過高或過低。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
@@ -65,8 +68,9 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 
 ## 衍生 artifact
 
-`save_artifact=true` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
-內容相同時重用原檔，內容改變會產生新 ID；已登錄的路徑或完整 SHA-256 不符時，保存失敗。
+比較任務的子 run 可先做唯讀分析。寫檔前，呼叫端須以父任務的 `get_job_status`（或請工作區管理者）確認該候選已為 `succeeded`。MCP 與 CLI 都由呼叫端把關；提前登錄分析檔可能使中斷復原將候選標為失敗。
+MCP 的 `save_artifact=true` 或 CLI 的 `--save-artifact` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
+內容相同時重用原檔，內容改變會產生新 ID；既有檔案的完整 SHA-256 不符，或登錄的路徑或 SHA-256 不符時，整次保存回報 `statistics_artifact_failed`。可改做唯讀查詢。
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由

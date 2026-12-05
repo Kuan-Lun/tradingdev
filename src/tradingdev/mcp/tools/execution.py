@@ -174,14 +174,14 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         backtest_overrides: dict[str, JsonValue] | None = None,
         validation_config: WalkForwardConfig | None = None,
     ) -> PlanResponse | PlanRejected:
-        """Prepare training/validation using synthetic program checks only.
-
-        validation_config replaces the complete validation section; omission keeps
-        the selected configuration. Choose mode=automatic folds, mode=explicit
-        inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit windows must fit the research period. Supply saved evidence_id.
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
+        """Prepare walk-forward with synthetic checks. Bundled YAML without validation
+        uses a matching preset if available. Omit validation_config or pass null to
+        keep it; a mapping replaces validation with mode defaults for omitted fields.
+        Modes: automatic, explicit UTC days, purged (positive label_horizon). Cover
+        each UTC split day. If research ends on the final day, use its date. Naive
+        times are UTC; exclude next midnight. Supply evidence_id.
+        Quote confirmation_summary verbatim, deliver confirmation_artifact as HTML,
+        end turn and await
         explicit approval."""
         args = {
             "strategy_id": strategy_id,
@@ -211,7 +211,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
         Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
-        Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
+        Research must match train_start 00:00 to test_end 23:59:59.999999 UTC exactly.
+        Both splits use loaded bars only. Later final-day nanoseconds are excluded.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
@@ -271,9 +272,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanStarted | PlanRejected:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
-        approve starts execution; decline/revise cancel. Follow the shared decision
-        workflow: changes or expiry need a new plan and fresh approval. The backend
-        verifies plan integrity; it cannot prove the decision's human origin."""
+        approve submits; repeated approval returns the verified job. decline/revise
+        cancel a pending plan. Changes or expiry before submission need fresh
+        approval. Integrity checks cannot prove human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
         )

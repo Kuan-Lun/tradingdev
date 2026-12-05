@@ -440,28 +440,21 @@ class LeaderboardPageResponse(LeaderboardResponse):
 
 
 class CalendarCoverageEntry(ContractModel):
-    """How much of the requested calendar one symbol could supply.
-
-    Measured before unusable dates were dropped, so it explains the drop
-    rather than reporting full coverage after the fact.
-    """
+    """Symbol coverage on the union or intersection of labelled dates before drops."""
 
     symbol: str
     n_present: int
     n_calendar_dates: int
     n_missing: int
     coverage: float
-    missing: list[str]
-    """ISO dates without a bar; capped, so ``n_missing`` is the true count."""
+    missing: list[str] = Field(
+        description="Dates missing a labelled row; list capped, n_missing exact."
+    )
 
 
 class CalendarSummary(ContractModel):
-    """The shared calendar a panel was built on, and what it cost.
-
-    ``n_dates`` counts the calendar the panel actually uses; a coverage
-    entry's ``n_calendar_dates`` counts the calendar that was *requested*
-    before unusable dates were removed. The two differ by
-    ``n_dropped_dates``.
+    """Start, end and n_dates describe the retained panel dates. Coverage uses
+    the union or intersection of labelled dates before dropping unusable dates.
     """
 
     mode: str
@@ -470,12 +463,17 @@ class CalendarSummary(ContractModel):
     n_dates: int
     start_date: str
     end_date: str
-    n_dropped_dates: int
-    dropped_dates: list[str]
-    """Dates removed because some symbol could not supply them."""
+    n_dropped_dates: int = Field(
+        description="Candidate calendar dates minus retained dates."
+    )
+    dropped_dates: list[str] = Field(
+        description="First 50 dates removed from the candidate calendar."
+    )
     coverage: list[CalendarCoverageEntry]
-    forward_filled: dict[str, int]
-    """Per symbol, how many rows were carried from an earlier bar."""
+    forward_filled: dict[str, int] = Field(
+        description="Carried positions per symbol, including dates another symbol "
+        "could not supply and the panel dropped."
+    )
 
 
 class PanelSummary(ContractModel):
@@ -493,8 +491,9 @@ class PanelSummary(ContractModel):
     rows: int
     n_symbols: int
     n_dates: int
-    dropped_rows: int
-    """Per-symbol warm-up and label-tail rows dropped before alignment."""
+    dropped_rows: int = Field(
+        description="Incomplete feature or label rows dropped before panel alignment."
+    )
     n_features: int
     feature_columns: list[str]
     label_column: str
