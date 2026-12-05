@@ -141,13 +141,19 @@ def _publish(
         if optimization
         else None
     )
+    manifest_config = dict(config)
+    if search is not None:
+        manifest_config["backtest"] = {
+            **config["backtest"],
+            "end_date": search.test_end.isoformat(),
+        }
     manifest = ExecutionManifest.create(
         kind="optimization"
         if optimization
         else "walk_forward"
         if summary
         else "backtest",
-        config=config,
+        config=manifest_config,
         strategy_execution=StrategyExecution(
             kind="generated", program=GENERATED_PROGRAM, constructor_kwargs={"fast": 12}
         ),

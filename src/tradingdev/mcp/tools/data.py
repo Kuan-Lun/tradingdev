@@ -93,11 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches, optionally against an existing run config.
-
-        No downloads. Missing caches do not block preparation; approved backtests
-        fetch independently. ensure_data requires an explicit download request.
-        Query coverage does not prove complete candles.
+        """Inspect local cache inventory. A server YAML adds a period/roots check.
+        market_available uses the ensure_data reuse rule; bars can have gaps.
+        market.rows counts all bars in readable years, even outside the period
+        (partial, zero or null). Check market.exists/errors. dataset_id identifies
+        the request including features. The file fingerprint identifies inventory.
+        Bad receipts or missing referenced files can prevent an inventory.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -120,13 +121,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache queried OHLCV for the requested interval.
-
-        Requires an explicit download request. Preparation uses code/settings and
-        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse needs a query acquired >=7 days after the interval ended. Queries may be
-        empty and do not prove complete candles.
+        """Download only on explicit request. Approved runs fetch independently.
+        Select a provider with list_data_sources.
+        Inclusive UTC bounds allow a single instant. End must not precede start or
+        be in the future. For ISO timestamps, offsets and date-only midnight see
+        get_strategy_contract(section="research"). Each UTC year slice needs
+        coverage acquired >=7 days after its end for reuse. rows counts selected
+        bars (possibly zero). Gaps remain possible. processed_path is the first Parquet.
         """
         try:
             MarketDataRequest.model_validate(

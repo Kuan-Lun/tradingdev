@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -16,7 +16,16 @@ from pydantic import (
     model_validator,
 )
 
+from tradingdev.domain.data.calendar_periods import optimization_bounds
+from tradingdev.domain.data.observation_dates import (
+    MarketQueryTime,
+    parse_market_time,
+    utc_instant,
+)
+
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pydantic import GetJsonSchemaHandler
     from pydantic.json_schema import JsonSchemaValue
     from pydantic_core import CoreSchema
@@ -51,19 +60,8 @@ RESEARCH_FIELD_PATHS = frozenset(
 
 def research_datetime(value: object) -> datetime:
     """Accept explicit ISO dates/timestamps, interpreting a missing timezone as UTC."""
-    if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, date):
-        parsed = datetime.combine(value, datetime.min.time())
-    elif isinstance(value, str) and value.strip():
-        try:
-            parsed = datetime.fromisoformat(value.strip())
-        except ValueError as exc:
-            raise ValueError("Research dates must be ISO dates or timestamps") from exc
-    else:
-        raise ValueError("Research dates must be explicit ISO dates or timestamps")
-    return (
-        parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    return utc_instant(
+        parse_market_time(value.strip() if isinstance(value, str) else value)
     )
 
 
@@ -155,19 +153,31 @@ class _ResearchFields(BaseModel):
         return self
 
 
-class NewResearchSpec(_ResearchFields):
-    """New research needs all four user choices; only simulation costs have defaults."""
+class _NewResearchChoices(_ResearchFields):
+    """Choices shared by new research with explicit or split-derived bounds."""
 
     kind: Literal["new"] = "new"
     strategy_outline: ResearchText
     symbol: ResearchText
-    start_date: datetime
-    end_date: datetime
     timeframe: ResearchText
     init_cash: float | None = Field(default=None, gt=0)
     fees: float | None = Field(default=None, ge=0)
     slippage: float | None = Field(default=None, ge=0)
     annualization: AnnualizationChoice = "market"
+
+
+class NewResearchSpec(_NewResearchChoices):
+    """Ordinary research requires both bounds."""
+
+    start_date: MarketQueryTime
+    end_date: MarketQueryTime
+
+
+class NewOptimizationResearchSpec(_NewResearchChoices):
+    """Training and test dates already identify the outer data period."""
+
+    start_date: MarketQueryTime | None = None
+    end_date: MarketQueryTime | None = None
 
 
 class InheritResearchSpec(_ResearchFields):
@@ -176,8 +186,8 @@ class InheritResearchSpec(_ResearchFields):
     kind: Literal["inherit_selected_revision"] = "inherit_selected_revision"
     strategy_outline: ResearchText | None = None
     symbol: ResearchText | None = None
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: MarketQueryTime | None = None
+    end_date: MarketQueryTime | None = None
     timeframe: ResearchText | None = None
     init_cash: float | None = Field(default=None, gt=0)
     fees: float | None = Field(default=None, ge=0)
@@ -190,7 +200,20 @@ ResearchSpec = Annotated[
 ]
 
 
-def research_payload(spec: ResearchSpec) -> dict[str, JsonValue]:
+def _resolve_optimization_dates(value: object) -> object:
+    return optimization_bounds(value) if isinstance(value, dict) else value
+
+
+OptimizationResearchSpec = Annotated[
+    NewOptimizationResearchSpec | InheritResearchSpec,
+    Field(discriminator="kind"),
+    BeforeValidator(_resolve_optimization_dates),
+]
+
+
+def research_payload(
+    spec: ResearchSpec | NewOptimizationResearchSpec,
+) -> dict[str, JsonValue]:
     """Transport explicit choices without inventing nulls or dropping the kind tag."""
     payload: dict[str, JsonValue] = spec.model_dump(mode="json", exclude_unset=True)
     payload["kind"] = spec.kind

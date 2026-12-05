@@ -18,7 +18,7 @@ restore the reference before authoring rather than guessing a partial contract.
 | --- | --- | --- |
 | Implement a strategy | [BaseStrategy](../src/tradingdev/domain/strategies/base.py), including optional hooks | `get_strategy_contract(section="core")` |
 | Select YAML fields, types and defaults | [BacktestRunConfig](../src/tradingdev/domain/backtest/schemas.py), including imported data and validation models | `get_strategy_contract(section="configuration")` |
-| Supply research choices and simulation assumptions | [ResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")` |
+| Supply research choices and simulation assumptions | [ResearchSpec and OptimizationResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")`; optimization also exposes its input schema via `tools/list` |
 | Start from a Python/YAML pair | [strategy_contract_payload](../src/tradingdev/domain/strategies/templates.py) | `get_strategy_contract(section="example")` |
 | Check permitted imports and calls | [static_policy_payload](../src/tradingdev/domain/strategies/validator.py) | `get_strategy_contract(section="core").content.static_policy` |
 | Understand generated execution limits and recovery | [RuntimeLimits](../src/tradingdev/domain/runtime.py) and [Security Model](#security-model) | `get_strategy_contract(section="runtime")` |
@@ -331,15 +331,15 @@ data prerequisites and execution-mode restrictions.
 
 ## Research Inputs and Simulation Policy
 
-MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_forward`, and
-`prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
+MCP strategy creation and execution preparation require a research specification.
+For optimization, the training and test dates supply the period. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. The period occupies two input fields.
+examples or inferred from available data.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
-For new research, send `kind: "new"` and all five fields:
+For example, a new ordinary backtest uses:
 
 ```json
 {
@@ -352,9 +352,13 @@ For new research, send `kind: "new"` and all five fields:
 }
 ```
 
-Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
-and interpret a missing timezone as UTC. A date without a time means midnight;
-ordinary backtest bounds do not automatically expand to cover the final day.
+Text must be nonempty. Supply a complete ISO date. If you add a clock time, include hours and minutes.
+[MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py) preserves
+representable fractions through nine digits and rejects unsupported precision.
+Use a decimal point for fractions and minute-precision offsets. Convert an
+offset containing seconds to UTC before sending it. Numeric epochs require an
+explicit conversion. MCP captures both naive and offset inputs in UTC. In ordinary backtests, a date
+without a time means midnight. Optimization dates follow the split rule below.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -411,15 +415,27 @@ to inherit it. Resolved values and their origins are frozen in the config;
 policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
-not accepted by MCP preparation tools. Optimization still requires its separate
-training/test calendar dates, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected, not silently expanded. CLI and direct Python execution with a complete
+not accepted by MCP preparation tools. Supply the optimization splits once as `YYYY`,
+`YYYY-MM` or `YYYY-MM-DD`. Starts expand to the first day, ends to the last. After
+expansion `train_start < train_end < test_start < test_end`. Each split includes its
+final UTC day and excludes the following midnight.
+Python `prepare_optimization` derives the market period from the splits, overriding
+the base YAML dates. MCP `research` and Python `prepare_execution` with an
+`OptimizationSpec` can omit either outer bound. Each supplied bound must match the
+first training midnight or final test day's last representable instant in UTC.
+Year, month and day labels expand in UTC. Only labels with a clock take an offset. An offset hour or minute expands in local time before conversion to UTC.
+A timestamp through seconds is exact. Append `/PT1S` to a whole-second timestamp
+for that entire second. See `get_strategy_contract(section="research")` or
+[calendar_bound](../src/tradingdev/domain/data/calendar_periods.py).
+CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
 
+CLI and Python backtests use the [shared research date syntax](#research-inputs-and-simulation-policy)
+for outer bounds. They compare UTC instants and can retain the supplied offset in the saved config.
+Quote fractional timestamps in YAML to preserve their digits.
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
 with the required `research` input.
@@ -560,9 +576,10 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The complete UTC days must fit inside the requested research period; preparation
-rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
+Preparation rejects an outer period that starts after the first training midnight
+or ends before the final test day's last microsecond. Only bars loaded within that period may enter
+a fold. The fold excludes the following midnight. For nanosecond data use `2024-12-31T23:59:59.999999999Z`. A date-only
+research end means midnight.
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

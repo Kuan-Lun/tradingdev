@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import itertools
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, time
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.data.observation_dates import last_bar_instant
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.optimization.grid_search import (
     finite_metric_value,
@@ -74,7 +75,7 @@ def verify_research_scopes(
         )
         test_bounds = optimization_date_bounds(optimization_backtest(manifest, "test"))
         for scope_id, observed in observations.scopes.items():
-            _verify_optimization_observation_range(
+            _verify_half_open_range(
                 observed, *(test_bounds if scope_id == "test" else train_bounds)
             )
         return selection
@@ -219,11 +220,10 @@ def _verify_walk_forward(
             if explicit:
                 start, end = explicit[split]
                 lower, upper = inclusive_day_window(start, end)
-                _verify_dates(
-                    observations,
-                    scope_id,
-                    lower.isoformat(),
-                    (upper - timedelta(microseconds=1)).isoformat(),
+                _verify_half_open_range(
+                    observations.scopes[scope_id],
+                    pd.Timestamp(lower),
+                    pd.Timestamp(upper),
                 )
 
 
@@ -318,9 +318,7 @@ def verify_optimization_observations(
         scope, split, expected, _optimization_scope_context(manifest, expected)
     )
     effective_scope_parameters(manifest, scope)
-    _verify_optimization_observation_range(
-        observations, *optimization_date_bounds(expected)
-    )
+    _verify_half_open_range(observations, *optimization_date_bounds(expected))
 
 
 def _optimization_scope_context(
@@ -366,7 +364,7 @@ def _verify_optimization_scope(
         )
 
 
-def _verify_optimization_observation_range(
+def _verify_half_open_range(
     observations: ScopeObservations, start: pd.Timestamp, end: pd.Timestamp
 ) -> None:
     if (
@@ -388,11 +386,17 @@ def optimization_backtest(
         raise ManifestError("Missing optimization policy")
     start = search.test_start if split == "test" else search.train_start
     end = search.test_end if split == "test" else search.train_end
+    # Read each saved result using the endpoint policy bound to its manifest.
+    cutoff = (
+        last_bar_instant(end).tz_localize(None)
+        if search.day_end == "last_bar_instant"
+        else datetime.combine(end, time.max)
+    )
     return BacktestConfig.model_validate(
         {
             **manifest.config_copy()["backtest"],
             "start_date": start.isoformat(),
-            "end_date": f"{end.isoformat()}T23:59:59.999999",
+            "end_date": cutoff.isoformat(),
         }
     )
 

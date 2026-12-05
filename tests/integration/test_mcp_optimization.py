@@ -119,7 +119,7 @@ async def test_optimization_rejects_walk_forward_config_through_mcp(
             strategy_id=STRATEGY_ID,
             revision_id=saved["revision_id"],
             research=research_input(
-                end_date="2024-01-07T23:59:59.999999", fees=0, slippage=0
+                end_date="2024-01-07T23:59:59.999999999", fees=0, slippage=0
             ),
             param_ranges={"direction": [-1, 1]},
             optimization_metric="total_return",
@@ -147,7 +147,14 @@ async def test_optimization_rejects_walk_forward_config_through_mcp(
 async def test_optimization_confirmation_search_and_persisted_oos(
     mcp_workspace: MCPWorkspace,
 ) -> None:
-    mcp_workspace.seed_market(_opposite_trends())
+    frame = _opposite_trends()
+    # Keep prices unchanged and distinguish the last test bar from midnight.
+    frame["timestamp"] = frame["timestamp"].astype("datetime64[ns, UTC]")
+    frame.loc[frame.index[-1], "timestamp"] = pd.Timestamp(
+        "2024-01-07T23:59:59.999999999Z"
+    )
+    next_day = frame.tail(1).assign(timestamp=pd.Timestamp("2024-01-08T00:00:00Z"))
+    mcp_workspace.seed_market(pd.concat([frame, next_day], ignore_index=True))
     async with mcp_workspace.connect() as client:
         saved = await _save_runnable(client)
         assert not (
@@ -160,7 +167,7 @@ async def test_optimization_confirmation_search_and_persisted_oos(
             strategy_id=STRATEGY_ID,
             revision_id=saved["revision_id"],
             research=research_input(
-                end_date="2024-01-07T23:59:59.999999", fees=0, slippage=0
+                end_date="2024-01-07T23:59:59.999999999", fees=0, slippage=0
             ),
             param_ranges={"direction": [-1, 0, 1, -1]},
             optimization_metric="total_return",
@@ -188,7 +195,7 @@ async def test_optimization_confirmation_search_and_persisted_oos(
             strategy_id=STRATEGY_ID,
             revision_id=saved["revision_id"],
             research=research_input(
-                end_date="2024-01-07T23:59:59.999999", fees=0, slippage=0
+                end_date="2024-01-07T23:59:59.999999999", fees=0, slippage=0
             ),
             param_ranges={"direction": [-1, 0, 1, -1]},
             optimization_metric="total_return",
@@ -298,7 +305,7 @@ async def test_optimization_confirmation_search_and_persisted_oos(
         }
         assert (
             train_detail["metadata"]["execution_context"]["end_date"]
-            == "2024-01-03T23:59:59.999999"
+            == "2024-01-03T23:59:59.999999999"
         )
         assert train_detail["metadata"]["providers"]["quantstats"]
         assert (
@@ -400,7 +407,11 @@ async def test_optimization_confirmation_search_and_persisted_oos(
         assert observations["scopes"]["trial/2/train"]["trades"][0][
             "net_pnl"
         ] == pytest.approx(10000 * train_return)
-        assert len(observations["scopes"]["test"]["equity_curve"]) == 96
+        held_out = observations["scopes"]["test"]
+        assert len(held_out["equity_curve"]) == 96
+        assert pd.Timestamp(held_out["timestamps"][-1]) == pd.Timestamp(
+            "2024-01-07T23:59:59.999999999Z"
+        )
         effective = yaml.safe_load(
             Path(artifacts["config_snapshot"]["path"]).read_text()
         )
@@ -409,7 +420,7 @@ async def test_optimization_confirmation_search_and_persisted_oos(
         assert effective["backtest"]["symbol"] == "BTC/USDT"
         assert effective["backtest"]["timeframe"] == "1h"
         assert pd.Timestamp(effective["backtest"]["end_date"]) == pd.Timestamp(
-            "2024-01-07T23:59:59.999999Z"
+            "2024-01-07T23:59:59.999999999Z"
         )
         assert effective["data"]["requirements"]["market"]["symbol"] == "BTC/USDT"
         assert effective["strategy"]["parameters"] == {"direction": -1}
@@ -477,7 +488,7 @@ async def prepare_partial_optimization(client: MCPClient) -> tuple[str, str]:
         strategy_id=STRATEGY_ID,
         revision_id=saved["revision_id"],
         research=research_input(
-            end_date="2024-01-07T23:59:59.999999", fees=0, slippage=0
+            end_date="2024-01-07T23:59:59.999999999", fees=0, slippage=0
         ),
         param_ranges={"direction": [1, 0, -1]},
         optimization_metric="total_return",

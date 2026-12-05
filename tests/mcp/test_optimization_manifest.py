@@ -142,7 +142,7 @@ def _queued_job(
             "symbol": "BTC/USDT",
             "timeframe": "1h",
             "start_date": "2024-01-01",
-            "end_date": "2024-01-07T23:59:59.999999",
+            "end_date": "2024-01-07T23:59:59.999999999",
             "init_cash": 10000,
         },
     }
@@ -570,7 +570,7 @@ def test_worker_minimizes_drawdown_and_rejects_unrankable_search(
             assert scope["metadata"]["providers"] == {"fixture": "1.0"}
             assert (
                 scope["metadata"]["execution_context"]["end_date"]
-                == "2024-01-03T23:59:59.999999"
+                == "2024-01-03T23:59:59.999999999"
             )
             assert scope["metadata"]["strategy_parameters"] == {
                 "direction": direction,
