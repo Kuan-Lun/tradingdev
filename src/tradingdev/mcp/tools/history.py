@@ -222,29 +222,29 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Use 1..8 run_ids OR terminal parent comparison_job_id with full ledger. ML
-        alone/added: 1..50 distinct ml_entry_ids from evaluate_signal(record=True)
-        or rank_candidates(signal.<metric>); pass bare ml_ranking_metric. ML
-        excludes costs. Never infer run/model links. Unsaved series unavailable;
-        bad referenced series block reports. get_ml_contract covers ml_
-        options/frozen markets. Even [] verifies all scopes. Child history keeps
-        its error (get_run_equity). For successful children, bad snapshot dates
-        (get_strategy_contract core) or snapshot/child timeline mismatch give
+        """Select 1..8 run_ids or a terminal comparison_job_id (full parent ledger).
+        ML only: omit run_ids. Select 1..50 distinct ml_entry_ids from recorded
+        evaluations or rank_candidates(signal.<metric>); use bare ml_ranking_metric.
+        ML excludes costs. Never infer run/model links. Unsaved series unavailable;
+        bad referenced series block reports. ML options/markets: get_ml_contract.
+        All scopes verify even with sections=[]. Child errors: get_run_equity.
+        For successful children, invalid snapshot dates (get_strategy_contract
+        core) or snapshot/child timeline mismatch give
         comparison_report_invalid. Every candidate and failed/cancelled/not_run
-        reason stays visible with [] or zero successes. get_report_sections:
-        recipes. Default: standard + selected ML (ML alone: ['ml']). Lists order
+        reason stays visible with [] or zero successes. Recipes: get_report_sections.
+        Default: standard + selected ML (ML alone: ['ml']). Lists order
         details; [] hides them. Overview leads if selected; switching needs detail.
         HTML exposes all loaded scopes/config/trades/equity/ML even with []. Give
         summary, evidence-based observations, hypotheses_and_limits, next_steps,
         run/scope IDs (ML alone: [], name IDs). Cover all candidates; mark
         unanalysed scopes. Inspect before loss/regime claims. Missing analysis
         labelled. Plain-text commentary: 20 entries, 20,000 chars total.
-        Artifact/server path. No rerun/download. Original: verify HTML ID/digest.
-        With source IDs, page list_artifacts(artifact_type="research_report_html")
-        without run filter. Match recorded sources/options via verified
-        get_artifact text of report:<report_id>:manifest; disambiguate matches.
-        Deliver via get_artifact_download or verified text pages. Link readable
-        file, IDs/scopes and navigation_instructions. Keep reports/sources.
+        On success use get_artifact_download with the ID/hash for HTTP; otherwise
+        link a reader-accessible file or verified copy. Include IDs/scopes and
+        navigation_instructions. Keep reports/sources. Verify older HTML by ID/hash.
+        With source IDs only, page list_artifacts(artifact_type="research_report_html")
+        without a run filter. Compare verified report:<report_id>:manifest text
+        (get_artifact); disambiguate matches.
         """
         result = reports.generate_report(
             run_ids,
