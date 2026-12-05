@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from tradingdev.app.trade_history_service import HistoryReadError
+from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.statistics.alignment import declared_cadence
 
 if TYPE_CHECKING:
@@ -100,14 +100,8 @@ def load_run_source(
 
 
 def observation_index(timestamps: list[str]) -> pd.DatetimeIndex:
-    # The ISO parser also accepts "now" and "today" and would resolve them
-    # against a different clock on each read of the same saved snapshot.
-    if any(not re.match(r"\s*[+-]?[0-9]{4}", stamp) for stamp in timestamps):
-        raise HistoryReadError(
-            "timestamps_unavailable", "Each observation must have a fixed ISO date."
-        )
     try:
-        return pd.to_datetime(timestamps, utc=True, format="ISO8601")
+        return observation_time_index(timestamps)
     except (ValueError, OverflowError) as exc:
         raise HistoryReadError("timestamps_unavailable", str(exc)) from exc
 
