@@ -99,7 +99,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
         """Compare saved pairs distinct after resolving scope. Omit scope for default,
         metric_ids for summaries. Invalid benchmark dates fail as in get_run_metrics.
-        Check metric_source, definitions, mode and settings. Folds retain valid_count.
+        Check metric_compatibility and reasons, source, units and settings.
+        Folds retain valid_count.
         Prefer display_metrics. Label legacy raw values with saved units if known.
         For rolling_trace, page the file by artifact_id with get_artifact. Locate the
         trace in the JSON with json_pointer.
@@ -204,8 +205,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Read saved metrics, definitions, settings and null reasons. Published runs
         use the default or named scope. Invalid benchmark dates in any scope give
         performance_artifact_invalid. With no indexed run, pass the optimization
-        job ID and a completed get_optimization_trials scope. All trial hashes
-        must verify; invalid selected dates or split give optimization_evidence_invalid.
+        job ID and a completed get_optimization_trials scope. Both verify hashes.
+        The metric read also checks dates (get_run_equity) and the selected split;
+        failure gives optimization_evidence_invalid.
         Use display_metrics. test_summary gives distributions across folds.
         For published rolling traces, page artifact_id with get_artifact and find
         json_pointer within the file. Partial traces are summaries.

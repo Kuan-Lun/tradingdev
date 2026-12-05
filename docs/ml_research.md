@@ -122,7 +122,7 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. Optimization accepts UTC calendar dates. Explicit walk-forward settings use
+extend them to obtain missing labels. Optimization requires date-only bounds; timestamps fail [OptimizationSpec.calendar_day](../src/tradingdev/domain/execution.py). Explicit walk-forward settings use
 [UTC calendar days](strategy_contract.md#strategy-walk-forward-settings).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,

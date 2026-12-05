@@ -174,8 +174,9 @@ records. [Input times](strategy_contract.md#signal-and-execution-semantics)
 normalize to UTC. Each bar or benchmark sequence must increase strictly at a
 common lossless resolution. Order and account times must match their bars.
 Typed fields ([`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)),
-including present benchmark coverage endpoints, require canonical UTC text such as
-`2024-01-02T00:00:00+00:00`. Equivalent spellings fail even with matching hashes.
+including present benchmark coverage endpoints, normalize accepted Python inputs to
+canonical UTC (e.g. `2024-01-02T00:00:00+00:00`). Serialized JSON must already use
+that spelling at publication and readback, even with matching hashes.
 
 [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) validates
 all scopes before publishing either file. A run row or job manifest may already

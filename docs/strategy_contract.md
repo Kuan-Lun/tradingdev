@@ -572,7 +572,7 @@ Explicit dates are converted to UTC (naive dates mean UTC), then their time of d
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Each fold spans its first UTC midnight up to, and excluding, midnight after
-its last day. CLI `backtest` and MCP `research` take inclusive instants. A
+its last day. CLI `backtest` and MCP `research` take inclusive instants at microsecond precision. A
 date alone means midnight. In CLI YAML, use two zone-aware or two naive
 bounds so they can be compared. Preparation requires the first training midnight
 through the test day's final microsecond. For a June 30 end, July 1 midnight

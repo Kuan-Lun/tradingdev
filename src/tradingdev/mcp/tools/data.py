@@ -125,9 +125,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Inclusive UTC request bounds use microseconds; YYYY-MM-DD means midnight.
         Preparation uses fixtures; approved backtests fetch independently. Recent
         intervals refresh; reuse needs acquisition >=7 days after interval end.
-        Empty/gapped results are possible. For invalid stored bar times (syntax:
-        get_strategy_contract(section="core")), ask the operator to restore valid
-        data and its matching receipt.
+        Gaps are possible. Full reads check each year’s times before clipping. See
+        inspect_dataset(config_path) market.errors and get_strategy_contract core.
+        For bad dates restore valid data and its matching receipt.
         """
         try:
             MarketDataRequest.model_validate(

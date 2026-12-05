@@ -47,8 +47,8 @@ def register(
     ) -> RunDiagnostics | ErrorResponse:
         """Apply heuristic diagnostics to the specified or default saved scope.
         Whole-run checks: get_run_equity. Aggregates are unavailable. Inspect
-        trades/equity before specific claims. Suggestions establish neither cause
-        nor approval to execute. Regime and volatility effects are unmeasured.
+        trades/equity before specific claims. Suggestions are untested experiments.
+        They establish neither cause nor approval. Regime and volatility are unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -122,8 +122,9 @@ def register(
         Verify all scopes. Each bar/benchmark series must strictly increase at a
         lossless common precision. Typed dates require canonical UTC (for example
         2024-01-02T00:00:00+00:00); coverage endpoints validate individually.
-        Invalid dates or ledger/bar mismatches return performance_artifact_invalid.
-        Bars outside approved research windows return research_evidence_invalid.
+        Bad saved times or ledger/bar mismatches give performance_artifact_invalid.
+        Bound research also verifies windows (research_evidence_invalid).
+        Bad request bounds give invalid_history_query.
         Filters need a YYYY-MM-DD prefix and saved times (timestamps_unavailable).
         A date-only end includes the whole UTC day, even beyond the ns range.
         Instants are inclusive, naive UTC. If only observations fail, use
@@ -224,26 +225,27 @@ def register(
         """Choose run_ids (1..8) or comparison_job_id. ML works alone or with either:
         use 1..50 distinct ml_entry_ids from evaluate_signal(record=True) or
         rank_candidates with signal.<metric>. Pass its bare name as ml_ranking_metric.
-        ML is cost-free signal research, not a backtest. Never infer a model/run
-        link or missing series.
-        Read get_ml_contract for ml_ comparison options and frozen market checks.
-        Pass the terminal comparison parent ID. A complete ledger shows every candidate
-        and failed/cancelled/not_run reasons even with zero successes or sections=[].
+        ML scores exclude backtest costs. Never infer model/run links or missing
+        series. get_ml_contract covers ml_ options and frozen market checks.
+        Terminal comparison parent ID and complete ledger required. HTML lists all
+        candidates and failed/cancelled/not_run reasons even with no successes
+        or sections=[].
         All run scopes must verify (get_run_equity), even with sections=[].
         For successful children, invalid snapshot dates or a mismatch with a
-        verified child timeline return comparison_report_invalid.
+        verified child timeline return comparison_report_invalid. If generation fails,
+        use list_artifacts and digest-verified get_artifact for an existing HTML
+        matching the requested sources and settings.
 
-        get_report_sections lists sections. Default: standard plus selected ML
-        (ML alone: ['ml']). Order details or omit them with []. Overview leads
-        when selected. Switching needs a detail section. Even [] embeds all loaded
+        Choose sections via get_report_sections: standard plus selected ML by default
+        (ML alone: ['ml']). Order or omit details with []. Overview leads if selected.
+        Switching needs a detail. Even [] embeds all loaded
         scopes/config/trades/equity and selected ML. Supply analysis with summary,
         evidence-based observations, hypotheses_and_limits, next_steps and exact
         run/scope references (ML-only: empty references, name the entry IDs).
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional, separately labelled plain text (20 entries,
-        20,000 characters total). Returns an artifact and local path without
-        rerunning or downloading. In the final answer deliver the link, selected
+        Optional labelled plain-text commentary: 20 entries, 20,000 characters total.
+        Returns artifact and path without rerun/download. Deliver the link, selected
         IDs/scopes and navigation_instructions. Keep reports and sources after shutdown.
         """
         result = reports.generate_report(

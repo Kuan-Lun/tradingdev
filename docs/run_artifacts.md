@@ -145,8 +145,8 @@ Ordinary history queries check windows for runs with bound research evidence.
 For optimization selections, see [selection evidence](performance_artifacts.md#optimization-selection-evidence).
 Backtests and walk-forward runs use the inclusive outer interval. An explicit
 fold includes its first UTC midnight and excludes midnight after its last day.
-Optimization uses each trial's training or test days independently of the outer
-interval. Automatic checks cannot reconstruct the original split geometry.
+Optimization loads the outer interval, then slices training and test data.
+Publication verifies each nonempty series against its own inclusive UTC days. Automatic checks cannot reconstruct the original split geometry.
 
 ## SQLite Tables
 
@@ -252,7 +252,8 @@ not establish that a still-active supervisor has finished cleanup. Missing or fa
 acknowledgement retains the control path; a saved `done` result is not overwritten.
 
 A completed job can retain `done` with empty metrics when its saved performance
-fails verification. Check `detail_error` when reading the result.
+fails verification. Check `detail_error`. Observation-only failures leave the
+performance summary readable. Optimization ledger progress is checked separately.
 Status failure returns its persisted error immediately; launch failure saves the
 error and terminal timestamp before propagating. For response placement and codes,
 read [JobService](../src/tradingdev/app/job_service.py) and its
@@ -507,20 +508,15 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 records the current generation, identity and acquisition time. Receipts cover
 the bounds requested from the provider for queries, including successful empty ones.
-Use `list_available_data` for cache identities and years. A receipt pointing to a
-missing Parquet file prevents inventory for that root. With `config_path`,
-`inspect_dataset` reports query coverage in `market.queries`. `market.exists`
-requires a registered path for each requested year. `market.rows` counts rows
-in readable annual files.
-The count can be partial or zero. It is null if no file was readable.
-`market.errors` lists read failures. `ensure_data` counts rows within the
-requested interval. Even a successful query can have gaps.
+Inspection exposes query coverage and observed rows separately. `market.rows`
+counts observations in readable annual files, including zero when they are
+empty. It is null if none were readable and can be partial if any failed.
+Check `market.exists` for registered paths and `market.errors` for read failures.
 
 Full market reads validate the entire timestamp column of the processed Parquet
 or standalone CSV before filtering. Values must [normalize to UTC](strategy_contract.md#signal-and-execution-semantics)
 at a common lossless resolution. Even an out-of-window row can invalidate the file.
-For a managed cache, restore a valid generation with its matching receipt. For
-a standalone file, restore valid data or correct the dates from its source.
+For a standalone file, correct invalid dates from its source or restore a valid copy.
 
 Annual queries stop at the earlier of the pre-fetch clock reading and December
 31 23:59:59.999999 UTC. The receipt records acquisition after processing. Full reads clip saved rows to the inclusive request,
@@ -861,7 +857,8 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 ## Historical Observation Queries
 
 Run history, statistics, diagnostics and reports that include runs verify [all saved scopes](performance_artifacts.md#performance-scopes-and-provenance)
-before selection. Invalid performance or observations return `performance_artifact_invalid`,
+before selection. Missing indexed runs return `run_not_found`; missing performance
+or observation registrations return `performance_artifact_unavailable`. Invalid performance or observations return `performance_artifact_invalid`,
 an invalid manifest `execution_manifest_invalid`, and an [approved window](#research-evidence-records)
 violation `research_evidence_invalid` even with matching hashes. If only
 observations fail, `get_run_metrics` can still read published performance,
@@ -945,10 +942,8 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Pinned choices retain their snapshot and report `source_available: false` if
-originals disappear, change or fail saved-date checks. Ordinary selections can
-still rank on valid performance when only observations fail. Historical search
-evidence requiring observations remains unavailable. These snapshots allow
+Reads retain the snapshot when its original source disappears, changes or fails
+saved-date checks, and report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,

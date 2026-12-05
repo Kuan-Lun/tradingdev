@@ -166,8 +166,8 @@ _ML_GUIDANCE = {
     "datasets": (
         "Cache only. Each loaded year needs a valid timestamp column before clipping. "
         "Bad dates: restore valid files/receipt. Coverage: ensure_data. "
-        "Native dates/datetimes or text as in get_strategy_contract(section='core'). "
-        "Inclusive UTC bounds: "
+        "Cached bars: native date/time or text (get_strategy_contract: core). "
+        "Request strings: inclusive UTC "
         "microseconds; date-only end means midnight. Selected bars fit int64 ns. "
         "Per symbol, before alignment: features and sign(close[t+horizon]/close[t]-1). "
         "Report warm-up/tail drops. ID binds request/data/feature code."
