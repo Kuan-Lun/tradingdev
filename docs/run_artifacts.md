@@ -789,7 +789,7 @@ candidate failure allows the worker to continue through the approved grid.
 Other errors from the synthetic checks, such as invalid execution settings or
 an exception the pinned runtime cannot classify, stop the job with a diagnostic.
 
-Infrastructure faults and [bar-time errors](strategy_contract.md#signal-and-execution-semantics) detected during cache reading, execution or evidence validation stop the job before the evaluation commits. Previously committed trials remain available. An attempted trial that never committed a result is
+Infrastructure faults and [bar-time errors](strategy_contract.md#signal-and-execution-semantics) fail the job (`failed`). A failed read or trial validation prevents that evaluation from committing. Publication can also fail when rereading committed evidence. Valid committed trials remain queryable subject to the ledger checks below. An attempted trial that never committed a result is
 shown as interrupted once a failed or cancelled job ends.
 
 The held-out test runs only when the full training grid has observations and a
@@ -822,7 +822,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 ## Historical Observation Queries
 
 History, statistics, diagnostics and reports verify [saved observations](performance_artifacts.md#performance-scopes-and-provenance) across scopes before selection.
-Invalid performance or observation fields return `performance_artifact_invalid`; an invalid execution manifest returns `execution_manifest_invalid`. For approved research, the first and last strictly ordered bar times must fit both the research interval and any explicit fold. Out-of-window times block publication and return `research_evidence_invalid` on historical reads, even with matching digests.
+Invalid performance or observation fields return `performance_artifact_invalid`; an invalid execution manifest returns `execution_manifest_invalid`. For approved backtests and walk-forward runs, the first and last strictly ordered bars must fit the outer research interval and any explicit fold. Optimization verifies each trial against its own UTC training or test days, independently of the outer load interval. A window violation blocks publication. When revalidating an approved research record, history returns `research_evidence_invalid` even if the file digests match.
 After an observation failure, `get_run_metrics` can still read verified published performance, including a successful comparison child's `full` scope.
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from

@@ -410,8 +410,7 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. For a client copy, pass the
 registered digest on every [text page](run_artifacts.md#reading-artifact-text). Local paths require actual file access.
 
-Publication prevents overwriting different content. Identical requests reuse an
-intact registered report; missing/modified files for a registered report are errors.
+Generation via CLI, Dashboard or MCP first verifies its sources. The same source snapshots, options and template version can reuse an intact registration. A new template produces a different report ID; recover the earlier HTML by its saved identity and digest. Publication refuses changed content or missing registered files.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

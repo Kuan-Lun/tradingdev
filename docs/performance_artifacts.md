@@ -129,7 +129,7 @@ make the omission explicit.
 
 For published runs, `rolls` and `unscored_bars` remain complete in
 `performance.json`. Use the returned `artifact_id` with
-`get_artifact(include_content=true)` and its bounded text pagination.
+[verified text paging](run_artifacts.md#reading-artifact-text): pass the registered `artifact.sha256` as `expected_sha256` on every `get_artifact(include_content=true)` call, starting at offset 0.
 `json_pointer` locates the trace in the saved JSON document, with JSON Pointer
 escaping for slash and tilde in path components.
 The saved trace remains the source for reports.
@@ -333,7 +333,7 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-Construction matches exact shared UTC instants. Subsequent reads check timestamp spelling and order, without recomputing shared bars, coverage endpoints or the aligned count. If aligning two timestamp resolutions would overflow, publication can fail before a performance bundle exists.
+Construction matches exact shared UTC instants. Reads check the series for canonical spelling and strict order, and the coverage record for canonical endpoints and consistent counts/flag. They do not realign bars or compare coverage endpoints and counts to the series. If aligning two timestamp resolutions would overflow, publication can fail before a performance bundle exists.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline

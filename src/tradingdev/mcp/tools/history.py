@@ -91,10 +91,10 @@ def register(
         entry_start: str | None = None,
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
-        """Page saved paired trades, not orders. Open positions have a mark, not
-        an executed exit. Bounds filter entry time and omit unknown entries.
-        See get_run_equity for UTC bounds. Omit scope for default. Aggregate folds
-        lack trades. limit 1..500.
+        """Page paired trades, not orders. Open positions have a mark, not an exit.
+        Only entry-time filters omit unknown entries. UTC bounds and missing time
+        arrays: get_run_equity. Omit scope for default. Aggregates lack trades.
+        limit 1..500.
         """
         result = history.get_run_trades(
             run_id,
@@ -122,11 +122,13 @@ def register(
         """Read per-bar equity or volume cumulative PnL (no initial capital).
         Bounds need YYYY-MM-DD prefixes (invalid_history_query). Naive is UTC.
         End dates exclude next midnight, even beyond ns range; instants are inclusive.
-        Filters without bar times: timestamps_unavailable. Recorded bar, ledger and
-        benchmark times in any scope must be canonical (2024-01-02T00:00:00+00:00)
-        or the run fails with performance_artifact_invalid.
-        If only observations fail, use get_run_metrics. For original UTF-8, use
-        get_artifact with the registered SHA as expected_sha256 on every page.
+        Filters without bar times: timestamps_unavailable. All recorded typed times
+        must be canonical UTC (2024-01-02T00:00:00+00:00). Each bar/benchmark
+        series must increase at a common lossless resolution, in every scope.
+        Violations: performance_artifact_invalid. Bars outside approved windows:
+        research_evidence_invalid. Check the approved interval/fold or trial split.
+        If only observations fail, use get_run_metrics. For original text, page
+        get_artifact with the registered expected_sha256.
         limit 1..500.
         """
         result = history.get_run_equity(
@@ -152,7 +154,8 @@ def register(
         One reversal fill may close and open positions. OHLC are bar references;
         requested_price precedes slippage, filled_price is simulated. Before/after
         equity uses request price. Time identifies the bar, not an intrabar fill.
-        Generic VectorBT accounting. After run and UTC bounds verify (get_run_equity),
+        Simulated VectorBT balances, not exchange margin. After run and bounds verify
+        (get_run_equity),
         an absent ledger returns unavailable before time filtering. Never infer
         missing orders. side filters fills only. limit 1..500.
         """
@@ -224,23 +227,22 @@ def register(
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
         """Report on 1..8 run_ids or a terminal comparison_job_id, never both.
-        ML can stand alone or accompany either. Select 1..50 distinct ml_entry_ids
-        via rank_candidates (signal.<metric>) or recorded evaluate_signal results.
-        Pass the bare name as ml_ranking_metric. ML is cost-free signal research,
-        not a backtest. Never infer run links. Unsaved series stay unavailable.
-        get_ml_contract describes ML options and frozen market checks.
-        Use the parent job ID even with no successes. A complete ledger is required;
-        every candidate and failed/cancelled/not_run reason stays visible.
+        ML alone or with either: select 1..50 distinct ml_entry_ids via rank_candidates
+        (signal.<metric>) or recorded evaluate_signal results. Pass the bare metric.
+        ML is cost-free signal research. Never infer run links or missing series.
+        get_ml_contract covers ML options and frozen market checks.
+        Use the parent ID even with zero successes. A complete ledger retains every
+        candidate and failed/cancelled/not_run reason.
 
-        Discover sections with get_report_sections. Default: standard plus selected
-        ML, or ['ml'] for ML alone. [] omits optional sections. Fixed candidates
-        lead; overview precedes details in their requested order. Result switching
-        requires details. Even [] embeds all loaded scopes, settings, trades,
-        equity and selected ML snapshots. Pointwise ML rows stay separate.
+        get_report_sections lists choices. Default: standard plus selected ML, ['ml']
+        for ML alone. [] omits optional sections. Fixed candidates lead, overview
+        precedes ordered details; switching needs details. Even [] embeds all loaded
+        scopes, settings, trades, equity and selected ML snapshots. Pointwise ML
+        rows stay separate.
         Run verification (see get_run_equity) precedes sections. For fixed comparisons,
         snapshot bar times (get_strategy_contract, core) must match each verified
         child's UTC sequence or yield comparison_report_invalid, even for [].
-        For native analytics failures, retry with sections excluding metrics.
+        If native analytics fail, retry without the metrics section.
         Analysis needs summary, evidence-based observations, hypotheses_and_limits,
         next_steps and exact run/scope references ([] for ML alone; name ML IDs).
         Cover each candidate and identify unanalysed scopes. Ground loss/regime
