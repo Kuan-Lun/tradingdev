@@ -790,7 +790,7 @@ CLI 直接讀取 YAML 不會重算或清除來源紀錄；留下原紀錄會讓�
 
 ### 從已保存的結果產生報告
 
-將 `YOUR_RUN_ID` 換成來源可核驗的 run ID，產生標準 HTML 報告。若保存資料失驗，可依[報告契約](docs/reports.md#composable-offline-reports)重新交付已發布的 HTML。
+將 `YOUR_RUN_ID` 換成來源可核驗的 run ID，產生標準 HTML 報告。若來源失驗而先前已產生報告，請依[報告契約](docs/reports.md#composable-offline-reports)取回當時的 HTML。
 
 ```bash
 uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-workspace \

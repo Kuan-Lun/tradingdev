@@ -404,8 +404,7 @@ parent job identity.
 ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
-The response gives path, artifact IDs
-and HTML SHA-256 without placing an unbounded document into the MCP response.
+To recover an existing HTML without generating it again, verify its saved path against the original HTML SHA-256, or use `list_artifacts` by report type and `get_artifact` to find its registration. Omit the run filter for unbound reports. Generation returns the path, artifact IDs and HTML SHA-256.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
 short-lived link, verification and refresh contract. For a client copy, pass the
