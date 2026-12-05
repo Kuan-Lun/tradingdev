@@ -222,31 +222,33 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Choose run_ids (1..8) or comparison_job_id. ML works alone or with either:
-        use 1..50 distinct ml_entry_ids from evaluate_signal(record=True) or
-        rank_candidates with signal.<metric>. Pass its bare name as ml_ranking_metric.
-        ML scores exclude backtest costs. Never infer model/run links or missing
-        series. get_ml_contract covers ml_ options and frozen market checks.
-        Terminal comparison parent ID and complete ledger required. HTML lists all
-        candidates and failed/cancelled/not_run reasons even with no successes
-        or sections=[].
-        All run scopes must verify (get_run_equity), even with sections=[].
-        For successful children, invalid snapshot dates or a mismatch with a
-        verified child timeline return comparison_report_invalid. If generation fails,
-        use list_artifacts and digest-verified get_artifact for an existing HTML
-        matching the requested sources and settings.
-
-        Choose sections via get_report_sections: standard plus selected ML by default
-        (ML alone: ['ml']). Order or omit details with []. Overview leads if selected.
-        Switching needs a detail. Even [] embeds all loaded
-        scopes/config/trades/equity and selected ML. Supply analysis with summary,
-        evidence-based observations, hypotheses_and_limits, next_steps and exact
-        run/scope references (ML-only: empty references, name the entry IDs).
-        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
-        require inspected evidence. Missing analysis is visibly not provided.
-        Optional labelled plain-text commentary: 20 entries, 20,000 characters total.
-        Returns artifact and path without rerun/download. Deliver the link, selected
-        IDs/scopes and navigation_instructions. Keep reports and sources after shutdown.
+        """Select 1..8 run_ids or terminal parent comparison_job_id with complete
+        ledger.
+        ML alone or added: 1..50 distinct ml_entry_ids from evaluate_signal(record=True)
+        or rank_candidates(signal.<metric>). Set bare ml_ranking_metric. ML scores
+        exclude trading costs. Never infer model/run links or missing series. See
+        get_ml_contract for ml_ options and frozen markets.
+        All run scopes verify before selection, even with []. Equity preview of
+        walk-forward needs a scalar fold. Invalid child evidence fails its history
+        checks. For successful children, invalid snapshot times (get_strategy_contract
+        core) or mismatch with a verified child give comparison_report_invalid.
+        HTML lists every candidate and failed/cancelled/not_run reasons even for
+        zero successes or [].
+        get_report_sections lists choices/recipes. Default: standard plus selected ML
+        (ML alone: ['ml']). A list selects/orders; [] hides details. Overview leads if
+        selected. Switching needs detail. Embedded scopes/config/trades/equity/ML
+        persist.
+        Supply summary, supported observations, hypotheses_and_limits, next_steps, exact
+        run/scope references (ML alone: [], name IDs). Cover candidates; mark unanalysed
+        scopes. Inspect evidence before specific loss/regime claims. Missing analysis
+        is labelled. Optional plain-text commentary: 20 entries, 20,000 chars total.
+        Returns artifact/server path without rerun/download. To recover HTML use a
+        known artifact ID/digest or page
+        list_artifacts(artifact_type="research_report_html")
+        without a run filter. Match manifest sources/options. Deliver via
+        get_artifact_download (HTTP) or verified get_artifact pages. Final reply:
+        readable link, selected IDs/scopes and navigation_instructions. Keep sources
+        and reports.
         """
         result = reports.generate_report(
             run_ids,

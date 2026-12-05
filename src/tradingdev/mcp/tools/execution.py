@@ -181,8 +181,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         For explicit folds, take calendar days after UTC conversion. Microsecond
         research bounds must include first training midnight through the last test
-        day's final microsecond. Folds exclude next midnight; extending research
-        through it can request another year. Supply saved evidence_id.
+        day's final microsecond or later. Approving next midnight retains the last
+        submicrosecond bars; folds exclude that midnight. A new year may be queried.
+        Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

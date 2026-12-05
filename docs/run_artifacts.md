@@ -146,7 +146,8 @@ For optimization selections, see [selection evidence](performance_artifacts.md#o
 Backtests and walk-forward runs use the inclusive outer interval. An explicit
 fold includes its first UTC midnight and excludes midnight after its last day.
 Optimization loads the outer interval, then slices training and test data.
-Publication verifies each nonempty series against its own inclusive UTC days. Automatic checks cannot reconstruct the original split geometry.
+All scopes subject to these checks require recorded, nonempty strategy timestamps.
+Every published optimization trial and held-out series must fit its own UTC days. Automatic checks cannot reconstruct the original split geometry.
 
 ## SQLite Tables
 
@@ -510,12 +511,14 @@ records the current generation, identity and acquisition time. Receipts cover
 the bounds requested from the provider for queries, including successful empty ones.
 Inspection exposes query coverage and observed rows separately. `market.rows`
 counts observations in readable annual files, including zero when they are
-empty. It is null if none were readable and can be partial if any failed.
-Check `market.exists` for registered paths and `market.errors` for read failures.
+empty. It is null if none were readable. Missing or unreadable years give a
+partial count. Check `market.exists` for paths in all requested years; a
+missing receipt can leave `market.errors` empty.
 
 Full market reads validate the entire timestamp column of the processed Parquet
-or standalone CSV before filtering. Values must [normalize to UTC](strategy_contract.md#signal-and-execution-semantics)
-at a common lossless resolution. Even an out-of-window row can invalidate the file.
+or standalone CSV before filtering. [File timestamp validation](../src/tradingdev/domain/data/observation_dates.py) normalizes
+to UTC at a common lossless resolution and preserves order and duplicates. Market
+sampling deduplicates, and cached ML checks duplicates after clipping. Even an out-of-window row can invalidate the file.
 For a standalone file, correct invalid dates from its source or restore a valid copy.
 
 Annual queries stop at the earlier of the pre-fetch clock reading and December
@@ -1027,6 +1030,10 @@ the complete parameters captured when the selection was created. Each row's `met
 provenance and settings; fitted values remain separately identified by
 `metadata.strategy_parameters` when recorded. Growing rolling traces retain the
 summary and artifact references supplied by `get_run_metrics`.
+
+Invalid benchmark times in any scope skip both direct run and pinned rankings.
+With only invalid observations, direct selections can use verified performance;
+pinned versions retain their saved snapshot but are skipped.
 
 Optimization rows carry `selection_evidence`, the search behind the run. The
 `scope_role` distinguishes the selected test, selected training trial, and other

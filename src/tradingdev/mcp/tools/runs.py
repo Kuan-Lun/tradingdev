@@ -153,7 +153,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
 
         completed includes undefined objectives; rankable counts finite values.
         Overflow gives null with metric_outside_numeric_range. search_complete
-        requires all trials observed. Each page verifies all committed hashes.
+        requires all trials observed. Pages verify all hashes; a completed scope can
+        still fail metric date checks.
         Follow trials.next_offset. Use get_run_metrics(job ID, explicit scope)
         for values and get_job_status for lifecycle.
         """
@@ -202,15 +203,14 @@ def register(mcp: MCPServer, service: RunService) -> None:
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read saved metrics, definitions, settings and null reasons. Published runs
-        use the default or named scope. Invalid benchmark dates in any scope give
-        performance_artifact_invalid. With no indexed run, pass the optimization
-        job ID and a completed get_optimization_trials scope. Both verify hashes.
-        The metric read also checks dates (get_run_equity) and the selected split;
-        failure gives optimization_evidence_invalid.
-        Use display_metrics. test_summary gives distributions across folds.
-        For published rolling traces, page artifact_id with get_artifact and find
-        json_pointer within the file. Partial traces are summaries.
+        """Read scope metrics, definitions, settings and null reasons. Indexed runs use
+        published performance alone (default or named scope). Invalid benchmark times
+        give performance_artifact_invalid; observation-only failures leave metrics.
+        For partial optimization, use job ID and a completed get_optimization_trials
+        scope. Both verify all committed hashes. Only the metric read decodes the
+        selected dates (canonical UTC) and split: optimization_evidence_invalid.
+        Use display_metrics. test_summary spans folds. For published rolling traces
+        page artifact_id via get_artifact and locate json_pointer. Partial: summaries.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -232,11 +232,12 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved scalar scope with observations (default if omitted).
-        All scopes must verify (get_run_equity). If only observations fail,
-        get_run_metrics can read saved performance. Uses frozen settings for
-        summary, breakeven and Sharpe without a rerun. Set save_artifact to
-        publish immutable Markdown.
+        """Analyze saved scalar observations (default scope) with frozen settings.
+        All scopes verify. Dates/UTC day bounds beyond int64 ns can abort before a
+        result; choose an in-range scope. For observation-only failure try
+        get_run_metrics.
+        Summary, breakeven and Sharpe without rerun; save_artifact writes immutable
+        Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

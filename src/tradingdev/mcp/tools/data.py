@@ -93,12 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect offline. Omit config_path for inventory or pass a server-readable
-        run YAML path. Bad OHLCV receipts or missing referenced Parquet block inventory.
-        Missing caches allow preparation. market_available checks receipt reuse.
-        market.errors covers date errors throughout read years. Check market.exists
-        and market.rows (partial, zero or null). Queries can have gaps.
-        Unreadable feature counts are independently unknown.
+        """Omit config_path for inventory or pass server-readable run YAML. Bad
+        receipts or missing referenced Parquet block inventory. Missing caches allow
+        preparation. market_available reflects receipt reuse. Check market.errors,
+        market.exists and partial/zero/null market.rows; queries can have gaps.
+        Unreadable feature counts are unknown. get_strategy_contract: core for OHLCV
+        timestamps, configuration for feature paths.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -121,13 +121,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache OHLCV on explicit request. Choose the market via list_data_sources.
-        Inclusive UTC request bounds use microseconds; YYYY-MM-DD means midnight.
-        Preparation uses fixtures; approved backtests fetch independently. Recent
-        intervals refresh; reuse needs acquisition >=7 days after interval end.
-        Gaps are possible. Full reads check each year’s times before clipping. See
-        inspect_dataset(config_path) market.errors and get_strategy_contract core.
-        For bad dates restore valid data and its matching receipt.
+        """Cache OHLCV on request. Markets: list_data_sources. Inclusive UTC
+        microseconds; a date means midnight. Preparation uses fixtures; approved runs
+        fetch independently. Reuse needs a covering query >=7d after interval end;
+        recent loads refresh. Gaps possible. Full reads validate dates before clipping.
+        A reusable receipt can coexist with market.errors and still be reused. Restore
+        valid files/receipt; diagnose via inspect_dataset(config_path).
         """
         try:
             MarketDataRequest.model_validate(
