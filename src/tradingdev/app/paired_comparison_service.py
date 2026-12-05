@@ -1,0 +1,328 @@
+"""Compare two saved run scopes using the same UTC observations and bootstrap draws."""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+from pydantic import TypeAdapter, ValidationError
+
+from tradingdev.app.contracts.paired_comparison import (
+    MAX_EXCLUDED_IN_RESPONSE,
+    MAX_MISSING_IN_RESPONSE,
+    MAX_REPS,
+    MIN_REPS,
+    ComparisonMode,
+    SeriesSelection,
+)
+from tradingdev.app.paired_sources import LoadedSource, load_run_source
+from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
+from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.statistics.alignment import (
+    MaskedPairAlignment,
+    align_masked_pair,
+)
+from tradingdev.domain.statistics.comparison import difference_interval_outcome
+from tradingdev.domain.statistics.sharpe import (
+    MIN_BOOTSTRAP_OBSERVATIONS,
+    IntervalUnavailable,
+)
+
+if TYPE_CHECKING:
+    from tradingdev.adapters.storage.filesystem import WorkspacePaths
+    from tradingdev.adapters.storage.sqlite import SQLiteStore
+    from tradingdev.app.trade_history_service import LoadedHistoryRun
+
+
+_ANNUAL_SETTINGS = {
+    key: TypeAdapter[float | None](
+        BacktestConfig.model_fields[key].rebuild_annotation()
+    )
+    for key in ("periods_per_year", "risk_free_rate")
+}
+
+_LIMITATIONS = (
+    "This estimate uses one selected pair without a multiple-comparison correction.",
+    "A full UTC grid does not establish equal holding periods or stationarity.",
+    "Descriptive resampling treats rows across gaps as adjacent; p is descriptive.",
+    "Costs and open positions are retained. Check instruments, periods and fees.",
+)
+_NEXT = {
+    "no_common_timestamps": "Choose runs with overlapping UTC timestamps.",
+    "no_valid_observations": "Choose runs with finite returns at shared timestamps.",
+    "insufficient_observations": (
+        f"Select at least {MIN_BOOTSTRAP_OBSERVATIONS} jointly valid observations."
+    ),
+    "nonpositive_capital": (
+        'Use RunService.compare_runs with metric_ids=["total_pnl"] for two distinct '
+        "scopes. Check metric_compatibility, periods, currencies and costs."
+    ),
+    "not_applicable": "Select a signal-mode run with returns or usable equity.",
+    "frequency_unknown": "Select scopes with verifiable frozen sampling frequencies.",
+    "frequency_mismatch": "Choose scopes with the same frozen sampling frequency.",
+    "incompatible_definitions": "Check initial capital and annualization settings.",
+    "cadence_gap_unsupported": "Use a complete UTC daily/hourly pair for inference.",
+    "timestamps_unavailable": "Choose a scope with fixed ISO observation dates.",
+    "unknown_history_scope": "Check saved scopes with get_run or omit scope.",
+    "scope_has_no_observations": "Choose an individual saved fold, e.g. fold/0/test.",
+    "undefined_statistic": "Inspect the sample for nonfinite estimates.",
+    "no_valid_resample": "Inspect the observations or choose an explicit block size.",
+}
+
+
+class PairedComparisonError(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _validate_options(
+    mode: ComparisonMode,
+    reps: int,
+    seed: int,
+    block_size: int | None,
+    confidence: float,
+) -> None:
+    if not isinstance(mode, str) or mode not in ("descriptive", "inferential"):
+        raise PairedComparisonError(
+            "invalid_comparison_request", f"unknown comparison mode: {mode}"
+        )
+    if type(reps) is not int or not MIN_REPS <= reps <= MAX_REPS:
+        raise PairedComparisonError(
+            "invalid_comparison_request",
+            f"reps must be an integer in [{MIN_REPS}, {MAX_REPS}]",
+        )
+    if type(seed) is not int or seed < 0:
+        raise PairedComparisonError(
+            "invalid_comparison_request", "seed must be a non-negative integer"
+        )
+    if block_size is not None:
+        try:
+            valid = (
+                type(block_size) is int
+                and block_size >= 1
+                and math.isfinite(block_size)
+            )
+        except OverflowError:
+            valid = False
+        if not valid:
+            raise PairedComparisonError(
+                "invalid_comparison_request",
+                "block_size must be a positive integer representable as a finite float",
+            )
+    if not isinstance(confidence, float) or not 0.0 < confidence < 1.0:
+        raise PairedComparisonError(
+            "invalid_comparison_request", "confidence must be between 0 and 1"
+        )
+
+
+def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
+    if "unsupported" in (a.cadence, b.cadence):
+        return "frequency_unknown", "A saved scope has no verifiable sampling frequency"
+    if a.cadence != b.cadence:
+        return "frequency_mismatch", f"{a.cadence} versus {b.cadence}"
+    for key in ("init_cash", "periods_per_year", "risk_free_rate"):
+        if validator := _ANNUAL_SETTINGS.get(key):
+            for source in (a, b):
+                value = source.settings.get(key)
+                if value is not None:
+                    try:
+                        validator.validate_python(value, strict=True)
+                    except ValidationError:
+                        return "incompatible_definitions", f"Invalid frozen {key}"
+        if a.settings.get(key) != b.settings.get(key):
+            return (
+                "incompatible_definitions",
+                f"Frozen {key} differs between saved runs",
+            )
+    return None
+
+
+def _ineligible(
+    aligned: MaskedPairAlignment, mode: ComparisonMode
+) -> tuple[str, str] | None:
+    if not aligned.overlap:
+        return "no_common_timestamps", "The runs share no UTC timestamp"
+    if not aligned.valid_count:
+        return "no_valid_observations", "No shared timestamp has two finite values"
+    if aligned.valid_count < MIN_BOOTSTRAP_OBSERVATIONS:
+        return (
+            "insufficient_observations",
+            f"{aligned.valid_count} jointly valid observations",
+        )
+    if mode == "inferential" and (
+        not aligned.cadence_complete or any(aligned.gap_excluded.values())
+    ):
+        return (
+            "cadence_gap_unsupported",
+            "Incomplete shared calendar or missing observations after warm-up",
+        )
+    return None
+
+
+def _alignment(aligned: MaskedPairAlignment | None) -> dict[str, Any]:
+    excluded = aligned.excluded if aligned else ()
+    missing = aligned.missing_timestamps if aligned else ()
+    period = aligned.common.index if aligned is not None and aligned.overlap else None
+    return {
+        "calendar_policy": "exact_utc_intersection_no_fill",
+        "cadence": aligned.cadence if aligned else "unsupported",
+        "cadence_complete": aligned.cadence_complete if aligned else False,
+        "original_lengths": aligned.original_lengths if aligned else {"a": 0, "b": 0},
+        "overlap": aligned.overlap if aligned else 0,
+        "valid_observations": aligned.valid_count if aligned else 0,
+        "common_period": {
+            "start": period[0].isoformat() if period is not None else None,
+            "end": period[-1].isoformat() if period is not None else None,
+        },
+        "excluded_counts": dict(
+            Counter(f"{row.reason}:{row.absent_from}" for row in excluded)
+        ),
+        "excluded_sample": [
+            {
+                "timestamp": row.timestamp,
+                "absent_from": row.absent_from,
+                "reason": row.reason,
+            }
+            for row in excluded[:MAX_EXCLUDED_IN_RESPONSE]
+        ],
+        "missing_timestamps_count": len(missing),
+        "missing_timestamps_sample": list(missing[:MAX_MISSING_IN_RESPONSE]),
+        "valid_mask_count": aligned.valid_count if aligned else 0,
+    }
+
+
+class PairedComparisonService:
+    def __init__(
+        self,
+        workspace: WorkspacePaths | None = None,
+        *,
+        store: SQLiteStore | None = None,
+        history: TradeHistoryService | None = None,
+    ) -> None:
+        self._history = history or TradeHistoryService(workspace=workspace, store=store)
+
+    def compare(
+        self,
+        a: SeriesSelection | dict[str, Any],
+        b: SeriesSelection | dict[str, Any],
+        *,
+        mode: ComparisonMode = "descriptive",
+        reps: int = 1000,
+        seed: int = 20261127,
+        block_size: int | None = None,
+        confidence: float = 0.95,
+    ) -> dict[str, Any]:
+        """Return the paired mean difference and a bounded alignment audit."""
+        choices = [SeriesSelection.model_validate(side) for side in (a, b)]
+        _validate_options(mode, reps, seed, block_size, confidence)
+        reply: dict[str, Any] = {
+            "success": True,
+            "schema_version": 1,
+            "algorithm_version": "paired-comparison-v1",
+            "mode": mode,
+            "statistic": "mean",
+            "difference_direction": "a_minus_b",
+            "limitations": list(_LIMITATIONS),
+            "sources": [
+                dict(
+                    side.model_dump(),
+                    label="run:unavailable",
+                    source_hash="unavailable",
+                )
+                for side in choices
+            ],
+        }
+        aligned = None
+
+        def unavailable(reason: str, detail: str) -> dict[str, Any]:
+            if aligned is None:
+                detail += " (before alignment; counts are placeholders)"
+            return {
+                **reply,
+                "status": "unavailable",
+                "result": None,
+                "claim_scope": "in_sample_or_unknown",
+                "qualification": {"both_snapshots_verified": False},
+                "alignment": _alignment(aligned),
+                "unavailable": {
+                    "reason": reason,
+                    "source": "saved_sources",
+                    "detail": detail,
+                    "next_step": _NEXT.get(
+                        reason,
+                        "Inspect the saved run, evidence and scope.",
+                    ),
+                },
+            }
+
+        snapshots: dict[str, LoadedHistoryRun] = {}
+        try:
+            left, right = [
+                load_run_source(side, self._history, snapshots) for side in choices
+            ]
+        except HistoryReadError as exc:
+            return unavailable(exc.code, str(exc))
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            return unavailable("comparison_error", str(exc))
+        reply["sources"] = [left.identity, right.identity]
+        problem = _incompatible(left, right)
+        if problem:
+            return unavailable(*problem)
+        try:
+            aligned = align_masked_pair(left.series, right.series, cadence=left.cadence)
+            problem = _ineligible(aligned, mode)
+            if problem:
+                return unavailable(*problem)
+            outcome = difference_interval_outcome(
+                aligned.paired["a"],
+                aligned.paired["b"],
+                np.mean,
+                reps=reps,
+                confidence=confidence,
+                seed=seed,
+                block_size=block_size,
+            )
+        except ValueError as exc:
+            return unavailable("comparison_error", str(exc))
+        if isinstance(outcome, IntervalUnavailable):
+            return unavailable(
+                str(outcome.reason), f"{outcome.observations} observations"
+            )
+        interpretation = (
+            "conditional_percentile" if mode == "inferential" else "descriptive_only"
+        )
+        return {
+            **reply,
+            "status": "available",
+            "unavailable": None,
+            "alignment": _alignment(aligned),
+            "claim_scope": "verified_out_of_sample"
+            if left.claim_scope == right.claim_scope == "verified_out_of_sample"
+            else "in_sample_or_unknown",
+            "qualification": {
+                "both_snapshots_verified": True,
+                "shared_index": True,
+                "calendar_complete": aligned.cadence_complete,
+                "definitions_compatible": True,
+                "p_value_interpretation": interpretation,
+                "multiple_comparison_correction": False,
+            },
+            "result": {
+                "estimate": outcome.difference,
+                "estimate_a": outcome.estimate_a,
+                "estimate_b": outcome.estimate_b,
+                "lower": outcome.lower,
+                "upper": outcome.upper,
+                "p_value": outcome.p_value,
+                "p_value_interpretation": interpretation,
+                "confidence": outcome.confidence,
+                "reps": outcome.reps,
+                "valid_reps": outcome.valid_reps,
+                "seed": seed,
+                "block_size": outcome.block_size,
+                "correlation": outcome.correlation,
+            },
+        }

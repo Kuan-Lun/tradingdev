@@ -130,17 +130,17 @@ as artifact type `research_evidence` with its byte hash, parent job ID and appro
 content hash. Publication rollback and comparison recovery include this artifact.
 A failed comparison can retain its parent disclosure even when no run was published.
 Removing the original draft, confirmation HTML or submitted copy does not invalidate
-a completed run's registered copy. Missing or changed declared evidence is an error;
+a completed run's registered copy for an individual history read. Missing or changed declared evidence is an error;
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Historical scope reads verify parameter membership before attaching provenance.
+When approved research is recorded, history verifies all scope memberships before selecting one. Invalid or absent required evidence yields `research_evidence_invalid`.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Active explicit windows are checked using inclusive UTC calendar days. Automatic
+Offset-free observations mean UTC. Explicit folds cover their UTC end day up to the next midnight, subject to the exact outer research bounds. Automatic
 fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
@@ -849,7 +849,7 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
-times are UTC. When the scope has a timestamp array, individual trades with an
+times are UTC. The [observations contract](performance_artifacts.md#performance-scopes-and-provenance) applies to the complete saved file. The historical trade, equity, execution and account projections require dashed dates for the labels they parse with [_parse_time](../src/tradingdev/app/trade_history_service.py). When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
