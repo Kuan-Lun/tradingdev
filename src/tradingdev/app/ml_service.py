@@ -166,8 +166,9 @@ _ML_GUIDANCE = {
     "datasets": (
         "Cache only. ensure_data for missing coverage. Report gaps; operators repair "
         "files. Each loaded year requires a valid timestamp column before clipping "
-        "(bar syntax: get_strategy_contract(section='core')). Inclusive UTC request "
-        "bounds use microseconds; 2024-02-01 means midnight. Selected bars "
+        "(bar syntax: get_strategy_contract(section='core')). Use dashed ISO request "
+        "dates: 2024-02-01 is midnight UTC. Bounds are inclusive microseconds. "
+        "Selected bars "
         "must fit int64 ns. Before alignment, compute features and labels per symbol: "
         "sign(close[t+horizon]/close[t]-1), horizon in source bars. Report dropped "
         "warm-up/tail rows. ID binds request/data/feature code."

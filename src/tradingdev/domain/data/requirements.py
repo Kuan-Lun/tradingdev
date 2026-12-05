@@ -29,7 +29,9 @@ class FeatureSpec(BaseModel):
             "numeric epochs using their source unit. Text allows up to 9 fractional "
             "digits. Full reads require nonmissing times at a common lossless "
             "resolution. Reads of existing Parquet samples validate each returned "
-            "batch before filtering. Predicates may skip rows. Fresh DVOL fetches "
+            "batch before filtering. A native Parquet timestamp predicate can skip "
+            "rows; "
+            "text timestamps are filtered after validation. Fresh DVOL fetches "
             "for a missing explicit file or an uncached bounded sample use the "
             "provider frame directly."
         ),

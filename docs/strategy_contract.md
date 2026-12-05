@@ -127,7 +127,7 @@ even with a valid DatetimeIndex. Without the column it uses that index if availa
 Without either, date-dependent features such as the volume monthly loss breaker
 lack bar times. Text requires an ISO date with a day. An optional time accepts
 up to nine fractional digits. Convert numeric epochs using their source unit.
-[Timestamp normalization](../src/tradingdev/domain/data/observation_dates.py)
+[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
 unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
 

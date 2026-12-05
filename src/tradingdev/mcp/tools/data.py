@@ -93,11 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches offline, optionally with a server-readable run YAML.
-        Missing caches allow preparation. Bad receipts may fail. With a config,
-        market_available checks reuse, market.exists checks files. Read exists/errors
-        for partial annual counts. Feature rows: null unknown, zero empty. Query
-        coverage does not prove complete observations.
+        """Inspect caches offline. If supplied, config_path must be a readable run YAML
+        on the server. Missing caches allow preparation. Invalid receipts may fail.
+        With a config, check market_available for reuse and market.exists/errors for
+        missing or unreadable years. Feature files can exist with unknown row counts
+        independently of market errors; zero means read and empty. Query coverage
+        does not establish complete observations.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -120,13 +121,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download only on explicit request. Synthetic preparation needs no download;
-        approved backtests fetch independently. list_data_sources gives markets.
-        Recent intervals refresh. Reuse requires acquisition >=7 days after interval
-        end. Results may be empty/gapped. For an unreadable cache, ask the operator
-        to restore valid data and matching receipts before retrying.
-        Full reads check all timestamps, samples each returned Parquet batch.
-        Syntax: get_strategy_contract(section="configuration"), RunFeatureSpec.path.
+        """Cache OHLCV on explicit request. Choose the market via list_data_sources.
+        Inclusive UTC request bounds use microseconds; YYYY-MM-DD means midnight.
+        Preparation uses fixtures; approved backtests fetch independently. Recent
+        intervals refresh; reuse needs acquisition >=7 days after interval end.
+        Empty/gapped results are possible. For invalid stored bar times (syntax:
+        get_strategy_contract(section="core")), ask the operator to restore valid
+        data and its matching receipt.
         """
         try:
             MarketDataRequest.model_validate(

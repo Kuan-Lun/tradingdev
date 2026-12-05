@@ -513,11 +513,11 @@ counts only rows in the requested interval and may return zero.
 
 Full market reads validate the entire timestamp column of the processed Parquet
 or standalone CSV before filtering. Values must [normalize to UTC](strategy_contract.md#signal-and-execution-semantics)
-at a common lossless resolution. Even an out-of-window row can invalidate the file. Restore
-or republish valid data before retrying a reusable receipt.
+at a common lossless resolution. Even an out-of-window row can invalidate the file.
+Restore a known-valid generation with its matching receipt before retrying.
 
-Annual queries and receipts end at acquisition or December 31 23:59:59.999999
-UTC, whichever comes first. Full reads clip saved rows to the inclusive request,
+Annual queries stop at the earlier of the pre-fetch clock reading and December
+31 23:59:59.999999 UTC. The receipt records acquisition after processing. Full reads clip saved rows to the inclusive request,
 which can include later nanoseconds already on disk. A January 1 midnight end
 can trigger a new year's query. Reuse requires coverage of the requested year
 slice and acquisition at least seven days after its end. Recent intervals
@@ -579,10 +579,10 @@ or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 Market sampling uses the [annual query cutoff](#market-data-cache). In both
-market and feature Parquet, a native predicate can skip rows. All timestamps in each
+market and feature Parquet, a native timestamp predicate can skip rows. All timestamps in each
 returned batch must normalize to UTC at a common lossless resolution before
-filtering or joining, even for out-of-window rows. A read error stops
-sampling without downloading or falling back. Feature caches read only
+filtering or joining, even for out-of-window rows. A failed cache read stops
+sampling without downloading a replacement. Feature caches read only
 timestamps and the requested value, retaining exact matches to market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill

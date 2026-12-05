@@ -78,8 +78,9 @@ def strategy_contract_payload(
                 "until required values are finite.",
                 "Use the timestamp column when present. Invalid entries fail even with "
                 "a valid DatetimeIndex. Without the column, use that index if present. "
-                "Without either, date-dependent controls lack bar times. Each value "
-                "must be dated to at least a day, or specify an ISO calendar date "
+                "Without either, date-dependent controls lack bar times. Use "
+                "date/datetime values or "
+                "text with a complete ISO calendar date "
                 "(e.g. 2024-02-01T12:00Z, up to 9 fractional digits). Callers convert "
                 "numeric epochs using the source unit before engine input. "
                 "Strategies preserve supplied timestamps. Naive times "
