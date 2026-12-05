@@ -97,14 +97,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare distinct scopes (same run allowed), without ranking. Omit scope for
-        default, metric_ids for summaries. Check metric_source and compatibility of
-        definitions, modes and settings. Verify bundles incl. benchmarks independently
-        of observations. Busy or invalid bundles fail. Only unscoped unavailable
-        bundles can use legacy_summary.
-        Folds retain valid_count. Present display_metrics; raw units are preserved.
-        Rolling trace: page artifact_id via get_artifact(include_content=true),
-        pin its hash and apply json_pointer locally.
+        """Compare scopes without ranking. Resolved run/scope pairs must be distinct;
+        omit scope for default, metric_ids for summaries. Check metric_source and
+        compatibility of definitions, modes and settings. Bundles verify benchmark
+        dates independently of observations. Busy or invalid bundles fail; unscoped
+        unavailable bundles allow legacy_summary. Folds retain valid_count. Present
+        display_metrics. For rolling traces, page get_artifact(include_content=true)
+        by artifact_id and hash, then apply json_pointer.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -176,12 +175,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> SelectionEvidencePage | ErrorResponse:
-        """Page the ranked run’s training grid in trial order, including null scores.
-        Use selection_evidence.reference (run_id and
-        performance_sha256). Follow trials.next_offset. An embedded published summary
-        can survive invalid observations; historical fallback verifies every scope.
-        Includes parameters, objective, Sharpe, settings and null reasons. Training
-        trials need not be independent and cannot establish test-set deflated Sharpe.
+        """Page a ranked run’s training grid using selection_evidence.reference
+        (run_id, performance_sha256) and trials.next_offset. Both paths need valid
+        performance, including benchmark dates. Only fallback needs observations
+        across all scopes. Rows include parameters, objective, Sharpe, settings and
+        null reasons. Dependence is unknown; training cannot establish test DSR.
         """
         try:
             return service.get_selection_evidence(
@@ -232,15 +230,14 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze saved scalar observations. Omit scope for default. If it is a fold
-        summary, select a scalar fold from available_scopes. No rerun or download.
-        Invalid observations in any scope fail the query; use get_run_metrics for
-        verified performance. Verified dates outside the statistics range can leave
-        only affected sections unavailable (unsupported_timestamp_range); breakeven
-        is independent. See unavailable.next_step. DSR needs selected training,
-        embedded selection and finite same-basis Sharpe for all trials. During grid
-        reconstruction, detail identifies the trial for trial-specific failures.
-        save_artifact publishes immutable Markdown; read via get_artifact with ID/hash.
+        """Analyze saved observations without rerunning. Omit scope for default; for
+        a fold summary select a scalar fold from available_scopes. Invalid observations
+        in any scope fail; get_run_metrics verifies performance separately. Dates
+        outside the statistics range give unsupported_timestamp_range in affected
+        sections; breakeven is independent. Follow unavailable.next_step. DSR needs
+        selected training, embedded selection and finite same-basis trial Sharpes.
+        Trial-specific reconstruction errors identify the trial. save_artifact
+        publishes immutable Markdown; read via get_artifact with ID/hash.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

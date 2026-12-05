@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Approved backtests (including comparison children) require a nonempty `full` stream; each train/test fold also needs its own bars. In approved backtests and walk-forward runs, bars must fit the outer research bounds and any [explicit fold dates](strategy_contract.md#strategy-walk-forward-settings). Membership does not prove complete coverage or reconstruct an automatic split.
+Approved backtests (including comparison children) require a nonempty `full` stream; each train/test fold also needs its own bars. In approved backtests and walk-forward runs, bars must fit the inclusive outer research bounds. Each [explicit fold](strategy_contract.md#strategy-walk-forward-settings) also includes its first UTC midnight and excludes the midnight after its end date. Membership does not prove complete coverage or reconstruct an automatic split.
 
 ## SQLite Tables
 
@@ -334,7 +334,7 @@ comparison children, including orphaned manifests, and blocks ambiguous history.
 
 `ComparisonService` loads one merged dataset after approval and executes each
 candidate independently against fresh decodes of that snapshot. It creates no
-parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An ordinary candidate execution error fails that candidate. Manifest or strategy-readiness failures stop the batch. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
+parent performance run or combined portfolio. Shared-data failures before the candidate loop stop the batch and leave untouched candidates `not_run`. An ordinary execution error fails one candidate and the batch continues. This includes invalid engine input, such as a unitless numeric timestamp, even if the snapshot bytes verify. Manifest or strategy-readiness failures stop the batch. If publication rejects the child’s serialized observations or approved scope, the batch stops for reconciliation. Terminal candidates are
 not replayed. The publisher binds each successful child to its parent, approved
 child manifest and snapshot receipt. Recovery after publication but before ledger
 update checks the receipt binding and [registered child artifacts, including saved dates](performance_artifacts.md#performance-scopes-and-provenance). Recovery does not reload the shared Parquet.
@@ -498,11 +498,11 @@ points to the current generation and records identity, successful query bounds
 and acquisition time. Receipts record the bounds sent to the crawler for all queries that succeed,
 including successful empty ones. Inspection
 reports counts, bounds and missing values across the annual files read, including rows outside the request.
-`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. The count can be partial even with `market.exists=true` and no errors.
+`rows` is null if none could be read and zero if all files read were empty. `inspect_dataset` distinguishes reusable receipts (`market_available`), referenced generation paths for every year (`market.exists`) and rows actually read. A file disappearing after receipt lookup can reduce the count without an error. Even when every file is read, the requested interval can have gaps.
 
 An invalid receipt or missing registered generation can fail inventory before counts are returned.
 Each annual OHLCV request to the crawler ends at the earlier of the pre-fetch clock reading and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing.
-Raw CSV preserves the decoded crawler frame after UTC conversion. Processed bars are clipped to those bounds and cached reads to the outer request.
+Acquisition parses provider timestamps, sorts and deduplicates. Raw CSV keeps the UTC-converted crawler frame. Processed bars are clipped to the annual bounds and cached reads to the outer request. Readback cannot detect a source label already converted or a row already discarded.
 For processed Parquet readback and full CSV reads, [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 requires a complete ISO calendar date in text and a common lossless resolution. Naive times use UTC, and offsets are converted to UTC. Convert numeric epochs using their source unit.
 Full reads reject any missing or invalid timestamp, including outside the request. The processed file contains only rows that survived provider decoding, UTC conversion and clipping. The receipt does not verify raw input. The engine checks ordering and uniqueness on the bars it receives. Extending the request to January 1 cannot recover bars clipped at the preceding year’s microsecond cutoff. [Bounded samples](#bounded-historical-sampling) validate the batches they read.
@@ -567,7 +567,7 @@ the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 [`iter_parquet_window`](../src/tradingdev/adapters/storage/parquet_samples.py) validates every timestamp returned by the scan before filtering.
 A native predicate can skip nulls; a text column can return invalid rows outside the window. A bounded sample therefore verifies only the scanned batches.
-Feature caches project the timestamp and requested value. Join expansion is bounded; repeated times can fit the sample budget but fail execution.
+Feature caches project the timestamp and requested value. The sampler checks projected row count before each join. Duplicate times can fit its budget and still fail execution.
 Both sampling and ordinary loading use exact left joins followed by forward fill
 from earlier matched values. Leading gaps remain missing; later observations
 never fill earlier bars. Unmatched feature timestamps do not seed the fill.
@@ -807,7 +807,7 @@ evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit completed scope, such as `trial/0/train` or the held-out `test`. All committed hashes must match for trial listing or partial reads.
-Listing checks hashes without decoding dates. A partial metric query, even for an active job, has no default and decodes only its selected scope. That scope is checked against its grid position, settings and inclusive UTC dates. These checks do not replay the outer market load. A trial listed as completed can still return `optimization_evidence_invalid` when its saved dates fail decoding.
+Listing checks hashes without decoding dates. A partial metric query, even for an active job, has no default and decodes only its selected scope. That scope is checked against its grid position, settings and inclusive UTC dates. These checks do not replay the outer market load. SQLite trial JSON uses the [canonical timestamp format](performance_artifacts.md#performance-scopes-and-provenance). A listed, completed trial can still return `optimization_evidence_invalid` on read.
 Once a run row exists, metric reads require verified [published performance](performance_artifacts.md#performance-scopes-and-provenance). A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
@@ -1036,7 +1036,7 @@ undefined. Training-trial Sharpe values characterize the training search.
 They cannot establish a deflated Sharpe for the selected test returns.
 
 The trading `conditions` describe the run's submitted manifest and remain the same
-for all scopes of that run. A scope's optional `metadata.observations` may contain producer-reported dates. To verify measurement bounds, use the saved timestamps returned by `get_run_equity`. Missing or invalid timestamps leave the period unverified.
+for all scopes of that run. A scope's optional `metadata.observations` may contain producer-reported dates. Use `get_run_equity` to verify a scalar scope’s measurement bounds. Missing or invalid times leave the period unknown. For a fold summary, inspect its individual folds.
 
 Values come from the saved performance bundle; nothing is recomputed. Before a
 value is used, the manifest recorded on the run is loaded and verified against the

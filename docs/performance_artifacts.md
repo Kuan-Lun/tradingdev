@@ -176,7 +176,7 @@ In saved JSON, [`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/dat
 An absent stream means unknown; [approved research](run_artifacts.md#research-evidence-records) can require a nonempty stream.
 
 Publication and structured observation reads verify the serialized performance/observations pair across all scalar scopes.
-Python models normalize supported inputs before publication. An older JSON timestamp spelled with `Z` or a non-UTC offset fails canonical validation even with a matching digest. Published metric queries independently verify performance against the run and its recorded manifest hash.
+After changing timestamps, rebuild the Python model from field values (for example, pass `model_dump()` to `model_validate`). Publication and readback reject noncanonical serialized text (including `Z` or a non-UTC offset), even with a matching digest. Published metric queries independently verify performance against the run and its recorded manifest hash.
 If only observations fail, verified published metrics remain readable. Invalid performance, including benchmark series or coverage dates, leaves `get_run` with empty metrics and a `detail_error` and fails `compare_runs` for a selected run.
 [Partial trial metrics](run_artifacts.md#optimization-trial-results), [ranking](run_artifacts.md#ranking-saved-run-scopes) and [raw text paging](run_artifacts.md#reading-artifact-text) have separate read contracts.
 Volume returns and missing timestamps remain `null`. Available equity,

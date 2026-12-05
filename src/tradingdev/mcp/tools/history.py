@@ -47,8 +47,8 @@ def register(
     ) -> RunDiagnostics | ErrorResponse:
         """Derive heuristic findings from saved evidence. All observations must verify.
         Omit scope for default. Aggregate diagnostics are unavailable; select a scalar
-        fold. Check trades/equity before specific claims. Untested suggestions grant
-        no approval. Regimes and volatility sensitivity are unmeasured.
+        fold. Check trades/equity for specific claims. Suggestions are untested:
+        no causal evidence or approval. Regime/volatility sensitivity is unmeasured.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -118,9 +118,12 @@ def register(
         start: str | None = None,
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
-        """Page original equity or volume-mode cumulative PnL (no initial capital).
-        All observations must verify. UTC bounds include explicit timestamps or
-        the whole UTC end date (YYYY-MM-DD). Filtering needs saved times. limit 1..500.
+        """Page original equity or volume cumulative PnL (no initial capital).
+        Recorded dates across all scopes must be canonical UTC (+00:00; Z/offsets fail
+        even with valid hashes). Absent times can be null. get_run_metrics verifies
+        performance separately.
+        Time filters need saved timestamps; UTC end dates include the day, timestamps
+        include the instant. limit 1..500.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -220,32 +223,31 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Choose 1..8 run_ids or one terminal comparison_job_id; ML may accompany
+        """Render 1..8 run_ids or one terminal comparison_job_id. ML may accompany
         either or stand alone. Fixed jobs need the final ledger and verified declared
-        research. A ledger entry other than not_run, claimed data or either file
-        requires snapshot and receipt. Successful children must match its ordered
+        research. Any attempted candidate, claimed data or either snapshot file
+        requires both files. Successful children must match the snapshot’s ordered
         timestamps. Show every candidate and reason, even with zero successes.
 
         Select 1..50 distinct ml_entry_ids via rank_candidates (signal.<metric>) or
-        evaluate_signal(record=True). Pass the bare name as ml_ranking_metric.
-        Cost-free ML is signal research, not a backtest. No inferred run links.
-        Absent series references are unavailable. Unverifiable or mismatched cited
-        series block publication even when hidden. Flags and market comparability:
-        see guidance.reports and guidance.ranking in get_ml_contract().
+        evaluate_signal(record=True); pass the bare ml_ranking_metric. Cost-free
+        signals imply no backtest or run link. Absent series stay unavailable;
+        invalid cited series block even hidden views. For comparison options and
+        market evidence, read get_ml_contract() guidance.reports and guidance.ranking.
 
-        get_report_sections lists views. Default: standard + selected ML (ML only:
-        ['ml']); [] hides optional views. Listed order sets detail order. Fixed
-        candidates precede the selected overview. Switching needs runs and detail.
-        All loaded scopes, settings, trades, equity and selected ML remain embedded;
-        pointwise ML rows are separate. Verify observations, performance (even hidden
-        benchmarks), and declared execution/research evidence for every run.
+        get_report_sections lists views. Default: standard + selected ML (ML alone:
+        ['ml']); [] hides optional sections. Array order sets detail order. Fixed
+        candidates precede overview. Switching needs runs and detail. All loaded
+        scopes, settings, trades, equity and selected ML stay embedded; pointwise
+        ML rows are separate. Every run needs valid performance (including hidden
+        benchmarks), observations (get_run_equity) and declared research/execution.
 
-        For delivery, cite inspected evidence in analysis and identify run/scope
-        pairs ([] for ML only or zero successes). Cover all candidates, ML entries
-        and unanalysed scopes. Missing analysis is labelled. Commentary is plain
-        text: up to 20 notes, 20,000 chars in total. Deliver the readable link,
-        IDs/scopes and navigation_instructions in the final answer. Preserve reports
-        and sources after shutdown. No rerun or download.
+        In analysis cite inspected run/scope pairs ([] for ML only or zero successes).
+        Cover candidates, ML entries and unanalysed scopes. Missing analysis is
+        labelled. Up to 20 plain-text notes, 20,000 chars total. Link the server-local
+        path if shared; otherwise use get_artifact_download or copy via get_artifact.
+        Deliver link, IDs/scopes and navigation_instructions in the final. Keep report
+        and sources after shutdown. No rerun or market download.
         """
         result = reports.generate_report(
             run_ids,

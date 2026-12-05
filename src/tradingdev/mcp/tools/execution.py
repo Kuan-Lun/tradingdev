@@ -180,9 +180,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         or replace the section in full. automatic splits rows; purged requires positive
         label_horizon. explicit uses UTC days (naive times are UTC; convert offsets).
         One-day windows work. Train ends before test. Cover the first training midnight
-        through the last test microsecond. Ask before extending to the next midnight
-        for later bars. That boundary must be representable and lies outside the fold.
-        Annual OHLCV clips Dec 31 at its last microsecond; extending can query Jan 1.
+        through the last test microsecond. For later bars, confirm extending to the
+        next midnight once it has passed; the fold excludes it. Extending cannot
+        recover Dec 31 bars clipped by the annual OHLCV cutoff.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
