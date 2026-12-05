@@ -100,8 +100,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Compare saved run scopes without ranking; check each metric's compatibility.
 
         Use distinct (run_id, resolved scope) pairs. Omit scope for default or
-        metric_ids for summaries. Benchmark checks: get_run_metrics. Fold
-        statistics retain valid_count. See metric_source for bundle or legacy_summary.
+        metric_ids for summaries. Invalid benchmark times in any scope fail with
+        performance_artifact_invalid, as in get_run_metrics. Fold summaries retain
+        valid_count; metric_source distinguishes bundle from legacy_summary.
         Incompatible definitions, modes, or settings are explicitly reported.
         Use display_metrics for presentation; raw metrics retain saved units.
         Rolling traces are summaries with artifact_id and json_pointer;
@@ -153,12 +154,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> OptimizationTrialsResponse | ErrorResponse:
         """Page grid positions and recorded outcomes, with separate test status.
 
-        completed counts fully observed trials, including undefined objectives;
-        rankable counts finite objectives. The leader is among observed trials.
-        Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. Read values with get_run_metrics(job ID, explicit
-        scope). search_complete requires every trial to be observed.
-        Use get_job_status for lifecycle.
+        completed counts committed trials, including undefined objectives.
+        search_complete requires all trials committed. rankable counts finite values.
+        The observed leader excludes nulls (including metric_outside_numeric_range).
+        Follow trials.next_offset. get_run_metrics(job_id, scope=...) verifies
+        selected evidence and reads metrics/trace summaries. Status: get_job_status.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -240,10 +240,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Check block statuses. Date limits can disable summary and all Sharpe inference
-        while breakeven remains available. After verification, a limit in another
-        training trial affects only DSR. Saved date rules: get_run_equity. Bars must
-        fit approved research windows. save_artifact saves immutable Markdown.
+        Invalid saved dates fail the query (get_run_equity). Bars must fit approved
+        windows. For summary and Sharpe inference, dates and required UTC day bounds
+        must fit int64 ns. Check block status/unavailable (unsupported_timestamp_range);
+        breakeven can remain available. A limit only in another training trial affects
+        DSR. save_artifact saves immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

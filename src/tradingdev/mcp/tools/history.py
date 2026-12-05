@@ -64,9 +64,9 @@ def register(
     ) -> FindRunsResponse | HistoryQueryError:
         """Find saved run/scopes by historical effective parameter subsets.
 
-        Each optimization trial is a separate match. Select a run_id and scope
-        before requesting trades; the same parameters can have different dates,
-        costs, revisions, and datasets. limit is 1..500. No strategy is rerun.
+        Check complete/issues: invalid saved dates omit the whole run (get_run_equity).
+        Trials match separately. Select run_id and scope for trades; identical
+        parameters can differ in dates, costs, revisions and data. limit 1..500.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -92,7 +92,7 @@ def register(
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
         """Page saved paired trades, not orders. Open positions have a mark, not
-        an executed exit. Date filters omit unknown entries.
+        an executed exit. Bounds filter entry time and omit unknown entries.
         See get_run_equity for UTC bounds. Omit scope for default. Aggregate folds
         lack trades. limit 1..500.
         """
@@ -122,9 +122,9 @@ def register(
         """Read per-bar equity or volume cumulative PnL (no initial capital).
         Bounds need YYYY-MM-DD prefixes (invalid_history_query). Naive is UTC.
         End dates exclude next midnight, even beyond ns range; instants are inclusive.
-        No time array with filters: timestamps_unavailable. Missing ledgers take
-        precedence. All scopes need canonical bar, ledger and benchmark times
-        (2024-01-02T00:00:00+00:00) or performance_artifact_invalid.
+        Filters without bar times: timestamps_unavailable. Recorded bar, ledger and
+        benchmark times in any scope must be canonical (2024-01-02T00:00:00+00:00)
+        or the run fails with performance_artifact_invalid.
         If only observations fail, use get_run_metrics. For original UTF-8, use
         get_artifact with the registered SHA as expected_sha256 on every page.
         limit 1..500.
@@ -152,9 +152,9 @@ def register(
         One reversal fill may close and open positions. OHLC are bar references;
         requested_price precedes slippage, filled_price is simulated. Before/after
         equity uses request price. Time identifies the bar, not an intrabar fill.
-        Generic VectorBT accounting, not exchange margin. Check availability
-        for missing legacy/volume ledgers; never infer absent orders. UTC bounds:
-        get_run_equity. side filters fills only. limit 1..500.
+        Generic VectorBT accounting. After run and UTC bounds verify (get_run_equity),
+        an absent ledger returns unavailable before time filtering. Never infer
+        missing orders. side filters fills only. limit 1..500.
         """
         result = history.get_run_executions(
             run_id,
@@ -182,9 +182,9 @@ def register(
         """Read saved end-of-bar cash, free cash, signed position and equity.
 
         Equity/asset_value use bar close. This is VectorBT generic accounting,
-        not exchange margin, funding or liquidation balances. Check availability
-        before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay. UTC bound syntax: get_run_equity. limit 1..500.
+        not exchange margin, funding or liquidation balances. After run and bounds
+        verify (get_run_equity), an absent legacy/volume ledger returns unavailable
+        before time filtering. No replay. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

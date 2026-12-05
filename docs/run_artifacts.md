@@ -804,7 +804,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit completed scope such as `trial/0/train`. A hash mismatch in any committed training or held-out trial makes listing and all partial metric reads fail with `optimization_evidence_invalid`. Once hashes verify, a trial can appear completed even if its split or [saved dates](performance_artifacts.md#performance-scopes-and-provenance) fail validation. In that case only its metric read returns this error, without a completeness verdict. Successful reads and scope-selection errors identify the result as partial. There is no default scope. A failed or unattempted
+with an explicit completed scope such as `trial/0/train`. A hash mismatch in any committed training or held-out trial makes `get_optimization_trials` and partial metric reads fail with `optimization_evidence_invalid`. Terminal `get_job_status` retains the job status and available metrics, with `optimization=null` and the error in `detail_error`. Active status and `list_jobs` can show progress without rehashing observations. Once hashes verify, a trial can appear completed even if its split or [saved dates](performance_artifacts.md#performance-scopes-and-provenance) fail validation. In that case only its metric read returns this error, without a completeness verdict. Successful reads and scope-selection errors identify the result as partial. There is no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
@@ -827,7 +827,7 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 ## Historical Observation Queries
 
 History, statistics, diagnostics and reports verify [saved observations](performance_artifacts.md#performance-scopes-and-provenance) across scopes before selection.
-When loading a single saved run, invalid performance or observations, execution manifest, or approved research evidence returns `performance_artifact_invalid`, `execution_manifest_invalid` or `research_evidence_invalid`, respectively.
+Invalid performance or observation fields return `performance_artifact_invalid`; an invalid execution manifest returns `execution_manifest_invalid`. For approved research, the first and last strictly ordered bar times must fit both the research interval and any explicit fold. Out-of-window times block publication and return `research_evidence_invalid` on historical reads, even with matching digests.
 After an observation failure, `get_run_metrics` can still read verified published performance, including a successful comparison child's `full` scope.
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
