@@ -318,9 +318,9 @@ in two layers. Identical requested pairs are refused before anything is loaded;
 differently spelled selections are compared after they load and resolve, which
 catches an omitted scope that names a scalar scope already selected. A selection
 that cannot be loaded is skipped before that second comparison, so two spellings of
-an unloadable scope appear as two skipped rows; neither is ranked. A run row carries
+an unloadable scope appear as two skipped rows. A ranked run row carries
 `run_id`, `scope`, the trading conditions its manifest recorded, `metric_source`,
-the stored value and `selection_evidence` for applicable optimization runs.
+the stored value and `selection_evidence` for applicable optimization runs. For a skipped representative, look up its saved version with `get_strategy_representatives`.
 The response-level `context`, `families`, `parameter_axes` and `market_comparison`
 fields are `null` on a run ranking — present but not applicable, because a named
 selection has no evaluation context or method mix to report. An empty value would

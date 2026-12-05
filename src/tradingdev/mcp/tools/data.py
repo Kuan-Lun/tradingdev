@@ -124,10 +124,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Download OHLCV on explicit request. Approved runs fetch independently.
         Markets: list_data_sources. Inclusive UTC microseconds; dates mean
-        midnight. Reuse needs coverage acquired >=7d after the requested year slice
-        ends. Recent loads refresh. Gaps possible. Bad annual times fail before
-        clipping despite reusable receipts. Operators restore valid files/receipt
-        in the default roots. For inspection, match the YAML market, dates and roots.
+        midnight. Reuse needs coverage acquired >=7d after the requested year slice.
+        Recent loads refresh; gaps possible. Bad annual times fail before clipping.
+        Reuse selects the same file. Restore valid files/receipt or fetch with a clean
+        TRADINGDEV_DATA_ROOT. For inspection match YAML market, dates and roots.
         """
         try:
             MarketDataRequest.model_validate(

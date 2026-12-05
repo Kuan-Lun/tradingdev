@@ -43,7 +43,7 @@ def register(mcp: MCPServer, service: JobService) -> None:
         """Read progress; polling can persist a failed state for a vanished worker.
         Use list_jobs to read persisted status without this reconciliation.
 
-        On done: get_run(run_id) for display_metrics, get_run_metrics for scope values
+        On done: get_run for display_metrics, get_run_metrics for formatted scope values
         and definitions. Job metrics are raw. Check provenance and detail_error;
         unavailable performance may leave a legacy summary.
         For optimization, use get_optimization_trials(job_id) to inspect observed,

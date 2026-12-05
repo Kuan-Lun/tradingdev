@@ -140,9 +140,9 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Backtest and walk-forward publication, ordinary history, reports and statistics
-check approved windows when research evidence is bound. Optimization publication
-checks every trial and the held-out split. Representative source checks also
+Structured history, reports and statistics verify approved windows when research evidence is bound,
+including each optimization training or held-out scope. Backtest and walk-forward publication check bound windows.
+Optimization publication checks every trial and the held-out split. Representative source checks
 verify manifest windows independently of a research evidence record.
 For optimization selections, see [selection evidence](performance_artifacts.md#optimization-selection-evidence).
 Backtests and walk-forward runs use the inclusive outer interval. An explicit

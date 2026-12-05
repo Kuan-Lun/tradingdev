@@ -424,8 +424,7 @@ The response to generation gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. `get_artifact` supports text
-retrieval for verified client copies; local paths require actual file access.
+short-lived link, verification and refresh contract. For stdio, use [verified text paging](run_artifacts.md#reading-artifact-text) to create a client copy. Local paths require file access.
 
 Publication prevents overwriting different content. Identical requests reuse an
 intact registered report; missing/modified files for a registered report are errors.
