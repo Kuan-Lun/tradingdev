@@ -434,7 +434,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. Omitted scope selects the saved default.
+market data or rerunning a strategy. The [history check](run_artifacts.md#historical-observation-queries) covers every scope before selecting the requested or default scope.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.

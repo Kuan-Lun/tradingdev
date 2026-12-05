@@ -92,8 +92,9 @@ def register(
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
         """Page saved paired trades, not orders. Open positions have a mark, not
-        an executed exit. Bounds filter entry time. See get_run_equity for UTC
-        date rules. Omit scope for default. Aggregate folds lack trades. limit 1..500.
+        an executed exit. Date filters omit unknown entries.
+        See get_run_equity for UTC bounds. Omit scope for default. Aggregate folds
+        lack trades. limit 1..500.
         """
         result = history.get_run_trades(
             run_id,
@@ -121,11 +122,12 @@ def register(
         """Read per-bar equity or volume cumulative PnL (no initial capital).
         Bounds need YYYY-MM-DD prefixes (invalid_history_query). Naive is UTC.
         End dates exclude next midnight, even beyond ns range; instants are inclusive.
-        Filtering null times gives timestamps_unavailable; absent ledgers report
-        availability first. Bar/order/account and benchmark times in all scopes need
-        canonical UTC (2024-01-02T00:00:00+00:00) or performance_artifact_invalid.
-        If only observations fail, use get_run_metrics. Recover original UTF-8 via
-        get_artifact using the registered sha256. limit 1..500.
+        No time array with filters: timestamps_unavailable. Missing ledgers take
+        precedence. All scopes need canonical bar, ledger and benchmark times
+        (2024-01-02T00:00:00+00:00) or performance_artifact_invalid.
+        If only observations fail, use get_run_metrics. For original UTF-8, use
+        get_artifact with the registered SHA as expected_sha256 on every page.
+        limit 1..500.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

@@ -341,7 +341,7 @@ their reason and allow remaining candidates to run; shared source/data failures
 stop the batch and mark untouched candidates `not_run`. Terminal candidates are
 not replayed. The publisher binds each successful child to its parent, approved
 child manifest and snapshot receipt. Recovery after publication but before ledger
-update verifies the complete registered artifacts before recording success.
+update verifies the complete registered artifacts, including their [saved timestamps](performance_artifacts.md#performance-scopes-and-provenance), before recording success.
 
 Cancellation and worker-death reconciliation happen only after worker cleanup is
 verified. Parent `done` means all candidates were attempted, not that every one
@@ -804,8 +804,7 @@ a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
-with an explicit completed scope such as `trial/0/train`. Listing verifies hashes for every committed training trial and held-out test before paging. Reading a scope also verifies its split and [canonical dates](performance_artifacts.md#performance-scopes-and-provenance).
-Invalid dates in that scope yield `optimization_evidence_invalid` without a completeness verdict. Other valid scopes remain readable when all hashes match. Successful reads and scope-selection errors identify the result as partial. There is no default scope. A failed or unattempted
+with an explicit completed scope such as `trial/0/train`. A hash mismatch in any committed training or held-out trial makes listing and all partial metric reads fail with `optimization_evidence_invalid`. Once hashes verify, a trial can appear completed even if its split or [saved dates](performance_artifacts.md#performance-scopes-and-provenance) fail validation. In that case only its metric read returns this error, without a completeness verdict. Successful reads and scope-selection errors identify the result as partial. There is no default scope. A failed or unattempted
 scope has an explicit unavailable reason. Ledger integrity errors are reported
 instead of publishing corrupted evidence. Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
@@ -904,7 +903,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-If saved observation dates fail verification, the representative snapshot remains readable but cannot rank. Use `rank_candidates(metric="run.<metric>", runs=[...])` for direct ranking from verified performance and manifest, or `get_run_metrics` to read the values. Invalid benchmark dates in performance block both.
+An invalid [saved time](performance_artifacts.md#performance-scopes-and-provenance) prevents saving a representative version. An existing snapshot remains readable but cannot rank when its source fails verification. Use `rank_candidates(metric="run.<metric>", runs=[...])` for direct ranking from verified performance and manifest, or `get_run_metrics` to read the values. Invalid benchmark dates in performance block both.
 Reads retain the snapshot when its original source disappears or changes, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.

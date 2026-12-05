@@ -240,11 +240,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Saved settings govern summary, breakeven, Sharpe intervals, PSR and DSR.
-        Each block reports its first limit; unsupported_timestamp_range can affect
-        daily statistics alone. Whole-run date checks: get_run_equity. Bars outside
-        approved windows: research_evidence_invalid. Save immutable Markdown with
-        save_artifact.
+        Check block statuses. Date limits can disable summary and all Sharpe inference
+        while breakeven remains available. After verification, a limit in another
+        training trial affects only DSR. Saved date rules: get_run_equity. Bars must
+        fit approved research windows. save_artifact saves immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

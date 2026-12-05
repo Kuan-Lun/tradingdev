@@ -333,7 +333,7 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-Coverage counts exact shared UTC instants after alignment succeeds. A nanosecond index paired with dates outside its range can fail alignment before coverage is created.
+Coverage counts exact shared UTC instants after alignment succeeds. If aligning two timestamp resolutions would overflow, publication can fail before a performance bundle exists.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
