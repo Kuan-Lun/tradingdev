@@ -164,14 +164,13 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Use ensure_data for missing coverage. Report gaps; operators "
-        "repair files. "
-        "Validate timestamp columns before clipping to inclusive UTC bounds (dates: "
-        "midnight). Bar syntax: get_strategy_contract core. Selected times fit "
-        "int64 ns."
-        " Per symbol before alignment: compute features and sign(close[t+h]/close[t]-1)"
-        " labels. Report dropped warm-up/tail rows. Request, data and feature code"
-        " determine the immutable ID."
+        "Cache only. ensure_data for missing coverage; report gaps. Operators repair "
+        "files. Each loaded year requires a valid timestamp column before clipping "
+        "(bar syntax: get_strategy_contract(section='core')). Inclusive UTC request "
+        "bounds have microsecond precision; 2024-02-01 means midnight. Selected bars "
+        "must fit int64 ns. Before alignment, compute features and labels per symbol: "
+        "sign(close[t+horizon]/close[t]-1), horizon in source bars. Report dropped "
+        "warm-up/tail rows. Request, data and feature code fix the dataset ID."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "

@@ -179,9 +179,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Cover explicit folds through the final test microsecond. The next midnight
-        admits later supplied bars but is outside the fold. Annual queries exclude
-        the final 999 ns of each UTC year. Supply saved evidence_id.
+        Cover first training midnight through the final test day's last microsecond.
+        Folds exclude the next midnight even if research includes it. Annual queries
+        exclude each year's final 999 ns. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

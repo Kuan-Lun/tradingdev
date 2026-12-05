@@ -93,10 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches. Bad receipts or missing files may stop inspection.
-        With config_path, market_available checks reuse; market.exists checks files
-        for every UTC year. Check both exists and errors before using OHLCV counts.
-        Feature counts: null means unknown; zero rows means readable and empty.
+        """Inspect offline. Missing caches allow preparation. Bad receipts can fail.
+        With config_path, market_available checks reuse, market.exists all annual files.
+        Check exists/errors for partial counts; even readable caches may lack candles.
+        Feature counts: null is unknown; zero rows means empty.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -124,8 +124,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Requires an explicit download request. Preparation uses synthetic fixtures;
         approved backtests fetch independently. See list_data_sources for markets.
         Recent intervals refresh on load. Reuse needs a query acquired >=7 days
-        after interval end. Queries may have gaps. Invalid times block full-file reads;
-        ask the operator to restore the file and receipt. Sampling checks read batches.
+        after interval end. Successful queries may be empty or gapped. For invalid
+        times, ask the operator to restore valid data with its matching receipt.
+        Full reads check all rows; sampling checks returned batches.
         """
         try:
             MarketDataRequest.model_validate(
