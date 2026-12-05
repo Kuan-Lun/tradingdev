@@ -124,9 +124,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Requires an explicit download request. Preparation uses synthetic fixtures;
         approved backtests fetch independently. See list_data_sources for markets.
         Recent intervals refresh on load. Reuse needs a query acquired >=7 days
-        after interval end. Successful queries may be empty or gapped. For invalid
-        times, ask the operator to restore valid data with its matching receipt.
-        Full reads check all rows; sampling checks returned batches.
+        after interval end. Queries may be empty/gapped. Retries may reuse bad files;
+        ask operators for valid data and matching receipts. Full reads
+        check every timestamp; samples check returned batches.
         """
         try:
             MarketDataRequest.model_validate(

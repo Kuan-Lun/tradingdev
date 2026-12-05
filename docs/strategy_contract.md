@@ -478,7 +478,7 @@ Read `get_metric_catalog` for current definitions and optimization directions,
 or `get_run_metrics` for saved values and their definition/settings snapshots.
 Summary omission does not mean a metric was not computed; missing is not zero.
 
-Feature sources are explicit:
+### Local Feature Files
 
 ```yaml
 data:
@@ -497,7 +497,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-For local feature inputs see [`FeatureSpec.path`](../src/tradingdev/domain/data/requirements.py) and the [DVOL and feature read rules](run_artifacts.md#automatic-dvol-queries). MCP clients can read the path requirements via `get_strategy_contract(section="configuration")`. Feature values join market
+Local timestamps must include at least the calendar day. Full reads require a valid timestamp column throughout the file; [bounded reads](run_artifacts.md#bounded-historical-sampling) validate returned batches. The [FeatureSpec.path definition](../src/tradingdev/domain/data/requirements.py) and MCP `get_strategy_contract(section="configuration")` give accepted inputs and precision. Feature values join market
 bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -564,7 +564,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 A fold includes the first UTC midnight and excludes the midnight following its last day.
 For [approved research](run_artifacts.md#research-evidence-records), publication and history also check these windows and the inclusive outer interval.
-Preparation rejects research bounds that omit the first training midnight or the final test day's last microsecond; it does not adjust either window. For a June 30 test end, a research end of July 1 00:00 also admits supplied bars in June's final 999 nanoseconds. The fold excludes July 1. See [annual acquisition bounds](run_artifacts.md#market-data-cache).
+CLI `backtest` and MCP `research` bounds are inclusive instants: a date alone means UTC midnight. Preparation rejects bounds that omit the first training midnight or the final test day's last microsecond. A June 30 test end therefore needs research through at least June 30 23:59:59.999999 UTC. A July 1 midnight end also admits June's final 999 nanoseconds. The fold excludes July 1. See [annual acquisition bounds](run_artifacts.md#market-data-cache).
 The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 

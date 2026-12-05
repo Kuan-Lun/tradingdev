@@ -28,8 +28,9 @@ class FeatureSpec(BaseModel):
             "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
             "numeric epochs using their source unit. Text allows up to 9 fractional "
             "digits. Full reads require nonmissing times at a common lossless "
-            "resolution. Parquet predicates can skip rows; scans validate returned "
-            "rows before window or exact-match filtering. "
+            "resolution. Bounded sampling validates each returned batch before window "
+            "or exact-match filtering. Parquet predicates may skip invalid rows; "
+            "a successful sample only verifies the batches read. "
             "An initial explicit-path DVOL download uses the provider frame directly."
         ),
     )
