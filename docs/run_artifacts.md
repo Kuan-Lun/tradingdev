@@ -810,7 +810,7 @@ candidates without a complete searchable grid, has no finite objective, or incur
 a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
-Listing trials verifies the hashes of all committed entries, including a completed held-out test. Without an indexed run, reading a trial's metrics also validates the selected entry's [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split.
+Both trial listings and metric reads for an unindexed job verify all committed hashes, including the held-out test. Only the metric read also checks the selected entry's [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split. Indexed runs read their published performance independently.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
@@ -845,6 +845,7 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
+All scopes must pass the [saved date checks](performance_artifacts.md#performance-scopes-and-provenance) before selection. If only observations fail, `get_run_metrics` can still read published performance.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.

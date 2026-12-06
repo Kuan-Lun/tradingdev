@@ -590,7 +590,7 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 報告保存在工作區的 `reports/`。若助手提供的檔案路徑無法在你的電腦開啟，
 請它透過客戶端取得檔案；執行 MCP 的主機上的路徑不是公開網址。
 關閉 MCP server 不會刪除報告或回測結果；離線 HTML 仍可閱讀，重新連接同一工作區
-可繼續查詢原結果。若報告產生或交付失敗，請沿用已完成的結果重試，不必重新回測。
+可繼續查詢原結果。若只需取回[已發布的 HTML](docs/reports.md#composable-offline-reports)，可用原報告身分及雜湊核對。重新產生報告需要來源結果通過核驗。
 
 報告格式、指標口徑與程式查詢介面見
 [報告契約](docs/reports.md#composable-offline-reports)。
@@ -704,7 +704,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 即使只回測一個月，也可能需要下載該年度的行情。
 系統會重用符合條件的本機行情；只有在請求區間結束至少 7 天後成功查詢的資料才會重用，
 近期區間每次載入都會重新查詢。請勿指定未來日期，延長期間時也可能需要下載新資料。
-已有快取或資料檢查通過，不保證每根 K 棒齊全，也不排除來源日後修正資料。
+已有快取仍可能缺棒，來源也可能修正行情。若可重用的年檔含無法辨識的時間，請依[行情快取契約](docs/run_artifacts.md#market-data-cache)還原或重新取得資料。
 
 舊版未記錄來源的快取會保留，但新研究需要重新下載行情。
 更新失敗不會刪除原資料；更新成功後也會保留舊版本，因此反覆更新會增加磁碟用量，
@@ -869,7 +869,7 @@ uv run --locked python -m tradingdev.adapters.cli.research_notes \
 | 行情下載失敗或資料不足 | 依工作錯誤確認來源、交易對、頻率與期間，並檢查來源能否連線；資金費率／自訂特徵需有本機檔案，DVOL 則也可能在下載時失敗。已有快取不代表已更新到最新日期。 |
 | 助手回報策略檢查失敗 | 工具會提供診斷供助手修正；若需改變你的交易規則或補充資料，再確認需求。未通過檢查的自建版本不會取得回測資格。 |
 | 回測完成，Dashboard 卻找不到結果 | 確認 `TRADINGDEV_WORKSPACE` 與 MCP 的 `--workspace` 相同。Dashboard 需要該次回測保存的圖表資料；最佳化結果請改在對話中查詢或生成 HTML 報告。 |
-| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。舊檔的[日期格式](docs/performance_artifacts.md#performance-scopes-and-provenance)可能使明細、統計及新報告無法產生。只有觀察檔失驗時，仍可查已存績效。績效檔也無法核驗時，可取回[曾發布的報告](docs/reports.md#composable-offline-reports)，或另選回測。Dashboard 圖表原檔遺失或無法讀取時，請還原備份或另行回測。 |
+| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。舊檔的[日期格式](docs/performance_artifacts.md#performance-scopes-and-provenance)可能使明細、統計及新報告無法產生。只有觀察檔失驗時，仍可查已存績效。仍可取回[曾發布且雜湊相符的報告](docs/reports.md#composable-offline-reports)。需重新分析時請另選可核驗的回測。Dashboard 圖表原檔遺失或無法讀取時，請還原備份或另行回測。 |
 | 更新 GLFT 後無法沿用設定，或更換 K 棒頻率後結果不同 | 舊設定不會自動遷移，請助手依[GLFT 參數說明](docs/strategies/glft_strategy.md#multi-timeframe)更新後建立新研究。策略要求固定間距行情，更換頻率也會改變持倉及預測的實際時長，詳見[時間尺度](docs/strategies/glft_strategy.md#時間尺度)。 |
 | 升級後無法查詢或取消舊工作 | 若涉及舊版等待確認的最佳化工作，依[升級舊工作區](#升級舊工作區)停止舊服務並另建工作區，保留原研究資料。 |
 | macOS 出現 `libomp.dylib` 載入錯誤 | XGBoost／LightGBM 需要 OpenMP runtime。有 Homebrew 的 macOS 可執行 `brew install libomp`；沒有 Homebrew（例如只有 Anaconda）請見下方「沒有 Homebrew 時設定 OpenMP」。修改後請重新啟動客戶端或命令。 |

@@ -179,7 +179,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit folds exclude next midnight and must fit the approved period.
+        For explicit folds, cover first training midnight through the final
+        microsecond of the last test day (UTC). Exclude next midnight from the fold.
         Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await

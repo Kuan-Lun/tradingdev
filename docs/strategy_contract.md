@@ -577,7 +577,7 @@ date alone means midnight. In CLI YAML, use two zone-aware or two naive
 bounds so they can be compared. Preparation requires the first training midnight
 through the test day's final microsecond. For a June 30 end, July 1 midnight
 admits any available final nanoseconds while the fold excludes July 1. While December is current, acquisition is also bounded by the fetch time.
-A January 1 end cannot fetch later December bars than the annual cutoff.
+A future January 1 endpoint fails at load time. Once reached, the request reads both years. Fresh December downloads end at the annual cutoff; a reusable file can contain later December bars.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).
 Explicit folds need an ascending timestamp column, nonempty windows and no shared

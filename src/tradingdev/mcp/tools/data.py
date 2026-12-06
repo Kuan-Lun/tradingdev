@@ -121,8 +121,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Download OHLCV on explicit request. Runs fetch independently. Choose a
         market via list_data_sources. Reuse needs coverage acquired >=7 days after
         each year slice ends. Recent loads refresh; gaps or empty results are possible.
-        Annual dates verify before clipping. Restore invalid files and their receipt
-        or acquire replacements in clean data roots and use those roots for the run.
+        Annual dates verify before clipping. An operator must restore invalid files
+        and receipt or configure clean roots for both replacement download and run.
         """
         try:
             MarketDataRequest.model_validate(

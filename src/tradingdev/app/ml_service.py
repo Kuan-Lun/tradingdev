@@ -166,9 +166,9 @@ _ML_GUIDANCE = {
     "datasets": (
         "Cache only; ensure_data acquires missing bars. Validate annual times before "
         "clipping; selected bars need int64 ns. Inclusive UTC bounds use microseconds; "
-        "a date alone means midnight. Before alignment compute each symbol's "
-        "features and sign(close[t+horizon]/close[t]-1). Report dropped warm-up and "
-        "unlabelled tail rows. Immutable ID binds request, data and feature code."
+        "a date means midnight. Builders compute features and sign(close[t+horizon]/"
+        "close[t]-1) per symbol before alignment and report warm-up/tail drops. "
+        "Immutable ID binds request, data and feature code."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "

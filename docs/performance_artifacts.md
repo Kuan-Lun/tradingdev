@@ -348,7 +348,7 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-Benchmark series and recorded coverage endpoints follow the [saved timestamp contract](#performance-scopes-and-provenance). Coverage counts are recorded at construction.
+Benchmark series and recorded coverage endpoints follow the [saved timestamp contract](#performance-scopes-and-provenance). Construction aligns bars only at exact shared UTC timestamps and records coverage counts.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline

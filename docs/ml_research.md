@@ -39,7 +39,7 @@ Use `ensure_data` with the same source/market when a download is needed. For rec
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
-See [Market Data Cache](run_artifacts.md#market-data-cache).
+Invalid timestamps anywhere in a required annual file can block either builder before clipping; see [cache recovery](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature

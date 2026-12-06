@@ -180,8 +180,7 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history query tools and saved observations are
-unchanged. Existing reports retain their original versions and remain untouched.
+or compatibility shim. To query the ledgers, follow the [historical observation checks](run_artifacts.md#historical-observation-queries). Existing reports retain their original versions and remain untouched.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -246,7 +245,7 @@ nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
 metrics remain readable. A date-grouping `ValueError` fails generation with `report_generation_failed`.
 Unknown provider exceptions become `QuantStatsReportError` with the same result.
-With verified sources, omit `metrics` to bypass QuantStats (e.g. CLI `--sections overview equity`). The overview shows scalar results; use `get_run_metrics` for saved fold summaries. Dashboard always uses the standard recipe. Process interrupts propagate.
+With verified sources, omit `metrics` to bypass QuantStats (e.g. CLI `--sections overview equity`). The overview includes a `test_summary` row with blank metric cells for fold distributions. Read those distributions with `get_run_metrics`. Dashboard always uses the standard recipe. Process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
