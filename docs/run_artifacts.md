@@ -676,7 +676,7 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, retaining only the requested page.
 `content_sha256` identifies the bytes read. To verify registered JSON or HTML,
-pass `artifact.sha256` as `expected_sha256` on every page, starting at offset 0.
+use the intended original descriptor’s SHA-256 or the registered `artifact.sha256` as `expected_sha256` on every page, starting at offset 0.
 Pinning only the first observed digest verifies consistency across reads.
 Paging leaves the original bytes intact.
 

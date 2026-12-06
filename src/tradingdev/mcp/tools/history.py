@@ -239,8 +239,8 @@ def register(
         claims. Missing analysis labelled. Commentary: plain text, 20 entries,
         20,000 chars total. HTTP: get_artifact_download with returned ID/hash.
         Otherwise link an accessible file or verified copy. Give IDs/scopes and
-        navigation_instructions in the final answer. Keep sources. Retrieve prior
-        HTML by artifact_id/sha256.
+        navigation_instructions in the final answer. Keep the HTML, its artifact_id,
+        sha256 and sources for retrieval.
         """
         result = reports.generate_report(
             run_ids,

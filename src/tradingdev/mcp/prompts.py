@@ -152,6 +152,6 @@ Strategy development workflow
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a
      temporary path then delete it during cleanup.
-   - If delivery fails, retain sources. Deliver the verified registered HTML or retry
-     reporting from valid saved results without rerunning the strategy.
+   - Explain report/delivery failures. Keep sources. Deliver the intended HTML by saved
+     ID/hash or retry from valid results without rerunning the strategy.
 """

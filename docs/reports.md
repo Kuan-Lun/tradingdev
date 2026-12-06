@@ -155,7 +155,7 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Retain saved sources and retry after a delivery failure. If sources no longer verify, an intact registered HTML can still be delivered. Use its artifact ID and registered SHA-256 to [retrieve the intended version](run_artifacts.md#reading-artifact-delivery). If none can be identified and verified, restore valid sources before generating it again.
+Explain generation or delivery failures and retain the sources. Retry generation with verified results, or retrieve the intended published HTML using its original artifact ID and SHA-256. A published copy can still verify after its sources become unavailable.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -424,10 +424,10 @@ The response to generation gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. For stdio, use [verified text paging](run_artifacts.md#reading-artifact-text) to create a client copy. Local paths require file access.
+short-lived link, verification and refresh contract. If the download link is unavailable, including over stdio, create a client copy with [verified text paging](run_artifacts.md#reading-artifact-text). Local paths require file access.
 
 Publication prevents overwriting different content. Identical requests reuse an
-intact registered report; missing/modified files for a registered report are errors.
+intact registered report. If its HTML or manifest is missing or modified, restore the affected file from a verified backup before retrying publication of that version.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
