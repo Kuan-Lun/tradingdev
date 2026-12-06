@@ -44,15 +44,13 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
         """Analyze saved parameter stability and save a fixed collection.
 
         Choose one source: run_id + run.<metric> or entry_ids + signal.<metric>.
-        Runs need a full grid. Train/test dates must be canonical UTC in their splits.
-        Score training only. Match times and metric settings across all trials.
-        On failure choose a verified grid or get_parameter_plateau(analysis_id).
-        Signals need matching bars and evaluation rows. Narrow via entry_ids.
-        Include all saved levels, even unscored.
+        Runs: full grid, matching times/settings, verified train/test splits. Score
+        training only. Signals: matching bars/evaluation rows; narrow via entry_ids.
+        Retain unscored levels. If rejected, use a valid source or read a prior success.
         Parameter axes use JSON pointers (/window, /threshold). Bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
-        min_neighborhood is the plateau-best neighbor minimum. Read limitations and
-        derived_definitions. Page get_parameter_plateau; deliver its JSON artifact.
+        min_neighborhood sets plateau-best's neighbor minimum. Read limitations and
+        derived_definitions. Page get_parameter_plateau by analysis_id; deliver JSON.
         """
         payload = service.analyze(
             metric=metric,

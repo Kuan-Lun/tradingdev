@@ -93,13 +93,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local caches without downloading. Omit config_path for inventory or
-        pass server-readable run YAML. Bad receipts or missing referenced files can
-        stop inspection. Preparation can proceed without caches. market_available
-        reflects receipt reuse, not complete bars. market.rows counts bars in readable
-        years before clipping (partial/zero/null). See market.exists and market.errors.
-        Unreadable feature counts are unknown. Bar
-        dates/feature paths: get_strategy_contract core/configuration.
+        """Inspect cache inventory or server-readable config_path YAML. No downloads.
+        Bad receipts/missing files can stop inspection. Preparation needs no cache.
+        market_available means reusable receipt. Existing files may fail date checks:
+        read market.errors. market.rows counts bars in readable years before clipping
+        (partial/zero/null); bars may have gaps. Failed feature counts unknown. Dates
+        and paths: get_strategy_contract core/configuration.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -122,13 +121,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. Approved runs fetch independently.
-        Markets: list_data_sources. Inclusive UTC microseconds; dates mean
-        midnight. Reuse needs coverage acquired >=7d after the requested year slice.
-        Recent loads refresh; gaps possible. Annual Parquet times verify before
-        request clipping. Reuse reads the same file. Restore valid files/receipt
-        or ask the operator for a clean TRADINGDEV_DATA_ROOT. Match YAML market,
-        dates and roots for inspection.
+        """Download OHLCV on request. Runs fetch independently. See list_data_sources.
+        UTC bounds inclusive to microseconds; dates mean midnight. Reuse needs
+        coverage acquired >=7d after the requested year slice. Recent loads refresh;
+        gaps possible. Annual times verify before clipping, including on reuse.
+        Restore files/receipt or use a clean TRADINGDEV_DATA_ROOT. Match YAML to
+        the server roots shown by inspect_dataset().
         """
         try:
             MarketDataRequest.model_validate(

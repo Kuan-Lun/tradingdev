@@ -151,10 +151,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> OptimizationTrialsResponse | ErrorResponse:
         """Page grid positions and recorded outcomes, with separate test status.
 
-        completed counts fully observed trials; rankable requires a finite objective.
-        Overflow: null, metric_outside_numeric_range. search_complete needs all
-        trials observed. The leader uses observed trials. Pages verify all hashes;
-        completed scopes can still fail metric date checks.
+        Full grid: completed counts observed trials, even undefined objectives. Only
+        finite objectives rank. Overflow: null, metric_outside_numeric_range. A fully
+        observed search can lack a leader or test. Pages verify hashes; metric reads
+        check dates.
         Follow trials.next_offset. Use get_run_metrics(job ID, explicit scope)
         for values and get_job_status for lifecycle.
         """
@@ -212,7 +212,7 @@ def register(mcp: MCPServer, service: RunService) -> None:
         Use display_metrics. Use returned scope/metric choices when present.
         test_summary gives distributions; numbered folds give scalars. Published
         rolling trace: page its artifact_id with get_artifact(include_content=true)
-        and use json_pointer. Partial runs give summaries.
+        and use json_pointer. Ledger scopes summarize only the trace.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:

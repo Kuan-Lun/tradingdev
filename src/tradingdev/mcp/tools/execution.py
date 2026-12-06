@@ -180,10 +180,11 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         For explicit folds, take calendar days after UTC conversion. Microsecond
-        research bounds must include first training midnight through the last test
-        day's final microsecond. Next midnight admits available finer bars. Folds
-        exclude that midnight. New Year queries cap December at its final microsecond.
-        Supply saved evidence_id.
+        research bounds cover first training midnight through the last test day's
+        final microsecond. A later end admits available finer bars. The fold excludes
+        next midnight; a market request ending there includes it and must not be
+        in the future. Jan 1 may need another fetch. Fresh Dec fetches end by its last
+        microsecond. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""

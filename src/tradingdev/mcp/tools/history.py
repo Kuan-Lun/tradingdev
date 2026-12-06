@@ -119,15 +119,16 @@ def register(
         end: str | None = None,
     ) -> RunEquityResponse | HistoryQueryError:
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
-        All scopes verify. Bar/benchmark times strictly increase at common lossless
-        precision. Typed dates need canonical UTC (2024-01-02T00:00:00+00:00).
-        Coverage checks endpoint format/counts, not alignment. Invalid saved times
-        or ledger/bar mismatch: performance_artifact_invalid. With bound research,
-        any out-of-window scope gives research_evidence_invalid.
-        Filters need YYYY-MM-DD prefix (invalid_history_query) and saved times
-        (timestamps_unavailable). Date-only end includes its UTC day. Instants:
-        inclusive, naive UTC, fractions beyond 9 digits may truncate. For saved
-        metrics use get_run_metrics. Originals: list_artifacts/get_artifact.
+        All scopes verify. Each bar/benchmark array strictly increases at common
+        precision. Coverage checks endpoint format/counts only. Saved typed times
+        need canonical UTC (2024-01-02T00:00:00+00:00); bad times or ledger/bar
+        mismatch: performance_artifact_invalid. Bound research rejects any scope
+        outside its window (research_evidence_invalid); explicit UTC folds stop
+        before next midnight, subject to the research bounds. Filters need YYYY-MM-DD
+        (invalid_history_query) and saved times (timestamps_unavailable). Dates include
+        the entire UTC end day even outside int64 ns. Instants inclusive, naive UTC;
+        fractions past 9 digits may truncate. Metrics: get_run_metrics.
+        Originals: list_artifacts.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -227,9 +228,10 @@ def register(
         bare name as ml_ranking_metric. ML is cost-free, not a backtest. Never infer
         run/model links. Unsaved series unavailable;
         invalid referenced series block reports. ML options: get_ml_contract.
-        All scopes verify even with sections=[]. Child errors: get_run_equity.
-        With a successful child, invalid parent snapshot times or a child time
-        mismatch give comparison_report_invalid. All candidates and
+        All selected runs/children verify every scope even with [] (get_run_equity).
+        For observation-only errors use get_run_metrics. A shared snapshot must
+        meet get_strategy_contract(core) time rules and match verified children,
+        else comparison_report_invalid when any child succeeds. All candidates and
         failed/cancelled/not_run reasons remain with zero successes or []. Recipes:
         get_report_sections.
         Default: standard + selected ML (ML alone: ['ml']). Lists order optional
@@ -240,9 +242,9 @@ def register(
         Cover all candidates; mark unanalysed scopes. Inspect before loss/regime
         claims. Missing analysis labelled. Commentary: plain text, 20 entries,
         20,000 chars total. HTTP: get_artifact_download with returned ID/hash.
-        Otherwise link an accessible file or verified copy. Give IDs/scopes and
-        navigation_instructions in the final answer. Keep the HTML, its artifact_id,
-        sha256 and sources for retrieval.
+        Otherwise use an accessible file or verified copy. Final answer: report link,
+        IDs/scopes and navigation_instructions. Retain HTML and ID/hash for retrieval,
+        source evidence for audit or regeneration after shutdown.
         """
         result = reports.generate_report(
             run_ids,

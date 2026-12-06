@@ -503,7 +503,7 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-When reading existing feature files, times need at least a calendar day. Full reads validate the
+Every timestamp in an existing feature file must identify a calendar date. Full reads validate the
 whole column and [bounded reads](run_artifacts.md#bounded-historical-sampling)
 validate returned batches. See [FeatureSpec.path](../src/tradingdev/domain/data/requirements.py)
 or MCP `get_strategy_contract(section="configuration")` for inputs and precision.

@@ -422,10 +422,10 @@ The response to generation gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. If the download link is unavailable, including over stdio, create a client copy with [verified text paging](run_artifacts.md#reading-artifact-text). Local paths require file access.
+short-lived link, verification and refresh contract. Clients with file access can share the original. Otherwise, use [verified text paging](run_artifacts.md#reading-artifact-text) if the client can deliver the copy, or explain the delivery limitation.
 
 Publication prevents overwriting different content. Identical requests reuse an
-intact registered report. If its HTML or manifest is missing or modified, restore the affected file from a verified backup before retrying publication of that version.
+intact registered report. Restore damaged files from a verified backup before retrying the same publication. To recover an earlier template’s report, retrieve its HTML by the original artifact ID and hash.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

@@ -58,7 +58,7 @@ MCP 用戶端可在 `analyze_run_statistics` 的描述查閱日期限制，並�
 日期或必要日界超出奈秒範圍，可使整個描述性摘要回報 `unsupported_timestamp_range`。
 Sharpe 區間、PSR 和 DSR 共用所選範圍的日報酬檢查，失敗時三者均不可用。
 月分組直接取 UTC 年月。損益兩平以保存的配對交易與首末觀察時間計算，可跨越 64 位元奈秒範圍。
-研究證據已核驗時，若只有其他訓練 trial 超出範圍或缺 K 棒，僅 DSR 受影響。
+run 與其宣告的研究證據均通過核驗後，若只有其他訓練 trial 超出統計日期範圍或缺 K 棒，僅 DSR 受影響。
 其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
@@ -92,6 +92,5 @@ MCP 的 `path` 是 server 本機路徑。可用 `list_artifacts` 依 run 與 `st
 ## 驗證入口
 
 需求與驗收測試入口見 [FR-RES-009](requirements/results.md#fr-res-009-單一-runscope-統計分析)。
-[CLI 與 MCP 日期驗證](../tests/mcp/test_history_contracts.py)分別檢查保存時間失驗及合法日期超出計算範圍。
 自然語言情境以常規日期的保存結果核對模型交付的統計值、不可用原因與工具嘗試，執行方式見
 [開發指南](development.md#選擇性-llm-測試)。

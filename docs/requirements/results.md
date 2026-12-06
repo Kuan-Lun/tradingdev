@@ -5,7 +5,7 @@
 ## FR-RES-001 歷史探索與執行設定
 
 - **需求**：以穩定身分查詢保存的策略、工作、run 與 artifact，提供摘要、篩選、分頁及明細入口；查詢依當次保存的設定與來源。
-- **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。任一範圍的觀察時間失驗，該 run 的結構化觀察查詢皆失敗；獨立核驗通過的已存績效仍可查詢。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
+- **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。任一範圍的觀察時間失驗，該 run 的結構化觀察查詢皆失敗；獨立核驗通過的已存績效仍可查詢。若績效檔的基準時間也失驗，仍可找到該次執行與錯誤原因，績效查詢與比較均回報失敗。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
 - **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[歷史觀察值](../run_artifacts.md#historical-observation-queries)、[保存設定與來源](../run_artifacts.md#research-settings-and-provenance)、[提交研究說明](../run_artifacts.md#research-evidence-records)、[執行身分與固定設定](../run_artifacts.md#execution-manifest)。
 - **驗證**：[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[真實 MCP 分頁](../../tests/integration/test_list_pagination.py) 核對呼叫端與保存資料。
 
@@ -63,7 +63,7 @@
 - **需求**：使用者可從已保存且完整性已核驗的單一 run/scope 取得描述摘要、可用的推論及其限制；MCP 與 CLI 都可取得這份分析，並可交付衍生且不可變的可讀分析檔。
 - **驗收**：分析預設或指定 scope 的原始觀察值與凍結設定，保留原始報告與指標，無須重跑或下載行情。缺期保留為缺期，volume 不計算報酬型 Sharpe，DSR 須有選定訓練範圍的完整試驗母體。若 run 與所選範圍通過核驗，但其他訓練 trial 有缺期或超出統計日期範圍等原因，無法重建母體，僅 DSR 不可用，並指出該 trial 與原因。查詢本身若失敗，須識別所請求的 run 與範圍並提供復原步驟。成功分析識別已核驗的來源，可計算的數值須有限，超出統計支援日期的區塊及其他不可用指標，須保留缺值、原因與下一步。同一來源與設定在相同演算法及執行環境（含套件版本）可重現。衍生檔記錄版本、設定、結果、限制與來源。
 - **契約**：[統計分析契約](../statistics_analysis.md)。
-- **驗證**：[統計分析 service](../../tests/app/test_statistics_analysis.py)、[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[CLI 入口](../../tests/adapters/test_statistics_cli.py) 核對共用入口、不可用語意與衍生檔。
+- **驗證**：[統計分析 service](../../tests/app/test_statistics_analysis.py)、[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[CLI 入口](../../tests/adapters/test_statistics_cli.py) 核對保存時間失驗、日期超出統計範圍時的部分結果，以及衍生檔。
 
 ## FR-RES-010 保存集合的參數平臺分析
 

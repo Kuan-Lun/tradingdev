@@ -164,14 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Bad annual times fail before clipping. "
-        "Operator restores files/receipt. Missing coverage: ensure_data. "
-        "Bar dates: native or ISO text; syntax/UTC: "
-        "get_strategy_contract core. Reject duplicate selected times after sorting. "
-        "Inclusive UTC microseconds; dates mean midnight. "
-        "Next midnight may need another year. Fresh Dec 31 queries "
-        "end by its last microsecond. Annual bars need common lossless precision; "
-        "selected bars need int64 ns. "
+        "Cache only. Missing: ensure_data >=7d after slice end. Damage: operator "
+        "restores or fetches in clean roots. Validate annual times before clipping. "
+        "Date syntax: get_strategy_contract core. Sort; reject selected duplicates. "
+        "Bounds: UTC microseconds, dates at midnight. Next midnight includes final "
+        "ns and midnight; Jan 1 needs next-year coverage. Fresh Dec fetches stop by "
+        "its last microsecond. Use lossless precision, int64 ns for selected bars. "
         "Per symbol, before alignment: features and sign(close[t+horizon]/close[t]-1). "
         "Report warm-up/tail drops. ID binds request/data/feature code."
     ),

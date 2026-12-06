@@ -582,15 +582,14 @@ that the full research interval was queried.
 `DataService.load_sample` and crawler `fetch_sample` remain independent data
 utilities; MCP confirmation preparation does not call them. Sampling uses the
 selected market-data pipeline and effective settings and searches bounded calendar
-windows within the requested dates, continuing past empty market-closure windows until it reaches the bar budget or end date.
+windows until enough bars are retained or the interval ends. Empty windows do not end the search.
 Market requests normalize their bounds to UTC before selecting reusable cache receipts
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
 Market sampling applies the [annual cutoff](#market-data-cache) to cached and fetched slices. In both
 market and feature Parquet, a native timestamp predicate can skip rows. All timestamps in each
-returned batch must satisfy the [file timestamp rules](#market-data-cache) before
-filtering or joining, even for out-of-window rows. A failed cache read stops
+returned batch must satisfy the [file timestamp rules](#market-data-cache), even after enough bars have been found in that slice. This lets an unsorted file contribute its earliest bars. A failed cache read stops
 sampling without downloading a replacement. Feature caches read only
 timestamps and the requested value, retaining exact matches to market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
@@ -676,9 +675,7 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, retaining only the requested page.
 `content_sha256` identifies the bytes read. To verify registered JSON or HTML,
-use the intended original descriptor’s SHA-256 or the registered `artifact.sha256` as `expected_sha256` on every page, starting at offset 0.
-Pinning only the first observed digest verifies consistency across reads.
-Paging leaves the original bytes intact.
+pass the original descriptor’s SHA-256 on every page from offset 0, or use the registered `artifact.sha256` when the descriptor is unavailable. Verify the saved UTF-8 copy against that hash before sharing. Pinning only the first observed digest checks consistency across reads.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -1036,9 +1033,7 @@ provenance and settings; fitted values remain separately identified by
 `metadata.strategy_parameters` when recorded. Growing rolling traces retain the
 summary and artifact references supplied by `get_run_metrics`.
 
-Invalid benchmark times in any scope skip both direct run and pinned rankings.
-With only invalid observations, direct selections can use verified performance;
-pinned versions retain their saved snapshot but are skipped.
+Invalid benchmark times skip that run or pinned version with `skipped[].reason`. With only invalid observations, a direct selection can still use verified performance. Look up the skipped representative by ID and version for its snapshot and `unavailable_reason`.
 
 Optimization rows carry `selection_evidence`, the search behind the run. The
 `scope_role` distinguishes the selected test, selected training trial, and other
@@ -1082,9 +1077,7 @@ undefined. Training-trial Sharpe values characterize the training search.
 They cannot establish a deflated Sharpe for the selected test returns.
 
 The trading `conditions` describe the run's submitted manifest and remain the same
-for all scopes of that run. They are not a fold's observed dates: use the scope's
-saved `metadata.observations` for the actual measurement period. Missing metadata
-remains unknown rather than being reconstructed from the run configuration.
+for all scopes of that run. The scope’s `metadata.observations` describes its period. Use `get_run_equity` on the scalar scope to verify observed dates. If the query fails or returns undated observations, the measured period remains unknown.
 
 Values come from the saved performance bundle; nothing is recomputed. Before a
 value is used, the manifest recorded on the run is loaded and verified against the

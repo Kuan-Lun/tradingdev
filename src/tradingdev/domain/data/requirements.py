@@ -24,6 +24,8 @@ class FeatureSpec(BaseModel):
     path: str | None = Field(
         default=None,
         description=(
+            "Funding/custom need a server-readable Parquet path. Managed DVOL uses "
+            "deribit with path/raw_path omitted; an explicit raw_path requires path. "
             "Local timestamps require complete ISO days or dated values; naive means "
             "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
             "numeric epochs using their source unit. Text allows up to 9 fractional "
