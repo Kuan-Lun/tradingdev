@@ -50,7 +50,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
 | DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
-每日推論需要可表示為 64 位元奈秒的時間，且固定 K 棒頻率必須能形成日觀察值。相鄰時間戳必須相差一根 K 棒。
+每日推論的觀察時間及分組所需的 UTC 日界都要能以 64 位元奈秒表示。固定 K 棒頻率必須能形成日觀察值。相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
 選定範圍及 DSR 使用的各個 trial 都要核對頻率。各區塊回報先遇到的限制。
 日期或必要日界超出奈秒範圍，可使整個描述性摘要回報 `unsupported_timestamp_range`。
@@ -60,7 +60,7 @@ run 與其宣告的研究證據均通過核驗後，若只有其他訓練 trial 
 其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。只有[保存觀察](performance_artifacts.md#performance-scopes-and-provenance)失驗時，仍可用 `get_run_metrics` 查已存績效；取得新分析則需有效備份或另一個通過核驗的 run。
+查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。發布中可稍後重試，中斷則請工作區管理者復原。任一範圍的[保存觀察](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項查詢會回報 `performance_artifact_invalid`。若檔案損壞可還原有效備份，若原始時間本身無效請改選其他 run。績效檔仍可核驗時，可用 `get_run_metrics` 查詢。
 
 個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。

@@ -94,11 +94,10 @@ def register(
     ) -> RunTradesResponse | HistoryQueryError:
         """Read saved position/trade records with UTC dates and stable pagination.
 
-        Open positions have a final mark, not an executed exit. These are paired
-        trades, not individual orders. Filter dates refer to entry time; date-only
-        end includes that entire UTC day, timestamps are inclusive instants.
-        Omitted scope selects the saved default; aggregate fold scopes have no
-        individual trades. limit is 1..500. Never recalculates or reruns a strategy.
+        Open positions have a final mark. UTC entry filters include the entire end date
+        or the exact timestamp. Omit scope for the saved default. For fold summaries,
+        select an individual fold to read trades. See get_run_equity for validation
+        and recovery. limit 1..500. No replay.
         """
         result = history.get_run_trades(
             run_id,
@@ -125,10 +124,11 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        All saved scopes must verify before filtering. If only observations fail,
-        get_run_metrics can still read published performance. Date-only ends cover
-        the full UTC day. Timestamp bounds are inclusive; digits beyond nanoseconds
-        may truncate. limit 1..500. Volume values are cumulative PnL without capital.
+        Every scope's saved bars and ledger times must verify as canonical UTC before
+        selection. Invalid observations fail even without filters. get_run_metrics
+        can still read intact performance. Date-only ends cover the UTC day. Exact
+        bounds are inclusive to ns (finer digits may truncate). limit 1..500.
+        Volume is cumulative PnL without capital.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -155,9 +155,9 @@ def register(
         filled_price is simulated execution. Equity marks before/after at the
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
-        availability: legacy/volume results may not record this ledger. Never
-        reconstructs absent records. limit 1..500; inclusive UTC dates, a date-only
-        end includes the whole day. side filters filled orders only.
+        availability for missing ledgers. Saved-time errors: see get_run_equity.
+        No reconstruction. limit 1..500. UTC end dates cover the day. Exact bounds
+        are inclusive. side filters fills only.
         """
         result = history.get_run_executions(
             run_id,
@@ -187,8 +187,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. No replay or reconstruction. limit 1..500. Date-only end
-        includes the entire UTC day; timestamp bounds are inclusive instants.
+        account ledger. See get_run_equity for saved-time errors. No replay.
+        limit 1..500. UTC end dates cover the day. Exact bounds are inclusive.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

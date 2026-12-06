@@ -24,7 +24,8 @@ class FeatureSpec(BaseModel):
     path: str | None = Field(
         default=None,
         description=(
-            "Server-readable feature Parquet with a timestamp column. Use dated "
+            "Server-side feature Parquet path (also a download destination for missing "
+            "Deribit DVOL). An existing file needs a timestamp column. Use dated "
             "values or full ISO dates; convert numeric epochs in their source unit. "
             "Full reads validate all rows, bounded scans each returned batch. "
             "See get_strategy_contract(section='core') for timestamp precision."

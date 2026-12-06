@@ -519,8 +519,8 @@ is absent; empty observations cannot serve as ML input.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failures leave the previous receipt and generation readable and
-remove unpublished attempt files; older or narrower query evidence cannot
+the receipt. Failures preserve the previous receipt and its generation bytes and
+remove unpublished attempt files. Older or narrower query evidence cannot
 replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -555,6 +555,7 @@ Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query has zero rows and its receipt. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
+If dates in a managed or explicit file are invalid, its row count can be unknown even when the file exists and managed query coverage is reusable. See [feature file dates](strategy_contract.md#yaml-contract).
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
 sample directory, leaving source caches unchanged and publishing no evidence
@@ -810,7 +811,9 @@ candidates without a complete searchable grid, has no finite objective, or incur
 a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
-Both trial listings and metric reads for an unindexed job verify all committed hashes, including the held-out test. Only the metric read also checks the selected entry's [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split. Indexed runs read their published performance independently.
+`get_optimization_trials` always verifies all committed ledger hashes, including the held-out test.
+For an unindexed job, `get_run_metrics` verifies those hashes and the selected entry’s [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split.
+For an indexed run it reads published performance independently of the ledger.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
@@ -846,6 +849,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 All scopes must pass the [saved date checks](performance_artifacts.md#performance-scopes-and-provenance) before selection. If only observations fail, `get_run_metrics` can still read published performance.
+An invalid child observation fails direct and parent report reads with `performance_artifact_invalid`.
+A bad comparison snapshot or a mismatch with verified child times gives `comparison_report_invalid`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.

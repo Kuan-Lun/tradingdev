@@ -93,9 +93,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches or server-side config YAML. No downloads. Preparation needs
-        no cache. Approved runs fetch separately. market_available checks receipts;
-        read market.errors for invalid dates. Coverage does not guarantee all bars.
+        """Inventory caches without downloads. With a server-side config_path, check
+        market_available for receipts and market.errors for invalid dates. Coverage
+        can have gaps. Preparation needs no cache. Approved runs fetch separately.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

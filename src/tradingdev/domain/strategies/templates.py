@@ -77,10 +77,10 @@ def strategy_contract_payload(
                 "future rows or backfill indicators; emit zero "
                 "until required values are finite.",
                 "Use the timestamp column first, otherwise a DatetimeIndex if present. "
-                "Supplied times must increase strictly at a common lossless precision. "
+                "Times must increase strictly at one lossless pandas resolution. "
                 "Use dated values or YYYY-MM-DD / YYYYMMDD with optional time "
-                "(e.g. 2024-02-01T12:00Z, up to nine fractional digits). "
-                "Convert numeric epochs in their source "
+                "(up to nine fractional digits). If one time needs ns, all must fit "
+                "int64 ns. Convert numeric epochs in their source "
                 "unit first. Naive times mean UTC; offsets must resolve to UTC years "
                 "0001–9999. Explicit folds and market files require the column.",
                 "Expose configurable values as constructor keyword parameters and "
@@ -290,8 +290,9 @@ def strategy_contract_payload(
                 "training length; expanding keeps the first row. Empty train/test "
                 "windows are rejected. For explicit folds, cover "
                 "first training midnight through the last test day's final microsecond "
-                "in UTC. Change validation_config in prepare_walk_forward if needed. "
-                "The split excludes next midnight.",
+                "in UTC. For final nanoseconds request next midnight if elapsed. The "
+                "fold excludes it. Annual download cutoffs can still limit bars. "
+                "Adjust validation_config in prepare_walk_forward if needed.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "

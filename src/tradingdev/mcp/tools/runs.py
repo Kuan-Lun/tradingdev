@@ -239,8 +239,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Summary, breakeven and Sharpe use frozen settings. Dates outside int64 ns
-        can leave summary or Sharpe unavailable. save_artifact saves immutable Markdown.
+        Invalid saved observations fail the query (see get_run_equity). With valid
+        data, dates or UTC day bounds outside int64 ns can disable summary and Sharpe
+        while breakeven remains available. Check each reason and next_step.
+        Uses frozen settings. save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:
