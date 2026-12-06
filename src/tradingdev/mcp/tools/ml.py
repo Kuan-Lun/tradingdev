@@ -142,9 +142,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> BuildDatasetResponse | ErrorResponse:
-        """Save single-symbol features/labels from cache. See get_ml_contract for
-        features and guidance.datasets for dates; list_data_sources for markets.
-        Requires coverage acquired >=7 days after interval end. No downloads.
+        """Build a saved single-symbol feature/label dataset from cached bars.
+
+        Choose features via get_ml_contract; source/market via list_data_sources.
+        Requires coverage acquired >=7 days after each year slice ends; never downloads.
         Returns dropped rows and dataset_id for training/evaluation.
         """
         try:
@@ -182,8 +183,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Read get_ml_contract guidance.datasets for cached bar dates and panels for
-        calendar_mode, missing_policy and max_staleness. Check coverage/drop/fill.
+        Read get_ml_contract guidance for calendar_mode, missing_policy and
+        max_staleness. Inspect returned coverage/drop/fill counts before training.
         Evaluation of a panel-trained model requires a single-symbol dataset.
         """
         try:
@@ -291,9 +292,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
         {representative_id, version} pairs in representatives, even when newer or
         higher-scoring runs exist. Resolve choices with get_strategy_representatives.
         Use runs for a separate, explicit run/scope comparison (null scope = default).
-        Use 'signal.<name>' with signal filters. get_ml_contract: ranking.sources for
-        signal metrics, guidance.ranking for unavailable sources. Run metrics:
-        get_metric_catalog. Follow next_offset and keep caveats.
+        Use 'signal.<name>' with signal filters. See get_ml_contract.ranking.sources
+        and get_metric_catalog for metric IDs. Follow next_offset and keep caveats.
         """
         try:
             result = ranking.rank_candidates(

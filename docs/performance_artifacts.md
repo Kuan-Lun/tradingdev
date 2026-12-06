@@ -129,7 +129,7 @@ make the omission explicit.
 
 For published runs, `rolls` and `unscored_bars` remain complete in
 `performance.json`. Use the returned `artifact_id` with
-[verified text paging](run_artifacts.md#reading-artifact-text) with the registered `artifact.sha256` on every request, starting at offset zero.
+`get_artifact(include_content=true)` and its bounded text pagination.
 `json_pointer` locates the trace in the saved JSON document, with JSON Pointer
 escaping for slash and tilde in path components.
 The saved trace remains the source for reports.
@@ -150,7 +150,7 @@ scored-frame position, unless that position appears in `unscored_bars`.
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
 `metadata.strategy_parameters` contains the strategy's complete reported values.
-Published parameter values are preserved. In older artifacts, full and
+Previously published artifacts are read unchanged. In older artifacts, full and
 summary parameters may be empty and fold parameters may contain fitted values;
 queries do not infer missing values from current strategy files.
 
@@ -214,7 +214,8 @@ margin, liquidation or funding accounting. A negative position denotes short
 base-asset quantity; it is not a stock share count. Market fields are the original
 bar, so a daily record cannot supply intraday bid/ask prices.
 
-The metadata's `observations` block describes availability and valuation. To check the measurement period, use the typed observation timestamps; metadata dates are descriptive. Old JSON missing these optional fields loads as `null` (`not_recorded`);
+The metadata's `observations` block declares availability and valuation/time
+semantics. Old JSON missing these optional fields loads as `null` (`not_recorded`);
 volume mode remains `null` (`unsupported_volume_accounting`). New signal runs with
 no attempts save `[]`, meaning recorded but empty. No historical field is guessed
 from paired trades. Filled transitions are checked against native orders and
@@ -347,12 +348,7 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-Construction matches shared UTC instants and can fail on resolution overflow
-before publication. Reads check series ordering and canonical UTC spelling.
-Each supplied coverage endpoint must denote a valid canonical UTC instant. The reader does not
-compare the endpoints to each other or the series. Counts must add up and `complete` must agree with
-`missing_bars`. Readers use those saved counts without recomputing coverage
-from the two series.
+Benchmark series and recorded coverage endpoints follow the [saved timestamp contract](#performance-scopes-and-provenance). Coverage counts are recorded at construction.
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
@@ -378,4 +374,5 @@ also reports aligned/total bar counts.
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization
 worker does not capture a baseline for them in this version, so they have none.
-An absent `benchmarks` mapping supplies no baseline; reads do not recompute one.
+Artifacts saved before this field existed load unchanged and simply have no
+`benchmarks` mapping; reads do not recompute them.

@@ -39,11 +39,7 @@ Use `ensure_data` with the same source/market when a download is needed. For rec
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
-A covering receipt can point to unreadable bars. Selected timestamps must fit
-signed 64-bit nanoseconds. Request bounds are inclusive UTC instants with
-microsecond precision. An end at `23:59:59.999999` omits later nanoseconds.
-Next midnight includes that instant and any available preceding bars. At New Year it
-requests the next year's slice. Fresh December queries stop no later than the year's final microsecond. See [cache read rules](run_artifacts.md#market-data-cache).
+See [Market Data Cache](run_artifacts.md#market-data-cache).
 The feature builder preserves rows and emits unavailable values
 during warm-up. The service computes `forward_return = close[t+horizon] /
 close[t] - 1` and `target = sign(forward_return)`, then drops incomplete feature
@@ -122,7 +118,16 @@ for example these `build_dataset` arguments:
 
 The selected end bounds the source bars, so trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. Optimization’s four train/test split fields require dates without times ([OptimizationSpec.calendar_day](../src/tradingdev/domain/execution.py)). For MCP, `prepare_optimization` uses the [optimization period rules](strategy_contract.md#research-inputs-and-simulation-policy). Review explicit walk-forward [UTC calendar days](strategy_contract.md#strategy-walk-forward-settings) together with the resolved research bounds.
+extend them to obtain missing labels. This timestamp contract differs from a
+strategy walk-forward's explicit date split and optimization's inclusive UTC
+calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
+then discard the time of day; the range is
+`UTC midnight of start day <= timestamp < UTC midnight after end day`.
+For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
+The confirmation document displays these effective UTC boundaries, including
+the exclusive upper bound, alongside the original settings.
+Do not copy the ML timestamp example into optimization, which accepts only
+`YYYY-MM-DD` boundaries.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -318,9 +323,9 @@ in two layers. Identical requested pairs are refused before anything is loaded;
 differently spelled selections are compared after they load and resolve, which
 catches an omitted scope that names a scalar scope already selected. A selection
 that cannot be loaded is skipped before that second comparison, so two spellings of
-an unloadable scope appear as two skipped rows. A ranked run row carries
+an unloadable scope appear as two skipped rows; neither is ranked. A run row carries
 `run_id`, `scope`, the trading conditions its manifest recorded, `metric_source`,
-the stored value and `selection_evidence` for applicable optimization runs. For a skipped representative, look up its saved version with `get_strategy_representatives`.
+the stored value and `selection_evidence` for applicable optimization runs.
 The response-level `context`, `families`, `parameter_axes` and `market_comparison`
 fields are `null` on a run ranking — present but not applicable, because a named
 selection has no evaluation context or method mix to report. An empty value would

@@ -484,7 +484,7 @@ Read `get_metric_catalog` for current definitions and optimization directions,
 or `get_run_metrics` for saved values and their definition/settings snapshots.
 Summary omission does not mean a metric was not computed; missing is not zero.
 
-Configure local feature files under `data.requirements.features`:
+Feature sources are explicit:
 
 ```yaml
 data:

@@ -180,7 +180,8 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history tools remain available for runs with verified observations. Existing reports retain their original versions and remain untouched.
+or compatibility shim. Their MCP history query tools and saved observations are
+unchanged. Existing reports retain their original versions and remain untouched.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -385,9 +386,8 @@ The renderer prepares UTF-8 BOM CSV bytes with CRLF records and quoted fields;
 formula-leading text is prefixed with an apostrophe. Browsers download these embedded
 bytes directly without parsing or rounding numeric values. Programs consuming old
 code-based CSV headers must update their mappings for newly generated reports.
-Expandable records and embedded observations show saved fields and values.
-Observation timestamps use the saved UTC spelling. For exact registered bytes,
-use [verified artifact paging](run_artifacts.md#reading-artifact-text). Presentation changes create a new template version and report
+Expandable raw records and embedded observations retain original field names and
+values. Presentation changes create a new template version and report
 identity without modifying earlier reports or backtest results.
 
 The payload and manifest both preserve the full `ml` block, including `entry_ids`,
@@ -417,15 +417,15 @@ parent job identity.
 ML report metadata and the response retain `ml_entry_ids`; the manifest embeds
 the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
-If the original delivery lacks an artifact ID, page registered `research_report_html` entries with `list_artifacts`. Confirm the intended version if several match.
-The response to generation gives path, artifact IDs
+The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. Clients with file access can share the original. Otherwise, use [verified text paging](run_artifacts.md#reading-artifact-text) if the client can deliver the copy, or explain the delivery limitation.
+short-lived link, verification and refresh contract. `get_artifact` supports text
+retrieval for verified client copies; local paths require actual file access.
 
 Publication prevents overwriting different content. Identical requests reuse an
-intact registered report. Restore damaged files from a verified backup before retrying the same publication. To recover an earlier template’s report, retrieve its HTML by the original artifact ID and hash.
+intact registered report; missing/modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
@@ -447,7 +447,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. The [history check](run_artifacts.md#historical-observation-queries) covers every scope before selecting the requested or default scope.
+market data or rerunning a strategy. Omitted scope selects the saved default.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.

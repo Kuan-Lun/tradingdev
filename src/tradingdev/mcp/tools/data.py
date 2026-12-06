@@ -93,12 +93,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect cache inventory or server-readable config_path YAML. No downloads.
-        Bad receipts/missing files can stop inspection. Preparation needs no cache.
-        market_available means reusable receipt. Existing files may fail date checks:
-        read market.errors. market.rows counts bars in readable years before clipping
-        (partial/zero/null); bars may have gaps. Failed feature counts unknown. Dates
-        and paths: get_strategy_contract core/configuration.
+        """Inspect caches or server-side config YAML. No downloads. Preparation needs
+        no cache. Approved runs fetch separately. market_available checks receipts;
+        read market.errors for invalid dates. Coverage does not guarantee all bars.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -121,12 +118,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on request. Runs fetch independently. See list_data_sources.
-        UTC bounds inclusive to microseconds; dates mean midnight. Reuse needs
-        coverage acquired >=7d after the requested year slice. Recent loads refresh;
-        gaps possible. Annual times verify before clipping, including on reuse.
-        Restore files/receipt or use a clean TRADINGDEV_DATA_ROOT. Match YAML to
-        the server roots shown by inspect_dataset().
+        """Download OHLCV on explicit request. Runs fetch independently. Choose a
+        market via list_data_sources. Reuse needs coverage acquired >=7 days after
+        each year slice ends. Recent loads refresh; gaps or empty results are possible.
+        Annual dates verify before clipping. Restore invalid files and their receipt
+        or acquire replacements in clean data roots and use those roots for the run.
         """
         try:
             MarketDataRequest.model_validate(

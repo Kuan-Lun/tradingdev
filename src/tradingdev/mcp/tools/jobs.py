@@ -40,13 +40,12 @@ def register(mcp: MCPServer, service: JobService) -> None:
         )
     )
     def get_job_status(job_id: str) -> JobStatus | JobNotFound:
-        """Read progress; polling can persist a failed state for a vanished worker.
-        Use list_jobs to read persisted status without this reconciliation.
+        """Check progress, reconciling a vanished worker to persisted failed status.
 
-        Done: get_run for display_metrics, get_run_metrics for formatted scope values
-        and definitions. Raw job metrics: inspect provenance/detail_error.
-        get_optimization_trials(job_id) reads a saved optimization ledger even after
-        failure or cancellation. Progress alone does not verify dates.
+        When done, use run_id with get_run for display_metrics; job metrics are raw.
+        get_run_metrics supplies saved definitions and display values.
+        For optimization, use get_optimization_trials(job_id) to inspect observed,
+        failed and unattempted candidates, including after a partial or failed job.
         Comparison jobs return all candidate outcomes and counts, without a parent
         run or combined metrics; use generate_report(comparison_job_id=job_id)
         after completion.

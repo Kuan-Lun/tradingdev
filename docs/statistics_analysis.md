@@ -3,15 +3,13 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可在 `analyze_run_statistics` 的描述查閱日期限制，並從 `outputSchema` 取得結果欄位。
+MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
 
 ## 輸入與來源綁定
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
-  提供同一份已核驗快照的績效與觀察值。任一範圍的[保存時間](performance_artifacts.md#performance-scopes-and-provenance)失驗會阻擋整項查詢。
-  若只有觀察檔失驗，MCP 可用 `get_run_metrics` 讀取績效。如需取回先前保存的分析，見[衍生 artifact](#衍生-artifact)。CLI 可另選有效 run 產生新分析。若檔案遺失或遭改寫，可從有效備份還原檔案與登錄。若原始日期本身失驗，可[核對已登錄的原始檔](run_artifacts.md#reading-artifact-text)，另選可核驗的 run 取得分析。若績效檔的基準時間失驗，統計分析與績效查詢都會失敗。
-  省略 `scope` 時使用預設範圍，空字串按具名範圍查詢。
+  提供同一份已核驗快照的績效與完整觀察值。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
@@ -62,15 +60,9 @@ run 與其宣告的研究證據均通過核驗後，若只有其他訓練 trial 
 其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-失敗回覆保留請求的 `run_id` 與 `scope`。省略的 scope 在此為 null，`unavailable.source` 以 default 顯示。
-重試用結構化欄位及 `unavailable.next_step`。成功回覆則提供解析後的範圍與來源指紋。
+查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
-- 找不到 run 時，核對工作區。MCP 可用 `list_runs` 查 ID，CLI 使用者可向管理者取得 ID 後用 `--run-id` 重試。
-- 彙總或未知 scope 可從 `available_scopes` 改選。有宣告 manifest 而所選參數無法合併時，回報 `parameters_unavailable`，清單可能為空。未宣告 manifest 的 run 使用保存的 scope 參數。
-- 已宣告的研究證據失驗時回報 `research_evidence_invalid`。請管理者核對原始紀錄或改選已核驗的 run。
-
-CLI 在頂層查詢失敗時以 1 結束；計算區塊因日期超界而不可用，仍屬成功回覆，退出碼為 0。成功回覆以各區塊的 `status` 表示是否可用。不可用時查 `unavailable.reason` 與 `unavailable.next_step`。
-區塊有結果而個別指標為 `null` 時，從所在結果或交易群組的
+個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，
@@ -79,18 +71,18 @@ CLI 在頂層查詢失敗時以 1 結束；計算區塊因日期超界而不可�
 ## 衍生 artifact
 
 `save_artifact=true` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
-同一來源指紋可有不同演算法版本的分析。內容相同時重用原檔，內容改變會產生新 ID；已登錄的路徑或完整 SHA-256 不符時，保存失敗。
+內容相同時重用原檔，內容改變會產生新 ID；已登錄的路徑或完整 SHA-256 不符時，保存失敗。
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
-artifact 工具查到。排除錯誤後重試保存，只有產生相同內容才會核對完整 SHA-256 並重用原檔。
+artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保存，服務會核對完整 SHA-256 後重用檔案。
 
-MCP 的 `path` 是 server 本機路徑。可用 `list_artifacts` 依 run 與 `statistics_analysis` 類型查到已保存版本，再用其登錄的 ID 與 SHA-256 呼叫
+MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)
 取回後續頁面。HTTP 下載目前未提供統計分析檔。
 
 ## 驗證入口
 
 需求與驗收測試入口見 [FR-RES-009](requirements/results.md#fr-res-009-單一-runscope-統計分析)。
-自然語言情境以常規日期的保存結果核對模型交付的統計值、不可用原因與工具嘗試，執行方式見
+自然語言情境以保存結果核對模型交付的統計值、不可用原因與全部工具嘗試，執行方式見
 [開發指南](development.md#選擇性-llm-測試)。

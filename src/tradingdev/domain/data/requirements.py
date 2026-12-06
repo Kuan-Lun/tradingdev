@@ -24,18 +24,10 @@ class FeatureSpec(BaseModel):
     path: str | None = Field(
         default=None,
         description=(
-            "Funding/custom need a server-readable Parquet path. Managed DVOL uses "
-            "deribit with path/raw_path omitted; an explicit raw_path requires path. "
-            "Local timestamps require complete ISO days or dated values; naive means "
-            "UTC. Offsets normalize to UTC; UTC years must be 0001–9999. Convert "
-            "numeric epochs using their source unit. Text allows up to 9 fractional "
-            "digits. Full reads require nonmissing times at a common lossless "
-            "resolution. Sampling from a source Parquet file validates each returned "
-            "batch before filtering. A native Parquet timestamp predicate can skip "
-            "rows; "
-            "text timestamps are filtered after validation. Fresh DVOL fetches "
-            "for a missing explicit file or an uncached bounded sample use the "
-            "provider frame directly."
+            "Server-readable feature Parquet with a timestamp column. Use dated "
+            "values or full ISO dates; convert numeric epochs in their source unit. "
+            "Full reads validate all rows, bounded scans each returned batch. "
+            "See get_strategy_contract(section='core') for timestamp precision."
         ),
     )
     raw_path: str | None = None

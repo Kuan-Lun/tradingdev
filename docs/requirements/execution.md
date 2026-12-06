@@ -33,14 +33,14 @@
 ## FR-EXEC-005 分段訓練與樣本外評估
 
 - **需求**：Walk-forward 須固定有效訓練／測試切分，依策略能力訓練或分段回測，並依宣告的標籤 horizon 與淨化模式檢查時間重疊。
-- **驗收**：日期換算、研究期間包含關係及互斥選項依契約檢查；不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。設定檢查通過不代表真實資料可形成分折。已核准研究在發布及查詢結構化歷史觀察時，策略 K 棒都須落在研究期間及適用的明定分折內。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
-- **契約**：[Walk-forward 設定](../strategy_contract.md#strategy-walk-forward-settings)、[保存與讀回](../run_artifacts.md#research-evidence-records)。
-- **驗證**：[設定區間](../../tests/domain/validation/test_explicit_dates.py)、[顯式分折的 UTC 日界](../../tests/domain/test_research_walk_forward.py)、[最後測試日的發布與讀回](../../tests/app/test_submitted_research.py)、[標籤洩漏](../../tests/domain/validation/test_leakage_gate.py)及[讀回保存分折](../../tests/app/test_saved_walk_forward.py)。
+- **驗收**：日期換算、研究期間包含關係及互斥選項依契約檢查；不能為通過切分而擴大使用者期間。Automatic／explicit 模式的零 horizon 停用重疊稽核，不代表標籤安全；purged 模式要求正值。設定檢查通過不代表真實資料可形成分折。逐折結果與聚合摘要分開，不將分折分布當成單一路徑績效。
+- **契約**：[Walk-forward 設定](../strategy_contract.md#strategy-walk-forward-settings)。
+- **驗證**：[日期包含](../../tests/domain/validation/test_explicit_dates.py)、[標籤洩漏檢查](../../tests/domain/validation/test_leakage_gate.py)、[保存分折](../../tests/app/test_saved_walk_forward.py) 分別檢查設定、時間邊界與讀回。
 
 ## FR-EXEC-006 參數最佳化
 
 - **需求**：最佳化先固定候選、目標方向、互不重疊的訓練／測試期間及單次執行時限。經同意後才搜尋，按固定索引保存可核驗的個別試驗及測試期狀態。
-- **驗收**：核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；訓練與保留測試的保存時間均通過核驗後，才發布完成測試的 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。舊版僅限制估時的規格保留歷史讀取；再次執行須重新準備並核准計畫。
+- **驗收**：核准的單次執行時限分別適用於每一組訓練候選及保留測試。分別說明已觀察試驗、有限目標、候選例外／逾時、基礎設施故障及未嘗試組合。首組候選失敗時明示估時不可用；基礎設施故障停止搜尋並保留已提交證據。完整訓練網格須包含可排名的候選，才執行保留測試；僅在測試完成後發布成功 run。部分結果可明確選取已記錄 scope 查閱，並保留獨立的搜尋完整度及測試狀態。舊版僅限制估時的規格保留歷史讀取；再次執行須重新準備並核准計畫。
 - **契約**：[最佳化執行規格](../run_artifacts.md#execution-manifest)、[最佳化試驗產物](../run_artifacts.md#optimization-trial-results)。
 - **驗證**：[最佳化 service](../../tests/app/test_optimization_service.py)、[試驗及故障保存](../../tests/mcp/test_optimization_manifest.py)、[真實 MCP 最佳化](../../tests/integration/test_mcp_optimization.py)、[歷史規格相容性](../../tests/domain/test_execution_manifest.py)。
 

@@ -107,8 +107,8 @@ Strategy development workflow
 8. Generate and deliver the complete result report.
    - Performance/risk interpretation includes an offline HTML report by default;
      only an explicit summary/metrics-only or no-report request opts out.
-     Read get_report_sections. Omit sections in generate_report unless requested.
-     For QuantStats date errors, offer the catalog's alternative.
+     Read get_report_sections; generate_report after inspecting results, omitting
+     sections for the standard complete report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
      For ML-only reports, use empty analysis references and name selected entry IDs;
      backtest diagnostics do not evaluate ML evidence. These are heuristic
@@ -152,6 +152,6 @@ Strategy development workflow
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a
      temporary path then delete it during cleanup.
-   - Explain report/delivery failures. Keep sources; retrieve HTML by ID/hash or retry
-     from verified results without rerunning the strategy.
+   - If reporting/delivery fails, explain and retain saved results for report retry
+     without rerunning the strategy.
 """
