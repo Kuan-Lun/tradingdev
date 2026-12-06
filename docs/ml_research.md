@@ -35,7 +35,10 @@ metadata and participates in its identity.
 Each requested year slice requires a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
-Use `ensure_data` with the same source/market when a download is needed. For recent
+For missing coverage or recognized damage, explicitly request `ensure_data` for
+the same source, market, symbol, frequency and dates in the default ML cache.
+A permission error requires restoring access. A settled empty selection requires
+checking the market and dates. For recent
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.

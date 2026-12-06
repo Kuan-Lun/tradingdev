@@ -125,8 +125,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         midnight includes both UTC year slices on a cross-year call. Each needs a
         covering query acquired >=7d past its slice end for reuse. Old microsecond
         receipts cover shorter bounds but miss year end where ns are supported.
-        Retry the same dates to refresh only years with missing/short/early coverage.
-        Invalid files can fail. Listed years do not prove coverage. Gaps or zero bars.
+        Refetch missing, narrow, early or detectably damaged years. Access errors fail.
+        Listed years do not prove coverage. Gaps or zero bars.
         Early downloads need a later query for ML. inspect_dataset(server YAML)
         shows evidence and read errors if inventory succeeds.
         """

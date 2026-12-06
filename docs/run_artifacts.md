@@ -532,8 +532,7 @@ and immediately use any year with missing, narrow or early evidence. Cached-only
 reads fail in those cases. Waiting cannot change the original acquisition time.
 Availability can be true and a download can succeed with zero selected bars.
 A cached-only read rejects an empty selection or duplicate timestamps. `ensure_data` reports the selected row count and the first annual Parquet path.
-With an invalid receipt, `data_available` reports false. Loads, sampling and inventory
-can raise a validation error, including the inventory step of `inspect_dataset`.
+Formal acquisition rebuilds a missing or detectably corrupt receipt or processed file. Permission errors propagate. Cached-only reads, sampling and inventory do not repair damaged data. Invalid receipts can fail inventory and make `data_available` false. A valid receipt alone does not establish price integrity.
 
 Inspection exposes recorded query bounds separately from observed rows. Whole readable
 annual generations contribute to `market.rows`, which can be partial, zero when empty,
@@ -559,7 +558,7 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 `query-<sha256>.json` receipt hashes the exact UTC start/end instants, so changing
 either bound, including within one year, cannot reuse an unqueried interval.
 Successful empty queries are recorded independently of observed timestamps.
-Managed DVOL applies the seven-day rule to the end of the complete request, including across New Year. Future requests and malformed receipts fail before replacement. Refreshes use the OHLCV locking and atomic publication rules; a subsequent read can still fail. Old year-only files remain outside the managed cache.
+Managed DVOL applies the seven-day rule to the end of the complete request, including across New Year. Future requests fail. Formal acquisition can rebuild a damaged receipt or processed generation for that interval; sampling and inspection cannot. Refreshes use the OHLCV locking and atomic publication rules; a subsequent read can still fail. Old year-only files remain outside the managed cache.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
