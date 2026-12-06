@@ -395,7 +395,15 @@ def _validation_section(value: object) -> ConfirmationSection:
     _known_fields(values, common | mode_fields[config.mode], "validation")
     fields = []
     if config.mode == "explicit":
-        fields.append(_field("分段方式", "使用指定日期的一組訓練／測試區間"))
+        fields.append(
+            _field(
+                "分段方式",
+                "使用指定日期的一組訓練／測試區間",
+                "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒。包含起訖 UTC 整日，"
+                "只使用研究期間內已載入的 K 棒。若資料含奈秒時間戳記，可將研究截止設在"
+                "測試結束日的次日零時，讓分段涵蓋當日最後一根 K 棒並排除次日零時。",
+            )
+        )
         date_values = {}
         for start_key, end_key in (
             ("train_start", "train_end"),
@@ -411,8 +419,7 @@ def _validation_section(value: object) -> ConfirmationSection:
             _field(
                 label,
                 date_values[key],
-                "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒；包含起訖 UTC 整日。"
-                f" 原始設定：{values[key]}。",
+                f"原始設定：{values[key]}。",
             )
             for key, label in zip(
                 dates, ("訓練開始", "訓練結束", "測試開始", "測試結束"), strict=True
@@ -537,7 +544,12 @@ def _optimization_section(
         _field("訓練開始日", search.train_start),
         _field("訓練結束日", search.train_end, "包含當日。"),
         _field("保留測試開始日", search.test_start),
-        _field("保留測試結束日", search.test_end, "包含當日；不拿測試結果選參數。"),
+        _field(
+            "保留測試結束日",
+            search.test_end,
+            "行情載入至當日 23:59:59.999999 UTC，晚於此刻的 K 棒不參與測試。"
+            "保留測試結果不用於選參數。",
+        ),
         _field("參數組合總數", search.total_combinations, unit="組"),
         _field(
             "單次試驗與保留測試時限" if search.timeout_scope else "第一組估時計算時限",

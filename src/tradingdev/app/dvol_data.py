@@ -6,8 +6,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pandas as pd
-
 from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.domain.data.cache import (
     CacheReceipt,
@@ -16,9 +14,12 @@ from tradingdev.domain.data.cache import (
     validate_cached_bars,
 )
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import provider_bars_utc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    import pandas as pd
 
     from tradingdev.domain.data.crawlers.base import BaseCrawler
     from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
@@ -81,8 +82,8 @@ class DVOLData:
                 timeframe=request.timeframe,
                 start=request.start_date,
                 end=request.end_date,
-            ).copy()
-            raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+            )
+            raw = provider_bars_utc(raw)
             frame = raw.loc[
                 raw["timestamp"].between(request.start_date, request.end_date)
             ].reset_index(drop=True)

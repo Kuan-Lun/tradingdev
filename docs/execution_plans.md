@@ -118,6 +118,9 @@ the user interface. Both text and HTML render the same document; technical
 identity and file paths are outside the main explanation, in HTML details and
 machine metadata. The HTML is offline, escapes text and disables scripts.
 
+The confirmation shows the effective UTC boundaries for explicit walk-forward folds
+and the held-out optimization cutoff. Check the [outer research period](strategy_contract.md#research-inputs-and-simulation-policy) for the bars eligible to enter those windows.
+
 Market-type applicability follows the registered capabilities of the effective
 `data.requirements.market.source`, rather than the default `data.source`.
 Sources that do not use `data.market_type`, including Yahoo Finance and Binance
