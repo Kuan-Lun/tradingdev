@@ -168,7 +168,6 @@ def test_dvol_uses_original_range_default_cache_and_column_precedence(
             query_start=request.start_date,
             query_end=request.end_date,
             fetched_at=datetime(2026, 1, 8, tzinfo=UTC),
-            save_raw=lambda data, target: data.to_csv(target, index=False),
         )
     path = managed.cache.processed_path(receipt)
     before = path.read_bytes()

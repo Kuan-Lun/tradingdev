@@ -95,7 +95,6 @@ class DVOLData:
                 query_start=request.start_date,
                 query_end=request.end_date,
                 fetched_at=self._now_fn(),
-                save_raw=crawler.save_raw,
             )
             path = self.cache.processed_path(receipt)
             return DataLoader().load_parquet(path)

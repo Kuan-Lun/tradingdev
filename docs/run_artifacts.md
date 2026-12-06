@@ -540,8 +540,9 @@ or null when none were read. Check `market.exists`, `market.errors` and the rece
 for each requested year. Available coverage does not guarantee gap-free bars.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
-CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. A failure before receipt replacement preserves the previous pointer.
+CSV, Parquet and metadata. If raw CSV bytes and processed bars (including
+non-timestamp column types and normalized UTC instants) match the current generation, only the receipt
+is replaced. Otherwise, new immutable files are published before the receipt. A failure before receipt replacement preserves the previous pointer.
 Publication is atomic per identity and year. Failure in a later year leaves earlier publications in place.
 A later Parquet read can fail after publication. On cleanup the adapter removes
 unpublished attempt files; older or narrower query evidence cannot
