@@ -125,8 +125,8 @@ absent `open`, `high`, or `low` columns.
 The engine uses the `timestamp` column when present. An invalid column fails
 even with a valid DatetimeIndex. Without the column it uses that index if available.
 Without either, date-dependent features such as the volume monthly loss breaker
-lack bar times. Text requires an ISO date with a day. An optional time accepts
-up to nine fractional digits. Direct Python engine inputs also accept date and
+lack bar times. Text follows a fixed calendar-date profile, for example
+`2024-02-01T12:00:00.5Z`, with up to nine digits after the decimal point. Direct Python engine inputs also accept date and
 datetime values. Convert numeric epochs using their source unit.
 [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
 treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have

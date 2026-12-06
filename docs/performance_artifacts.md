@@ -214,8 +214,7 @@ margin, liquidation or funding accounting. A negative position denotes short
 base-asset quantity; it is not a stock share count. Market fields are the original
 bar, so a daily record cannot supply intraday bid/ask prices.
 
-The metadata's `observations` block declares availability and valuation/time
-semantics. Old JSON missing these optional fields loads as `null` (`not_recorded`);
+The metadata's `observations` block describes availability and valuation. To check the measurement period, use the typed observation timestamps; metadata dates are descriptive. Old JSON missing these optional fields loads as `null` (`not_recorded`);
 volume mode remains `null` (`unsupported_volume_accounting`). New signal runs with
 no attempts save `[]`, meaning recorded but empty. No historical field is guessed
 from paired trades. Filled transitions are checked against native orders and

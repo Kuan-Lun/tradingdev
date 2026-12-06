@@ -69,7 +69,7 @@ Sharpe 區間、PSR 和 DSR 共用所選範圍的日報酬檢查，失敗時三�
 - 彙總或未知 scope 可從 `available_scopes` 改選。有宣告 manifest 而所選參數無法合併時，回報 `parameters_unavailable`，清單可能為空。未宣告 manifest 的 run 使用保存的 scope 參數。
 - 已宣告的研究證據失驗時回報 `research_evidence_invalid`。請管理者核對原始紀錄或改選已核驗的 run。
 
-成功回覆以各區塊的 `status` 表示是否可用。不可用時查 `unavailable.reason` 與 `unavailable.next_step`。
+CLI 在頂層查詢失敗時以 1 結束；計算區塊因日期超界而不可用，仍屬成功回覆，退出碼為 0。成功回覆以各區塊的 `status` 表示是否可用。不可用時查 `unavailable.reason` 與 `unavailable.next_step`。
 區塊有結果而個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。

@@ -121,8 +121,9 @@ def register(
         """Page equity or cumulative volume PnL (no capital), limit 1..500.
         All scopes verify. Bar/benchmark times strictly increase at common lossless
         precision. Typed dates need canonical UTC (2024-01-02T00:00:00+00:00).
-        Coverage endpoints verify separately. Bad saved times or ledger/bar mismatch:
-        performance_artifact_invalid. Bound outer/train/test: research_evidence_invalid.
+        Coverage checks endpoint format/counts, not alignment. Invalid saved times
+        or ledger/bar mismatch: performance_artifact_invalid. With bound research,
+        any out-of-window scope gives research_evidence_invalid.
         Filters need YYYY-MM-DD prefix (invalid_history_query) and saved times
         (timestamps_unavailable). Date-only end includes its UTC day. Instants:
         inclusive, naive UTC, fractions beyond 9 digits may truncate. For saved
@@ -227,9 +228,10 @@ def register(
         run/model links. Unsaved series unavailable;
         invalid referenced series block reports. ML options: get_ml_contract.
         All scopes verify even with sections=[]. Child errors: get_run_equity.
-        Bad successful-child snapshot dates (get_strategy_contract core) or mismatched
-        times: comparison_report_invalid. All candidates and failed/cancelled/not_run
-        reasons remain with zero successes or []. Recipes: get_report_sections.
+        With a successful child, invalid parent snapshot times or a child time
+        mismatch give comparison_report_invalid. All candidates and
+        failed/cancelled/not_run reasons remain with zero successes or []. Recipes:
+        get_report_sections.
         Default: standard + selected ML (ML alone: ['ml']). Lists order optional
         sections; [] omits them. Overview leads if selected; switching needs detail.
         HTML embeds all loaded scopes/config/trades/equity/ML even with []. Give

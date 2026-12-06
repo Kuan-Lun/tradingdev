@@ -245,9 +245,7 @@ nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
 metrics remain readable. A date-grouping `ValueError` fails generation with `report_generation_failed`.
 Unknown provider exceptions become `QuantStatsReportError` with the same result.
-With verified sources, omit `metrics` to generate the other sections. Include
-`overview` for headline metrics (e.g. CLI `--sections overview equity`). Dashboard uses the standard recipe. `get_run_metrics`
-also reads saved metrics. Process interrupts propagate.
+With verified sources, omit `metrics` to bypass QuantStats (e.g. CLI `--sections overview equity`). The overview shows scalar results; use `get_run_metrics` for saved fold summaries. Dashboard always uses the standard recipe. Process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
