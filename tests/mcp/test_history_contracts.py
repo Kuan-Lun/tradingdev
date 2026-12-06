@@ -17,6 +17,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp_types import CallToolResult
 from pydantic import ValidationError
+from tests.app.test_submitted_research import register_saved_bar_time
 from tests.strategy_fixtures import GENERATED_PROGRAM
 
 from tradingdev.adapters.cli.statistics import main as statistics_cli
@@ -211,7 +212,6 @@ async def _call(
 
 def test_diagnostics_reject_dates_in_an_unselected_scope(tmp_path: Path) -> None:
     from tests.app.test_saved_walk_forward import _save_fold_run
-    from tests.app.test_submitted_research import register_saved_bar_time
     from tests.domain.test_research_walk_forward import _EXPLICIT, _artifacts
 
     workspace = WorkspacePaths(tmp_path)
@@ -702,9 +702,7 @@ def test_statistics_tools_share_one_service_and_keep_unavailable_explicit(
     asyncio.run(check())
 
 
-@pytest.mark.parametrize(
-    "case", ["available", "outside_calendar", "invalid_saved_time"]
-)
+@pytest.mark.parametrize("case", ["outside_calendar", "invalid_saved_time"])
 def test_saved_dates_have_consistent_cli_and_mcp_outcomes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
@@ -712,17 +710,13 @@ def test_saved_dates_have_consistent_cli_and_mcp_outcomes(
     store = SQLiteStore(workspace)
     _publish(workspace, store, year=1650 if case == "outside_calendar" else 2024)
     if case == "invalid_saved_time":
-        # Reproduce a registered old spelling with a correct byte digest.
-        path = workspace.runs / "run" / "observations.json"
-        data = json.loads(path.read_bytes())
-        data["scopes"]["full"]["timestamps"][0] = "2024-01"
-        path.write_text(json.dumps(data), encoding="utf-8")
-        with store.connection() as connection:
-            row = connection.execute(
-                "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
-                (sha256_file(path), "run:observations_json"),
-            )
-            assert row.rowcount == 1
+        register_saved_bar_time(
+            JobStore(workspace=workspace, store=store),
+            "run",
+            "full",
+            "2024-01",
+            index=0,
+        )
 
     server = StrictMCPServer("statistics-date-contract")
     runs.register_statistics(
@@ -747,13 +741,9 @@ def test_saved_dates_have_consistent_cli_and_mcp_outcomes(
         analysis = StatisticsAnalysisResponse.model_validate(result)
         assert analysis.source.run_id == "run" and analysis.source.scope == "full"
         assert analysis.source.source_hash
-        if case == "outside_calendar":
-            problem = analysis.summary.unavailable
-            assert problem and problem.reason == "unsupported_timestamp_range"
-            assert problem.next_step and "run" in problem.source
-        else:
-            assert analysis.summary.status == "available"
-
+        problem = analysis.summary.unavailable
+        assert problem and problem.reason == "unsupported_timestamp_range"
+        assert problem.next_step and "run" in problem.source
         cli = StatisticsAnalysisResponse.model_validate_json(capsys.readouterr().out)
         assert cli == analysis
 

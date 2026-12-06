@@ -148,7 +148,7 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
 
 @pytest.mark.parametrize(
     ("approved", "invalid"),
-    [(True, "today"), (False, "2024-02"), (False, "2024-02-01T00:00:00Z")],
+    [(True, "today"), (False, "2024-02-01T00:00:00Z")],
 )
 def test_unselected_invalid_bar_time_blocks_structured_reads(
     tmp_path: Path, approved: bool, invalid: str

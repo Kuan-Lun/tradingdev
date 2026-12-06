@@ -45,12 +45,12 @@ def approve(target: ExecutionTarget) -> ApprovedResearch:
 
 
 def register_saved_bar_time(
-    jobs: JobStore, run_id: str, scope: str, timestamp: str
+    jobs: JobStore, run_id: str, scope: str, timestamp: str, *, index: int = -1
 ) -> str:
     """Model a historical observation whose registered digest matches its bytes."""
     path = jobs.workspace.runs / run_id / "observations.json"
     saved = json.loads(path.read_bytes())
-    saved["scopes"][scope]["timestamps"][-1] = timestamp
+    saved["scopes"][scope]["timestamps"][index] = timestamp
     path.write_text(json.dumps(saved), encoding="utf-8")
     digest = sha256_file(path)
     with jobs.store.connection() as conn:

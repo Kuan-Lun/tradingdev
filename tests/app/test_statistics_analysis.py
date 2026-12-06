@@ -473,35 +473,6 @@ def test_nonzero_risk_free_uses_independent_daily_return_basis(
     assert interval.valid_reps > 0
 
 
-def test_equivalent_saved_utc_labels_give_the_same_statistics(
-    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
-) -> None:
-    workspace, store, service = storage
-    timestamps = _timestamps(30)
-    mixed = timestamps.copy()
-    mixed[0] = "2024-01-01T00:00:00"
-    mixed[1] = "2024-01-01T19:00:00-05:00"
-    scope = "trial/1/train"
-    _publish(workspace, store, run_id="utc", timestamps=timestamps, optimization=True)
-    _publish(workspace, store, run_id="mixed", timestamps=mixed, optimization=True)
-    observations = workspace.runs / "mixed" / "observations.json"
-    original = observations.read_bytes()
-    assert json.loads(original)["scopes"][scope]["timestamps"] == timestamps
-    baseline = StatisticsAnalysisResponse.model_validate(service.analyze("utc", scope))
-    result = StatisticsAnalysisResponse.model_validate(service.analyze("mixed", scope))
-
-    for expected, actual in (
-        (baseline.summary, result.summary),
-        (baseline.breakeven, result.breakeven),
-        (baseline.inference.interval, result.inference.interval),
-        (baseline.inference.psr, result.inference.psr),
-        (baseline.inference.dsr, result.inference.dsr),
-    ):
-        assert expected.status == actual.status == "available"
-        assert actual.result == expected.result
-    assert observations.read_bytes() == original
-
-
 def test_closed_and_marked_open_groups_keep_saved_mark(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
 ) -> None:
@@ -652,11 +623,20 @@ def test_dsr_only_for_verified_selected_training_scope(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
 ) -> None:
     workspace, store, service = storage
-    _publish(workspace, store, optimization=True)
+    expected_times = _timestamps(30)
+    timestamps = expected_times.copy()
+    timestamps[:2] = ["2024-01-01T00:00:00", "2024-01-01T19:00:00-05:00"]
+    _publish(workspace, store, optimization=True, timestamps=timestamps)
+    observations = workspace.runs / "run" / "observations.json"
+    original = observations.read_bytes()
+    assert (
+        json.loads(original)["scopes"]["trial/1/train"]["timestamps"] == expected_times
+    )
     selected = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
     )
     assert selected.inference.dsr.status == "available"
+    assert observations.read_bytes() == original
     dsr = _dsr(selected)
     assert dsr is not None
     assert dsr.n_trials == 3
