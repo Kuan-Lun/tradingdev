@@ -32,6 +32,7 @@ from tradingdev.domain.data.cache import (
 )
 from tradingdev.domain.data.crawlers.registry import create_crawler, describe_sources
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import provider_bars_utc
 from tradingdev.domain.data.processor import DataProcessor
 from tradingdev.domain.data.requirements import (
     DataRequirement,
@@ -242,8 +243,8 @@ class DataService:
             timeframe=request.timeframe,
             start=request.start_date,
             end=request.end_date,
-        ).copy()
-        raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+        )
+        raw = provider_bars_utc(raw)
         frame = DataProcessor().process(raw)
         return frame.loc[
             frame["timestamp"].between(request.start_date, request.end_date)

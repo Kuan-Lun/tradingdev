@@ -120,14 +120,15 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Cache queried OHLCV for the requested interval.
-
-        Requires an explicit download request. Preparation uses code/settings and
-        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
-        Choose source/market via list_data_sources. Recent ranges refresh each load;
-        reuse requires coverage acquired >=7 days after each annual slice ended.
-        Missing or recognized damaged data is fetched again; restore access on
-        permission errors. A query may be empty or have gaps.
+        """Download OHLCV on request. Runs fetch separately. Sources: list_data_sources.
+        Inclusive UTC bounds; dates at midnight, strings in microseconds. New Year
+        midnight includes both UTC year slices on a cross-year call. Each needs a
+        covering query acquired >=7d past its slice end for reuse. Old microsecond
+        receipts cover shorter bounds but miss year end where ns are supported.
+        Refetch missing, narrow, early or detectably damaged years. Access errors fail.
+        Listed years do not prove coverage. Gaps or zero bars.
+        Early downloads need a later query for ML. inspect_dataset(server YAML)
+        shows evidence and read errors if inventory succeeds.
         """
         try:
             MarketDataRequest.model_validate(

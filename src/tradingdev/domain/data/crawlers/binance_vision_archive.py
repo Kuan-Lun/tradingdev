@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from tradingdev.domain.data.observation_dates import is_period_label
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -30,6 +32,11 @@ def normalize_vision_rows(raw: pd.DataFrame) -> pd.DataFrame:
     if raw.empty:
         return pd.DataFrame(columns=OHLCV_COLUMNS)
     raw.columns = pd.Index(range(6))
+    # A decimal CSV field is an epoch in the archive's unit, including short values.
+    if not pd.api.types.is_numeric_dtype(raw[0]):
+        raw = raw.loc[
+            ~raw[0].map(lambda value: is_period_label(value) and "-" in str(value))
+        ]
     timestamps = pd.to_numeric(raw[0])
     # Vision uses milliseconds historically and microseconds in newer spot files.
     microseconds = timestamps.where(

@@ -126,6 +126,36 @@ def _manager(
     )
 
 
+def test_daily_cache_keeps_the_dated_close_and_leaves_other_days_missing(
+    tmp_path: Path,
+) -> None:
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = pd.DataFrame(
+        {
+            "timestamp": ["2023-12", "2024-01", "2024-01-02"],
+            "open": [3, 7, 50],
+            "high": [3, 7, 52],
+            "low": [3, 7, 48],
+            "close": [3, 7, 51],
+            "volume": 1,
+        }
+    )
+    now = [datetime(2025, 1, 20, tzinfo=UTC)]
+    bars, path = _manager(
+        tmp_path, crawler, now, start="2024-01-02", end="2024-01-02"
+    ).load()
+    assert bars["close"].tolist() == [51]
+    assert pd.read_parquet(path)["timestamp"].tolist() == [
+        pd.Timestamp("2024-01-02", tz=UTC)
+    ]
+    missing, _ = _manager(
+        tmp_path, crawler, now, start="2024-01-01", end="2024-01-01"
+    ).load()
+    assert missing.empty
+    assert crawler.fetch.call_count == 1
+
+
 def test_extended_and_still_forming_intervals_refresh_until_settled(
     tmp_path: Path,
 ) -> None:
