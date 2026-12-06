@@ -441,7 +441,7 @@ def test_provider_sampling_includes_midnight_at_year_end(
             return candles[:limit]
 
     monkeypatch.setattr(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         lambda *_args: Exchange(),
     )
     monkeypatch.setattr(

@@ -18,6 +18,7 @@ from tradingdev.domain.data.cache import (
 )
 from tradingdev.domain.data.crawlers.registry import create_crawler
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import provider_bars_utc
 from tradingdev.domain.data.processor import DataProcessor
 
 if TYPE_CHECKING:
@@ -85,8 +86,8 @@ class DataManager:
             timeframe=self._request.timeframe,
             start=start,
             end=end,
-        ).copy()
-        raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+        )
+        raw = provider_bars_utc(raw)
         frame = DataProcessor().process(raw)
         frame = frame.loc[frame["timestamp"].between(start, end)].reset_index(drop=True)
         validate_cached_bars(frame, "ohlcv")

@@ -143,8 +143,13 @@ def test_cache_reply_accepts_evidence_bound_decisions(
     verify_market_cache_reply(reply, settled=settled)
 
 
-def test_cache_reply_accepts_equivalent_day_unit() -> None:
-    verify_market_cache_reply(EARLY_CACHE_REPLY.replace("7天", "7日"), settled=False)
+@pytest.mark.parametrize(
+    "explanation",
+    ["取得時未達至少7日的重用門檻", "取得時未達7日", "須在區間結束後滿七日再重新取得"],
+)
+def test_cache_reply_accepts_a_duration_given_in_days(explanation: str) -> None:
+    reply = EARLY_CACHE_REPLY.replace("取得時不足7天", explanation)
+    verify_market_cache_reply(reply, settled=False)
 
 
 @pytest.mark.parametrize(
@@ -161,6 +166,10 @@ def test_cache_reply_accepts_equivalent_day_unit() -> None:
         EARLY_CACHE_REPLY.replace("7天", "17日"),
         EARLY_CACHE_REPLY.replace("取得時不足7天", "取得日期為1月7日"),
         EARLY_CACHE_REPLY.replace("7天", "0.7日"),
+        EARLY_CACHE_REPLY.replace("不足7天", "恰好相隔7日，因未滿30日的重用門檻"),
+        EARLY_CACHE_REPLY.replace(
+            "不足7天", "在區間結束後滿七日取得，因未滿30日的重用門檻"
+        ),
         EARLY_CACHE_REPLY.splitlines()[0],
         EARLY_CACHE_REPLY + "\n" + EARLY_CACHE_REPLY.splitlines()[1],
         EARLY_CACHE_REPLY.replace("可直接重用：否", "不可直接重用：否", 1),
@@ -179,6 +188,8 @@ def test_cache_reply_accepts_equivalent_day_unit() -> None:
         "wrong-settlement-period",
         "calendar-date-instead-of-period",
         "fractional-period",
+        "wrong-policy-with-seven-day-interval",
+        "seven-day-acquisition-with-wrong-policy",
         "missing-market",
         "duplicate-market",
         "negated-reuse-label",

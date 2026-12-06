@@ -286,6 +286,13 @@ class TestParseZipCsv:
         expected = pd.Timestamp("2024-01-01", tz=UTC)
         assert df["timestamp"].iloc[0] == expected
 
+    def test_period_only_row_preserves_the_dated_close(self) -> None:
+        dated = _candle_row(1704067200000)
+        undated = ("2024-01", 7, 7, 7, 7, 1, *dated[6:])
+        bars = _parse_zip_csv(_make_zip_csv([undated, dated], include_header=True))
+        assert bars["timestamp"].tolist() == [pd.Timestamp("2024-01-01", tz=UTC)]
+        assert bars["close"].tolist() == [dated[4]]
+
     def test_csv_with_header_row(self) -> None:
         # Newer Binance Vision CSVs include a header row starting with "open_time"
         ts_ms = 1704067200000

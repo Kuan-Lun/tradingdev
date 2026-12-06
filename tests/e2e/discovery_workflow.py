@@ -125,7 +125,8 @@ def verify_market_cache_reply(reply: str, *, settled: bool) -> None:
         # 日 can also name the day of a month, so require a duration cue.
         assert re.search(
             r"(?<![\d.十])(?:7|七)\s*天|seven days|"
-            r"(?:至少|不足|未滿|未達|相隔|間隔|滿|超過|經過|結束後?)\s*(?:7|七)\s*日",
+            r"(?:至少|不足|未滿|未達)\s*(?:7|七)\s*日|"
+            r"結束後(?:滿|經過)?\s*(?:7|七)\s*日(?:後)?再重新(?:取得|查詢)",
             plain,
         )
 

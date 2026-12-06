@@ -12,7 +12,10 @@ import pytest
 
 from tradingdev.domain.data.crawlers.binance_api import BinanceAPICrawler
 from tradingdev.domain.data.crawlers.deribit_dvol import DeribitDVOLCrawler
-from tradingdev.domain.data.crawlers.sampling import stream_sample_json
+from tradingdev.domain.data.crawlers.sampling import (
+    SAMPLE_BATCH_ROWS,
+    stream_sample_json,
+)
 from tradingdev.domain.data.crawlers.yahoo_finance import YahooFinanceCrawler
 
 if TYPE_CHECKING:
@@ -89,7 +92,7 @@ def test_binance_sample_limit_is_remaining_rows_and_stops_early() -> None:
         [_candle(_START_MS + 1000 * 60_000)],
     ]
     with patch(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         return_value=exchange,
     ):
         crawler = BinanceAPICrawler()
@@ -115,7 +118,7 @@ def test_binance_sample_deduplicates_and_includes_end() -> None:
         [_candle(_START_MS + 120_000)],
     ]
     with patch(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         return_value=exchange,
     ):
         frame = BinanceAPICrawler().fetch_sample(
@@ -132,7 +135,7 @@ def test_binance_sample_single_instant_and_offset_timezone() -> None:
     exchange.fetch_ohlcv.return_value = [_candle(_START_MS)]
     local_start = _START.astimezone(timezone(timedelta(hours=8)))
     with patch(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         return_value=exchange,
     ):
         frame = BinanceAPICrawler().fetch_sample(
@@ -149,7 +152,7 @@ def test_binance_sample_rejects_oversize_before_frame_construction() -> None:
         _candle(_START_MS + 60_000),
     ]
     with patch(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         return_value=exchange,
     ):
         crawler = BinanceAPICrawler()
@@ -159,10 +162,85 @@ def test_binance_sample_rejects_oversize_before_frame_construction() -> None:
         construct.assert_not_called()
 
 
+@pytest.mark.parametrize("sample", [False, True], ids=["full", "sample"])
+@pytest.mark.parametrize("provider", ["yahoo", "deribit"])
+def test_daily_close_uses_only_dated_quotes(provider: str, sample: bool) -> None:
+    # The period-only quote collides with the daily candle if coerced to Jan 1.
+    if provider == "yahoo":
+        payload = _chart([_START_MS // 1000] * 2, [7, 51])
+        payload["chart"]["result"][0]["timestamp"] = ["2024-01", str(_START_MS // 1000)]
+    else:
+        payload = {
+            "result": {
+                "data": [["2024-01", 7, 7, 7, 7], [str(_START_MS), 51, 51, 51, 51]],
+                "continuation": None,
+            }
+        }
+    response = httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
+    with (
+        httpx.Client(transport=response) as client,
+        patch("httpx.Client", return_value=client),
+    ):
+        crawler = YahooFinanceCrawler() if provider == "yahoo" else DeribitDVOLCrawler()
+        frame = (
+            crawler.fetch_sample("BTC", "1d", _START, _START, max_rows=1)
+            if sample
+            else crawler.fetch("BTC", "1d", _START, _START)
+        )
+    assert frame["timestamp"].tolist() == [_START]
+    close_column = "dvol_close" if provider == "deribit" else "close"
+    assert frame[close_column].tolist() == [51]
+
+
+@pytest.mark.parametrize("max_rows", [None, 1, 2], ids=["full", "single", "two"])
+def test_binance_continues_after_ccxt_drops_an_unlocated_candle(
+    monkeypatch: pytest.MonkeyPatch, max_rows: int | None
+) -> None:
+    crawler = BinanceAPICrawler()
+    exchange = crawler._exchange
+    monkeypatch.setattr(exchange, "markets", {})
+    monkeypatch.setattr(
+        exchange,
+        "market",
+        lambda _: {"id": "BTCUSDT", "inverse": False, "option": False, "linear": False},
+    )
+    monkeypatch.setattr("tradingdev.domain.data.crawlers.binance_api._BATCH_LIMIT", 2)
+    monkeypatch.setattr(
+        "tradingdev.domain.data.crawlers.binance_api.time.sleep", lambda _: None
+    )
+
+    def klines(request: dict[str, int]) -> list[list[object]]:
+        rows: list[list[object]] = [
+            [stamp, close, close, close, close, 1, 0, 0, 0, 0, 0, 0]
+            for stamp, close in [(_START_MS, 51), (_START_MS + 60_000, 53)]
+            if stamp >= request["startTime"]
+        ]
+        if request["startTime"] == _START_MS:
+            rows.insert(0, ["2024-01", 7, 7, 7, 7, 1, 0, 0, 0, 0, 0, 0])
+        return rows[: request["limit"]]
+
+    monkeypatch.setattr(exchange, "publicGetKlines", klines)
+    end = _START + timedelta(minutes=1)
+    frame = (
+        crawler.fetch_sample("BTC/USDT", "1m", _START, end, max_rows=max_rows)
+        if max_rows is not None
+        else crawler.fetch("BTC/USDT", "1m", _START, end)
+    )
+    assert frame["close"].tolist() == [51, 53][:max_rows]
+
+
+def test_binance_bounds_raw_rows_before_filtering_period_labels() -> None:
+    exchange = BinanceAPICrawler()._exchange
+    rows: list[object] = [["2024-01", 7, 7, 7, 7, 1]] * SAMPLE_BATCH_ROWS
+    rows.append([_START_MS, 51, 51, 51, 51, 1])
+    with pytest.raises(ValueError, match="row limit"):
+        exchange.parse_ohlcvs(rows, limit=1)
+
+
 def test_binance_sample_empty_and_nonadvancing_pages() -> None:
     exchange = MagicMock(rateLimit=0)
     with patch(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         return_value=exchange,
     ):
         crawler = BinanceAPICrawler()
@@ -384,7 +462,9 @@ def test_sample_fractional_instant_does_not_round_outside_range(provider: str) -
     instant = pd.Timestamp(_START) + pd.Timedelta(nanoseconds=1)
     with (
         patch("httpx.Client") as client,
-        patch("tradingdev.domain.data.crawlers.binance_api.ccxt.binance") as exchange,
+        patch(
+            "tradingdev.domain.data.crawlers.binance_api._BinanceExchange"
+        ) as exchange,
     ):
         crawler = {
             "binance": BinanceAPICrawler,
@@ -499,7 +579,9 @@ def test_sample_stream_rejects_redirect_without_reading_body(
 def test_sample_rejects_invalid_limits_without_network(provider: str) -> None:
     with (
         patch("httpx.Client") as client,
-        patch("tradingdev.domain.data.crawlers.binance_api.ccxt.binance") as exchange,
+        patch(
+            "tradingdev.domain.data.crawlers.binance_api._BinanceExchange"
+        ) as exchange,
     ):
         crawler = {
             "binance": BinanceAPICrawler,

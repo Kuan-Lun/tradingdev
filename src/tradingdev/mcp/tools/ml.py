@@ -144,9 +144,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildDatasetResponse | ErrorResponse:
         """Build a saved single-symbol feature/label dataset from cached bars.
 
-        Choose features via get_ml_contract; source/market via list_data_sources.
-        Requires queries acquired >=7 days after the interval ended; never downloads.
-        Returns dropped rows and dataset_id for training/evaluation.
+        Features: get_ml_contract. Markets: list_data_sources. Cached-only. For missing
+        or early coverage use ensure_data with identical source/market/symbol/timeframe
+        and inclusive UTC bounds after settlement. Empty: check market/dates.
+        Returns dataset_id and dropped rows.
         """
         try:
             result = service.build_dataset(
@@ -183,9 +184,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Read get_ml_contract guidance for calendar_mode, missing_policy and
-        max_staleness. Inspect returned coverage/drop/fill counts before training.
-        Evaluation of a panel-trained model requires a single-symbol dataset.
+        Cached-only per symbol. Missing/early: use ensure_data with matching source,
+        market, symbol, timeframe and inclusive UTC bounds after settlement. Empty:
+        check market/dates. See get_ml_contract for alignment and gap policies.
+        Inspect drop/fill counts. Evaluate panel models on a single-symbol dataset.
         """
         try:
             result = service.build_panel(
