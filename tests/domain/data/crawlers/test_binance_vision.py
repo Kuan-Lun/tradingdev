@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 import zipfile
 from datetime import UTC, datetime
@@ -20,7 +21,11 @@ from tradingdev.domain.data.crawlers.binance_vision import (
     _parse_zip_csv,
     _to_vision_symbol,
 )
-from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
+from tradingdev.domain.data.schemas import (
+    DataConfig,
+    MarketDataRequest,
+    UnpublishedMarketDataError,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -117,6 +122,86 @@ def test_monthly_transport_failure_is_not_published_as_complete_cache(
         assert frame.timestamp.dt.month.tolist() == list(range(1, 13))
         assert months == list(range(1, 13))
         assert path.is_file()
+
+
+def test_unpublished_new_year_stops_acquisition_and_can_be_retried(
+    tmp_path: Path,
+) -> None:
+    now = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    paths: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        paths.append(path)
+        if path.endswith("2025-12.zip"):
+            timestamp = int(pd.Timestamp("2025-12-31", tz=UTC).timestamp() * 1000)
+            return httpx.Response(200, content=_make_zip_csv([_candle_row(timestamp)]))
+        return httpx.Response(404)
+
+    config = DataConfig(
+        raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "processed")
+    )
+    request = MarketDataRequest(
+        symbol="BTC/USDT",
+        timeframe="1d",
+        start_date="2025-12-31",
+        end_date="2026-01-01",
+    )
+    crawler = BinanceVisionCrawler()
+    crawler._client.close()
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as client,
+        patch("tradingdev.domain.data.crawlers.binance_vision.datetime") as clock,
+    ):
+        crawler._client = client
+        clock.now.return_value = now
+        manager = DataManager(config, request, crawler=crawler, now_fn=lambda: now)
+        with pytest.raises(UnpublishedMarketDataError, match="2026-01-01 UTC.*Retry"):
+            manager.load()
+        assert all("2026-" not in path for path in paths)
+        previous = manager.cache.receipt("2025")
+        assert previous is not None
+        assert pd.read_parquet(
+            manager.cache.processed_path(previous)
+        ).timestamp.tolist() == [pd.Timestamp("2025-12-31", tz=UTC)]
+        assert manager.cache.receipt("2026") is None
+
+        # A real 404 the following day is a successful, empty archive query.
+        now = datetime(2026, 1, 2, 12, tzinfo=UTC)
+        clock.now.return_value = now
+        frame, _ = manager.load()
+        assert frame.timestamp.tolist() == [pd.Timestamp("2025-12-31", tz=UTC)]
+        assert paths[-1].endswith("2026-01-01.zip")
+        receipt = manager.cache.receipt("2026")
+        assert receipt is not None
+        assert receipt.query_end == pd.Timestamp("2026-01-01T23:59:59.999999999Z")
+        assert pd.read_parquet(manager.cache.processed_path(receipt)).empty
+
+        # A receipt claiming the day it was fetched must not block a corrected refresh.
+        pointer = manager.cache.processed_dir / "2026.json"
+        recorded = json.loads(pointer.read_text())
+        recorded["query_end"] = now.isoformat()
+        pointer.write_text(json.dumps(recorded))
+        with pytest.raises(ValueError, match="unpublished"):
+            manager.cache.receipt("2026")
+        manager.load()
+        assert manager.cache.processed_path(receipt).exists()
+        receipt = manager.cache.receipt("2026")
+        assert receipt is not None
+        assert receipt.query_end == pd.Timestamp("2026-01-01T23:59:59.999999999Z")
+
+        # Even with yesterday cached, today's first instant is still unavailable.
+        request = request.model_copy(
+            update={
+                "end_date": pd.Timestamp("2026-01-02", tz=UTC),
+                "start_date": pd.Timestamp("2026-01-01", tz=UTC),
+            }
+        )
+        paths.clear()
+        with pytest.raises(UnpublishedMarketDataError, match="2026-01-02 UTC.*Retry"):
+            DataManager(config, request, crawler=crawler, now_fn=lambda: now).load()
+        assert paths == []
+        assert manager.cache.receipt("2026") == receipt
 
 
 def test_daily_transport_failure_propagates_but_404_remains_no_data() -> None:

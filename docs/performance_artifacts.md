@@ -342,7 +342,8 @@ provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
 that ignore it. `dataset_id` includes source, effective market and full UTC bounds.
 Otherwise the baseline is fetched and processed in memory, without creating
-temporary dataset files. Acquisition requires its provider to be available; no
+temporary dataset files. This direct baseline query does not use the managed Vision
+retry check. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one
 baseline before the candidate loop and shares that evidence with all candidates;
 each derives its own aligned scalar-scope values. Other eligible executions

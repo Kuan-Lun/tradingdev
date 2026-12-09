@@ -520,8 +520,11 @@ On fresh OHLCV and DVOL reads, [`provider_bars_utc`](../src/tradingdev/domain/da
 
 Market request bounds select inclusive UTC instants. Naive inputs use UTC and date-only
 bounds mean midnight. Equal endpoints select one instant and reversed bounds fail.
-String bounds in market requests and backtest configurations resolve to microseconds. Each annual refresh starts January 1 UTC and ends at the earlier of the acquisition
-clock or the year's last representable instant. A receipt ending at the last
+String bounds in market requests and backtest configurations resolve to microseconds.
+Annual refreshes start January 1 UTC. They end at year end or the acquisition clock,
+whichever comes first. Binance Vision stops at the last completed UTC day. If a
+requested year needs today's archive, retry after UTC midnight. Earlier annual
+publications remain available. A receipt ending at the last
 microsecond can cover a shorter request but misses the year's last 999 nanoseconds
 where representable. A request through the next midnight needs both years.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Literal, Self
 
 import pandas as pd
@@ -17,6 +17,10 @@ from pydantic import (
 
 from tradingdev.domain.data.crawlers.registry import describe_sources
 from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
+from tradingdev.domain.data.schemas import (
+    FutureMarketRequestError,
+    UnpublishedMarketDataError,
+)
 
 if TYPE_CHECKING:
     from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
@@ -30,12 +34,42 @@ def year_query_end(year: int, limit: datetime) -> datetime:
     utc_limit = utc_instant(limit)
     if year >= utc_limit.year:
         return utc_limit
-    last = pd.Timestamp(datetime(year, 12, 31, 23, 59, 59, 999999, tzinfo=UTC))
+    return _utc_day_end(date(year, 12, 31))
+
+
+def _utc_day_end(day: date) -> datetime:
+    last = pd.Timestamp(datetime.combine(day, time.max, UTC))
     try:
         return last.as_unit("ns") + pd.Timedelta(999, unit="ns")
     except pd.errors.OutOfBoundsDatetime:
         # In these years the bar index itself supports microseconds at most.
         return last
+
+
+def _unpublished_vision_day(source: str, end: datetime, clock: datetime) -> bool:
+    return source == "binance_vision" and end.date() == clock.date()
+
+
+def validate_acquisition_request(source: str, end: datetime, now: datetime) -> None:
+    clock = utc_instant(now)
+    # Today's archive is handled at its annual slice, after earlier years are saved.
+    if end > clock and not _unpublished_vision_day(source, end, clock):
+        raise FutureMarketRequestError("Market request includes future timestamps")
+
+
+def annual_acquisition_end(
+    source: str, requested_end: datetime, now: datetime
+) -> datetime:
+    """Bound a managed annual query to the dates the provider can actually query."""
+    clock = utc_instant(now)
+    if source == "binance_vision" and requested_end.year == clock.year:
+        if _unpublished_vision_day(source, requested_end, clock):
+            raise UnpublishedMarketDataError(
+                f"Binance Vision data for {clock.date()} UTC is not yet available. "
+                "Retry after the UTC day has ended."
+            )
+        return _utc_day_end(clock.date() - timedelta(days=1))
+    return year_query_end(requested_end.year, clock)
 
 
 def query_range_key(start: datetime, end: datetime) -> str:
@@ -126,6 +160,12 @@ class CacheReceipt(BaseModel):
 
     def validate_key(self, key: str) -> None:
         if self.identity.kind == "ohlcv":
+            if _unpublished_vision_day(
+                self.identity.source, self.query_end, self.fetched_at
+            ):
+                raise ValueError(
+                    "Binance Vision receipt includes an unpublished UTC day"
+                )
             valid = str(self.query_start.year) == key == str(self.query_end.year)
         else:
             valid = key == query_range_key(self.query_start, self.query_end)

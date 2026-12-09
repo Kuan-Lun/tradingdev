@@ -54,6 +54,14 @@ class DataConfig(BaseModel):
     processed_dir: str = "workspace/data/processed"
 
 
+class FutureMarketRequestError(ValueError):
+    """An acquisition request ends after the acquisition clock."""
+
+
+class UnpublishedMarketDataError(ValueError):
+    """A requested archive day is not available for acquisition yet."""
+
+
 class MarketDataRequest(BaseModel):
     """A concrete market data slice to fetch, independent of backtesting."""
 
