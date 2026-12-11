@@ -503,31 +503,47 @@ including successful empty ones.
 For a failed CLI run, give `inspect_dataset` a server-side copy of the input YAML.
 Use the invocation's effective absolute data roots and explicit feature paths:
 expand `~`, resolve relative paths from its launch directory and fill omitted roots
-from its environment. For a submitted single-strategy MCP job without a run YAML,
-use the [execution manifest](#execution-manifest)'s `config` object with `backtest`
-and `data` at the top level. Fixed comparisons have a [shared inspection
-YAML](#fixed-comparison-evidence).
+from its environment. For a submitted single-strategy MCP job, a workspace
+operator can provide the server path to `runs/<job_id>/config.yaml`, written
+before worker launch. If it is missing, the operator can save the
+[execution manifest](#execution-manifest)'s `config` object as server-side YAML
+with `backtest` and `data` at the top level and provide that path.
+Fixed comparisons have a [shared inspection YAML](#fixed-comparison-evidence).
 For standalone `ensure_data`, use the requested market identity and each UTC year
 in the interval to locate the receipts in the server's processed root. A request
 ending at January 1 midnight includes the new year's receipt.
 
-`inspect_dataset()` returns inventory only. With matching server YAML, it first
-inventories the configured processed root. A malformed annual receipt or missing
-generation, even for another market, can abort inspection before it returns any
-details. After inventory succeeds, `market.paths` lists receipt-selected files;
+Without a config path, `inspect_dataset` returns only inventory. Pass matching
+server-side YAML as `config_path` for market paths, readable row counts, errors,
+a fingerprint and feature inspection. The tool first inventories that processed
+root. A malformed annual receipt or missing generation, even for another market,
+can abort inspection before it returns any details. After inventory succeeds,
+`market.paths` lists receipt-selected files;
 `market.exists` means every requested year supplied a path. A file with invalid
 dates can still be fingerprinted and have reusable coverage (`market_available`),
 while its read failure appears in `market.errors`. `market.rows` counts all bars
 in the files that loaded before clipping. It can be zero or partial, and is null
 if none loaded. Neither coverage nor counts establish candle continuity.
 
-Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. [Bounded sampling](#bounded-historical-sampling) sorts and deduplicates market bars before joining features. ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order. Managed downloads keep provider rows after timestamp conversion in raw CSV and normalize and clip them for Parquet; readback validates the saved file.
+Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. [Bounded sampling](#bounded-historical-sampling) sorts and deduplicates market bars before joining features. ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order.
+
+Fresh OHLCV and separately fetched benchmarks convert provider timestamps with
+`pandas.to_datetime(..., utc=True)` before processing. A provider's `2024-02`
+can become February 1. The saved-file and direct engine parsers reject the same
+string. Managed downloads retain converted provider rows in raw CSV and write
+normalized, clipped Parquet. Saved results validate the canonical UTC spelling
+of serialized labels. Those labels do not preserve the original provider spelling.
+
 A retry with a reusable receipt reads the same Parquet. Restore the matching
 `<generation>.parquet` beside its receipt, using a matching backup for a damaged
 receipt. Replacing the raw CSV does not repair the managed read. For a fresh
 OHLCV download, use a clean server `TRADINGDEV_DATA_ROOT` and align any consuming
-YAML overrides with its `raw/` and `processed/` directories. A change to a
-prepared execution's roots requires a new plan and approval.
+YAML overrides with its `raw/` and `processed/` directories. A new plan takes
+omitted roots from server defaults and keeps explicit YAML roots.
+To change pinned roots or feature paths for a generated
+strategy, save and [check a new revision](strategy_contract.md#revision-identity-and-eligibility)
+before preparing and approving a new execution. For a direct CLI run, change a
+copy of the input YAML. The existing fixed execution requires its files in place.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -579,9 +595,9 @@ If an existing feature's [dates](strategy_contract.md#yaml-contract) cannot be
 read, its row count is unknown. A reusable managed DVOL receipt can still select
 the same unreadable generation. Use `inspect_dataset` with the [effective inspection
 YAML](#market-data-cache) and restore the Parquet named in `features[].path`.
-To acquire it again, prepare and approve a new execution with clean data roots and
-both DVOL paths unset.
-That execution fetches DVOL; `ensure_data` downloads OHLCV.
+To acquire it again, use clean effective roots with both DVOL paths unset.
+Follow the [market cache procedure](#market-data-cache) for fixed settings and
+a fresh execution. That execution fetches DVOL; `ensure_data` downloads OHLCV.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
 sample directory, leaving source caches unchanged and publishing no evidence
@@ -597,7 +613,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-The market row cap bounds retained output. A Parquet scan continues through the current file to find its earliest distinct bars and applies the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join and requires repairing the [managed generation](#market-data-cache) or explicit feature file that was scanned. Feature caches project only the timestamp
+The market row cap bounds retained output. A Parquet scan continues through the current file to find its earliest distinct bars and applies the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join. Restore the scanned [annual OHLCV generation](#market-data-cache), [managed DVOL generation](#automatic-dvol-queries) or explicit feature file. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill

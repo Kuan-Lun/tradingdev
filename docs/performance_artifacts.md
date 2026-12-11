@@ -361,9 +361,10 @@ symbol, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
 that ignore it. `dataset_id` includes source, effective market and full UTC bounds.
-Otherwise the baseline is fetched and processed in memory, without creating
-temporary dataset files. Acquisition requires its provider to be available; no
-ordinary cache is reused, rewritten or removed. A fixed comparison captures one
+Otherwise the baseline is fetched and processed in memory, using the same
+[provider timestamp conversion](run_artifacts.md#market-data-cache) as fresh OHLCV.
+This requires an available provider. Acquisition uses no temporary dataset files
+and does not read, rewrite or remove ordinary caches. A fixed comparison captures one
 baseline before the candidate loop and shares that evidence with all candidates;
 each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline

@@ -93,16 +93,17 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect offline. Without YAML, inventory only. A bad annual receipt or
-        missing generation anywhere in the root may abort inventory. With server
-        YAML, market_available follows ensure_data's reuse rule. It can be true and
-        dataset_fingerprint can hash files rejected in market.errors.
-        market.rows counts readable bars before clipping: possibly zero or partial,
-        null if none loaded. Check market.paths.
-        Feature rows count whole files; null on an existing file means an unreported
-        read failure. Restore its Parquet or reacquire managed DVOL through a new
-        approved run with clean roots and both feature paths unset. Missing caches
-        allow preparation.
+        """Offline inventory without YAML. Bad annual receipts or missing generations
+        anywhere in the root can abort it. With server YAML, market_available follows
+        ensure_data's reuse rule. It may be true and dataset_fingerprint may hash
+        files rejected in market.errors. See market.paths. market.rows counts readable
+        bars before clipping: possibly zero or partial, null if none loaded.
+        Whole-file feature counts (rows/missing_values) are null on read failure, with
+        no feature error. Managed DVOL exists and query_reusable may stay true, so
+        retries select the same Parquet. Restore features[].path or prepare/approve
+        a run with clean roots and path/raw_path unset. See
+        get_strategy_contract(section='configuration'). Missing caches allow
+        preparation.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

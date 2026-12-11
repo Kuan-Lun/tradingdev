@@ -284,10 +284,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> LeaderboardPageResponse | ErrorResponse:
         """Rank one source of saved candidates on a directed metric.
 
-        For run.<name>, select exact {representative_id, version} pairs from
-        get_strategy_representatives or use runs (null scope = default). A pinned
-        version requires valid observations (see get_run_equity). A run metric can
-        survive without them; see get_selection_evidence for search evidence.
+        For run.<name>, use the requested {representative_id, version} pairs from
+        get_strategy_representatives (see get_ml_contract.guidance.representatives)
+        or runs (null scope = default). Pins need valid observations (get_run_equity).
+        A run metric can survive without them. Check search via get_selection_evidence.
         Use 'signal.<name>' with signal filters. See get_ml_contract.ranking.sources
         and get_metric_catalog for metric IDs. Follow next_offset and keep caveats.
         """
