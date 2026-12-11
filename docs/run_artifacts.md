@@ -827,9 +827,10 @@ candidate failure allows the worker to continue through the approved grid.
 Other errors from the synthetic checks, such as invalid execution settings or
 an exception the pinned runtime cannot classify, stop the job with a diagnostic.
 
-Infrastructure faults stop the job with status `failed`. If a trial starts and its
-observation dates fail validation before commit, the job fails and that attempt
-appears as interrupted. Earlier committed trials remain readable while the ledger verifies.
+Infrastructure faults stop the job with status `failed`. When a job fails or is
+cancelled, any started training or held-out attempt without a committed outcome
+appears as `interrupted`. A date-validation failure before commit is one example.
+Earlier committed trials remain readable while the ledger verifies.
 
 The held-out test runs only when the full training grid has observations and a
 finite leader. The ledger records its state separately. A job that exhausts its
