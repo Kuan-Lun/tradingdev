@@ -1050,8 +1050,11 @@ for all scopes of that run. They are not a fold's observed dates: use the scope'
 saved `metadata.observations` for the actual measurement period. Missing metadata
 remains unknown rather than being reconstructed from the run configuration.
 
-Values come from the saved performance bundle; nothing is recomputed. Before a
-value is used, the manifest recorded on the run is loaded and verified against the
+Direct run/scope selections read the saved metric from the performance bundle.
+An unavailable observation file can therefore leave a direct metric rankable while
+the corresponding representative is skipped during source verification. An older
+optimization can separately report unavailable [selection evidence](performance_artifacts.md#optimization-selection-evidence).
+Before a value is used, the manifest recorded on the run is loaded and verified against the
 hash stored with that run. A pair whose run, bundle, manifest or conditions cannot
 be read is skipped with that reason: an unknown run, a bundle that never recorded
 the metric, a run with no recorded manifest, an unreadable manifest, or a manifest
