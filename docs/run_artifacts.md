@@ -497,8 +497,8 @@ default root; config inspection inventories the configured root.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs. The processed `<year>.json` receipt records
-the market identity, generation, provider query bounds and acquisition time,
-including successful empty queries.
+the market identity, generation, bounds and acquisition time of provider queries,
+including successful empty ones.
 
 For a failed CLI run, give `inspect_dataset` a server-side copy of the input YAML.
 Use the invocation's effective absolute data roots and explicit feature paths:
