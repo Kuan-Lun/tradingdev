@@ -121,7 +121,8 @@ def daily_excess_returns(
     first observation. This is the exact excess-return series used by
     :func:`summarize_performance` for its Sharpe ratio, exposed so inference
     callers do not substitute the generic first-observation return series.
-    Observed UTC day boundaries must fit nanosecond precision. Missing calendar
+    Timestamps and UTC resampling edges, including the closing midnight, must fit
+    nanosecond precision. Missing calendar
     days are omitted, never filled. The sample standard
     deviation used by the Sharpe functions is ``ddof=1``.
     """

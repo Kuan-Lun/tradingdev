@@ -157,9 +157,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
         completed counts fully observed trials, including undefined objectives;
         rankable counts finite objectives. The leader is among observed trials.
         Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. Read values with get_run_metrics(job ID, explicit
-        scope). search_complete requires every trial to be observed.
-        Use get_job_status for lifecycle.
+        Follow trials.next_offset. Rows verify committed digests. Before indexing,
+        use get_run_metrics(job ID, explicit scope) to verify its dates and split.
+        Indexed metrics verify published performance. search_complete requires all
+        trials observed. See get_job_status for lifecycle.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)

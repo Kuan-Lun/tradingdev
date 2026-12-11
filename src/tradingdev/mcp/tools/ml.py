@@ -288,10 +288,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> LeaderboardPageResponse | ErrorResponse:
         """Rank one source of saved candidates on a directed metric.
 
-        For saved representatives use 'run.<name>' and pass only their exact
-        {representative_id, version} pairs in representatives, even when newer or
-        higher-scoring runs exist. Resolve choices with get_strategy_representatives.
-        Use runs for a separate, explicit run/scope comparison (null scope = default).
+        For run.<name>, select exact {representative_id, version} pairs from
+        get_strategy_representatives or use runs (null scope = default). A pinned
+        version requires valid observations (see get_run_equity). A run metric can
+        survive without them; see get_selection_evidence for search evidence.
         Use 'signal.<name>' with signal filters. See get_ml_contract.ranking.sources
         and get_metric_catalog for metric IDs. Follow next_offset and keep caveats.
         """

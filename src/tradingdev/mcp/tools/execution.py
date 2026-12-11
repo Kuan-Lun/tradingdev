@@ -179,8 +179,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        For explicit folds, research.start_date/end_date must cover first training
-        midnight through the last test day's final microsecond (UTC).
+        For explicit folds, the resolved research period (including inherited dates)
+        must cover first training midnight through the final test microsecond (UTC).
         The fold excludes next midnight. For final nanoseconds and annual limits
         see get_strategy_contract(section="configuration").
         Supply saved evidence_id.

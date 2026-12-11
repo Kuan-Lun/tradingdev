@@ -506,8 +506,8 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for accepted inputs and the [engine contract](strategy_contract.md#signal-and-execution-semantics) for ordering. Managed downloads clip normalized rows for the processed Parquet. The raw CSV retains the provider rows. Selected ML bars must fit signed 64-bit nanoseconds.
-For a broken OHLCV generation, restore the valid Parquet and its matching annual receipt in the processed cache directory above. To reacquire, configure a clean server data root for `ensure_data` and point the consuming run there, including any YAML overrides. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
+Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for accepted inputs and the [engine contract](strategy_contract.md#signal-and-execution-semantics) for ordering. Managed downloads normalize and clip provider rows before writing Parquet; the strict read checks the saved file. The raw CSV retains provider rows. Selected ML bars must fit signed 64-bit nanoseconds.
+A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Restore the matching receipt and valid Parquet together, or have the operator configure a clean server data root for `ensure_data`, then set any consuming YAML `processed_dir` override to that root’s `processed/` directory. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -824,7 +824,7 @@ trade/equity, report and ranking tools require their published artifacts.
 Only a full grid, finite winner and completed test are published as a successful
 run. Optimization `result.json` includes the winning parameters, train/test
 metrics, objective and fixed direction. Its complete numerical projection remains
-in SQLite; `get_run` and completed `get_job_status` select a summary at read time.
+in SQLite. `get_run` and completed `get_job_status` read the summary from published performance. If that file fails validation, the job retains `done` and its run ID, with empty metrics and `detail_error`. Invalid observations alone leave this summary readable.
 The complete `performance.json` and `observations.json` preserve all trial and test
 scopes with `test` as the default. Unsearched parameters retain the manifest's
 captured constructor defaults and preparation-time overrides.
@@ -917,7 +917,7 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its original source disappears or changes, and
+Reads retain the snapshot when its source is missing, changed or fails current validation, and
 report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on

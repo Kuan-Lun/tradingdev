@@ -93,12 +93,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inventory caches without downloads. With config_path, market_available
-        measures reusable coverage, even with candle gaps or bad dates. Check
-        market.errors and rows (partial or unknown after read errors). Null feature
-        rows can mean
-        missing, unqueried or unreadable.
-        Invalid receipts can abort inspection. Approved runs fetch separately.
+        """Inventory caches without downloads. With config_path, market_available checks
+        reusable query coverage. Even with a fingerprint, inspect market.errors and rows
+        (partial or unknown); gaps are possible. Null feature rows mean missing,
+        unqueried or unreadable. Invalid receipts can abort inspection. Missing
+        caches allow preparation; approved runs fetch separately.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

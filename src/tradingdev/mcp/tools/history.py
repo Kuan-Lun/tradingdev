@@ -50,7 +50,8 @@ def register(
         Omitted scope selects the saved default; aggregate scopes are explicitly
         unavailable. Suggestions are untested experiments, not causes or approval.
         Market regimes/volatility sensitivity are not measured by this provider.
-        Read relevant trades/equity before making more specific claims.
+        Read trades/equity for specific claims. For invalid dates in any scope, see
+        get_run_equity. If only observations fail, get_run_metrics can read performance.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -128,10 +129,9 @@ def register(
         Both saved files verify before scope selection. Recorded bar/ledger times
         and benchmark coverage endpoints require canonical UTC, e.g.
         2024-01-02T00:00:00+00:00. If only observations fail, get_run_metrics
-        can read performance. A YYYY-MM-DD end covers the whole UTC day, even
-        outside int64 ns. Exact filters include ns (finer digits may truncate).
-        limit 1..500.
-        Volume is cumulative PnL without capital.
+        can read performance. YYYY-MM-DD ends include the whole UTC day even outside
+        int64 ns. Both exact bounds are inclusive to ns (finer digits may truncate).
+        limit 1..500. Volume is cumulative PnL without capital.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
