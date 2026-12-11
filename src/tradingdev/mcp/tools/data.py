@@ -123,8 +123,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Download OHLCV on explicit request. Runs fetch independently. Choose a
         market via list_data_sources. Reuse needs coverage acquired >=7 days after
         each year slice ends. Recent loads refresh; gaps or empty results are possible.
-        Saved dates verify before clipping. Ask the server operator to restore the
-        receipt and referenced Parquet or configure a clean root for fetch and run.
+        Saved dates verify before clipping. Restore valid cache files or ask the server
+        operator to set a clean TRADINGDEV_DATA_ROOT for download and run.
         """
         try:
             MarketDataRequest.model_validate(

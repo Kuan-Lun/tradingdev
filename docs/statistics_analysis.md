@@ -60,7 +60,7 @@ run 與其宣告的研究證據均通過核驗後，若只有其他訓練 trial 
 其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。發布中可稍後重試，中斷則請工作區管理者復原。任一範圍的[保存觀察](performance_artifacts.md#performance-scopes-and-provenance)失驗，整項查詢會回報 `performance_artifact_invalid`。若檔案損壞可還原有效備份，若原始時間本身無效請改選其他 run。績效檔仍可核驗時，可用 `get_run_metrics` 查詢。
+查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的[核准區間或研究證據](run_artifacts.md#research-evidence-records)未通過核驗，整項查詢回報 `research_evidence_invalid`。發布中可稍後重試，中斷則請工作區管理者復原。觀察產物未登錄時回報 `performance_artifact_unavailable`。已登錄的檔案遺失、損壞或任何範圍的[保存日期格式](performance_artifacts.md#performance-scopes-and-provenance)失驗，則回報 `performance_artifact_invalid`。若檔案損壞可還原有效備份，若原始時間本身無效請改選其他 run。績效檔仍可核驗時，可用 `get_run_metrics` 查詢。
 
 個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。

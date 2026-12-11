@@ -320,8 +320,7 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 All scopes are validated, including sources of omitted sections. The overview
-compares inclusive first and last UTC instants at saved precision across runs
-and train/test scopes. Overlap does not establish bar-by-bar alignment. Scalar
+checks overlapping first-to-last UTC instants for timestamped scopes across runs and for train/test pairs within each run. Scopes without timestamps have no overlap check. Overlap does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -431,7 +430,7 @@ cross-resource transaction, and an external kill can leave a busy marker. Reads
 do not repair old output or delete the marker. CLI and dashboard use the same
 application service; LLM prose and report recipes require no new Python/HTML.
 
-Dashboard sessions retain the generated report ID and expected HTML SHA-256.
+Dashboard charts can still load from a pipeline pickle when invalid saved observations prevent fresh report generation. Sessions retain the generated report ID and expected HTML SHA-256.
 On every rerun, `ReportService.get_report_download(report_id, expected_sha256=...)`
 validates the registered HTML type, fixed report path and stored hash, then reads
 and hashes the same bytes supplied to the download button. This in-process

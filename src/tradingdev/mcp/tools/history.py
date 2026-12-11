@@ -130,7 +130,8 @@ def register(
         and benchmark coverage endpoints require canonical UTC, e.g.
         2024-01-02T00:00:00+00:00. If only observations fail, get_run_metrics
         can read performance. YYYY-MM-DD ends include the whole UTC day even outside
-        int64 ns. Exact bounds are inclusive to ns (finer digits may truncate).
+        int64 ns. Exact bounds are inclusive. An instant that needs ns must fit int64
+        ns or returns invalid_history_query. Finer digits may truncate.
         With bound research, bars outside an approved window cause
         research_evidence_invalid. limit 1..500. Volume is PnL without capital.
         """
@@ -262,9 +263,12 @@ def register(
         No run or market download. The path is server-local. In the final answer
         deliver readable HTML, selected IDs/scopes and navigation_instructions.
         For first delivery or recovery after failed regeneration, use the published
-        HTML artifact_id and sha256:
-        get_artifact_download issues an HTTP link, get_artifact verifies text pages
-        for a copy. Deliver a readable file. Preserve reports and source evidence.
+        HTML artifact_id and sha256. For lost IDs, page list_artifacts with
+        artifact_type=research_report_html. Match the intended publication by ID or
+        manifest, clarify ambiguous matches, then get its registered sha256 with
+        get_artifact.
+        get_artifact_download issues an HTTP link. get_artifact verifies text pages
+        for copying. Preserve reports and source evidence.
         """
         result = reports.generate_report(
             run_ids,
