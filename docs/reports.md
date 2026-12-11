@@ -234,6 +234,7 @@ returns within each year; `Cumulative` compounds within each year, not across ye
 Both columns use percentage units. These differences are disclosed.
 
 Known unsupported data (including volume, fold summaries, missing dates/settings,
+timestamps with and without UTC offsets within one scope,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
 metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
