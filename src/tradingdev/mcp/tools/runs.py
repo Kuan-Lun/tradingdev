@@ -157,10 +157,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
         completed counts fully observed trials, including undefined objectives;
         rankable counts finite objectives. The leader is among observed trials.
         Out-of-range objectives are null with reason metric_outside_numeric_range.
-        Follow trials.next_offset. Rows verify committed digests. Before indexing,
-        use get_run_metrics(job ID, explicit scope) to verify its dates and split.
-        Indexed metrics verify published performance. search_complete requires all
-        trials observed. See get_job_status for lifecycle.
+        Follow trials.next_offset. The whole ledger verifies committed digests,
+        including off-page trials and test. Listed completed scopes can still fail
+        date/split checks on get_run_metrics(job ID, scope) before indexing.
+        search_complete requires all trials observed. See get_job_status for lifecycle.
         """
         try:
             return service.get_optimization_trials(job_id, offset=offset, limit=limit)
@@ -212,10 +212,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Published metrics verify the performance file, including benchmark dates,
-        independently of observations. Omit scope for the published default. With
-        no indexed run, use job ID + a completed scope from get_optimization_trials.
-        This read validates the selected trial's dates and split. Unknown IDs
+        Published metrics verify performance (including benchmark dates) against the
+        run row's manifest hash without reopening the manifest, observations or ledger.
+        Omit scope for the published default. Before indexing, use job ID + a completed
+        training or held-out test scope from get_optimization_trials. All ledger
+        digests must verify; only the selected scope's dates and split are decoded.
+        Invalid evidence returns optimization_evidence_invalid. Unknown IDs
         or scopes return choices. Fold summaries describe distributions over folds.
         Use display_metrics as formatted. For published rolling traces, use
         artifact_id and json_pointer with get_artifact for details.

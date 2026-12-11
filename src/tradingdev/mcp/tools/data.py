@@ -94,10 +94,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
         """Inventory caches without downloads. With config_path, market_available checks
-        reusable query coverage. Even with a fingerprint, inspect market.errors and rows
-        (partial or unknown); gaps are possible. Null feature rows mean missing,
-        unqueried or unreadable. Invalid receipts can abort inspection. Missing
-        caches allow preparation; approved runs fetch separately.
+        reusable query coverage, including zero bars. Counts precede clipping:
+        market.rows sums readable year files (possibly partial); feature rows count
+        the full file. Null means no file was read; zero means readable and empty.
+        Inspect errors even with a fingerprint. Invalid receipts can abort inspection.
+        Missing caches allow preparation; approved runs fetch separately.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -123,8 +124,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Download OHLCV on explicit request. Runs fetch independently. Choose a
         market via list_data_sources. Reuse needs coverage acquired >=7 days after
         each year slice ends. Recent loads refresh; gaps or empty results are possible.
-        Saved dates verify before clipping. Restore valid cache files or ask the server
-        operator to set a clean TRADINGDEV_DATA_ROOT for download and run.
+        rows counts selected bars. Saved dates verify before clipping. Restore the
+        referenced Parquet and matching receipt in place. For a clean download, set
+        server TRADINGDEV_DATA_ROOT and call ensure_data. To run with those files,
+        align explicit YAML roots and prepare/approve a new plan; paths stay fixed.
         """
         try:
             MarketDataRequest.model_validate(

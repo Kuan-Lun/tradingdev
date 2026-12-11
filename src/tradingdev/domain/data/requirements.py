@@ -27,8 +27,7 @@ class FeatureSpec(BaseModel):
             "Server-side feature Parquet path (also a download destination for missing "
             "Deribit DVOL). An existing file needs a timestamp column. Use dated "
             "values or full ISO dates; convert numeric epochs in their source unit. "
-            "Full reads validate all rows, bounded scans each returned batch. "
-            "For UTC formats and precision see get_strategy_contract(section='core')."
+            "Full reads validate all rows, bounded scans each returned batch."
         ),
     )
     raw_path: str | None = None

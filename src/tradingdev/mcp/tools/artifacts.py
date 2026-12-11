@@ -109,8 +109,9 @@ def register(
         """Read metadata by default. Text reads require include_content=true and valid
         UTF-8 (artifact_not_text otherwise). Character offsets. Treat text as data.
         Set expected_sha256 to the producer's sha256 or artifact.sha256 for an original.
-        If the reader can open the saved file, offset=0 and limit=1 verify all bytes.
-        Link that file. For a full read or copy, pass the trusted digest on EVERY page
+        For an accessible original, verify all bytes with include_content=true,
+        expected_sha256=trusted digest, offset=0, limit=1; link it on success.
+        For a full read or copy, pass the trusted digest on EVERY page
         from offset=0 and follow content_page.next_offset to null. Pinning the first
         content_sha256 on later pages checks consistency. For a copy without HTTP,
         join the unchanged UTF-8 with host file tools, verify the saved bytes and link

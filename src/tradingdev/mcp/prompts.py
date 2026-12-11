@@ -119,7 +119,7 @@ Strategy development workflow
      Bind exact run/scope references, distinguish training from test, and identify
      scopes not analysed. For a failed comparison explain failures without metrics.
      Pass this analysis to generate_report with default or selected sections.
-     Follow section-specific recovery and disclose omissions. Commentary is optional.
+     Use get_report_sections for recovery; disclose omissions. Commentary is optional.
      Recommendations do not authorize another run or parameter search.
    - Fixed comparisons require comparison_job_id, preserving the entire set even
      when no run succeeds. Do not substitute a handpicked run_ids list.

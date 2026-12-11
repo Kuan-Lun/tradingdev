@@ -76,7 +76,9 @@ def strategy_contract_payload(
                 "are rejected on fixtures and actual execution data. Never use "
                 "future rows or backfill indicators; emit zero "
                 "until required values are finite.",
-                "Engines use the timestamp column or fall back to a DatetimeIndex. "
+                "Engines reject an invalid timestamp column. Only when absent can a "
+                "DatetimeIndex supply bar times. With neither, time-based features "
+                "such as the monthly loss breaker lack dates. "
                 "Engine bars must increase strictly at one lossless resolution. "
                 "Use dated values or YYYY-MM-DD / YYYYMMDD with optional time "
                 "(up to nine fractional digits). If one time needs ns, all must fit "
@@ -277,6 +279,8 @@ def strategy_contract_payload(
                 "research supplies market/date/capital/cost/annualization fields; "
                 "they may be omitted from the authored YAML. The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
+                "For feature file timestamp formats and UTC precision read "
+                "get_strategy_contract(section='core').",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "
                 "Use validation training/test windows for training-required "
@@ -290,10 +294,10 @@ def strategy_contract_payload(
                 "training length; expanding keeps the first row. Empty train/test "
                 "windows are rejected. For explicit folds, cover "
                 "first training midnight through the last test day's final microsecond "
-                "in UTC. For final nanoseconds request next midnight if elapsed. The "
-                "fold excludes it. Fresh annual OHLCV fetches end no later than "
-                "Dec 31 23:59:59.999999 UTC. "
-                "Adjust validation_config in prepare_walk_forward if needed.",
+                "in UTC. For later nanoseconds extend research.end_date to the next "
+                "midnight once elapsed; keep validation_config test_end on the final "
+                "day. The fold excludes next midnight. This cannot recover year-end "
+                "bars clipped by annual OHLCV fetches at Dec 31 23:59:59.999999 UTC.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "

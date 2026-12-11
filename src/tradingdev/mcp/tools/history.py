@@ -126,12 +126,14 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Both saved files verify before scope selection. Recorded bar/ledger times
-        and benchmark coverage endpoints require canonical UTC, e.g.
-        2024-01-02T00:00:00+00:00. If only observations fail, get_run_metrics
-        can read performance. YYYY-MM-DD ends include the whole UTC day even outside
-        int64 ns. Exact bounds are inclusive. An instant that needs ns must fit int64
-        ns or returns invalid_history_query. Finer digits may truncate.
+        Both files verify before scope selection. Bar/ledger times, benchmark series
+        and coverage endpoints require canonical UTC, e.g. 2024-01-02T00:00:00+00:00.
+        Bar and benchmark series must increase at one lossless resolution. Only intact
+        performance remains readable via get_run_metrics if observations fail.
+        Bounds start YYYY-MM-DD. End dates include the UTC day even outside int64 ns.
+        Exact bounds are inclusive and must fit their parsed precision; even padded
+        fractions can require ns or fail with invalid_history_query. Beyond nine
+        digits precision may truncate.
         With bound research, bars outside an approved window cause
         research_evidence_invalid. limit 1..500. Volume is PnL without capital.
         """
@@ -242,7 +244,9 @@ def register(
         ML is cost-free signal research, not a backtest;
         unsaved series stay unavailable.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
-        Runs verify all scopes even with []. Successful children must match the
+        Runs verify all scopes even with [] (saved dates: get_run_equity).
+        If only QuantStats fails, see the metrics entry in get_report_sections.
+        Successful children must match the
         comparison's shared market times.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
@@ -264,11 +268,12 @@ def register(
         deliver readable HTML, selected IDs/scopes and navigation_instructions.
         For first delivery or recovery after failed regeneration, use the published
         HTML artifact_id and sha256. For lost IDs, page list_artifacts with
-        artifact_type=research_report_html. Match the intended publication by ID or
-        manifest, clarify ambiguous matches, then get its registered sha256 with
-        get_artifact.
-        get_artifact_download issues an HTTP link. get_artifact verifies text pages
-        for copying. Preserve reports and source evidence.
+        artifact_type=research_report_html. If the intended HTML is identifiable,
+        use its registered ID and sha256. To distinguish candidates, read
+        report:<id>:manifest for report:<id>:html with get_artifact and the
+        manifest's registered digest. Match inputs and html_sha256 or clarify.
+        Deliver by get_artifact_download (HTTP) or get_artifact (verified text for
+        copying). Preserve reports and source evidence.
         """
         result = reports.generate_report(
             run_ids,

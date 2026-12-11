@@ -48,8 +48,8 @@ REPORT_SECTIONS = MappingProxyType(
                 "績效分析與保存指標",
                 "QuantStats HTML analysis derived from saved returns, plus original "
                 "values, definitions and explicit unavailable reasons. If QuantStats "
-                "cannot group verified dates, pass sections=['overview', 'equity'] "
-                "and use get_run_metrics.",
+                "cannot group verified dates, retry with metrics removed from the "
+                "intended sections; use get_run_metrics for the saved values.",
             ),
             ReportSectionDefinition(
                 "benchmark",

@@ -521,8 +521,8 @@ and do not automatically refresh when the period changes. See
 
 ### Strategy Walk-Forward Settings
 
-The top-level YAML `validation` mapping configures strategy backtests through
-`WalkForwardConfig` and `WalkForwardValidator`. It is separate from the ML
+All strategy walk-forward modes require a `timestamp` column. The top-level YAML
+`validation` mapping uses `WalkForwardConfig` and `WalkForwardValidator`. It is separate from the ML
 [`train_model(validation=...)` contract](ml_research.md#fold-validation-and-signal-interpretation):
 it does not select an ML scheme by name or infer a label horizon from an ML dataset.
 
@@ -579,7 +579,7 @@ has passed. The fold still excludes July 1 midnight.
 For a December 31 fold, the annual acquisition cutoff can still exclude those bars.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).
-Explicit folds need an ascending timestamp column, nonempty windows and no shared
+Explicit folds need ascending times, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.

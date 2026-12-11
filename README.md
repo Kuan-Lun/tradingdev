@@ -714,7 +714,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 DVOL 未指定檔案路徑時，會依完整研究期間從 Deribit 取得，並使用上述 7 天重用政策；
 延長或更換期間會查詢新的範圍，下載失敗會保留既有版本。
 若指定本機 DVOL 檔案，已有檔案不會因研究期間延長而自動更新，須自行確認資料範圍。
-資金費率與自訂特徵須指定本機 Parquet 檔。完整讀取時會核驗每一列，包括請求區間以外的日期；每列須有完整日期，數字時間須先按來源單位轉換。[YAML 契約的 `data.requirements.features` 範例](docs/strategy_contract.md#yaml-contract)
+資金費率與自訂特徵須指定本機 Parquet 檔。完整讀取本機 DVOL、資金費率或自訂特徵檔時，檔內每列都須有完整日期，包括請求區間以外的列。數字時間須先按來源單位轉換。[YAML 契約的 `data.requirements.features` 範例](docs/strategy_contract.md#yaml-contract)
 額外特徵的開頭若缺資料，會保留缺值，不會用較晚的資料回填。
 策略須處理這些缺值，該期間可能無法產生有效訊號。
 
