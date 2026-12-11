@@ -13,7 +13,10 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   任一範圍含相對日期時，統計分析無法載入該 run。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - 若所選範圍內混用帶時區與無時區的固定時間，研究期間仍可按 UTC 核驗。
-  描述摘要與 Sharpe 推論在建立[權益序列](../src/tradingdev/domain/statistics/periods.py)時無法解析這種混用格式，會回報 `invalid_equity`。
+  Sharpe 推論先檢查計算設定與 K 棒間隔。若在這些步驟已判定不可用，會回報該步的原因，
+  例如缺少年化係數的 `missing_annualization` 或 K 棒有缺口的 `observation_gap_unsupported`。
+  描述摘要或 Sharpe 推論只有在該項計算進入[權益序列解析](../src/tradingdev/domain/statistics/periods.py)，
+  且解析器拒絕混用格式時，才會因時間格式回報 `invalid_equity`。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
   run、manifest、scope 的關聯；從備份還原時，請先完成檔案與資料庫的還原再查詢。
