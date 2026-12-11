@@ -175,8 +175,12 @@ midnight UTC, and a timestamp without an offset uses UTC. Instants must be
 unique and strictly increasing within each scope. Publication and structured
 observation reads validate the entire file. A relative label such as `today`
 or `now` in any scope makes the file invalid, including for queries of another
-scope (`performance_artifact_invalid`). The registered JSON remains available
-as original text through `get_artifact(include_content=true)`.
+scope (`performance_artifact_invalid`). If the file passes its registration,
+path and digest checks but fails observation validation, the history error
+includes its artifact ID when the bytes are valid UTF-8. To inspect those
+registered bytes, use the ID with `get_artifact(include_content=true)` and pass
+the registered SHA-256 as `expected_sha256` on every page. See
+[Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits.
