@@ -64,15 +64,16 @@ Strategy development workflow
      availability or successful full execution.
 
 5. Present the prepared plan for review (all prepare_* tools).
-   - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP
-     delivery. If unusable, follow get_artifact for a verified original or complete
-     verified copy. Link the returned artifact.path if accessible; transport alone
-     does not prove access. If server_path differs, inspect the saved plan first.
-     Present one readable HTML link on a normal Markdown line, preserving its exact
-     destination (encode special path characters). No code block, file:// or invented
-     URI. Do not paste the entire plan data or append an inaccessible original link.
-   - If delivery fails, explain why and stop; do not claim the user can read the HTML
-     or ask for approval.
+   - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP.
+     Without a usable URL, follow get_artifact for a verified original or complete copy.
+     Link the returned artifact.path if accessible; transport alone does not
+     prove access.
+     On server_path mismatch, recover the descriptor with get_execution_plan(plan_id).
+     Stop on conflicting ID, hash or path. Give one Markdown link with its exact
+     destination (encode special characters). No code block, file:// or invented URI.
+     Never paste the whole plan or append an inaccessible original link.
+   - Explain delivery failure; do not claim the user can read the HTML or ask
+     for approval.
    - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
      blockquote. Preserve every label, value, unit and train/test role; do not
      recalculate or shorten the execution assumptions needed for approval.
@@ -131,9 +132,8 @@ Strategy development workflow
      intermediate link or delegated answer alone is not delivery: the orchestrator
      must include the link and guide in its own final answer. Do not claim omitted
      sections are included.
-     For HTTP use get_artifact_download with artifact_id/sha256. Explain link expiry
-     and refresh without rerunning. Otherwise use get_artifact to verify accessible
-     HTML or deliver a complete, hash-bound host copy.
+     For HTTP, explain link expiry and refresh without rerunning. Follow generate_report
+     for verified HTML delivery and recovery.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful

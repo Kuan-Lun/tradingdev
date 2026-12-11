@@ -13,7 +13,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from mcp_types import CallToolResult
 
-from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
+from tradingdev.adapters.storage.plateau import PlateauStore
+from tradingdev.adapters.storage.sqlite import get_sqlite_store
 from tradingdev.mcp.server import create_server, http_transport_security, main
 from tradingdev.mcp.strict_server import StrictMCPServer
 
@@ -284,7 +286,7 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "answer or clarify and wait" in instructions
     assert "get_artifact_download with confirmation_artifact's ID/hash" in instructions
     assert "Link the returned artifact.path if accessible" in instructions
-    assert "If server_path differs, inspect the saved plan first" in instructions
+    assert "get_execution_plan(plan_id)" in instructions
     assert "transport alone does not prove access" in instructions
     assert 'section="research") before explaining date boundaries' in instructions
     assert "No code block, file:// or invented URI" in instructions
@@ -305,14 +307,23 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     for guidance in (download.description, error["error"]):
         assert guidance
         normalized = " ".join(guidance.split())
-        assert "get_artifact to verify" in normalized
-        assert "get_artifact text pages" in normalized.partition("Plateau JSON")[2]
-    for name in (
+        text_delivery, zip_delivery = normalized.split("For ZIP,", maxsplit=1)
+        assert "HTML or plateau JSON" in text_delivery
+        assert "get_artifact to verify" in text_delivery
+        assert "get_research_archive" in zip_delivery
+        assert "expected digest" in zip_delivery
+    preparation = (
         "prepare_backtest",
         "prepare_comparison",
         "prepare_walk_forward",
         "prepare_optimization",
-    ):
+    )
+    for name in (*preparation, "get_execution_plan"):
+        description = (tools[name].description or "").replace(";", " ")
+        assert {"get_artifact_download", "get_artifact"} <= set(description.split()), (
+            name
+        )
+    for name in preparation:
         description = " ".join((tools[name].description or "").split())
         assert "confirmation_summary" in description and "verbatim" in description, name
         assert "confirmation_artifact" in description, name
@@ -336,6 +347,43 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "new plan, presentation and fresh approval" in instructions
     assert "new plan and fresh approval" in decision
     assert "cannot prove the decision's human origin" in decision
+
+
+def test_plateau_digest_checks_the_whole_file_without_http(runtime_root: Path) -> None:
+    workspace = WorkspacePaths(runtime_root / "workspace")
+    server = create_server(workspace)
+    store = get_sqlite_store(workspace)
+    plateau = PlateauStore(workspace, store)
+    analysis_id = plateau.publish({"source_hash": "test-source"})
+    _, artifact = plateau.load(analysis_id)
+    identity = {"artifact_id": artifact["artifact_id"], "expected_sha256": analysis_id}
+    unavailable = asyncio.run(server.call_tool("get_artifact_download", identity))
+    assert isinstance(unavailable, CallToolResult) and unavailable.structured_content
+    assert (
+        unavailable.structured_content["result"]["code"]
+        == "artifact_delivery_unavailable"
+    )
+
+    arguments = {**identity, "include_content": True, "offset": 0, "limit": 1}
+    verified = asyncio.run(server.call_tool("get_artifact", arguments))
+    assert isinstance(verified, CallToolResult) and verified.structured_content
+    original = verified.structured_content["result"]
+    assert original["content"] == "{"
+    assert original["artifact"]["path"] == artifact["path"]
+    assert original["content_page"]["content_sha256"] == analysis_id
+
+    path = Path(artifact["path"])
+    with path.open("ab") as stream:
+        stream.write(b"\n")
+    # The first character and registered path still match, but the analysis ID does not.
+    with store.connection() as connection:
+        connection.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (sha256_file(path), artifact["artifact_id"]),
+        )
+    changed = asyncio.run(server.call_tool("get_artifact", arguments))
+    assert isinstance(changed, CallToolResult) and changed.structured_content
+    assert changed.structured_content["result"]["code"] == "artifact_content_changed"
 
 
 def test_preparation_schema_separates_code_checks_from_historical_execution(

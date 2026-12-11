@@ -319,9 +319,8 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-Even with `sections=[]`, a noncanonical [saved timestamp](performance_artifacts.md#performance-scopes-and-provenance)
-in any scope stops generation with a [history error](run_artifacts.md#historical-observation-queries)
-before QuantStats or other rendering. `tradingdev-report` prints the error as JSON and
+Before rendering, every saved scope must pass [observation bundle validation](performance_artifacts.md#performance-scopes-and-provenance), including sources of omitted sections, even with `sections=[]`.
+A malformed bundle or noncanonical timestamp returns `performance_artifact_invalid`. For runs with bound research, bars outside the inclusive research period or an [approved window](run_artifacts.md#research-evidence-records) return `research_evidence_invalid`. Explicit test folds exclude the following UTC midnight. `tradingdev-report` prints the error as JSON and
 exits with status 1. Dashboard displays the error and clears the previous download.
 MCP clients can still retrieve a verified published report by its identity.
 The overview
@@ -422,7 +421,7 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. Without HTTP, follow the same
+short-lived link, verification and refresh contract. Without a reader-accessible URL, follow the same
 contract to verify the original HTML before linking its user-accessible path or
 to deliver a complete, verified copy.
 

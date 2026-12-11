@@ -244,37 +244,35 @@ def register(
         bare name as ml_ranking_metric.
         ML is cost-free signal research, not a backtest. Never infer model/run
         associations. See get_ml_contract for ml_ options and frozen market checks.
-        Entries may lack a series reference. Cited series must verify even with [];
-        see get_evaluation_series_page. Runs verify every scope even with []:
-        malformed saved dates give performance_artifact_invalid (get_run_equity).
-        If only QuantStats fails see the metrics entry in get_report_sections.
-        A comparison requires a terminal parent and complete ledger, even with no
-        successes. All candidate outcomes and failure/cancellation/not_run reasons
-        remain visible. For successful children, invalid or mismatched shared snapshot
-        times give comparison_report_invalid; see get_strategy_contract(section="core").
+        A series reference is optional. Even with [], a cited manifest (inspect via
+        get_evaluation_series_page by artifact_id) must match its candidate/settings
+        or return report_generation_failed. All run scopes must verify; get_run_equity
+        explains date/window errors. For QuantStats see get_report_sections.
+        Comparisons retain all outcomes/reasons from a terminal parent and complete
+        ledger, even with no successes. For comparison_report_invalid, check
+        get_job_status for comparison.candidates or detail_error. Successful child
+        IDs let get_run_equity read full times for comparison with the parent
+        snapshot. A workspace operator can inspect its receipt and snapshot.
 
-        Discover sections via get_report_sections. Omit for the standard report plus
-        selected ML (ML alone defaults to ['ml']). Order details or use [] for none.
-        Selected overview comes first; switching results needs a detail section.
-        All loaded scopes/config/trades/equity stay embedded. Supply analysis with
-        summary, evidence-based observations, hypotheses_and_limits, next_steps
-        and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
-        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
-        require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        No run or market download. The path is server-local. In the final answer
-        deliver readable HTML, selected IDs/scopes and navigation_instructions.
-        Deliver the original artifact_id with its trusted sha256. For a lost ID,
-        page list_artifacts with artifact_type=research_report_html and match any
-        known HTML digest. For unresolved identity, read report:<id>:manifest for
-        report:<id>:html with get_artifact and the registered manifest digest.
-        Match saved selections and evidence; clarify ambiguity. Verify HTML against
-        the manifest's html_sha256 and any trusted original digest. Read navigation
-        from the verified HTML introduction or the verified manifest.
-        Use get_artifact_download for HTTP, or follow get_artifact to link a verified
-        accessible original or deliver a verified copy. Keep reports and sources.
+        get_report_sections lists choices. Omit for standard plus selected ML (ML
+        alone defaults to ['ml']). Order details or use [] for none. Selected overview
+        comes first; switching results needs detail. Scopes/config/trades/equity stay
+        embedded. Supply analysis with summary, evidence-based observations,
+        hypotheses_and_limits, next_steps and exact run/scope references. ML-only:
+        empty references; name selected entries. Explain each candidate and identify
+        unanalysed scopes. Specific loss/regime claims require inspected evidence.
+        Missing analysis is labelled. Optional plain-text commentary is distinct from
+        calculations (20 entries, 20,000 characters total). No run or market download.
+        Deliver readable HTML, selected IDs/scopes and navigation_instructions in the
+        final answer. The returned path is server-local.
+        Pin the producer's artifact_id and sha256. For a lost ID, page list_artifacts
+        (artifact_type=research_report_html) and match any known hash. Without the
+        original hash, get_artifact(report:<id>:manifest) gives artifact.sha256;
+        read all manifest pages with that expected_sha256. Require report_id == <id>
+        from report:<id>:html and matching selections/evidence before using html_sha256.
+        Stop on conflict; clarify ambiguity. Use navigation from the verified manifest
+        or HTML introduction. Deliver via get_artifact_download or follow get_artifact
+        for a verified accessible original or copy. Keep reports and sources.
         """
         result = reports.generate_report(
             run_ids,

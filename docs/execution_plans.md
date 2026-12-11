@@ -88,7 +88,8 @@ containers.
 The plan schema is version 3; the confirmation-document schema remains version 2.
 Older confirmation
 plans must be prepared and approved again; they are not automatically migrated
-or deleted. Existing run results and reports do not need to be recomputed.
+or deleted. Previously published HTML remains retrievable by its [verified identity](reports.md#composable-offline-reports).
+New observation-based analyses and reports require runs that pass the current [saved date checks](run_artifacts.md#historical-observation-queries). Saved performance remains readable when only observations fail.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured
@@ -177,7 +178,8 @@ If a usable URL cannot be issued or the reader cannot open it, follow the
 A digest-checked `get_artifact` content read verifies the original HTML. Link
 its returned path when the user can open it, or deliver a complete copy verified
 against the descriptor's SHA-256. If verification fails or the returned path
-differs from the descriptor, inspect the saved plan before asking for approval.
+differs from the descriptor, use `get_execution_plan(plan_id)` to recover the reviewed plan’s
+artifact ID, digest and path. Resolve any conflict before linking the document or asking for approval.
 
 Present one readable HTML link, preserving the exact destination and encoding
 special path characters. Once a client copy is delivered, omit the inaccessible

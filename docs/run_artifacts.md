@@ -699,7 +699,7 @@ Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
 claim that the file still matches the registered `artifact.sha256`. Send the
-producer's or registered hash as `expected_sha256` on every page, starting at offset zero, to verify the original. Pinning only the first observed digest checks consistency across pages. Reading pages does not rewrite files or normalize JSON.
+expected hash on every page from offset zero via `expected_sha256`. For delivery, use the [artifact's identity and digest](#reading-artifact-delivery). Pinning only the first observed digest checks consistency across pages. Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -711,8 +711,7 @@ A server-local path is not a public download URL.
 
 `get_artifact_download(artifact_id, expected_sha256)` provides a short-lived HTTP
 URL for registered execution confirmation HTML, research report HTML, research
-archive ZIP and parameter plateau JSON. Obtain the identity/hash from the producer response or `get_artifact`
-metadata. The [response schema](../src/tradingdev/app/contracts/research.py)
+archive ZIP and parameter plateau JSON. Use the producer's artifact ID and digest. The reviewed plan's `confirmation_artifact` identifies its HTML, `plateau:<analysis_id>` encodes its JSON digest, and `get_research_archive(archive_id)` retrieves the saved ZIP identity. For a missing report ID or digest, follow [report recovery](reports.md#composable-offline-reports). Stop if registered metadata conflicts with the producer. The [response schema](../src/tradingdev/app/contracts/research.py)
 defines `ArtifactDownload`; [the tool](../src/tradingdev/mcp/tools/artifacts.py)
 provides the client-visible contract. Other artifacts, including conversation
 exports, arbitrary files and manifests, are not served by this endpoint.
@@ -748,9 +747,12 @@ public HTTP origin with an optional proxy prefix; otherwise the request base URL
 is used. The option does not create a proxy or bypass its access controls. Deployment
 must expose the common route and configure public addressing as described in the
 [MCP setup](../README.md#2-啟動-mcp-server-並連接助手). Stdio returns
-`artifact_delivery_unavailable`; use a verified host copy or an accessible local
-file. For original confirmation or report HTML, use a [digest-verified text read](#reading-artifact-text)
-before linking the local file. When delivering a copy, verify its bytes against the same digest.
+`artifact_delivery_unavailable`. For original confirmation or report HTML and
+plateau JSON, use a [digest-verified text read](#reading-artifact-text) before
+linking the returned path when the reader can open it. For ZIP, `get_research_archive`
+checks the saved archive. Match its `sha256` to the expected digest before
+linking its accessible path. For a complete host copy, verify the destination
+bytes against the same digest.
 Do not infer file access from the transport or invent a download URL. A successful issuance verifies server bytes, not human
 access or approval; clients must report delivery failures.
 
