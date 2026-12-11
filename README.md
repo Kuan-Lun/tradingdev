@@ -684,7 +684,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
   -- --run-id "YOUR_RUN_ID"
 ```
 
-側邊欄也可生成並下載同一份標準 HTML 報告。
+側邊欄可產生並下載標準 HTML 報告。即使圖表可開啟，新報告仍需核驗保存的結果。若舊結果的日期未通過核驗，可依[報告復原說明](docs/reports.md#composable-offline-reports)取回先前已發布的 HTML。
 請將 `YOUR_RUN_ID` 換成助手查到的實際值。最佳化結果請透過對話查詢或生成 HTML 報告，
 目前不產生 Dashboard 所需的圖表產物。結束圖表服務時，在終端機按 `Ctrl+C`。
 

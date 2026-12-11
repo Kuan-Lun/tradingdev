@@ -283,7 +283,7 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "Preserve every label, value, unit and train/test role" in instructions
     assert "answer or clarify and wait" in instructions
     assert "get_artifact_download with confirmation_artifact's ID/hash" in instructions
-    assert "Link server_path only" in instructions
+    assert "Link server_path only after verification" in instructions
     assert "transport alone does not prove access" in instructions
     assert 'section="research") before explaining date boundaries' in instructions
     assert "No code block, file:// or invented URI" in instructions
@@ -291,7 +291,18 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "do not claim the user can read the HTML" in instructions
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     assert "get_artifact" in tools
-    assert "get_artifact_download" in tools
+    download = tools["get_artifact_download"]
+    result = asyncio.run(
+        server.call_tool(
+            download.name,
+            {"artifact_id": "plan:confirmation_html", "expected_sha256": "0" * 64},
+        )
+    )
+    assert isinstance(result, CallToolResult) and result.structured_content
+    error = result.structured_content["result"]
+    assert error["code"] == "artifact_delivery_unavailable"
+    for guidance in (download.description, error["error"]):
+        assert guidance and "get_artifact to verify" in " ".join(guidance.split())
     for name in (
         "prepare_backtest",
         "prepare_comparison",

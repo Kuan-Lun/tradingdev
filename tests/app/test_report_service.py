@@ -25,6 +25,7 @@ from tradingdev.adapters.storage.execution_manifests import ExecutionManifestSto
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.report_service import ReportService
 from tradingdev.app.run_service import RunService
 from tradingdev.domain.benchmark import BENCHMARKS
@@ -1732,6 +1733,9 @@ def test_invalid_saved_benchmark_date_blocks_metrics_comparison_and_publication(
     workspace, store, service = context
     _save(context, benchmarks={"full": _benchmark()})
     _save(context, run_id="other")
+    published = service.generate_report(["run"], sections=[])
+    assert published["success"], published
+    original_html = Path(published["path"]).read_bytes()
     path = workspace.runs / "run" / "performance.json"
     saved = json.loads(path.read_bytes())
     benchmark = saved["benchmarks"]["full"]
@@ -1760,7 +1764,13 @@ def test_invalid_saved_benchmark_date_blocks_metrics_comparison_and_publication(
     result = service.generate_report(["run"], sections=[])
     assert result["success"] is False
     assert result["code"] == "performance_artifact_invalid"
-    assert not (workspace.root / "reports").exists()
+    assert set((workspace.root / "reports").iterdir()) == {
+        Path(published["path"]).parent
+    }
+    artifacts = ArtifactService(workspace=workspace, store=store)
+    download = artifacts.read_download(published["artifact_id"], published["sha256"])
+    assert download.content == original_html
+    assert hashlib.sha256(download.content).hexdigest() == published["sha256"]
 
 
 @pytest.mark.parametrize("asset_class", ["crypto", "tw_equity"])

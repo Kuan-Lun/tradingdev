@@ -708,8 +708,9 @@ is used. The option does not create a proxy or bypass its access controls. Deplo
 must expose the common route and configure public addressing as described in the
 [MCP setup](../README.md#2-啟動-mcp-server-並連接助手). Stdio returns
 `artifact_delivery_unavailable`; use a verified host copy or an accessible local
-file. Do not infer file access from the transport, invent a URL or append an
-inaccessible server path. A successful issuance verifies server bytes, not human
+file. For original confirmation or report HTML, use a [digest-verified text read](#reading-artifact-text)
+before linking the local file. When delivering a copy, verify its bytes against the same digest.
+Do not infer file access from the transport or invent a download URL. A successful issuance verifies server bytes, not human
 access or approval; clients must report delivery failures.
 
 ### Completed Run Files
