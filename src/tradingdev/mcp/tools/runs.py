@@ -248,12 +248,12 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        See get_run_equity for run-wide date checks. If dates or UTC day bounds
-        exceed int64 nanoseconds, summary and Sharpe results can be unavailable
-        while breakeven remains available. DSR checks other trials for the selected
-        training scope after daily-return and trial-count checks. For a trial date
-        or cadence failure, unavailable.detail names the trial and source identifies
-        the selected scope.
+        A malformed time in any scope fails the query with performance_artifact_invalid
+        (get_run_equity). Dates or UTC day bounds outside int64 ns can disable
+        summary and Sharpe while breakeven remains available. With a verified run,
+        DSR checks other trials after daily returns, trial count and frozen settings.
+        For a trial date or cadence failure, inference.dsr.unavailable.detail names
+        the trial; source is the selected training scope.
         Follow next_step. Uses frozen settings. save_artifact saves immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

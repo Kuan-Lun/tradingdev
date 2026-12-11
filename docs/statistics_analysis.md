@@ -56,8 +56,8 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 選定範圍及 DSR 使用的各個 trial 都要核對頻率。各區塊回報先遇到的限制。
 日期或必要日界超出奈秒範圍，可使整個描述性摘要回報 `unsupported_timestamp_range`。
 Sharpe 區間、PSR 和 DSR 共用所選範圍的日報酬檢查，失敗時三者均不可用。
-統計查詢的 `summary` 依保存觀察值重新計算，以 UTC 年月分組。Python 的 `period_pnl` 與 `period_returns` 在月頻模式依 [`period_closing_equity`](../src/tradingdev/domain/statistics/periods.py) 的月初邊界重採樣；若月初無法表示，兩個 Python 函式可能拋出例外。觀測時刻及所需日界可表示時，`summary` 仍可完成年月分組。損益兩平以保存的配對交易與首末觀察時間計算，可跨越 64 位元奈秒範圍。
-DSR 重建所選訓練範圍的試驗母體時，若其他 trial 超出統計日期範圍或缺 K 棒，只有 DSR 回報 `unsupported_timestamp_range` 或 `observation_gap_unsupported`。
+統計查詢的 `summary` 依保存觀察值重新計算。只要觀測時刻與所需日界可表示，就能依已觀測的 UTC 年月分組。Python 的 `period_pnl` 與 `period_returns` 在月頻模式使用 [`period_closing_equity`](../src/tradingdev/domain/statistics/periods.py) 重採樣，首月月初與末月的下個月初也要能以奈秒表示，否則可能拋出例外。損益兩平以保存的配對交易與首末觀察時間計算，可跨越 64 位元奈秒範圍。
+DSR 先比較各 trial 的凍結設定，口徑不一致時回報 `trial_basis_differs`。設定相符後，其他 trial 的日期超出統計範圍或相鄰觀察的間隔不符 K 棒頻率，會使 DSR 回報 `unsupported_timestamp_range` 或 `observation_gap_unsupported`。這項間隔檢查無法確認試驗首尾的資料覆蓋。
 其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
