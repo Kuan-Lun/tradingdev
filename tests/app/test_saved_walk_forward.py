@@ -13,9 +13,10 @@ from tradingdev.adapters.storage.execution_manifests import ExecutionManifestSto
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
+from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import build_artifacts
 
@@ -157,16 +158,43 @@ def test_unselected_relative_time_invalidates_registered_observations(
     path = jobs.workspace.runs / "old" / "observations.json"
     saved = json.loads(path.read_bytes())
     saved["scopes"]["fold/0/train"]["timestamps"][-1] = relative
-    path.write_text(json.dumps(saved), encoding="utf-8")
+    digest = _replace_registered_observations(jobs, "old", json.dumps(saved).encode())
+
+    failure = history.get_run_equity("old", scope="fold/0/test")
+    assert failure["code"] == "performance_artifact_invalid"
+    assert "fixed ISO date" in failure["error"]
+    assert "fold/0/train" in failure["error"]
+    assert "before scope selection" in failure["error"]
+    artifact_id = "old:observations_json"
+    assert artifact_id in failure["error"]
+    raw = ArtifactService(workspace=jobs.workspace, store=jobs.store).get_artifact(
+        artifact_id, include_content=True, expected_sha256=digest
+    )
+    assert relative in raw["content"]
+    assert sha256_file(path) == digest
+
+
+def test_non_utf8_observations_do_not_offer_text_recovery(tmp_path: Path) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    manifest, artifacts = _artifacts(_EXPLICIT)
+    _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=False)
+    _replace_registered_observations(jobs, "old", b"\xff")
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    failure = history.get_run_equity("old", scope="fold/0/test")
+    assert failure["code"] == "performance_artifact_invalid"
+    assert "get_artifact" not in failure["error"]
+
+
+def _replace_registered_observations(
+    jobs: JobStore, run_id: str, content: bytes
+) -> str:
+    path = jobs.workspace.runs / run_id / "observations.json"
+    path.write_bytes(content)
     digest = sha256_file(path)
     with jobs.store.connection() as connection:
         updated = connection.execute(
             "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
-            (digest, "old:observations_json"),
+            (digest, f"{run_id}:observations_json"),
         )
         assert updated.rowcount == 1
-
-    with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
-        history.load_scope("old", "fold/0/test")
-    assert exc.value.code == "performance_artifact_invalid"
-    assert sha256_file(path) == digest
+    return digest

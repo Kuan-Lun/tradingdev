@@ -114,7 +114,15 @@ class TradeHistoryService:
             performance = self._performance.load(run_id)
             observations = self._performance.load_observations(run_id)
         except PerformanceArtifactError as exc:
-            raise HistoryReadError(exc.code, str(exc)) from exc
+            detail = str(exc)
+            if exc.raw_observations_id is not None:
+                detail += (
+                    " All observation scopes are validated before scope selection. "
+                    "Inspect the registered UTF-8 text with "
+                    f"get_artifact(artifact_id='{exc.raw_observations_id}', "
+                    "include_content=true)."
+                )
+            raise HistoryReadError(exc.code, detail) from exc
         manifest = None
         manifest_artifact = None
         if run.get("manifest_hash") is not None:

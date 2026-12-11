@@ -31,9 +31,12 @@ _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 class PerformanceArtifactError(ValueError):
     """A missing historical artifact or an invalid recorded artifact."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(
+        self, code: str, message: str, *, raw_observations_id: str | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.raw_observations_id = raw_observations_id
 
 
 class PerformanceStore:
@@ -201,7 +204,7 @@ class PerformanceStore:
                 if (
                     existing.get("metrics") != projection
                     or self._load(run_id, allow_pending=True) != artifacts.performance
-                    or self._load_observations(run_id, allow_pending=True)
+                    or self._load_observations_with_hash(run_id, allow_pending=True)[0]
                     != artifacts.observations
                 ):
                     raise PerformanceArtifactError(
@@ -344,33 +347,34 @@ class PerformanceStore:
 
     def load_observations(self, run_id: str) -> ObservationsBundle:
         """Read original observations and verify their complete scope mapping."""
-        return self._load_observations(run_id)
+        return self._load_observations_with_hash(run_id)[0]
 
     def load_observations_with_hash(
         self, run_id: str
     ) -> tuple[ObservationsBundle, str]:
         """Bind original observations to the digest of exactly the validated bytes."""
-        performance = self._load(run_id)
-        content, _, digest = self._read(run_id, "observations")
+        return self._load_observations_with_hash(run_id)
+
+    def _load_observations_with_hash(
+        self, run_id: str, *, allow_pending: bool = False
+    ) -> tuple[ObservationsBundle, str]:
+        performance = self._load(run_id, allow_pending=allow_pending)
+        content, _, digest = self._read(
+            run_id, "observations", allow_pending=allow_pending
+        )
         try:
             observations = ObservationsBundle.model_validate_json(content)
             PerformanceArtifacts(performance=performance, observations=observations)
             return observations, digest
         except ValueError as exc:
+            try:
+                content.decode("utf-8")
+            except UnicodeDecodeError:
+                raw_observations_id = None
+            else:
+                raw_observations_id = f"{run_id}:observations_json"
             raise PerformanceArtifactError(
-                "performance_artifact_invalid", str(exc)
-            ) from exc
-
-    def _load_observations(
-        self, run_id: str, *, allow_pending: bool = False
-    ) -> ObservationsBundle:
-        performance = self._load(run_id, allow_pending=allow_pending)
-        content, _, _ = self._read(run_id, "observations", allow_pending=allow_pending)
-        try:
-            observations = ObservationsBundle.model_validate_json(content)
-            PerformanceArtifacts(performance=performance, observations=observations)
-            return observations
-        except ValueError as exc:
-            raise PerformanceArtifactError(
-                "performance_artifact_invalid", str(exc)
+                "performance_artifact_invalid",
+                str(exc),
+                raw_observations_id=raw_observations_id,
             ) from exc
