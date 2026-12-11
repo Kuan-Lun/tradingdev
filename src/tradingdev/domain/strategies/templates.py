@@ -291,7 +291,8 @@ def strategy_contract_payload(
                 "windows are rejected. For explicit folds, cover "
                 "first training midnight through the last test day's final microsecond "
                 "in UTC. For final nanoseconds request next midnight if elapsed. The "
-                "fold excludes it. Annual download cutoffs can still limit bars. "
+                "fold excludes it. Fresh annual OHLCV fetches end no later than "
+                "Dec 31 23:59:59.999999 UTC. "
                 "Adjust validation_config in prepare_walk_forward if needed.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "

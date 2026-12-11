@@ -183,7 +183,9 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Page the saved training trials behind a ranked optimization run.
 
         Use run_id and performance_sha256 from selection_evidence.reference;
-        follow trials.next_offset. Includes parameters, training objective and
+        follow trials.next_offset. trial_ledger reads published performance and
+        manifest. verified_historical_bundle also needs intact observations (see
+        get_run_equity). Includes parameters, training objective and
         Sharpe, settings and null reasons. Trial independence is unknown, and
         training values cannot establish deflated Sharpe for test returns.
         """

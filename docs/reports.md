@@ -15,8 +15,7 @@ alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs 
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
 [`REPORT_TEMPLATE_VERSION`](../src/tradingdev/domain/presentation/reports.py) participates in
-report identity, including reports without ML.
-Previously saved reports are not rewritten.
+report identity. For a saved report, read `template_version` in the embedded JSON or read the manifest with `get_artifact(artifact_id=manifest_artifact_id, include_content=true)`, paging if needed. Published bytes retain their version.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
 terminal with a complete ledger. This selector includes every approved candidate;

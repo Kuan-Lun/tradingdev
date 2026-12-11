@@ -506,7 +506,7 @@ data:
 Every timestamp in an existing feature file must identify a calendar date. Full reads validate the
 whole column and [bounded reads](run_artifacts.md#bounded-historical-sampling)
 validate returned batches. See [FeatureSpec.path](../src/tradingdev/domain/data/requirements.py)
-or MCP `get_strategy_contract(section="configuration")` for inputs and precision.
+or MCP `get_strategy_contract(section="configuration")` for inputs. For precision, see [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) or the `core` section of that tool.
 Feature values join market bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling

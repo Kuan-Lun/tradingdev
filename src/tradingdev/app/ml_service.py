@@ -164,12 +164,12 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Missing coverage: ensure_data, check rows. Bad annual dates "
-        "block both builders before clipping; restore or use clean roots. "
-        "Selected bars need int64 ns. Bounds: inclusive UTC microseconds; "
-        "dates mean midnight. "
-        "Per symbol: features and sign(close[t+horizon]/close[t]-1) before alignment; "
-        "inspect warm-up/tail drops. ID binds request, data and feature code."
+        "Cache only. Missing coverage: ensure_data; check rows. Bad annual dates "
+        "block both builds before clipping: send error, market, period to operator. "
+        "Bars need int64 ns. Bounds: inclusive UTC µs; dates mean midnight. Before "
+        "alignment each symbol computes features and "
+        "sign(close[t+horizon]/close[t]-1). "
+        "Check warm-up/tail drops. ID binds request, data and feature code."
     ),
     "panels": (
         "intersection keeps dates all symbols traded; union includes every date "

@@ -55,7 +55,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 選定範圍及 DSR 使用的各個 trial 都要核對頻率。各區塊回報先遇到的限制。
 日期或必要日界超出奈秒範圍，可使整個描述性摘要回報 `unsupported_timestamp_range`。
 Sharpe 區間、PSR 和 DSR 共用所選範圍的日報酬檢查，失敗時三者均不可用。
-保存摘要以 UTC 年月分組。Python 的 `period_pnl` 與 `period_returns` 在月頻模式依 [`period_closing_equity`](../src/tradingdev/domain/statistics/periods.py) 的月初邊界重採樣。損益兩平以保存的配對交易與首末觀察時間計算，可跨越 64 位元奈秒範圍。
+保存摘要以 UTC 年月分組。Python 的 `period_pnl` 與 `period_returns` 在月頻模式依 [`period_closing_equity`](../src/tradingdev/domain/statistics/periods.py) 的月初邊界重採樣，若觀測時刻及所需日界均可表示，僅月初越界，保存摘要仍可完成此分組。損益兩平以保存的配對交易與首末觀察時間計算，可跨越 64 位元奈秒範圍。
 run 與其宣告的研究證據均通過核驗後，若只有其他訓練 trial 超出統計日期範圍或缺 K 棒，僅 DSR 受影響。
 其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。

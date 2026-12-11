@@ -97,8 +97,8 @@ def register(
 
         Open positions have a final mark without an exit fill. UTC entry filters
         include the whole end date or the exact instant. Omit scope for the saved
-        default. For an aggregate default, retry with a returned available_scopes
-        entry. See get_run_equity for validation. limit 1..500. No replay.
+        default. An aggregate scope has no trades. Retry with an available_scopes entry.
+        See get_run_equity for validation. limit 1..500. No replay.
         """
         result = history.get_run_trades(
             run_id,
@@ -125,10 +125,12 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Recorded bar/ledger times in every scope require canonical UTC (e.g.
-        2024-01-02T00:00:00+00:00) before selection. get_run_metrics can still
-        read intact performance. For filters, date-only ends cover the UTC day. Exact
-        bounds are inclusive to ns (finer digits may truncate). limit 1..500.
+        Both saved files verify before scope selection. Recorded bar/ledger times
+        and benchmark coverage endpoints require canonical UTC, e.g.
+        2024-01-02T00:00:00+00:00. If only observations fail, get_run_metrics
+        can read performance. A YYYY-MM-DD end covers the whole UTC day, even
+        outside int64 ns. Exact filters include ns (finer digits may truncate).
+        limit 1..500.
         Volume is cumulative PnL without capital.
         """
         result = history.get_run_equity(
@@ -256,10 +258,11 @@ def register(
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
-        Deliver the link, selected IDs/scopes and navigation_instructions in the
-        final answer. Preserve sources and reports after shutdown. If regeneration
-        fails, retrieve published HTML by original artifact_id and sha256 with
-        get_artifact_download, or verify/read pages locally with get_artifact.
+        No strategy or market download runs. The path is server-local. Deliver
+        the HTML, selected IDs/scopes and navigation_instructions in the final
+        answer. Use the published artifact_id and sha256 with get_artifact_download
+        or get_artifact for verified UTF-8 pages. Transfer a readable copy if neither
+        HTTP nor local delivery is available. Preserve reports and source evidence.
         """
         result = reports.generate_report(
             run_ids,

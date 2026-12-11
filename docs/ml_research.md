@@ -99,7 +99,7 @@ window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
 `DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
-bounds with an offset are converted to UTC. Rows are selected with
+bounds with an offset are converted to UTC. Finer request bounds are truncated to microseconds. Rows are selected with
 `start_date <= timestamp <= end_date`, including both endpoints. A date-only
 `end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the
 end of January 31. For all hourly bars dated within January, use explicit bounds,

@@ -374,5 +374,4 @@ also reports aligned/total bar counts.
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization
 worker does not capture a baseline for them in this version, so they have none.
-Artifacts saved before this field existed load unchanged and simply have no
-`benchmarks` mapping; reads do not recompute them.
+No benchmark is reconstructed when the saved mapping is absent. Structured reads still require the [saved timestamp contract](#performance-scopes-and-provenance).

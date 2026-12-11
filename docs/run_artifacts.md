@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-With bound research evidence, backtest and walk-forward observations must fit the approved research period. Each explicit fold includes its first UTC midnight and excludes midnight after its last day. Automatic checks do not reconstruct split geometry. Optimization verifies each training trial and the held-out test against its own approved split.
+With bound research evidence, backtest and walk-forward observations must fit the approved research period. Each explicit fold includes its first UTC midnight and excludes midnight after its last day. Automatic checks do not reconstruct split geometry. With bound research evidence, optimization history checks each trial and the held-out test against its approved split. [Plateau construction](parameter_plateau.md) checks those splits against the manifest even without bound research.
 
 ## SQLite Tables
 
@@ -499,7 +499,7 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Empty successful queries have receipts too. Inspection
+or last returned candle. Receipts cover queries including successful empty ones. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
 generation can be read; otherwise it counts the bars in readable annual files before clipping, including zero for empty files. This count can be partial when other requested
 years are missing or unreadable. Callers must also inspect `exists` and `errors`;
@@ -507,7 +507,7 @@ a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
 Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for accepted inputs and the [engine contract](strategy_contract.md#signal-and-execution-semantics) for ordering. Managed downloads clip normalized rows for the processed Parquet. The raw CSV retains the provider rows. Selected ML bars must fit signed 64-bit nanoseconds.
-If the reusable Parquet is unreadable, restore its matching generation and receipt. To fetch a replacement, point acquisition and the consumer at the same clean roots. `ensure_data` uses the server's configured data root. Repair or replace an invalid explicit feature file at its configured path.
+For a broken OHLCV generation, restore the valid Parquet and its matching annual receipt in the processed cache directory above. To reacquire, configure a clean server data root for `ensure_data` and point the consuming run there, including any YAML overrides. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -811,8 +811,7 @@ candidates without a complete searchable grid, has no finite objective, or incur
 a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
 
-`get_optimization_trials` verifies every committed ledger hash, including the held-out test, without decoding its observations. A completed entry in an unindexed job can still return `optimization_evidence_invalid` from `get_run_metrics`, which also validates the selected entry’s [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split.
-For an indexed run it reads published performance independently of the ledger.
+`get_optimization_trials` verifies every committed ledger hash, including the held-out test, without decoding its observations. A completed entry in an unindexed job can still return `optimization_evidence_invalid` from `get_run_metrics`, which also validates the selected trial or held-out `test` entry’s [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split. After indexing, `get_run_metrics` reads published performance independently of the ledger.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
@@ -848,7 +847,7 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 All scopes must pass the [saved date checks](performance_artifacts.md#performance-scopes-and-provenance) before selection. If only observations fail, `get_run_metrics` can still read published performance.
-Malformed saved times return `performance_artifact_invalid`; a violated approved split returns `research_evidence_invalid`. See [fixed comparison reports](reports.md#composable-offline-reports) for snapshot validation.
+Malformed saved times return `performance_artifact_invalid`; when research evidence is bound, a violated approved split returns `research_evidence_invalid`. See [fixed comparison reports](reports.md#composable-offline-reports) for snapshot validation.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
