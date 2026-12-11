@@ -75,7 +75,7 @@ run 與其宣告的研究證據均通過核驗後，若只有其他訓練 trial 
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
-artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保存，服務會核對完整 SHA-256 後重用檔案。
+artifact 工具查到。排除錯誤後再次保存，只有產出內容的完整 SHA-256 相同才會重用檔案；演算法版本異動會產生新的檔案身分。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)

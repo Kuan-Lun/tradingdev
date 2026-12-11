@@ -125,11 +125,10 @@ absent `open`, `high`, or `low` columns.
 The engine uses the `timestamp` column when present. An invalid column fails
 even with a valid DatetimeIndex. Without the column it uses that index if available.
 Without either, date-dependent features such as the volume monthly loss breaker
-lack bar times. Text follows a fixed calendar-date profile, for example
+lack bar times. The [input parser](../src/tradingdev/domain/data/observation_dates.py) requires a complete calendar date, for example
 `2024-02-01T12:00:00.5Z`, with up to nine digits after the decimal point. Direct Python engine inputs also accept date and
 datetime values. Convert numeric epochs using their source unit.
-[`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py)
-treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
+`observation_time_index` treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
 unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
 
 Volume mode applies optional `size_weight` values to the following bar with
@@ -363,8 +362,8 @@ Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
 and interpret a missing timezone as UTC. A date without a time means midnight;
 ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
-including either endpoint when matching data exists; this does not define the
-final candle's close or execution time.
+using inclusive bounds truncated to microseconds. A date alone selects midnight.
+The bound refers to the candle timestamp, independently of its close or execution time.
 `end_date` must follow `start_date`. Unknown fields and explicit `null` choices
 are rejected. Optional fields must be omitted to request their defaults.
 
@@ -572,12 +571,10 @@ Explicit dates are converted to UTC (naive dates mean UTC), then their time of d
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Each fold spans its first UTC midnight up to, and excluding, midnight after
-its last day. CLI `backtest` and MCP `research` take inclusive instants at microsecond precision. A
-date alone means midnight. In CLI YAML, use two zone-aware or two naive
-bounds so they can be compared. Preparation requires the first training midnight
-through the test day's final microsecond. For a June 30 end, July 1 midnight
-admits any available final nanoseconds while the fold excludes July 1. While December is current, acquisition is also bounded by the fetch time.
-A future January 1 endpoint fails at load time. Once reached, the request reads both years. Fresh December downloads end at the annual cutoff; a reusable file can contain later December bars.
+its last day. In CLI YAML, `backtest.start_date` and `end_date` must both carry a timezone or both be naive. Preparation requires the first training midnight
+through the test day's final microsecond. For a June 30 end, once July 1 midnight has passed, that endpoint
+admits any available final nanoseconds while the fold excludes July 1. Future endpoints fail at load time.
+For a December 31 fold, the annual acquisition cutoff can still exclude those bars.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).
 Explicit folds need an ascending timestamp column, nonempty windows and no shared

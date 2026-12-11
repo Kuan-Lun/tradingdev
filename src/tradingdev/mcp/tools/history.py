@@ -92,12 +92,12 @@ def register(
         entry_start: str | None = None,
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
-        """Read saved position/trade records with UTC dates and stable pagination.
+        """Read paired trades. For order attempts use get_run_executions.
 
-        Open positions have a final mark. UTC entry filters include the entire end date
-        or the exact timestamp. Omit scope for the saved default. For fold summaries,
-        select an individual fold to read trades. See get_run_equity for validation
-        and recovery. limit 1..500. No replay.
+        Open positions have a final mark without an exit fill. UTC entry filters
+        include the whole end date or the exact instant. Omit scope for the saved
+        default. Select a fold for trades. See get_run_equity for validation and
+        recovery. limit 1..500. No replay.
         """
         result = history.get_run_trades(
             run_id,

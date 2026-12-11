@@ -150,7 +150,7 @@ scored-frame position, unless that position appears in `unscored_bars`.
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
 `metadata.strategy_parameters` contains the strategy's complete reported values.
-Previously published artifacts are read unchanged. In older artifacts, full and
+Reads preserve the original bytes. In older artifacts, full and
 summary parameters may be empty and fold parameters may contain fitted values;
 queries do not infer missing values from current strategy files.
 
@@ -174,7 +174,7 @@ records. [Input times](strategy_contract.md#signal-and-execution-semantics)
 normalize to UTC. Each bar or benchmark sequence must increase strictly at a
 common lossless resolution. Order and account times must match their bars.
 Typed fields ([`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)),
-including present benchmark coverage endpoints, normalize accepted Python inputs to
+including present benchmark coverage endpoints, normalize date strings supplied from Python to
 canonical UTC (e.g. `2024-01-02T00:00:00+00:00`). Serialized JSON must already use
 that spelling at publication and readback. A matching hash does not admit another
 spelling of the same instant. At an exact second, `Z` and `.000000+00:00` both differ from the example above.
@@ -253,7 +253,7 @@ scope was used and as `run_id#scope` when a scope was named, so two scopes of on
 run stay distinct instead of collapsing into one entry. Comparison reads stored
 values only; nothing is recomputed.
 
-Detailed reads verify supported schema, run/manifest identity and recorded
+Structured reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
 existing different content is not overwritten. Retrying a background job's same

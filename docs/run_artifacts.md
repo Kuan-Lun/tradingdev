@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-When research evidence is bound, checked scopes need recorded strategy timestamps inside the approved period and applicable split. An explicit fold includes its first UTC midnight and excludes midnight after its last day. Optimization publication checks both training trials and the held-out split. Automatic checks do not reconstruct split geometry.
+With bound research evidence, backtest and walk-forward observations must fit the approved research period. Each explicit fold includes its first UTC midnight and excludes midnight after its last day. Automatic checks do not reconstruct split geometry. Optimization verifies each training trial and the held-out test against its own approved split.
 
 ## SQLite Tables
 
@@ -507,7 +507,8 @@ a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
 Full CSV and Parquet reads validate the entire timestamp column before clipping.
-Selected ML bars must fit signed 64-bit nanoseconds. Use [dated bars](strategy_contract.md#signal-and-execution-semantics). If a reusable receipt points to invalid dates, restore a valid generation and its receipt or acquire a replacement in clean data roots.
+This check parses dates into UTC; the [engine](strategy_contract.md#signal-and-execution-semantics) also checks order and uniqueness. Selected ML bars must fit signed 64-bit nanoseconds.
+If the reusable Parquet is unreadable, restore its matching generation and receipt. To fetch a replacement, point acquisition and the consumer at the same clean roots. `ensure_data` uses the server's configured data root. Repair or replace an invalid explicit feature file at its configured path.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -571,7 +572,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-Parquet scans validate timestamps in each returned batch before filtering. A native timestamp predicate may skip rows without reading them. Naive timestamps use UTC. Feature caches project only the timestamp
+Parquet scans validate timestamps in each returned batch before filtering. A native timestamp predicate excludes nulls and can skip out-of-window rows before validation. For other column types the batch is validated before its rows are filtered. Naive timestamps use UTC. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -849,8 +850,7 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
 All scopes must pass the [saved date checks](performance_artifacts.md#performance-scopes-and-provenance) before selection. If only observations fail, `get_run_metrics` can still read published performance.
-An invalid child observation fails direct and parent report reads with `performance_artifact_invalid`.
-A bad comparison snapshot or a mismatch with verified child times gives `comparison_report_invalid`.
+Report reads can fail with `performance_artifact_invalid` for malformed saved timestamps or `research_evidence_invalid` for a violated approved split. A comparison checks its shared snapshot before child observations. A bad snapshot or disagreement with verified child times gives `comparison_report_invalid`.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
@@ -950,7 +950,7 @@ unknown representative records retain the requested ID/version and failure reaso
 An optimization representative preserves the selection evidence at the time of
 the choice. If its source later disappears, the skipped row retains that historical
 search summary, scope role and reference, or the recorded reason the search was
-unavailable. Reading individual trials still requires the original artifacts.
+unavailable. A pinned representative requires its source observations even when its performance metrics remain readable. To read individual trials, use the verified selection evidence reference described below.
 For older versions that omitted search evidence, a verified source can supply it
 for the current ranking. If that source is lost, the search is reported as
 unavailable and the saved version stays intact.
