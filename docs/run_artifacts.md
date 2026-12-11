@@ -868,7 +868,11 @@ timeframe. Each scalar scope is a separate row; fixed constructor parameters fro
 the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
-Unreadable runs produce `issues` with `complete: false` alongside readable matches.
+Unreadable runs produce `issues` with their run IDs and `complete: false` alongside
+readable matches. In a direct history query, an integrity error can identify the
+failing field (e.g. `scopes.<scope>.timestamps` or `benchmarks.<scope>.coverage.end`). It can point
+to a different scope than the one requested. An empty `available_scopes` provides
+no alternative scope in that run.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
@@ -878,9 +882,12 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
 A start date includes its UTC midnight; an end date excludes the next midnight.
-Calendar dates and inclusive exact bounds may extend beyond the nanosecond range at a coarser resolution. An instant unrepresentable at its parsed precision returns `invalid_history_query`. Use at most nine fractional digits for exact filtering; finer bounds may truncate. Naive times
-use UTC. When the scope has a timestamp array, individual trades with an
-unknown entry time (for example, a legacy record without `entry_idx`) do not pass
+Calendar dates and inclusive exact bounds can extend beyond the nanosecond range
+at a coarser resolution. Trailing zeros can affect the parsed precision.
+`2500-01-01T00:00:00.000000Z` is accepted and `2500-01-01T00:00:00.000000000Z`
+returns `invalid_history_query`. Use at most nine fractional digits for exact
+filtering because finer bounds may truncate. Naive times use UTC. When the scope
+has a timestamp array, individual trades with an unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
 empty filtered page. Without time bounds, both queries can return observations
