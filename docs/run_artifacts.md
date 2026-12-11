@@ -816,8 +816,10 @@ evaluation on the approved dates and does not establish generalization.
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
-scope has an explicit unavailable reason. Ledger integrity errors are reported
-instead of publishing corrupted evidence. Older failed jobs without a ledger return
+scope has an explicit unavailable reason. Ledger integrity errors are reported.
+Even a trial listed as `completed` returns `optimization_evidence_invalid` here if its
+observations fail the [saved-date checks](performance_artifacts.md#performance-scopes-and-provenance).
+Older failed jobs without a ledger return
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
@@ -914,8 +916,10 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its original source disappears or changes, and
-report `source_available: false` with `unavailable_reason`. These snapshots allow
+If the original source cannot be verified, reads retain the snapshot and report
+`source_available: false` with `unavailable_reason`. This includes sources whose
+[saved observations](performance_artifacts.md#performance-scopes-and-provenance) fail validation.
+These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,
@@ -937,8 +941,8 @@ the limit from `get_ml_contract.ranking.representatives.max_selection`.
 Every ranked representative has a `representative` binding containing its group,
 version and saved content identities; its parameters are complete effective
 values. Ranked and skipped representatives retain run/scope, trading conditions
-and source identity whenever the stored record is readable. A lost or changed
-source is skipped with `source_available: false`; a verified source with an
+and source identity whenever the stored record is readable. A source that fails
+verification is skipped with `source_available: false`; a verified source with an
 unusable metric retains `metric_unavailable_reason`, never zero. Corrupt or
 unknown representative records retain the requested ID/version and failure reason.
 An optimization representative preserves the selection evidence at the time of
