@@ -499,15 +499,16 @@ Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
 points to the current generation and records identity, successful query bounds
 and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Receipts cover queries including successful empty ones. Inspection
-exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it counts the bars in readable annual files before clipping, including zero for empty files. This count can be partial when other requested
-years are missing or unreadable. Callers must also inspect `exists` and `errors`;
-a known row count does not establish that every requested year was read or that
-the requested interval has complete observations.
+or last returned candle. Receipts cover queries including successful empty ones. With the matching run YAML,
+`inspect_dataset(config_path=...)` lists the receipt-selected Parquet files in
+`market.paths`. `market.exists` records whether every requested year supplied a
+path. Check `market.errors` for receipt and file-read failures. `market.rows`
+counts bars before clipping in the files that loaded, including zero for empty
+files. It is null if none loaded and can be partial if a year is missing or
+unreadable. Query coverage and row counts do not establish candle continuity.
 
 Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. Bounded market sampling sorts and deduplicates bars; ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order. Managed downloads keep provider rows after timestamp conversion in raw CSV and normalize and clip them for Parquet; readback validates the saved file.
-A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Use `inspect_dataset(config_path=...)` for readable paths. If a missing generation blocks inspection, read `generation` from the receipt JSON or a matching backup and restore `<generation>.parquet` beside the receipt. If the receipt is damaged, restore the matching pair. Alternatively, set a clean `TRADINGDEV_DATA_ROOT` on the server running `ensure_data`, and use its `raw/` and `processed/` directories for any consuming YAML overrides. A prepared execution has fixed paths: restore its files in place, or prepare and approve a new execution using the new root. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
+A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Use the selected path and its read error to locate the affected file. If a missing generation blocks inspection, read `generation` from the receipt JSON or a matching backup and restore `<generation>.parquet` beside the receipt. If the receipt is damaged, restore the matching pair. Alternatively, set a clean `TRADINGDEV_DATA_ROOT` on the server running `ensure_data`, and use its `raw/` and `processed/` directories for any consuming YAML overrides. A prepared execution has fixed paths: restore its files in place, or prepare and approve a new execution using the new root. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent

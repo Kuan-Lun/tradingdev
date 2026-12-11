@@ -98,9 +98,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Neither coverage nor the fingerprint establishes complete bars.
         market.rows counts bars in readable year files before clipping. Zero can
         coexist with market.errors for other years; null means no readable count.
-        Check paths/errors. Feature rows cover the whole file. Managed DVOL can show
-        query_reusable and a path but rows=null and no read error detail. Restore
-        its receipt's Parquet or repeat formal DVOL acquisition in clean roots.
+        Check paths/errors. Feature rows cover the whole file. An existing feature
+        with rows=null could not be read, even for reusable managed DVOL. No feature
+        read error is returned. Restore the file or reacquire managed DVOL in a
+        clean root.
         Bad receipts or missing generations may abort inspection. Missing caches
         allow preparation; approved runs fetch separately.
         """
@@ -128,11 +129,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Download OHLCV on explicit request. Runs fetch independently. Choose a
         market via list_data_sources. Reuse needs coverage acquired >=7 days after
         each year slice ends. Recent loads refresh. rows counts selected bars across
-        years, possibly zero; processed_path is only the first year's file. Dates
-        verify before clipping. For cache read errors, use inspect_dataset with
-        matching YAML or the affected year's receipt. Restore that Parquet and receipt,
-        or download in a clean server TRADINGDEV_DATA_ROOT (also used by MCP ML).
-        Align YAML root overrides and prepare/approve a new plan to run there.
+        years, possibly zero; processed_path is only the first year's file. Saved
+        annual dates validate before clipping to the request. On read failure inspect
+        matching server YAML with inspect_dataset. A retry reuses the same eligible
+        file. Ask the operator to restore its Parquet and receipt or download in a clean
+        TRADINGDEV_DATA_ROOT (also used by MCP ML). Align YAML root overrides and
+        prepare/approve a new plan to run there.
         """
         try:
             MarketDataRequest.model_validate(
