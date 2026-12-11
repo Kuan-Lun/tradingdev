@@ -496,19 +496,35 @@ identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
-files use immutable generation IDs; `<year>.json` in the processed directory
-points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe the provider query, not the first
-or last returned candle. Receipts cover queries including successful empty ones. With the matching run YAML,
-`inspect_dataset(config_path=...)` lists the receipt-selected Parquet files in
-`market.paths`. `market.exists` records whether every requested year supplied a
-path. Check `market.errors` for receipt and file-read failures. `market.rows`
-counts bars before clipping in the files that loaded, including zero for empty
-files. It is null if none loaded and can be partial if a year is missing or
-unreadable. Query coverage and row counts do not establish candle continuity.
+files use immutable generation IDs. The processed `<year>.json` receipt records
+the market identity, generation, provider query bounds and acquisition time,
+including successful empty queries.
+
+Use the CLI input YAML and its invocation's data roots for a failed CLI run.
+For a submitted MCP execution that failed before publishing a run YAML, the
+[execution manifest](#execution-manifest) fixes the effective config, including
+roots and dates. An operator can supply matching server YAML for inspection.
+For standalone `ensure_data`, use the requested market identity and each UTC year
+in the interval to locate the receipts in the server's processed root. A request
+ending at January 1 midnight includes the new year's receipt.
+
+`inspect_dataset()` returns inventory only. With matching server YAML, it first
+inventories the configured processed root. A malformed annual receipt or missing
+generation, even for another market, can abort inspection before it returns any
+details. After inventory succeeds, `market.paths` lists receipt-selected files;
+`market.exists` means every requested year supplied a path. A file with invalid
+dates can still be fingerprinted and have reusable coverage (`market_available`),
+while its read failure appears in `market.errors`. `market.rows` counts all bars
+in the files that loaded before clipping. It can be zero or partial, and is null
+if none loaded. Neither coverage nor counts establish candle continuity.
 
 Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. Bounded market sampling sorts and deduplicates bars; ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order. Managed downloads keep provider rows after timestamp conversion in raw CSV and normalize and clip them for Parquet; readback validates the saved file.
-A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Use the selected path and its read error to locate the affected file. If a missing generation blocks inspection, read `generation` from the receipt JSON or a matching backup and restore `<generation>.parquet` beside the receipt. If the receipt is damaged, restore the matching pair. Alternatively, set a clean `TRADINGDEV_DATA_ROOT` on the server running `ensure_data`, and use its `raw/` and `processed/` directories for any consuming YAML overrides. A prepared execution has fixed paths: restore its files in place, or prepare and approve a new execution using the new root. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
+A retry with a reusable receipt reads the same Parquet. Restore the matching
+`<generation>.parquet` beside its receipt, using a matching backup for a damaged
+receipt. Replacing the raw CSV does not repair the managed read. For a fresh
+OHLCV download, use a clean server `TRADINGDEV_DATA_ROOT` and align any consuming
+YAML overrides with its `raw/` and `processed/` directories. A change to a
+prepared execution's roots requires a new plan and approval.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -556,7 +572,12 @@ Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query has zero rows and its receipt. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
-Invalid [feature dates](strategy_contract.md#yaml-contract) can leave the row count unknown despite reusable coverage. For managed DVOL, restore the processed Parquet for the matching receipt’s generation or repeat the same DVOL request with clean data roots. `ensure_data` downloads OHLCV.
+If an existing feature's [dates](strategy_contract.md#yaml-contract) cannot be
+read, its row count is unknown. Inspect the matching run YAML for the feature
+path and restore that Parquet. A managed DVOL receipt can still be reusable
+and select the same unreadable generation. To acquire it again, prepare and
+approve a new execution with clean data roots and both DVOL paths unset.
+That execution fetches DVOL; `ensure_data` downloads OHLCV.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
 sample directory, leaving source caches unchanged and publishing no evidence

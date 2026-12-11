@@ -164,8 +164,9 @@ _MAX_REPORTED_DATES = 50
 
 _ML_GUIDANCE = {
     "datasets": (
-        "Cache only. Missing coverage: ensure_data; inspect rows. Bad annual dates "
-        "block both builds before clipping: give operator error, market and period. "
+        "Cache only. For missing coverage use ensure_data. Bad annual dates block "
+        "both builds before clipping; retry selects the same reusable file. See "
+        "ensure_data for recovery; inspect_dataset with matching server YAML. "
         "Selected bars need int64 ns. UTC bounds truncate to µs, inclusive. "
         "Dates: midnight. "
         "Per symbol before alignment: features and sign(close[t+horizon]/close[t]-1). "

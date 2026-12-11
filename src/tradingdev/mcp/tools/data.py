@@ -93,17 +93,16 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect caches without downloading. With server YAML, market_available
-        requires receipt coverage acquired at least 7 days after the requested slice.
-        Neither coverage nor the fingerprint establishes complete bars.
-        market.rows counts bars in readable year files before clipping. Zero can
-        coexist with market.errors for other years; null means no readable count.
-        Check paths/errors. Feature rows cover the whole file. An existing feature
-        with rows=null could not be read, even for reusable managed DVOL. No feature
-        read error is returned. Restore the file or reacquire managed DVOL in a
-        clean root.
-        Bad receipts or missing generations may abort inspection. Missing caches
-        allow preparation; approved runs fetch separately.
+        """Inspect offline. Without YAML, inventory only. A bad annual receipt or
+        missing generation anywhere in the root may abort inventory. With server
+        YAML, market_available follows ensure_data's reuse rule. It can be true and
+        dataset_fingerprint can hash files rejected in market.errors.
+        market.rows counts readable bars before clipping: possibly zero or partial,
+        null if none loaded. Check market.paths.
+        Feature rows count whole files; null on an existing file means an unreported
+        read failure. Restore its Parquet or reacquire managed DVOL through a new
+        approved run with clean roots and both feature paths unset. Missing caches
+        allow preparation.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -126,15 +125,17 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. Runs fetch independently. Choose a
-        market via list_data_sources. Reuse needs coverage acquired >=7 days after
-        each year slice ends. Recent loads refresh. rows counts selected bars across
-        years, possibly zero; processed_path is only the first year's file. Saved
-        annual dates validate before clipping to the request. On read failure inspect
-        matching server YAML with inspect_dataset. A retry reuses the same eligible
-        file. Ask the operator to restore its Parquet and receipt or download in a clean
-        TRADINGDEV_DATA_ROOT (also used by MCP ML). Align YAML root overrides and
-        prepare/approve a new plan to run there.
+        """Download OHLCV on explicit request. Approved runs fetch independently.
+        Choose via list_data_sources. Reuse needs coverage acquired >=7 days after
+        each year slice ends; recent loads refresh. rows counts selected bars,
+        possibly zero. Nonempty data can have gaps.
+        processed_path names the first year's file. Annual dates validate before
+        request clipping. On failure use inspect_dataset with matching server YAML.
+        Otherwise ask the operator to match the requested market identity in
+        processed_dir/cache-v2/*/<year>.json. Retries reuse eligible Parquet.
+        Restore its receipt/generation or fetch in a clean server TRADINGDEV_DATA_ROOT
+        (also used by MCP ML). Match YAML overrides. To change a prepared run's roots,
+        prepare and approve it again.
         """
         try:
             MarketDataRequest.model_validate(
