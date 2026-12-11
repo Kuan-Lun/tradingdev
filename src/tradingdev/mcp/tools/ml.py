@@ -142,11 +142,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> BuildDatasetResponse | ErrorResponse:
-        """Build a saved single-symbol feature/label dataset from cached bars.
-
-        Choose features via get_ml_contract; source/market via list_data_sources.
-        Requires coverage acquired >=7 days after each year slice ends; never downloads.
-        Returns dropped rows and dataset_id for training/evaluation.
+        """Build one symbol's saved features/labels from cache. Never downloads.
+        get_ml_contract lists features and guidance.datasets for cache/read failures.
+        Select a market via list_data_sources. Returns dropped_rows and dataset_id.
         """
         try:
             result = service.build_dataset(
@@ -181,11 +179,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         missing_policy: str = "drop",
         max_staleness: int | None = None,
     ) -> BuildPanelResponse | ErrorResponse:
-        """Build an immutable multi-symbol dataset on a shared calendar.
-
-        Read get_ml_contract guidance for calendar_mode, missing_policy and
-        max_staleness. Inspect returned coverage/drop/fill counts before training.
-        Evaluation of a panel-trained model requires a single-symbol dataset.
+        """Build an immutable multi-symbol panel. In get_ml_contract, guidance.datasets
+        covers cache/read failures and guidance.panels covers alignment and staleness.
+        Check coverage, drops and fills. Evaluate panel models on a single symbol.
         """
         try:
             result = service.build_panel(

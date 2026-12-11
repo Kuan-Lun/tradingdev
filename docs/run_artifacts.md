@@ -500,10 +500,13 @@ files use immutable generation IDs. The processed `<year>.json` receipt records
 the market identity, generation, provider query bounds and acquisition time,
 including successful empty queries.
 
-Use the CLI input YAML and its invocation's data roots for a failed CLI run.
-For a submitted MCP execution that failed before publishing a run YAML, the
-[execution manifest](#execution-manifest) fixes the effective config, including
-roots and dates. An operator can supply matching server YAML for inspection.
+For a failed CLI run, give `inspect_dataset` a server-side copy of the input YAML.
+Use the invocation's effective absolute data roots and explicit feature paths:
+expand `~`, resolve relative paths from its launch directory and fill omitted roots
+from its environment. For a submitted single-strategy MCP job without a run YAML,
+use the [execution manifest](#execution-manifest)'s `config` object with `backtest`
+and `data` at the top level. Fixed comparisons have a [shared inspection
+YAML](#fixed-comparison-evidence).
 For standalone `ensure_data`, use the requested market identity and each UTC year
 in the interval to locate the receipts in the server's processed root. A request
 ending at January 1 midnight includes the new year's receipt.
@@ -518,7 +521,7 @@ while its read failure appears in `market.errors`. `market.rows` counts all bars
 in the files that loaded before clipping. It can be zero or partial, and is null
 if none loaded. Neither coverage nor counts establish candle continuity.
 
-Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. Bounded market sampling sorts and deduplicates bars; ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order. Managed downloads keep provider rows after timestamp conversion in raw CSV and normalize and clip them for Parquet; readback validates the saved file.
+Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. [Bounded sampling](#bounded-historical-sampling) sorts and deduplicates market bars before joining features. ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order. Managed downloads keep provider rows after timestamp conversion in raw CSV and normalize and clip them for Parquet; readback validates the saved file.
 A retry with a reusable receipt reads the same Parquet. Restore the matching
 `<generation>.parquet` beside its receipt, using a matching backup for a damaged
 receipt. Replacing the raw CSV does not repair the managed read. For a fresh
@@ -573,10 +576,11 @@ interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query has zero rows and its receipt. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
 If an existing feature's [dates](strategy_contract.md#yaml-contract) cannot be
-read, its row count is unknown. Inspect the matching run YAML for the feature
-path and restore that Parquet. A managed DVOL receipt can still be reusable
-and select the same unreadable generation. To acquire it again, prepare and
-approve a new execution with clean data roots and both DVOL paths unset.
+read, its row count is unknown. A reusable managed DVOL receipt can still select
+the same unreadable generation. Use `inspect_dataset` with the [effective inspection
+YAML](#market-data-cache) and restore the Parquet named in `features[].path`.
+To acquire it again, prepare and approve a new execution with clean data roots and
+both DVOL paths unset.
 That execution fetches DVOL; `ensure_data` downloads OHLCV.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
