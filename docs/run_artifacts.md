@@ -820,8 +820,7 @@ instead of publishing corrupted evidence. Older failed jobs without a ledger ret
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
-Only a full grid, finite winner and completed test are published as a successful
-run. Optimization `result.json` includes the winning parameters, train/test
+Final publication revalidates each training trial and the held-out test, including saved dates. Failure at this stage marks the job `failed` and leaves committed trial records available. A successful run requires a full grid, finite winner and completed test. Optimization `result.json` includes the winning parameters, train/test
 metrics, objective and fixed direction. Its complete numerical projection remains
 in SQLite. `get_run` and completed `get_job_status` read the summary from published performance. If that file fails validation, the job retains `done` and its run ID, with empty metrics and `detail_error`. Invalid observations alone leave this summary readable.
 The complete `performance.json` and `observations.json` preserve all trial and test
@@ -909,7 +908,7 @@ performance and observations. Constructor defaults come from that execution's
 manifest, with the same recursive trial overlay as execution. Today's registry
 never fills historical identity. Creation verifies the run row against the
 manifest, the registered historical strategy source, both performance artifacts,
-and the complete manifest/scope relationship. Creation and revision also require
+and every scope’s [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and [manifest windows](#research-evidence-records), including explicit fold endpoints even without bound research. Creation and revision also require
 an owning optimization job to be `done` when its record exists. Fold summaries are refused; a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.

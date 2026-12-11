@@ -93,13 +93,16 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inventory caches without downloads. With config_path, market_available checks
-        reusable query coverage, including zero bars. Counts precede clipping:
-        market.rows sums readable year files (possibly partial); feature rows count
-        the full file. Zero means validated and empty; null means no valid count,
-        even for an existing file. Check market.errors or the reported feature path.
-        A fingerprint cannot prove complete bars. Bad receipts can abort inspection.
-        Missing caches allow preparation; approved runs fetch separately.
+        """Inspect caches without downloading. With server YAML, market_available
+        requires receipt coverage acquired at least 7 days after the requested slice.
+        Neither coverage nor the fingerprint establishes complete bars.
+        market.rows counts bars in readable year files before clipping. Zero can
+        coexist with market.errors for other years; null means no readable count.
+        Check paths/errors. Feature rows cover the whole file. Managed DVOL can show
+        query_reusable and a path but rows=null and no read error detail. Restore
+        its receipt's Parquet or repeat formal DVOL acquisition in clean roots.
+        Bad receipts or missing generations may abort inspection. Missing caches
+        allow preparation; approved runs fetch separately.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -124,11 +127,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
     ) -> EnsureDataResponse:
         """Download OHLCV on explicit request. Runs fetch independently. Choose a
         market via list_data_sources. Reuse needs coverage acquired >=7 days after
-        each year slice ends. Recent loads refresh; gaps or empty results are possible.
-        rows counts selected bars. Saved dates verify before clipping. Restore the
-        referenced Parquet and matching receipt in place. For a clean download, set
-        server TRADINGDEV_DATA_ROOT and call ensure_data. To run with those files,
-        align explicit YAML roots and prepare/approve a new plan; paths stay fixed.
+        each year slice ends. Recent loads refresh. rows counts selected bars across
+        years, possibly zero; processed_path is only the first year's file. Dates
+        verify before clipping. For cache read errors, use inspect_dataset with
+        matching YAML or the affected year's receipt. Restore that Parquet and receipt,
+        or download in a clean server TRADINGDEV_DATA_ROOT (also used by MCP ML).
+        Align YAML root overrides and prepare/approve a new plan to run there.
         """
         try:
             MarketDataRequest.model_validate(

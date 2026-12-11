@@ -7,7 +7,7 @@
 - **需求**：以穩定身分查詢保存的策略、工作、run 與 artifact，提供摘要、篩選、分頁及明細入口；查詢依當次保存的設定與來源。
 - **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。任一範圍的觀察時間失驗，該 run 的結構化觀察查詢皆失敗；獨立核驗通過的已存績效仍可查詢。績效檔的基準時間失驗時，仍可找到該次執行與錯誤原因，績效查詢與比較均回報失敗。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
 - **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[歷史觀察值](../run_artifacts.md#historical-observation-queries)、[保存設定與來源](../run_artifacts.md#research-settings-and-provenance)、[提交研究說明](../run_artifacts.md#research-evidence-records)、[執行身分與固定設定](../run_artifacts.md#execution-manifest)。
-- **驗證**：[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[真實 MCP 分頁](../../tests/integration/test_list_pagination.py) 核對呼叫端與保存資料。
+- **驗證**：[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[真實 MCP 分頁](../../tests/integration/test_list_pagination.py) 及[基準日期失驗](../../tests/app/test_report_service.py) 核對探索、績效查詢與比較。
 
 ## FR-RES-002 績效與基準解讀
 

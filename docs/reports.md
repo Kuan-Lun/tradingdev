@@ -153,7 +153,7 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Explain generation or delivery failures and retain the sources. Retry generation with verified results, or retrieve the intended published HTML using its original artifact ID and SHA-256. A published copy can still verify after its sources become unavailable.
+Explain generation or delivery failures and retain the sources. Retry generation with verified results, or retrieve the intended published HTML using its original artifact ID and SHA-256. If either identifier is missing, follow the recovery instructions in the MCP `generate_report` description. Previously published HTML can still verify after its sources become unavailable.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.

@@ -294,10 +294,12 @@ def strategy_contract_payload(
                 "training length; expanding keeps the first row. Empty train/test "
                 "windows are rejected. For explicit folds, cover "
                 "first training midnight through the last test day's final microsecond "
-                "in UTC. For later nanoseconds extend research.end_date to the next "
-                "midnight once elapsed; keep validation_config test_end on the final "
-                "day. The fold excludes next midnight. This cannot recover year-end "
-                "bars clipped by annual OHLCV fetches at Dec 31 23:59:59.999999 UTC.",
+                "in UTC. For finer bars extend the outer end (MCP research.end_date, "
+                "YAML backtest.end_date) to next midnight once elapsed. With a UTC "
+                "start use e.g. 2024-07-01T00:00:00Z; omit Z for a naive YAML start. "
+                "Keep MCP validation_config.test_end or YAML validation.test_end on "
+                "June 30. The fold excludes July 1. Year-end OHLCV fetches still "
+                "stop at Dec 31 23:59:59.999999 UTC.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "

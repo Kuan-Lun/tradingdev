@@ -26,6 +26,7 @@ from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.report_service import ReportService
+from tradingdev.app.run_service import RunService
 from tradingdev.domain.benchmark import BENCHMARKS
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import (
@@ -1725,11 +1726,12 @@ def _benchmark(**changes: Any) -> BenchmarkScope:
     )
 
 
-def test_hidden_benchmark_with_invalid_saved_date_blocks_publication(
+def test_invalid_saved_benchmark_date_blocks_metrics_comparison_and_publication(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
 ) -> None:
     workspace, store, service = context
     _save(context, benchmarks={"full": _benchmark()})
+    _save(context, run_id="other")
     path = workspace.runs / "run" / "performance.json"
     saved = json.loads(path.read_bytes())
     benchmark = saved["benchmarks"]["full"]
@@ -1747,6 +1749,14 @@ def test_hidden_benchmark_with_invalid_saved_date_blocks_publication(
         )
         assert updated.rowcount == 1
 
+    runs = RunService(workspace=workspace, store=store)
+    assert "run" in {entry.run_id for entry in runs.list_runs_page().items}
+    summary = runs.get_run("run")["run"]
+    assert summary["run_id"] == "run"
+    assert summary["detail_error"]["code"] == "performance_artifact_invalid"
+    assert runs.get_run_metrics("run")["code"] == "performance_artifact_invalid"
+    comparison = runs.compare_runs([("other", None), ("run", None)])
+    assert comparison["code"] == "performance_artifact_invalid"
     result = service.generate_report(["run"], sections=[])
     assert result["success"] is False
     assert result["code"] == "performance_artifact_invalid"

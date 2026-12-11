@@ -126,8 +126,8 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Whole performance and observation bundles verify before scope selection.
-        A bad sibling scope also returns performance_artifact_invalid. Bar/ledger
+        Before scope selection, a validation failure in the saved performance or
+        observations bundle returns performance_artifact_invalid. Bar/ledger
         times, benchmark series and coverage endpoints require canonical UTC (e.g.
         2024-01-02T00:00:00+00:00); bar and benchmark series must increase at one
         lossless resolution. If only observations fail, get_run_metrics can still
@@ -271,9 +271,10 @@ def register(
         For first delivery or recovery after failed regeneration, use the published
         HTML artifact_id and sha256. For lost IDs, page list_artifacts with
         artifact_type=research_report_html. If the intended HTML is identifiable,
-        use its registered ID and sha256. To distinguish candidates, read
+        use its registered ID and sha256. For identification or lost navigation, read
         report:<id>:manifest for report:<id>:html with get_artifact and the
         manifest's registered digest. Match inputs and html_sha256 or clarify.
+        Recover navigation_instructions from it or the verified HTML introduction.
         Deliver by get_artifact_download (HTTP) or get_artifact (verified text for
         copying). Preserve reports and source evidence.
         """

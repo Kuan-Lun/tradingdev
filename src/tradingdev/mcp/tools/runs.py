@@ -212,10 +212,10 @@ def register(mcp: MCPServer, service: RunService) -> None:
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
-        Published metrics verify performance (including benchmark dates) against the
-        run row's manifest hash. Invalid indexed performance returns
-        performance_artifact_invalid without falling back to the ledger, even if
-        trials still list. Omit scope for the published default. Before indexing,
+        Indexed reads verify performance.json's registered SHA-256, typed benchmark
+        dates and identity against the run row. They do not load observations,
+        the manifest file or ledger. Invalid performance returns
+        performance_artifact_invalid. Omit scope for the default. Before indexing,
         use job ID + a completed
         training or held-out test scope from get_optimization_trials. All ledger
         digests must verify; only the selected scope's dates and split are decoded.

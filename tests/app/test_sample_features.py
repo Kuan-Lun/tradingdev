@@ -149,6 +149,25 @@ def test_feature_cache_reads_projected_batches_and_only_sample_matches(
     assert path.read_bytes() == before
 
 
+def test_full_feature_read_validates_dates_outside_the_requested_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    times = pd.date_range("2024-01-01", periods=3, freq="h", tz="UTC")
+    service, config = _service(tmp_path, monkeypatch, times)
+    path = tmp_path / "feature.parquet"
+    pd.DataFrame(
+        {"timestamp": ["2023-12", times[0].isoformat()], "value": [7.0, 51.0]}
+    ).to_parquet(path, index=False)
+    feature = {
+        "type": "custom",
+        "source": "local",
+        "column": "value",
+        "path": str(path),
+    }
+    with pytest.raises(ValueError, match="fixed ISO date with a day"):
+        service.load(_raw([feature]), config)
+
+
 def test_feature_sample_rejects_integer_timestamps_without_units(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
