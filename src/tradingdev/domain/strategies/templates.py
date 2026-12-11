@@ -149,7 +149,13 @@ def strategy_contract_payload(
                 "use the existing training workflow. Fixed comparison does not "
                 "authorize adaptive optimization or selection of only successes. "
                 "Generate the complete report with comparison_job_id so failed, "
-                "cancelled and unexecuted candidates remain visible.",
+                "cancelled and unexecuted candidates remain visible. A parent "
+                "snapshot must pass the engine timestamp rules before a successful "
+                "child's full scope is compared with it. For comparison_report_invalid "
+                "read get_job_status for comparison.candidates or detail_error. A "
+                "workspace operator can inspect the parent receipt and snapshot. "
+                "Read successful children's full scope with get_run_equity; child "
+                "bundle failures keep their history error codes.",
                 "Each validation, dry run and optimization trial/test starts a "
                 "fresh run-local random stream. A backtest or walk-forward run "
                 "shares one stream across constructor and folds. Contexts do not "

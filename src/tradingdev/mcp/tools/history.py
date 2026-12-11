@@ -239,41 +239,41 @@ def register(
     ) -> ReportResponse | ErrorResponse:
         """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        Choose run_ids or comparison_job_id. Use ML alone or with either:
-        1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or
-        evaluate_signal(record=true).recorded.entry_id. For the same score, pass the
-        bare name as ml_ranking_metric.
-        ML is cost-free signal research, not a backtest. Never infer model/run
-        associations. See get_ml_contract for ml_ options and frozen market checks.
-        A series reference is optional. Even with [], a cited manifest (inspect via
-        get_evaluation_series_page by artifact_id) must match its candidate/settings
-        or return report_generation_failed. All run scopes must verify; get_run_equity
-        explains date/window errors. For QuantStats see get_report_sections.
-        Comparisons retain all outcomes/reasons from a terminal parent and complete
-        ledger, even with no successes. For comparison_report_invalid, check
-        get_job_status for comparison.candidates or detail_error. Successful child
-        IDs let get_run_equity read full times for comparison with the parent
-        snapshot. A workspace operator can inspect its receipt and snapshot.
+        Choose run_ids or comparison_job_id. Add ML to either or use ML alone.
+        Choose 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or
+        evaluate_signal(record=true).recorded.entry_id. To keep a signal score, pass
+        its bare name as ml_ranking_metric.
+        ML is cost-free signal research, not a backtest. Never infer model/run links.
+        See get_ml_contract for ml_ options and frozen market checks. Unsaved series
+        stay unavailable. A missing, corrupt or mismatched referenced series gives
+        report_generation_failed even with []. Inspect its candidate/settings
+        manifest with get_evaluation_series_page by artifact_id. Runs require
+        verified scopes (get_run_equity); for QuantStats see get_report_sections.
+        A terminal comparison needs a complete ledger even with zero successes.
+        All outcomes/reasons stay visible. With successful children, invalid parent
+        snapshot times give comparison_report_invalid. For snapshot rules and
+        parent/child checks, see get_strategy_contract(section="core").
 
-        get_report_sections lists choices. Omit for standard plus selected ML (ML
-        alone defaults to ['ml']). Order details or use [] for none. Selected overview
-        comes first; switching results needs detail. Scopes/config/trades/equity stay
-        embedded. Supply analysis with summary, evidence-based observations,
-        hypotheses_and_limits, next_steps and exact run/scope references. ML-only:
-        empty references; name selected entries. Explain each candidate and identify
-        unanalysed scopes. Specific loss/regime claims require inspected evidence.
-        Missing analysis is labelled. Optional plain-text commentary is distinct from
-        calculations (20 entries, 20,000 characters total). No run or market download.
+        Omit sections for standard plus selected ML (ML alone defaults to ['ml']).
+        Order details or use [] to omit optional sections. Selected overview comes
+        first; switching results needs detail. Section choices do not redact loaded
+        scopes/config/trades/equity or selected ML. Follow the shared interpretation
+        workflow and analysis schema. Reference exact run/scopes; for ML alone
+        use [] references and name entry IDs. Explain each candidate and flag
+        unanalysed scopes. Missing analysis is labelled. Optional plain-text
+        commentary is separate (20 entries, 20,000 characters total).
+        No execution or market download.
         Deliver readable HTML, selected IDs/scopes and navigation_instructions in the
         final answer. The returned path is server-local.
         Pin the producer's artifact_id and sha256. For a lost ID, page list_artifacts
-        (artifact_type=research_report_html) and match any known hash. Without the
-        original hash, get_artifact(report:<id>:manifest) gives artifact.sha256;
-        read all manifest pages with that expected_sha256. Require report_id == <id>
-        from report:<id>:html and matching selections/evidence before using html_sha256.
-        Stop on conflict; clarify ambiguity. Use navigation from the verified manifest
-        or HTML introduction. Deliver via get_artifact_download or follow get_artifact
-        for a verified accessible original or copy. Keep reports and sources.
+        (artifact_type=research_report_html); match any known hash. With a trusted
+        HTML hash, read navigation from the verified HTML introduction. For a lost
+        hash or manifest navigation, get_artifact(report:<id>:manifest) gives
+        artifact.sha256. Read all pages with that expected_sha256. Match report_id
+        to <id> in report:<id>:html, selections/evidence to the request and
+        html_sha256 to any trusted HTML hash. Verify HTML against that digest.
+        Stop on conflict; clarify ambiguity. Deliver via get_artifact_download or
+        get_artifact (accessible original or verified copy). Keep reports and sources.
         """
         result = reports.generate_report(
             run_ids,

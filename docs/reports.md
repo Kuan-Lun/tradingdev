@@ -320,7 +320,7 @@ The `trades` section is supplementary paired-trade PnL rather than the reconcili
 ledger; a reversal can close one paired trade and open another in a single fill.
 
 Before rendering, every saved scope must pass [observation bundle validation](performance_artifacts.md#performance-scopes-and-provenance), including sources of omitted sections, even with `sections=[]`.
-A malformed bundle or noncanonical timestamp returns `performance_artifact_invalid`. For runs with bound research, bars outside the inclusive research period or an [approved window](run_artifacts.md#research-evidence-records) return `research_evidence_invalid`. Explicit test folds exclude the following UTC midnight. `tradingdev-report` prints the error as JSON and
+A malformed bundle or noncanonical timestamp first returns `performance_artifact_invalid`. Once the bundle verifies, bound backtest and walk-forward runs must fit the inclusive research period and any explicit fold windows. Bound optimization runs must fit their approved train or test windows. A violation returns `research_evidence_invalid`; see the [research window rules](run_artifacts.md#research-evidence-records). `tradingdev-report` prints the error as JSON and
 exits with status 1. Dashboard displays the error and clears the previous download.
 MCP clients can still retrieve a verified published report by its identity.
 The overview

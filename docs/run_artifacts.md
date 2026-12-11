@@ -753,8 +753,11 @@ is used. The option does not create a proxy or bypass its access controls. Deplo
 must expose the common route and configure public addressing as described in the
 [MCP setup](../README.md#2-啟動-mcp-server-並連接助手). Stdio returns
 `artifact_delivery_unavailable`. For original confirmation or report HTML and
-plateau JSON, use a [digest-verified text read](#reading-artifact-text) before
-linking the returned path when the reader can open it. For ZIP, `get_research_archive`
+plateau JSON, use a [digest-verified text read](#reading-artifact-text). This
+checks the bytes at the registered path at read time. The canonical-path,
+symlink, regular-file and size checks above apply to HTTP delivery. A local link
+opens the file directly, so compare the returned path to the producer's and verify
+reader access before linking it. For ZIP, `get_research_archive`
 checks the saved archive. Match its `sha256` to the expected digest before
 linking its accessible path. For a complete host copy, verify the destination
 bytes against the same digest.
