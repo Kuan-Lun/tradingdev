@@ -571,11 +571,13 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-Each fold spans its first UTC midnight up to, and excluding, midnight after
-its last day. Preparation requires the first training midnight through the last
-test day's final microsecond. If June 30 is the final test day, include its finer bars by setting the research
-`end_date` (CLI `backtest.end_date`) to July 1 at 00:00 UTC once that instant
-has passed. The fold still excludes July 1 midnight.
+The training and test windows each include their own first UTC midnight and exclude
+midnight after their own last day. With bound research, each observed bar must also
+fall within its inclusive outer period. Preparation requires that period to cover
+the first training midnight through the final test day's last microsecond.
+For a June 30 test end, a user who wants later submicrosecond bars may choose July 1
+at 00:00 UTC as the outer `end_date` (CLI `backtest.end_date`) once it has elapsed.
+The market request then includes July 1 midnight and the test window still excludes it.
 Extending a December 31 request selects the following year’s cache and can trigger a fetch or a validation failure. It cannot recover finer bars clipped by the preceding year’s acquisition cutoff.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).
