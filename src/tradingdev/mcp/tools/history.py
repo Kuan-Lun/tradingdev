@@ -66,8 +66,8 @@ def register(
     ) -> FindRunsResponse | HistoryQueryError:
         """Find saved run/scopes by historical effective parameter subsets.
 
-        Each trial is a match. Select run_id and scope for trades. Dates, costs,
-        revisions and data can differ. Invalid saved times in any scope omit the run
+        Each matching scalar scope has a row. Select run_id and scope for trades. Dates,
+        costs, revisions and data can differ. Invalid times in any scope omit the run
         (issues, complete=false). See get_run_equity. For a known run, get_run_metrics
         can read intact performance. limit 1..500. No rerun.
         """
@@ -126,10 +126,12 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Both files verify before scope selection. Bar/ledger times, benchmark series
-        and coverage endpoints require canonical UTC, e.g. 2024-01-02T00:00:00+00:00.
-        Bar and benchmark series must increase at one lossless resolution. Only intact
-        performance remains readable via get_run_metrics if observations fail.
+        Whole performance and observation bundles verify before scope selection.
+        A bad sibling scope also returns performance_artifact_invalid. Bar/ledger
+        times, benchmark series and coverage endpoints require canonical UTC (e.g.
+        2024-01-02T00:00:00+00:00); bar and benchmark series must increase at one
+        lossless resolution. If only observations fail, get_run_metrics can still
+        read intact performance.
         Bounds start YYYY-MM-DD. End dates include the UTC day even outside int64 ns.
         Exact bounds are inclusive and must fit their parsed precision; even padded
         fractions can require ns or fail with invalid_history_query. Beyond nine

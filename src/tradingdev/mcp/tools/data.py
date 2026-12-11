@@ -96,8 +96,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Inventory caches without downloads. With config_path, market_available checks
         reusable query coverage, including zero bars. Counts precede clipping:
         market.rows sums readable year files (possibly partial); feature rows count
-        the full file. Null means no file was read; zero means readable and empty.
-        Inspect errors even with a fingerprint. Invalid receipts can abort inspection.
+        the full file. Zero means validated and empty; null means no valid count,
+        even for an existing file. Check market.errors or the reported feature path.
+        A fingerprint cannot prove complete bars. Bad receipts can abort inspection.
         Missing caches allow preparation; approved runs fetch separately.
         """
         path = Path(config_path) if config_path else None

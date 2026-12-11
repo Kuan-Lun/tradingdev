@@ -107,7 +107,8 @@ Strategy development workflow
 8. Generate and deliver the complete result report.
    - Performance/risk interpretation includes an offline HTML report by default;
      only an explicit summary/metrics-only or no-report request opts out.
-     Read get_report_sections for the available views.
+     Read get_report_sections; generate_report after inspecting results, omitting
+     sections for the standard complete report unless the user selects them.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
      For ML-only reports, use empty analysis references and name selected entry IDs;
      backtest diagnostics do not evaluate ML evidence. These are heuristic
@@ -118,9 +119,8 @@ Strategy development workflow
      hypotheses_and_limits, and a few concrete next_steps explaining what to test.
      Bind exact run/scope references, distinguish training from test, and identify
      scopes not analysed. For a failed comparison explain failures without metrics.
-     Pass this analysis to generate_report with default or selected sections.
-     Use get_report_sections for recovery; disclose omissions. Commentary is optional.
-     Recommendations do not authorize another run or parameter search.
+     Retain these explanations in HTML, not just chat. Supplementary commentary is
+     optional. Recommendations do not authorize another run or parameter search.
    - Fixed comparisons require comparison_job_id, preserving the entire set even
      when no run succeeds. Do not substitute a handpicked run_ids list.
    - The FINAL answer must identify results/scopes, link the readable result report
@@ -152,6 +152,6 @@ Strategy development workflow
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a
      temporary path then delete it during cleanup.
-   - On failure, retain sources. Retry generation from verified results or recover
-     published HTML per generate_report. Explain any remaining delivery failure.
+   - Keep sources. Retry reports from verified results or recover prior HTML per
+     generate_report. Explain failures without rerunning the strategy.
 """

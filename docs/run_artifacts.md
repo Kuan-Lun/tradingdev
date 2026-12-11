@@ -140,7 +140,7 @@ duplicate-valued options, and the selected test scope to the saved winning trial
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-For backtest and walk-forward runs with bound research evidence, publication and historical observation reads check the outer approved period. Walk-forward also verifies each scalar fold. An explicit fold includes its first UTC midnight and excludes midnight after its last day. Automatic checks do not reconstruct split geometry. With bound research evidence, optimization history checks each trial and the held-out test against its approved split. [Plateau construction](parameter_plateau.md) checks those splits against the manifest even without bound research.
+For backtest and walk-forward runs with bound research evidence, publication and historical observation reads check the outer approved period. Walk-forward also verifies each scalar fold. An explicit fold includes its first UTC midnight and excludes midnight after its last day. Automatic checks do not reconstruct split geometry. Optimization publication checks every training trial and the held-out test against their manifest splits, including direct jobs. Each split needs observations within its bounds; gaps are possible. Historical observation reads repeat these split checks when research evidence is bound. [Plateau construction](parameter_plateau.md) checks those splits against the manifest even without bound research.
 
 ## SQLite Tables
 
@@ -507,7 +507,7 @@ a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
 Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. Bounded market sampling sorts and deduplicates bars; ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order. Managed downloads keep provider rows after timestamp conversion in raw CSV and normalize and clip them for Parquet; readback validates the saved file.
-A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Restore the valid Parquet at the path named by its receipt, restoring the matching receipt too if damaged. Alternatively, set a clean `TRADINGDEV_DATA_ROOT` on the server running `ensure_data`, and use its `raw/` and `processed/` directories for any consuming YAML overrides. A prepared execution has fixed paths: restore its files in place, or prepare and approve a new execution using the new root. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
+A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Use `inspect_dataset(config_path=...)` for readable paths. If a missing generation blocks inspection, read `generation` from the receipt JSON or a matching backup and restore `<generation>.parquet` beside the receipt. If the receipt is damaged, restore the matching pair. Alternatively, set a clean `TRADINGDEV_DATA_ROOT` on the server running `ensure_data`, and use its `raw/` and `processed/` directories for any consuming YAML overrides. A prepared execution has fixed paths: restore its files in place, or prepare and approve a new execution using the new root. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -555,7 +555,7 @@ Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query has zero rows and its receipt. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
-Invalid [feature dates](strategy_contract.md#yaml-contract) can leave the row count unknown despite reusable coverage. For managed DVOL, restore the processed Parquet named by the matching receipt or repeat the same DVOL request with clean data roots. `ensure_data` downloads OHLCV.
+Invalid [feature dates](strategy_contract.md#yaml-contract) can leave the row count unknown despite reusable coverage. For managed DVOL, restore the processed Parquet for the matching receipt’s generation or repeat the same DVOL request with clean data roots. `ensure_data` downloads OHLCV.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
 sample directory, leaving source caches unchanged and publishing no evidence
@@ -571,7 +571,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-Scans apply the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join and requires repairing the [managed generation](#market-data-cache) or explicit feature file that was scanned. Feature caches project only the timestamp
+The market row cap bounds retained output. A Parquet scan continues through the current file to find its earliest distinct bars and applies the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join and requires repairing the [managed generation](#market-data-cache) or explicit feature file that was scanned. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -773,7 +773,7 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+With a valid ledger, `list_jobs` derives completed and total counts from it. These counts and the `get_job_status` progress projection do not decode each scope’s observations. A completed trial can still fail a selected metric read; plateau analysis checks its published inputs separately.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs

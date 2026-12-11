@@ -213,11 +213,13 @@ def register(mcp: MCPServer, service: RunService) -> None:
         """Read saved metrics, definitions, settings and null reasons for one scope.
 
         Published metrics verify performance (including benchmark dates) against the
-        run row's manifest hash without reopening the manifest, observations or ledger.
-        Omit scope for the published default. Before indexing, use job ID + a completed
+        run row's manifest hash. Invalid indexed performance returns
+        performance_artifact_invalid without falling back to the ledger, even if
+        trials still list. Omit scope for the published default. Before indexing,
+        use job ID + a completed
         training or held-out test scope from get_optimization_trials. All ledger
         digests must verify; only the selected scope's dates and split are decoded.
-        Invalid evidence returns optimization_evidence_invalid. Unknown IDs
+        Invalid unindexed evidence returns optimization_evidence_invalid. Unknown IDs
         or scopes return choices. Fold summaries describe distributions over folds.
         Use display_metrics as formatted. For published rolling traces, use
         artifact_id and json_pointer with get_artifact for details.
