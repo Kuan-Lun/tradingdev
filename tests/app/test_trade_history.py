@@ -330,15 +330,16 @@ def test_equity_is_saved_aligned_and_has_explicit_capital_basis(
         assert trade["record"]["entry_slippage"] == 0.1
 
 
-def test_date_only_upper_bound_accepts_days_beyond_nanosecond_range(
+def test_distant_history_bounds_depend_on_requested_precision(
     storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService],
 ) -> None:
     _publish(storage)
     service = storage[2]
-    page = RunEquityResponse.model_validate(
-        service.get_run_equity("run", end="2500-01-01")
-    )
-    assert page.matched == page.total == 4
+    for end in ("2500-01-01", "2500-01-01T00:00:00.000000Z"):
+        page = RunEquityResponse.model_validate(service.get_run_equity("run", end=end))
+        assert page.matched == page.total == 4
+    too_precise = service.get_run_equity("run", end="2500-01-01T00:00:00.000000000Z")
+    assert too_precise["code"] == "invalid_history_query"
     invalid = service.get_run_equity("run", start="2500-01-02", end="2500-01-01")
     assert invalid["code"] == "invalid_history_query"
 

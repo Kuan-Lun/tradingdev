@@ -24,8 +24,10 @@ metric definitions. The derived artifact freezes that chosen definition.
   `trial/<index>/train` contributes cells. The selected test and fold summaries
   never become grid points. Axes must exactly cover the declared saved search;
   missing or additional levels are rejected. A partial, unpublished or historical
-  search without verifiable grid evidence is unavailable; completed trials are
-  not reconstructed from a leaderboard, and worker failure persistence is unchanged.
+  search without verifiable grid evidence is unavailable. A trial interrupted
+  before its evidence is committed and a completed historical trial whose dates
+  fail on read can both prevent analysis. The [trial ledger](run_artifacts.md#optimization-trial-results)
+  distinguishes these states and explains which metrics remain readable.
   Coordinates use the manifest's effective constructor overlay, including captured
   defaults and recursively merged objects, rather than raw trial overrides.
   Training scopes must have the same timestamps in canonical saved UTC form

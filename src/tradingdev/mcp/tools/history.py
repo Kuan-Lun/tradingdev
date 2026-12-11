@@ -164,9 +164,9 @@ def register(
         filled_price is simulated execution. Equity marks before/after at the
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
-        availability for missing ledgers. Saved-time errors: see get_run_equity.
-        No reconstruction. limit 1..500. UTC end dates cover the day. Exact bounds
-        are inclusive. side filters fills only.
+        availability for missing ledgers. See get_run_equity for saved-time checks
+        and UTC filter syntax and precision. No reconstruction. limit 1..500.
+        side filters fills only.
         """
         result = history.get_run_executions(
             run_id,
@@ -196,8 +196,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. See get_run_equity for saved-time errors. No replay.
-        limit 1..500. UTC end dates cover the day. Exact bounds are inclusive.
+        account ledger. See get_run_equity for saved-time checks and UTC filter
+        syntax and precision. No replay. limit 1..500.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end

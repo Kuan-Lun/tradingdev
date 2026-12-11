@@ -185,10 +185,11 @@ def register(mcp: MCPServer, service: RunService) -> None:
 
         Use run_id and performance_sha256 from selection_evidence.reference;
         follow trials.next_offset. trial_ledger reads published performance and
-        manifest. verified_historical_bundle also needs intact observations (see
-        get_run_equity). Includes parameters, training objective and
-        Sharpe, settings and null reasons. Trial independence is unknown, and
-        training values cannot establish deflated Sharpe for test returns.
+        manifest. verified_historical_bundle checks every training trial and the
+        held-out test against their manifest splits, even without bound research.
+        See get_run_equity for the saved-time format. Includes parameters, training
+        objective and Sharpe, settings and null reasons. Trial independence is
+        unknown, and training values cannot establish deflated Sharpe for test returns.
         """
         try:
             return service.get_selection_evidence(
@@ -246,10 +247,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Analyze a saved run's default or specified scope without rerunning it.
 
-        Invalid saved observations fail the query (see get_run_equity). With valid
-        data, dates or UTC day bounds outside int64 ns can disable summary and Sharpe
-        independently of breakeven. For another trial's cadence or date-range failure,
-        see inference.dsr.unavailable.detail. Check each reason and next_step.
+        Saved-date and approved-window checks can fail the entire query before
+        scope selection (see get_run_equity). After verification, dates or UTC day
+        bounds outside int64 ns can disable summary and Sharpe independently of
+        breakeven. inference.dsr.unavailable.detail identifies another training
+        trial with unsupported statistical dates or cadence. Check each next_step.
         Uses frozen settings. save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
