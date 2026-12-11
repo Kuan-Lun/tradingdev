@@ -181,7 +181,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
         For explicit folds, research.start_date/end_date must cover first training
         midnight through the last test day's final microsecond (UTC).
-        The loaded fold excludes next midnight.
+        The fold excludes next midnight. For final nanoseconds and annual limits
+        see get_strategy_contract(section="configuration").
         Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await

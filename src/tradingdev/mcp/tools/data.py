@@ -93,10 +93,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inventory caches without downloads. With a server-side config_path, check
-        market_available for receipts, market.errors for bad market files, and null
-        feature row counts for unreadable features. Coverage may have gaps.
-        Preparation needs no cache. Approved runs fetch separately.
+        """Inventory caches without downloads. With config_path, market_available
+        measures reusable query coverage. Check market.errors and rows (possibly
+        partial). Null feature rows can mean missing, unqueried or unreadable.
+        Invalid receipts can abort inspection. Approved runs fetch separately.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -122,8 +122,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         """Download OHLCV on explicit request. Runs fetch independently. Choose a
         market via list_data_sources. Reuse needs coverage acquired >=7 days after
         each year slice ends. Recent loads refresh; gaps or empty results are possible.
-        Reading a saved annual file validates dates before clipping. Restore a bad
-        generation and receipt, or acquire and run with matching clean roots.
+        Saved dates verify before clipping. Ask the server operator to restore the
+        receipt and referenced Parquet or configure a clean root for fetch and run.
         """
         try:
             MarketDataRequest.model_validate(

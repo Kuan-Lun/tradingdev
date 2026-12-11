@@ -27,8 +27,7 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. For each
 success, [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
 and applicable [research windows](run_artifacts.md#research-evidence-records)
-must verify. The [history contract](run_artifacts.md#historical-observation-queries)
-covers child read failures. When any candidate succeeds, the snapshot's timestamp column or
+must verify or return the [history errors](run_artifacts.md#historical-observation-queries). Before loading child observations, generation checks the shared snapshot. When any candidate succeeds, its timestamp column or
 DatetimeIndex must satisfy the
 [engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
 match each verified child's UTC sequence. Invalid snapshot times or disagreement
@@ -134,7 +133,7 @@ file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
 principal saved metrics, and the baseline symbol, its buy-and-hold return and the
-strategy's excess return over it.
+strategy's excess return over it. When a walk-forward `test_summary` is present, its fold distributions leave overview cells blank. Read them in `metrics`, the embedded JSON or `get_run_metrics`.
 Interactive and static overview tables show explicit `查看明細 →` links in the
 result-sequence column, with a separate navigation hint beside the table.
 The interactive table also supports plain row clicks; keyboard focus alone does
@@ -245,7 +244,7 @@ nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
 metrics remain readable. A date-grouping `ValueError` fails generation with `report_generation_failed`.
 Unknown provider exceptions become `QuantStatsReportError` with the same result.
-With verified sources, omit `metrics` to bypass QuantStats (e.g. CLI `--sections overview equity`). The overview includes a `test_summary` row with blank metric cells for fold distributions. Read those distributions with `get_run_metrics`. Dashboard always uses the standard recipe. Process interrupts propagate.
+With verified sources, omit `metrics` to bypass QuantStats (e.g. CLI `--sections overview equity`). Dashboard always uses the standard recipe. Process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
@@ -446,7 +445,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. Omitted scope selects the saved default.
+market data or rerunning a strategy. Before selecting the requested or default scope, it validates the [whole observation bundle](run_artifacts.md#historical-observation-queries). If only observations fail, use `get_run_metrics` for saved performance.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.

@@ -241,7 +241,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
 
         Invalid saved observations fail the query (see get_run_equity). With valid
         data, dates or UTC day bounds outside int64 ns can disable summary and Sharpe
-        independently of breakeven. Check each reason and next_step.
+        independently of breakeven. For another trial's cadence or date-range failure,
+        see inference.dsr.unavailable.detail. Check each reason and next_step.
         Uses frozen settings. save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

@@ -125,8 +125,8 @@ absent `open`, `high`, or `low` columns.
 The engine uses the `timestamp` column when present. An invalid column fails
 even with a valid DatetimeIndex. Without the column it uses that index if available.
 Without either, date-dependent features such as the volume monthly loss breaker
-lack bar times. The [input parser](../src/tradingdev/domain/data/observation_dates.py) requires a complete calendar date, for example
-`2024-02-01T12:00:00.5Z`, with up to nine digits after the decimal point. Direct Python engine inputs also accept date and
+lack bar times. The [input parser](../src/tradingdev/domain/data/observation_dates.py) accepts ISO dates (`YYYY-MM-DD` or `YYYYMMDD`) and timestamps such as
+`2024-02-01T12:00:00.5Z` with up to nine fractional digits. Direct Python engine inputs also accept date and
 datetime values. Convert numeric epochs using their source unit.
 `observation_time_index` treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
 unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
@@ -362,7 +362,8 @@ Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
 and interpret a missing timezone as UTC. A date without a time means midnight;
 ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
-using inclusive bounds truncated to microseconds. A date alone selects midnight.
+using inclusive bounds truncated to microseconds. CLI YAML requires both
+`backtest` bounds to carry a timezone or both to omit it.
 The bound refers to the candle timestamp, independently of its close or execution time.
 `end_date` must follow `start_date`. Unknown fields and explicit `null` choices
 are rejected. Optional fields must be omitted to request their defaults.
@@ -571,9 +572,10 @@ Explicit dates are converted to UTC (naive dates mean UTC), then their time of d
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Each fold spans its first UTC midnight up to, and excluding, midnight after
-its last day. In CLI YAML, `backtest.start_date` and `end_date` must both carry a timezone or both be naive. Preparation requires the first training midnight
-through the test day's final microsecond. For a June 30 end, once July 1 midnight has passed, that endpoint
-admits any available final nanoseconds while the fold excludes July 1. Future endpoints fail at load time.
+its last day. Preparation requires the first training midnight through the last
+test day's final microsecond. To include finer bars on June 30, set the research
+`end_date` (CLI `backtest.end_date`) to July 1 at 00:00 UTC once that instant
+has passed. The fold still excludes July 1 midnight.
 For a December 31 fold, the annual acquisition cutoff can still exclude those bars.
 See [approved window checks](run_artifacts.md#research-evidence-records) and
 [annual acquisition bounds](run_artifacts.md#market-data-cache).

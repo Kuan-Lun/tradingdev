@@ -65,9 +65,10 @@ def register(
     ) -> FindRunsResponse | HistoryQueryError:
         """Find saved run/scopes by historical effective parameter subsets.
 
-        Each optimization trial is a separate match. Select a run_id and scope
-        before requesting trades; the same parameters can have different dates,
-        costs, revisions, and datasets. limit is 1..500. No strategy is rerun.
+        Each trial is a match. Select run_id and scope for trades. Dates, costs,
+        revisions and data can differ. Invalid saved times in any scope omit the run
+        (issues, complete=false). See get_run_equity. For a known run, get_run_metrics
+        can read intact performance. limit 1..500. No rerun.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -96,8 +97,8 @@ def register(
 
         Open positions have a final mark without an exit fill. UTC entry filters
         include the whole end date or the exact instant. Omit scope for the saved
-        default. Select a fold for trades. See get_run_equity for validation and
-        recovery. limit 1..500. No replay.
+        default. For an aggregate default, retry with a returned available_scopes
+        entry. See get_run_equity for validation. limit 1..500. No replay.
         """
         result = history.get_run_trades(
             run_id,
@@ -124,9 +125,9 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Every scope's saved bars and ledger times must verify as canonical UTC before
-        selection. Invalid observations fail even without filters. get_run_metrics
-        can still read intact performance. Date-only ends cover the UTC day. Exact
+        Recorded bar/ledger times in every scope require canonical UTC (e.g.
+        2024-01-02T00:00:00+00:00) before selection. get_run_metrics can still
+        read intact performance. For filters, date-only ends cover the UTC day. Exact
         bounds are inclusive to ns (finer digits may truncate). limit 1..500.
         Volume is cumulative PnL without capital.
         """
@@ -255,10 +256,10 @@ def register(
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Deliver the link, selected IDs/scopes and navigation_instructions in the
+        final answer. Preserve sources and reports after shutdown. If regeneration
+        fails, retrieve published HTML by original artifact_id and sha256 with
+        get_artifact_download, or verify/read pages locally with get_artifact.
         """
         result = reports.generate_report(
             run_ids,
