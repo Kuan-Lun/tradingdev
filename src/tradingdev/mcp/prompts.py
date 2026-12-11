@@ -63,17 +63,18 @@ Strategy development workflow
      training/validation to bypass a rejection. Preparation does not establish data
      availability or successful full execution.
 
-5. Present the prepared plan for review (all prepare_* tools).
+5. Plan review for new or reopened plans.
    - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP.
      Without a usable URL, follow get_artifact for a verified original or complete copy.
      Link the returned artifact.path if accessible; transport alone does not
      prove access.
-     On server_path mismatch, recover the descriptor with get_execution_plan(plan_id).
-     Stop on conflicting ID, hash or path. Give one Markdown link with its exact
-     destination (encode special characters). No code block, file:// or invented URI.
+     On failed verification or server_path mismatch, recover the descriptor with
+     get_execution_plan(plan_id). Stop if verification still fails or ID, hash or
+     path conflicts. Give one Markdown link with its exact destination (encode special
+     characters). No code block, file:// or invented URI.
      Never paste the whole plan or append an inaccessible original link.
-   - Explain delivery failure; do not claim the user can read the HTML or ask
-     for approval.
+   - If delivery fails, withhold the summary, explain why and stop; do not claim
+     the user can read the HTML or ask for approval.
    - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
      blockquote. Preserve every label, value, unit and train/test role; do not
      recalculate or shorten the execution assumptions needed for approval.
@@ -147,7 +148,8 @@ Strategy development workflow
      HTML/JSON and referenced reports. Final delivery explains selected version and
      full extraction/opening index.html. For HTTP link download_url; it expires in
      15 minutes. get_research_archive refreshes saved ZIP links without source files.
-     Link local ZIP/HTML paths only when the client can access the server filesystem.
+     For local ZIP/HTML, follow get_artifact_download's digest checks and link only
+     a file the reader can open.
      Missing/corrupt sources require repair or explicit note correction, never rerun.
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a

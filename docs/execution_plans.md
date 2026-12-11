@@ -86,10 +86,11 @@ Host-worker termination alone is insufficient cleanup evidence when it owned
 containers.
 
 The plan schema is version 3; the confirmation-document schema remains version 2.
-Older confirmation
-plans must be prepared and approved again; they are not automatically migrated
-or deleted. Previously published HTML remains retrievable by its [verified identity](reports.md#composable-offline-reports).
-New observation-based analyses and reports require runs that pass the current [saved date checks](run_artifacts.md#historical-observation-queries). Saved performance remains readable when only observations fail.
+Older plans must be prepared and reviewed again for approval; they are not
+automatically migrated or deleted. To read an intact registered confirmation, use
+its saved artifact ID and expected digest for [delivery](run_artifacts.md#reading-artifact-delivery).
+For a current plan, `get_execution_plan(plan_id)` returns its confirmation descriptor.
+[Previously published research reports](reports.md#composable-offline-reports) use their own report identities.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured
@@ -184,7 +185,8 @@ artifact ID, digest and path. Resolve any conflict before linking the document o
 Present one readable HTML link, preserving the exact destination and encoding
 special path characters. Once a client copy is delivered, omit the inaccessible
 server path. If no readable document can be delivered, explain the limitation and
-stop without claiming the document is readable or requesting approval. Neither
+stop without claiming the document is readable, presenting the approval summary or
+requesting approval. Neither
 MCP text retrieval nor a valid Markdown path proves a human can open the file.
 
 Full confirmation text remains in the saved plan; it is not copied into ordinary

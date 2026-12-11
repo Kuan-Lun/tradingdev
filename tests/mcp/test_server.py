@@ -286,12 +286,15 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "answer or clarify and wait" in instructions
     assert "get_artifact_download with confirmation_artifact's ID/hash" in instructions
     assert "Link the returned artifact.path if accessible" in instructions
+    assert "failed verification or server_path mismatch" in instructions
     assert "get_execution_plan(plan_id)" in instructions
     assert "transport alone does not prove access" in instructions
     assert 'section="research") before explaining date boundaries' in instructions
     assert "No code block, file:// or invented URI" in instructions
     assert "append an inaccessible original link" in instructions
     assert "do not claim the user can read the HTML" in instructions
+    assert "withhold the summary" in instructions
+    assert "Plan review" in instructions
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     assert "get_artifact" in tools
     download = tools["get_artifact_download"]
@@ -320,9 +323,15 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     )
     for name in (*preparation, "get_execution_plan"):
         description = (tools[name].description or "").replace(";", " ")
-        assert {"get_artifact_download", "get_artifact"} <= set(description.split()), (
-            name
+        delivery, condition, _ = " ".join(description.split()).partition(
+            "before quoting confirmation_summary verbatim"
         )
+        assert condition and "Plan review" in delivery, name
+        assert {"get_artifact_download", "get_artifact", "readable"} <= set(
+            delivery.split()
+        ), name
+    lookup = " ".join((tools["get_execution_plan"].description or "").split())
+    assert "withhold the summary" in lookup and "end the turn" in lookup
     for name in preparation:
         description = " ".join((tools[name].description or "").split())
         assert "confirmation_summary" in description and "verbatim" in description, name
