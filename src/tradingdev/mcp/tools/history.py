@@ -238,29 +238,27 @@ def register(
     ) -> ReportResponse | ErrorResponse:
         """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
-        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
-        with a signal.<metric> or from recorded evaluate_signal results. For the
-        same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations.
-        ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable.
-        Read get_ml_contract for ml_ comparison options and frozen market checks.
-        Runs verify all scopes even with [] (saved dates: get_run_equity).
-        If only QuantStats fails, see the metrics entry in get_report_sections.
-        Successful children must match the
-        comparison's shared market times.
-        A comparison needs a terminal job and complete ledger; every candidate,
-        including failed/cancelled/not_run reasons, remains visible with any sections.
-        Use its parent job ID even when zero candidates succeeded.
+        Choose run_ids or comparison_job_id. Use ML alone or with either:
+        1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or
+        evaluate_signal(record=true).recorded.entry_id. For the same score, pass the
+        bare name as ml_ranking_metric.
+        ML is cost-free signal research, not a backtest. Never infer model/run
+        associations. See get_ml_contract for ml_ options and frozen market checks.
+        Entries may lack a series reference. Cited series must verify even with [];
+        see get_evaluation_series_page. Runs verify every scope even with []:
+        malformed saved dates give performance_artifact_invalid (get_run_equity).
+        If only QuantStats fails see the metrics entry in get_report_sections.
+        A comparison requires a terminal parent and complete ledger, even with no
+        successes. All candidate outcomes and failure/cancellation/not_run reasons
+        remain visible. For successful children, invalid or mismatched shared snapshot
+        times give comparison_report_invalid; see get_strategy_contract(section="core").
 
-        Discover section IDs with get_report_sections. Omit sections for the complete
-        standard report plus selected ML evidence (ML alone defaults to ['ml']),
-        select detail order, or use [] to omit optional sections.
-        overview is first when selected. Result switching requires a detail section.
-        Every report embeds all loaded scopes/config/trades/equity even with []; section
-        selection does not redact data. Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
+        Discover sections via get_report_sections. Omit for the standard report plus
+        selected ML (ML alone defaults to ['ml']). Order details or use [] for none.
+        Selected overview comes first; switching results needs a detail section.
+        All loaded scopes/config/trades/equity stay embedded. Supply analysis with
+        summary, evidence-based observations, hypotheses_and_limits, next_steps
+        and exact backtest run/scope
         references. ML-only: empty references; name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
@@ -275,8 +273,8 @@ def register(
         Match saved selections and evidence; clarify ambiguity. Verify HTML against
         the manifest's html_sha256 and any trusted original digest. Read navigation
         from the verified HTML introduction or the verified manifest.
-        Deliver by get_artifact_download (HTTP) or get_artifact (verified text for
-        copying). Preserve reports and source evidence.
+        Use get_artifact_download for HTTP, or follow get_artifact to link a verified
+        accessible original or deliver a verified copy. Keep reports and sources.
         """
         result = reports.generate_report(
             run_ids,

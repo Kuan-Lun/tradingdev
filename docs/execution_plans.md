@@ -172,11 +172,12 @@ consume the descriptor; stored plans and confirmation files are unchanged.
 
 For HTTP delivery, call `get_artifact_download` with the descriptor's artifact ID
 and `sha256` as `expected_sha256`, then present its `download_url` unchanged.
-Without HTTP, follow the [artifact delivery contract](run_artifacts.md#reading-artifact-delivery).
-A single digest-checked `get_artifact` content request verifies the original HTML.
-Link the returned path if the user can open it. To deliver a copy, transfer the
-complete file and verify that copy against the descriptor's SHA-256. If verification
-fails, inspect the saved plan before asking for approval.
+If a usable URL cannot be issued or the reader cannot open it, follow the
+[artifact delivery contract](run_artifacts.md#reading-artifact-delivery).
+A digest-checked `get_artifact` content read verifies the original HTML. Link
+its returned path when the user can open it, or deliver a complete copy verified
+against the descriptor's SHA-256. If verification fails or the returned path
+differs from the descriptor, inspect the saved plan before asking for approval.
 
 Present one readable HTML link, preserving the exact destination and encoding
 special path characters. Once a client copy is delivered, omit the inaccessible

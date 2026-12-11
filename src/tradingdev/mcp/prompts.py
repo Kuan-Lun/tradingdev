@@ -65,14 +65,14 @@ Strategy development workflow
 
 5. Present the prepared plan for review (all prepare_* tools).
    - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP
-     delivery. Otherwise use get_artifact to verify the original HTML or deliver a
-     complete, hash-bound host copy. Link server_path only after verification and
-     only if the user can open it; transport alone does not prove access.
+     delivery. If unusable, follow get_artifact for a verified original or complete
+     verified copy. Link the returned artifact.path if accessible; transport alone
+     does not prove access. If server_path differs, inspect the saved plan first.
      Present one readable HTML link on a normal Markdown line, preserving its exact
      destination (encode special path characters). No code block, file:// or invented
      URI. Do not paste the entire plan data or append an inaccessible original link.
-   - If delivery is unavailable, explain the limitation and stop; do not claim the
-     user can read the HTML or ask for approval of an undelivered document.
+   - If delivery fails, explain why and stop; do not claim the user can read the HTML
+     or ask for approval.
    - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
      blockquote. Preserve every label, value, unit and train/test role; do not
      recalculate or shorten the execution assumptions needed for approval.

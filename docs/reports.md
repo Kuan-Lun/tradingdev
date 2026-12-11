@@ -319,7 +319,12 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-All scopes are validated, including sources of omitted sections. The overview
+Even with `sections=[]`, a noncanonical [saved timestamp](performance_artifacts.md#performance-scopes-and-provenance)
+in any scope stops generation with a [history error](run_artifacts.md#historical-observation-queries)
+before QuantStats or other rendering. `tradingdev-report` prints the error as JSON and
+exits with status 1. Dashboard displays the error and clears the previous download.
+MCP clients can still retrieve a verified published report by its identity.
+The overview
 checks overlapping first-to-last UTC instants for timestamped scopes across runs and for train/test pairs within each run. Scopes without timestamps have no overlap check. Overlap does not establish bar-by-bar alignment. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than

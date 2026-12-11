@@ -283,7 +283,8 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "Preserve every label, value, unit and train/test role" in instructions
     assert "answer or clarify and wait" in instructions
     assert "get_artifact_download with confirmation_artifact's ID/hash" in instructions
-    assert "Link server_path only after verification" in instructions
+    assert "Link the returned artifact.path if accessible" in instructions
+    assert "If server_path differs, inspect the saved plan first" in instructions
     assert "transport alone does not prove access" in instructions
     assert 'section="research") before explaining date boundaries' in instructions
     assert "No code block, file:// or invented URI" in instructions
