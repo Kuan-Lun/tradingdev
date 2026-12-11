@@ -177,7 +177,7 @@ observation reads validate the entire file. A relative label such as `today`
 or `now` in any scope makes the file invalid, including for queries of another
 scope (`performance_artifact_invalid`). If the file passes its registration,
 path and digest checks but fails observation validation, the history error
-includes its artifact ID when the bytes are valid UTF-8. To inspect those
+includes its artifact ID and the verified SHA-256 when the bytes are valid UTF-8. To inspect those
 registered bytes, use the ID with `get_artifact(include_content=true)` and pass
 the registered SHA-256 as `expected_sha256` on every page. See
 [Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.

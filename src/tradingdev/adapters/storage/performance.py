@@ -32,11 +32,15 @@ class PerformanceArtifactError(ValueError):
     """A missing historical artifact or an invalid recorded artifact."""
 
     def __init__(
-        self, code: str, message: str, *, raw_observations_id: str | None = None
+        self,
+        code: str,
+        message: str,
+        *,
+        raw_observations: tuple[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
-        self.raw_observations_id = raw_observations_id
+        self.raw_observations = raw_observations
 
 
 class PerformanceStore:
@@ -370,11 +374,11 @@ class PerformanceStore:
             try:
                 content.decode("utf-8")
             except UnicodeDecodeError:
-                raw_observations_id = None
+                raw_observations = None
             else:
-                raw_observations_id = f"{run_id}:observations_json"
+                raw_observations = (f"{run_id}:observations_json", digest)
             raise PerformanceArtifactError(
                 "performance_artifact_invalid",
                 str(exc),
-                raw_observations_id=raw_observations_id,
+                raw_observations=raw_observations,
             ) from exc

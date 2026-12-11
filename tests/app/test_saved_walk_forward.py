@@ -166,12 +166,21 @@ def test_unselected_relative_time_invalidates_registered_observations(
     assert "fold/0/train" in failure["error"]
     assert "before scope selection" in failure["error"]
     artifact_id = "old:observations_json"
-    assert artifact_id in failure["error"]
-    raw = ArtifactService(workspace=jobs.workspace, store=jobs.store).get_artifact(
-        artifact_id, include_content=True, expected_sha256=digest
-    )
+    assert (
+        f"get_artifact(artifact_id='{artifact_id}', include_content=true, "
+        f"expected_sha256='{digest}')"
+    ) in failure["error"]
+    reader = ArtifactService(workspace=jobs.workspace, store=jobs.store)
+    raw = reader.get_artifact(artifact_id, include_content=True, expected_sha256=digest)
     assert relative in raw["content"]
     assert sha256_file(path) == digest
+
+    path.write_text("{}", encoding="utf-8")
+    changed = reader.get_artifact(
+        artifact_id, include_content=True, expected_sha256=digest
+    )
+    assert changed["code"] == "artifact_content_changed"
+    assert "content" not in changed
 
 
 def test_non_utf8_observations_do_not_offer_text_recovery(tmp_path: Path) -> None:
