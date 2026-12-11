@@ -268,13 +268,13 @@ def register(
         separately from calculations (at most 20 entries, 20,000 total characters).
         No run or market download. The path is server-local. In the final answer
         deliver readable HTML, selected IDs/scopes and navigation_instructions.
-        Use the returned artifact_id and sha256. To recover a publication, match
-        its original report ID or trusted HTML sha256 when available.
-        For lost IDs, page list_artifacts with artifact_type=research_report_html.
-        To identify report:<id>:html or recover navigation, read report:<id>:manifest
-        with get_artifact and its registered digest. Match saved selections and
-        evidence to the intended report. Clarify ambiguous matches. Verify the HTML
-        against html_sha256. Use navigation_instructions or the verified HTML intro.
+        Deliver the original artifact_id with its trusted sha256. For a lost ID,
+        page list_artifacts with artifact_type=research_report_html and match any
+        known HTML digest. For unresolved identity, read report:<id>:manifest for
+        report:<id>:html with get_artifact and the registered manifest digest.
+        Match saved selections and evidence; clarify ambiguity. Verify HTML against
+        the manifest's html_sha256 and any trusted original digest. Read navigation
+        from the verified HTML introduction or the verified manifest.
         Deliver by get_artifact_download (HTTP) or get_artifact (verified text for
         copying). Preserve reports and source evidence.
         """

@@ -327,8 +327,8 @@ docker compose up -d --build
 跨電腦以 HTTP 連線時，助手可提供確認單與報告的短效閱讀網址，不必存取伺服器檔案路徑。
 連結有效十五分鐘，持有者皆可讀取該份文件；請只分享給預期的讀者。
 連結過期或伺服器重啟後，可請助手重新取得，無須重跑研究，也不延長計畫有效期。
-使用 stdio 或無法取得 HTTP 連結時，若你能開啟該檔案，助手可直接提供原檔路徑；
-否則由客戶端交付已核對的完整副本或附件。無法交付可讀文件時，助手會說明限制，待你能閱讀後才請你確認。
+使用 stdio 或無法取得 HTTP 連結時，助手須先用保存的 SHA-256 核對確認單或報告，才可提供你能開啟的原檔路徑。
+若你無法存取原檔，則由客戶端[交付已核對的完整副本或附件](docs/run_artifacts.md#reading-artifact-delivery)。無法交付可讀文件時，助手會說明限制，待你能閱讀後才請你確認。
 這個流程依賴助手如實轉交你的決定，系統無法獨立驗證回覆是否來自你本人；
 詳細限制見[執行確認契約](docs/execution_plans.md#execution-plans-and-confirmation-documents)。
 確認單有效期為一小時，過期後需重新準備。通過檢查不代表行情可取得或正式執行一定成功；
@@ -684,7 +684,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
   -- --run-id "YOUR_RUN_ID"
 ```
 
-側邊欄可產生並下載標準 HTML 報告。即使圖表可開啟，新報告仍需核驗保存的結果。若舊結果的日期未通過核驗，可依[報告復原說明](docs/reports.md#composable-offline-reports)取回先前已發布的 HTML。
+側邊欄可產生並下載標準 HTML 報告。即使圖表可開啟，新報告仍需核驗保存的結果。若舊結果的日期失驗，可請助手[取回先前已發布的 HTML](docs/reports.md#composable-offline-reports)，或開啟已核對的本機副本。
 請將 `YOUR_RUN_ID` 換成助手查到的實際值。最佳化結果請透過對話查詢或生成 HTML 報告，
 目前不產生 Dashboard 所需的圖表產物。結束圖表服務時，在終端機按 `Ctrl+C`。
 

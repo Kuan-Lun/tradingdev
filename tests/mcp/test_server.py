@@ -302,7 +302,10 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     error = result.structured_content["result"]
     assert error["code"] == "artifact_delivery_unavailable"
     for guidance in (download.description, error["error"]):
-        assert guidance and "get_artifact to verify" in " ".join(guidance.split())
+        assert guidance
+        normalized = " ".join(guidance.split())
+        assert "get_artifact to verify" in normalized
+        assert "get_artifact text pages" in normalized.partition("Plateau JSON")[2]
     for name in (
         "prepare_backtest",
         "prepare_comparison",

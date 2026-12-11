@@ -121,8 +121,9 @@ class ArtifactDownloads:
                 error=(
                     "HTTP delivery is unavailable over stdio. For HTML, use "
                     "get_artifact to verify the accessible original or deliver a "
-                    "complete, hash-bound host copy. For ZIP or JSON, link the "
-                    "exact user-accessible file or deliver a verified copy. "
+                    "complete, hash-bound host copy. Plateau JSON also supports "
+                    "get_artifact text pages. For ZIP or JSON, use the exact "
+                    "user-accessible file or deliver a verified copy. "
                     "If delivery is unavailable, explain the limitation."
                 ),
                 code="artifact_delivery_unavailable",
