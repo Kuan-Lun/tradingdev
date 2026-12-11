@@ -173,7 +173,7 @@ def test_ccxt_crypto_source_flows_into_backtest_pipeline(
 ) -> None:
     monkeypatch.delenv("TRADINGDEV_DATA_ROOT", raising=False)
     monkeypatch.setattr(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         _FakeBinance,
     )
     _FakeBinance.instances = []

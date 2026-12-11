@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
@@ -10,8 +11,10 @@ from tests.data_cache import cached_market_path, seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.data_service import DataService
+from tradingdev.app.market_sample import load_market_sample
 from tradingdev.domain.backtest.schemas import BacktestConfig
 from tradingdev.domain.data.crawlers.binance_api import BinanceAPICrawler
+from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -89,6 +92,28 @@ def _service(
         init_cash=10000,
     )
     return service, config, calls
+
+
+@pytest.mark.parametrize("start", ["1600-01-01", "1700-01-01T00:00:00.000000002Z"])
+def test_sample_starts_in_first_window_across_centuries(
+    tmp_path: Path, start: str
+) -> None:
+    request = MarketDataRequest(
+        symbol="AAPL",
+        timeframe="1m",
+        start_date=pd.Timestamp(start),
+        end_date=pd.Timestamp("2024-01-01T00:00:00.000000001Z"),
+    )
+    config = DataConfig(
+        raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "processed")
+    )
+    crawler = Mock()
+    frame = _frame(pd.DatetimeIndex([pd.Timestamp(request.start_date)]))
+    crawler.fetch_sample.return_value = frame
+    result = load_market_sample(request, config, crawler, max_rows=1)
+    assert result.timestamp.tolist() == [request.start_date]
+    begin, end = crawler.fetch_sample.call_args.args[-2:]
+    assert begin == request.start_date and end - begin == pd.Timedelta(minutes=3)
 
 
 @pytest.mark.parametrize("max_rows", [1024, 4096])
@@ -333,6 +358,27 @@ def test_unsorted_cache_batches_keep_earliest_unique_utc_bars(
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("cached", [False, True])
+def test_last_nanosecond_and_new_year_midnight_are_distinct_sample_bars(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cached: bool
+) -> None:
+    midnight = pd.Timestamp("2025-01-01", tz="UTC")
+    frame = _frame(pd.DatetimeIndex([midnight - pd.Timedelta(1, "ns"), midnight]))
+    service, config, _ = _service(
+        tmp_path,
+        monkeypatch,
+        frame,
+        timeframe="1m",
+        start="2024-12-31 23:59",
+        end="2025-01-01",
+        cached=cached,
+    )
+    result = service.load_sample(
+        {}, config, max_rows=64, output_dir=tmp_path / "sample"
+    )
+    pd.testing.assert_frame_equal(result.frame, frame)
+
+
 def test_cache_sampling_crosses_year_boundary_without_losing_midnight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -395,7 +441,7 @@ def test_provider_sampling_includes_midnight_at_year_end(
             return candles[:limit]
 
     monkeypatch.setattr(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         lambda *_args: Exchange(),
     )
     monkeypatch.setattr(
