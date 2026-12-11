@@ -170,13 +170,13 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. Each saved label must be a fixed ISO date. Offset-free labels mean UTC,
-and instants must be unique and strictly increasing within each scope. Publication
+records. Each saved ISO timestamp identifies a fixed instant. Timestamps without
+an offset use UTC, and a date alone means midnight UTC. Within each scope the
+instants must be unique and strictly increasing. Publication
 and history reads validate the complete observations file. A relative label such
 as `today` in any scope makes that file invalid, even when another scope is requested
-(`performance_artifact_invalid` in historical queries). Stored metrics and existing
-report files have separate read paths. Volume returns and missing timestamps
-remain `null`. Available equity,
+(`performance_artifact_invalid` in historical queries).
+Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.

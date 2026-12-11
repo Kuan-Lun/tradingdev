@@ -846,6 +846,9 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
+History queries validate the [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
+before selecting a scope. A relative timestamp in any scope therefore returns
+`performance_artifact_invalid` for every scope in that run.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
