@@ -130,8 +130,9 @@ def register(
         and benchmark coverage endpoints require canonical UTC, e.g.
         2024-01-02T00:00:00+00:00. If only observations fail, get_run_metrics
         can read performance. YYYY-MM-DD ends include the whole UTC day even outside
-        int64 ns. Both exact bounds are inclusive to ns (finer digits may truncate).
-        limit 1..500. Volume is cumulative PnL without capital.
+        int64 ns. Exact bounds are inclusive to ns (finer digits may truncate).
+        With bound research, bars outside an approved window cause
+        research_evidence_invalid. limit 1..500. Volume is PnL without capital.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -258,11 +259,12 @@ def register(
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
-        No strategy or market download runs. The path is server-local. Deliver
-        the HTML, selected IDs/scopes and navigation_instructions in the final
-        answer. Use the published artifact_id and sha256 with get_artifact_download
-        or get_artifact for verified UTF-8 pages. Transfer a readable copy if neither
-        HTTP nor local delivery is available. Preserve reports and source evidence.
+        No run or market download. The path is server-local. In the final answer
+        deliver readable HTML, selected IDs/scopes and navigation_instructions.
+        For first delivery or recovery after failed regeneration, use the published
+        HTML artifact_id and sha256:
+        get_artifact_download issues an HTTP link, get_artifact verifies text pages
+        for a copy. Deliver a readable file. Preserve reports and source evidence.
         """
         result = reports.generate_report(
             run_ids,

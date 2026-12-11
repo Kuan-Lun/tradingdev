@@ -573,7 +573,7 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Each fold spans its first UTC midnight up to, and excluding, midnight after
 its last day. Preparation requires the first training midnight through the last
-test day's final microsecond. To include finer bars on June 30, set the research
+test day's final microsecond. If June 30 is the final test day, include its finer bars by setting the research
 `end_date` (CLI `backtest.end_date`) to July 1 at 00:00 UTC once that instant
 has passed. The fold still excludes July 1 midnight.
 For a December 31 fold, the annual acquisition cutoff can still exclude those bars.

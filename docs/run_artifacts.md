@@ -507,7 +507,7 @@ a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
 Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for accepted inputs and the [engine contract](strategy_contract.md#signal-and-execution-semantics) for ordering. Managed downloads normalize and clip provider rows before writing Parquet; the strict read checks the saved file. The raw CSV retains provider rows. Selected ML bars must fit signed 64-bit nanoseconds.
-A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Restore the matching receipt and valid Parquet together, or have the operator configure a clean server data root for `ensure_data`, then set any consuming YAML `processed_dir` override to that root’s `processed/` directory. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
+A reusable receipt keeps selecting its Parquet even if its dates fail and `market_available` is true. Restore the matching receipt and valid Parquet together, or have the operator configure a clean server data root for `ensure_data`, and use its `raw/` and `processed/` directories for any consuming YAML overrides. A prepared execution has fixed paths: restore its files in place, or prepare and approve a new execution using the new root. Replacing the raw CSV does not repair the managed read. For explicit feature files, repair the configured path. See [managed DVOL](#automatic-dvol-queries) for its receipt.
 
 The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
@@ -749,8 +749,7 @@ Direct backtest CLI runs keep dashboard pickles under the processed-data `cache`
 `runs.artifact_dir` points to `runs/cli_<cache_key>_<execution_id>/` with the
 registered manifest and shared performance/observation JSON. Each save gets a
 fresh execution ID and separate pickle; rerunning the same request can preserve
-different results. Clearing the pickle leaves historical JSON readable but its
-dashboard unavailable. No previous backtest is automatically reused.
+different results. Clearing the pickle prevents a fresh load of that run’s dashboard charts. The saved JSON bytes remain subject to [history validation](#historical-observation-queries). No previous backtest is automatically reused.
 
 The pipeline result embeds the executed config and manifest. Saving uses those
 snapshots, not a later YAML read; `config_path` is descriptive metadata. The cache
@@ -852,9 +851,7 @@ Omitting scope chooses the saved default; an aggregate fold scope returns an err
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
 A start date includes its UTC midnight; an end date excludes the next midnight.
-Calendar dates may extend beyond the nanosecond range. Exact timestamp bounds
-are inclusive. Use at most nine fractional digits for exact filtering; finer
-bounds can be truncated. Out-of-range timestamps return `invalid_history_query`. Naive times
+Calendar dates and inclusive exact bounds may extend beyond the nanosecond range at a coarser resolution. An instant unrepresentable at its parsed precision returns `invalid_history_query`. Use at most nine fractional digits for exact filtering; finer bounds may truncate. Naive times
 use UTC. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying

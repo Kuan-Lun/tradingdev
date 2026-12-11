@@ -28,7 +28,7 @@ class FeatureSpec(BaseModel):
             "Deribit DVOL). An existing file needs a timestamp column. Use dated "
             "values or full ISO dates; convert numeric epochs in their source unit. "
             "Full reads validate all rows, bounded scans each returned batch. "
-            "See get_strategy_contract(section='core') for timestamp precision."
+            "For UTC formats and precision see get_strategy_contract(section='core')."
         ),
     )
     raw_path: str | None = None

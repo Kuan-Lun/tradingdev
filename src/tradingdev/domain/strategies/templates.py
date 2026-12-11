@@ -76,13 +76,13 @@ def strategy_contract_payload(
                 "are rejected on fixtures and actual execution data. Never use "
                 "future rows or backfill indicators; emit zero "
                 "until required values are finite.",
-                "Use the timestamp column first, otherwise a DatetimeIndex if present. "
-                "Times must increase strictly at one lossless pandas resolution. "
+                "Engines use the timestamp column or fall back to a DatetimeIndex. "
+                "Engine bars must increase strictly at one lossless resolution. "
                 "Use dated values or YYYY-MM-DD / YYYYMMDD with optional time "
                 "(up to nine fractional digits). If one time needs ns, all must fit "
                 "int64 ns. Convert numeric epochs in their source "
                 "unit first. Naive times mean UTC; offsets must resolve to UTC years "
-                "0001–9999. Explicit folds and market files require the column.",
+                "0001–9999. Walk-forward runs and market files require the column.",
                 "Expose configurable values as constructor keyword parameters and "
                 "get_parameters(). YAML strategy.parameters supplies them. Defaults "
                 "must be finite JSON values. Generated constructors cannot accept "
