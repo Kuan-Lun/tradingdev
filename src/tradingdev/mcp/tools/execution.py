@@ -181,7 +181,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         each UTC split day. If research ends on the final day, use its date. Naive
         times are UTC; exclude next midnight. Supply evidence_id.
         Quote confirmation_summary verbatim, deliver confirmation_artifact as HTML,
-        end turn and await
+        end the turn and await
         explicit approval."""
         args = {
             "strategy_id": strategy_id,
@@ -273,8 +273,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
         approve submits; repeated approval returns the verified job. decline/revise
-        cancel a pending plan. Changes or expiry before submission need fresh
-        approval. Integrity checks cannot prove human origin."""
+        cancel a pending plan. Changes or expiry before submission require a
+        new plan and fresh approval.
+        The backend cannot prove the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
         )
