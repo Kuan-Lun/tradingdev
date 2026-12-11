@@ -413,6 +413,7 @@ def test_optimization_records_candidate_failures_from_synthetic_checks(
 ) -> None:
     config = deepcopy(experiment.config)
     config.pop("validation")
+    del config["backtest"]["start_date"], config["backtest"]["end_date"]
     search = OptimizationSpec.model_validate(
         {
             "param_ranges": {"failure": [failure]},

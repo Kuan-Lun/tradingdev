@@ -25,7 +25,7 @@ from tradingdev.app.contracts.plans import (
 )
 from tradingdev.app.contracts.research_evidence import ResearchEvidenceSaved  # noqa: TC001
 from tradingdev.domain.preflight import PreflightRequest
-from tradingdev.domain.research import ResearchSpec  # noqa: TC001
+from tradingdev.domain.research import OptimizationResearchSpec, ResearchSpec  # noqa: TC001
 from tradingdev.domain.research_evidence import (
     EvidenceId,  # noqa: TC001
     ResearchEvidenceDraft,  # noqa: TC001
@@ -179,7 +179,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         validation_config replaces the complete validation section; omission keeps
         the selected configuration. Choose mode=automatic folds, mode=explicit
         inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit windows must fit the research period. Supply saved evidence_id.
+        Explicit folds use calendar dates after UTC conversion (naive means UTC).
+        Discard the clock time. Outer bounds must cover first training midnight
+        to final test microsecond. For all final-day bars use the last representable
+        instant. Folds exclude next midnight. Supply saved evidence_id.
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -196,7 +199,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     @mcp.tool(annotations=prepare_annotations)
     async def prepare_optimization(
         strategy_id: str,
-        research: ResearchSpec,
+        research: OptimizationResearchSpec,
         param_ranges: dict[str, list[JsonValue]],
         optimization_metric: str,
         train_start: str,
@@ -210,10 +213,11 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
-        Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
-        evidence_id must cover base and every merged search-axis option;
-        see get_strategy_contract(section="evidence").
+        UTC splits include the final day. Years/months start on their first day
+        and end on their last. After expansion require
+        train_start < train_end < test_start < test_end. Omit outer dates or match
+        the split bounds. See get_strategy_contract(section="research").
+        For search bindings read get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -271,9 +275,10 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanStarted | PlanRejected:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
-        approve starts execution; decline/revise cancel. Follow the shared decision
-        workflow: changes or expiry need a new plan and fresh approval. The backend
-        verifies plan integrity; it cannot prove the decision's human origin."""
+        approve submits; decline/revise cancel a pending plan. Before first launch,
+        changes, expiry or retired policy need a new plan and fresh approval. On
+        retry, check get_execution_plan and get_job_status for the existing job.
+        The backend cannot prove the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
         )

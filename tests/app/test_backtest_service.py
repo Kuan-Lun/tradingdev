@@ -25,6 +25,7 @@ from tradingdev.app.strategy_service import (
     StrategyService,
 )
 from tradingdev.domain.backtest.schemas import BacktestConfig, ParallelConfig
+from tradingdev.domain.execution import OptimizationSpec
 from tradingdev.domain.strategies.base import BaseStrategy
 from tradingdev.domain.strategies.bundled.glft_ml_strategy.strategy import (
     GLFTMLStrategy,
@@ -485,6 +486,41 @@ def test_prepare_execution_freezes_defaults_without_mutating_input(
     assert run.pipeline.config_snapshot["backtest"]["fees"] == 0
     assert run.pipeline.config_snapshot["strategy"]["parameters"] == {}
     assert run.pipeline.execution_manifest == manifest
+
+
+@pytest.mark.parametrize("repeat_period", [False, True])
+def test_optimization_capture_uses_whole_split_months(
+    tmp_path: Path, repeat_period: bool
+) -> None:
+    config = _raw_config(strategy={"id": "kd_crossover", "parameters": {}})
+    if repeat_period:
+        config["backtest"].update(start_date="2024-01", end_date="2024-04")
+    else:
+        del config["backtest"]["start_date"], config["backtest"]["end_date"]
+    service = BacktestService(
+        data_service=DataService(WorkspacePaths(tmp_path)),
+        strategy_gate=_gate_service(tmp_path),
+        strategy_loader=StrategyFactory(workspace_root=tmp_path),
+    )
+    search = OptimizationSpec.model_validate(
+        {
+            "param_ranges": {"k_period": [9]},
+            "optimization_metric": "total_pnl",
+            "train_start": "2024-01",
+            "train_end": "2024-02",
+            "test_start": "2024-03",
+            "test_end": "2024-04",
+        }
+    )
+
+    manifest = service.prepare_execution(
+        config, kind="optimization", optimization=search
+    )
+    saved = manifest.config_for_execution()["backtest"]
+    assert pd.Timestamp(saved["start_date"]) == pd.Timestamp("2024-01-01", tz="UTC")
+    assert pd.Timestamp(saved["end_date"]) == pd.Timestamp(
+        "2024-04-30T23:59:59.999999999Z"
+    )
 
 
 def test_manifest_rejects_source_change_before_loading_data(tmp_path: Path) -> None:

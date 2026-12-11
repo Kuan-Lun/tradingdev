@@ -226,6 +226,13 @@ def strategy_contract_payload(
                 "instrument, date interval and candle timeframe. A vague trading "
                 "idea is sufficient; missing choices require clarification, not "
                 "values copied from examples or a bundled configuration.",
+                "Ordinary inputs use research_schema. For optimization use the "
+                "prepare_optimization schema in tools/list. Splits fix the UTC bounds. "
+                "Omitted outer bounds use first training midnight and the last instant "
+                "of the final test day, including inherited revisions. Explicit bounds "
+                "must match. Outer year/month/day labels expand in UTC. An offset "
+                "requires a clock; hours/minutes expand locally first. Timestamps "
+                "with seconds are exact. Use /PT1S for a whole second.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "
@@ -238,13 +245,17 @@ def strategy_contract_payload(
                 "identified generated revision; it is not a missing-value fallback. "
                 "Supply that exact revision_id when preparing, or expected_revision_id "
                 "when repairing. Bundled sample dates cannot supply missing choices.",
+                "Ordinary research requires a full ISO date. A clock needs hours "
+                "and minutes. Fractions use a decimal point and up to nine "
+                "representable digits. Convert subminute offsets to UTC. "
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
                 "when matching candles exist. Dates without timezone are interpreted "
                 "as UTC; explicit offsets convert to UTC. Date-only values mean "
-                "00:00:00 UTC, not the whole final day. Review these exact resolved "
+                "00:00:00 UTC in ordinary research. Review these exact resolved "
                 "bounds with the user. No history is read before approval, so actual "
-                "available bars and gaps are still unverified.",
+                "available bars and gaps are still unverified. For the required period "
+                "see prepare_optimization or prepare_walk_forward for your task.",
                 "Use annualization='market' only when a supported market policy "
                 "applies. Otherwise propose and disclose a justified positive daily "
                 "factor, or obtain an explicit choice to proceed with annualization "
@@ -267,7 +278,8 @@ def strategy_contract_payload(
             "notes": [
                 "This is the complete saved execution schema. For save_strategy, "
                 "research supplies market/date/capital/cost/annualization fields; "
-                "they may be omitted from the authored YAML. The backend adds "
+                "you can omit them in YAML. Quote fractional timestamps. "
+                "See prepare_walk_forward for explicit windows. The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "

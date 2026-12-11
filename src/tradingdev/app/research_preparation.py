@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import UTC, datetime, time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -34,7 +33,7 @@ if TYPE_CHECKING:
     from tradingdev.adapters.execution.strategy_factory import StrategyFactory
     from tradingdev.app.data_service import DataService
     from tradingdev.app.strategy_service import StrategyService
-    from tradingdev.domain.execution import ExecutionKind, OptimizationSpec
+    from tradingdev.domain.execution import ExecutionKind
 
 
 class ResearchPreparationService:
@@ -70,7 +69,8 @@ class ResearchPreparationService:
                     "Optimization config must not contain validation settings; "
                     "use a config without walk-forward validation."
                 )
-            self._validate_optimization_period(effective, optimization)
+            backtest = BacktestRunConfig.model_validate(effective).backtest
+            optimization.validate_data_period(backtest.start_date, backtest.end_date)
         checked = self._backtests.capture_execution(
             effective,
             kind=kind,
@@ -199,30 +199,3 @@ class ResearchPreparationService:
             backtest_overrides=request.backtest_overrides,
         )
         return effective, config_path
-
-    @staticmethod
-    def _validate_optimization_period(
-        config: dict[str, object], optimization: OptimizationSpec
-    ) -> None:
-        backtest = BacktestRunConfig.model_validate(config).backtest
-        start = (
-            backtest.start_date.replace(tzinfo=UTC)
-            if backtest.start_date.tzinfo is None
-            else backtest.start_date.astimezone(UTC)
-        )
-        end = (
-            backtest.end_date.replace(tzinfo=UTC)
-            if backtest.end_date.tzinfo is None
-            else backtest.end_date.astimezone(UTC)
-        )
-        expected_start = datetime.combine(
-            optimization.train_start, time.min, tzinfo=UTC
-        )
-        expected_end = datetime.combine(optimization.test_end, time.max, tzinfo=UTC)
-        if (start, end) != (expected_start, expected_end):
-            raise ManifestError(
-                "Optimization uses inclusive UTC calendar days. Research start_date "
-                "must equal train_start at 00:00:00 UTC and research end_date must "
-                "equal test_end at 23:59:59.999999 UTC; explicitly revise the research "
-                "period or search windows instead of changing the requested period."
-            )

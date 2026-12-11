@@ -210,11 +210,44 @@ def test_empty_success_records_query_coverage_and_reuses_history(
     frame, _ = manager.load()
     assert frame.empty
     receipt = manager.cache.receipt("2025")
-    assert receipt is not None and receipt.query_end == datetime(
-        2025, 12, 31, 23, 59, 59, 999999, tzinfo=UTC
+    assert receipt is not None and receipt.query_end == pd.Timestamp(
+        "2025-12-31T23:59:59.999999999Z"
     )
     manager.load()
     assert crawler.fetch.call_count == 1
+
+
+def test_year_end_keeps_submicrosecond_bars_without_querying_january(
+    tmp_path: Path,
+) -> None:
+    end = "2024-12-31T23:59:59.999999999Z"
+    timestamps = pd.to_datetime(
+        ["2024-12-31T23:59:59.999999000Z", end, "2025-01-01T00:00:00Z"],
+        format="ISO8601",
+    )
+    bars = pd.DataFrame(
+        {
+            "timestamp": timestamps,
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = bars
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2025, 1, 10, tzinfo=UTC)],
+        start="2024-12-30",
+        end=end,
+    )
+    for _ in range(2):
+        selected, path = manager.load()
+        assert selected["timestamp"].tolist() == list(timestamps[:2])
+    assert pd.read_parquet(path)["timestamp"].tolist() == list(timestamps[:2])
+    crawler.fetch.assert_called_once()
+    assert crawler.fetch.call_args.kwargs["end"] == timestamps[1]
+    assert manager.cache.receipt("2025") is None
 
 
 def test_year_boundary_refresh_keeps_previous_readable_version(tmp_path: Path) -> None:

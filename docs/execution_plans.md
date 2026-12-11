@@ -32,8 +32,9 @@ serialization. Process cleanup has its own deadline. The request contains only
 `arguments.research` preserves explicit choices and always includes its `kind`.
 Omitted optional choices are not serialized as `null`. The worker resolves the
 research against the selected strategy before capturing the manifest; it cannot
-inherit bundled example dates or silently change an optimization's requested
-period. MCP preparation no longer accepts the former flat market/date arguments,
+inherit bundled example dates. Before dispatch, optimization fills omitted research
+bounds from the splits, also when inheriting a revision. The worker checks them against the
+[training and test dates](strategy_contract.md#research-inputs-and-simulation-policy). MCP preparation no longer accepts the former flat market/date arguments,
 `minimum_history_bars` or `sample_bars`. It does not load cached or remote market
 data, run a backtest
 engine, train a model or serialize performance results.
@@ -86,9 +87,9 @@ Host-worker termination alone is insufficient cleanup evidence when it owned
 containers.
 
 The plan schema is version 3; the confirmation-document schema remains version 2.
-Older confirmation
-plans must be prepared and approved again; they are not automatically migrated
-or deleted. Existing run results and reports do not need to be recomputed.
+Unsupported plan formats require a new plan. For a readable v3 plan,
+`get_execution_plan(plan_id)` returns the saved confirmation, state, expiry and
+associated job ID.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured
@@ -116,7 +117,9 @@ silently omitted. Model explanations are labelled separately from backend
 values and successful-check evidence. Parameter/settings keys and YAML are not
 the user interface. Both text and HTML render the same document; technical
 identity and file paths are outside the main explanation, in HTML details and
-machine metadata. The HTML is offline, escapes text and disables scripts.
+machine metadata. Explicit walk-forward confirms the original settings and UTC split bounds,
+including the exclusive next midnight. New optimization plans confirm full UTC split days.
+The dates are fixed at preparation. Actual bar counts depend on what loads after approval. The HTML is offline, escapes text and disables scripts.
 
 Market-type applicability follows the registered capabilities of the effective
 `data.requirements.market.source`, rather than the default `data.source`.
@@ -150,18 +153,16 @@ serialize transitions; only one submission reservation can be active. The plan
 stays `ready` while the user reads it. On approval, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
 and again before submitting. A policy change requires a newly prepared plan;
-historical plan lookup keeps the saved wording.
+historical plan lookup keeps the saved wording. Before a first launch,
+the [retired optimization policies](run_artifacts.md#execution-manifest) require
+fresh preparation and approval, even if the plan still says `ready`.
 An internal server-owned challenge binds the submission to the same plan content;
 the client is responsible for truthfully relaying user consent. Repeating a
 successful submission returns its original job ID rather than launching twice.
-The deterministic job ID equals the plan ID. If worker launch succeeds but the
-final `submitted` state write fails, the response still identifies that job and
-warns about the pending state update. Plan lookup retains `submitting` and exposes
-the job ID. A later confirmation request can reconcile an existing job only when
-its manifest matches and it has a complete worker-control identity; it records
-`submitted` and returns the same job without another launch. Failed launches or
-queued records lacking that identity remain inspectable through the returned job
-ID but are not reported as successfully started work.
+The job ID equals the plan ID. If launch succeeds but the final write fails, the response
+returns that ID with a warning. Check its status with `get_job_status`. Retrying approval
+while the plan is `submitting` returns the existing job only after checking its
+manifest and complete worker identity. A manifest mismatch fails verification.
 
 Preparation and lookup return `confirmation_summary` and `confirmation_artifact`
 as defined by `app/contracts/plans.py:ConfirmationArtifact`. The artifact descriptor
@@ -205,7 +206,7 @@ it. Reading or transferring the artifact does not submit a job or extend plan ex
 plan and fresh confirmation after changes. Questions, ambiguous replies and the
 initial task request are not approval. Conversation waiting leaves the plan
 `ready`; there is no five-minute form deadline, but the one-hour plan lifetime
-still applies. A new plan must be prepared after expiry.
+applies to the first submission. Prepare a new plan if that deadline passes.
 
 The server trusts the assistant to convey the user's decision; it cannot prove
 human consent from a tool argument. Source and effective-setting checks, internal

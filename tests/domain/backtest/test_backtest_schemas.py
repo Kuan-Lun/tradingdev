@@ -188,12 +188,22 @@ def test_backtest_config_rejects_end_before_start() -> None:
         )
 
 
-def test_backtest_config_rejects_equal_start_and_end() -> None:
+def test_backtest_period_preserves_a_one_nanosecond_interval_across_offsets() -> None:
+    setup = _config()["backtest"]
+    setup.update(
+        start_date="2024-06-01", end_date="2024-06-01T08:00:00.000000001+08:00"
+    )
+    config = BacktestConfig.model_validate(setup)
+    assert config.model_dump(mode="json")["end_date"] == setup["end_date"]
+
+
+@pytest.mark.parametrize("end", ["2024-01-01", "2024-01-01T08:00:00+08:00"])
+def test_backtest_config_rejects_equal_start_and_end(end: str) -> None:
     with pytest.raises(ValidationError, match="end_date must be after start_date"):
         BacktestConfig(
             symbol="BTC/USDT",
             timeframe="1h",
             start_date="2024-01-01",
-            end_date="2024-01-01",
+            end_date=end,
             init_cash=10_000.0,
         )

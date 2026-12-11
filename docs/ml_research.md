@@ -98,7 +98,7 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
+[MarketQueryTime](../src/tradingdev/domain/data/observation_dates.py) via `DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
 bounds with an offset are converted to UTC. Rows are selected with
 `start_date <= timestamp <= end_date`, including both endpoints. A date-only
 `end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the
@@ -110,24 +110,17 @@ for example these `build_dataset` arguments:
   "symbol": "BTC/USDT",
   "timeframe": "1h",
   "start_date": "2024-01-01T00:00:00Z",
-  "end_date": "2024-01-31T23:59:59.999999Z",
+  "end_date": "2024-01-31T23:59:59.999999999Z",
   "feature_set": "returns",
   "horizon": 1
 }
 ```
 
-The selected end bounds the source bars, so trailing rows whose forward label
+A single instant cannot yield a forward label. Trailing rows whose forward label
 needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+extend them to obtain missing labels. Strategies use separate [walk-forward
+windows](strategy_contract.md#strategy-walk-forward-settings) and [optimization
+split dates](strategy_contract.md#research-inputs-and-simulation-policy).
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -505,7 +498,7 @@ supply `raw_market` evidence and therefore write schema 3. Direct store callers
 that omit `raw_market` write schema 2 without that evidence. The schema 3 manifest
 records:
 
-- The single symbol or ordered panel symbols, timeframe, requested date range,
+- The single symbol or ordered panel symbols, timeframe, original start/end strings (equivalent UTC instants can have different IDs),
   source, effective `market_type` (`null` when the provider ignores it) and dataset
   kind. The effective market is also returned in dataset and panel summaries.
 - Feature-set name, ordered feature columns, build-time feature-code fingerprint,
