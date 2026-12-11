@@ -60,7 +60,7 @@ def test_discovery_explicit_selection_new_experiment_revision_and_stale_writer(
     assert discovery["create_tool"] == "create_strategy_representative"
     assert discovery["read_tool"] == "get_strategy_representatives"
     assert discovery["revise_tool"] == "revise_strategy_representative"
-    assert "latest" in contract["guidance"]["representatives"].casefold()
+    assert "latest" in contract["guidance"]["representatives"]
     publish_representative_run(workspace, store, "A", value=1.0)
     saved = call(
         server, discovery["create_tool"], group_id="group", run_id="A", scope="full"

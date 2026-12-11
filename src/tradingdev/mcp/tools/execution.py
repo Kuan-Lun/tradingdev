@@ -115,15 +115,15 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         parameters: dict[str, JsonValue] | None = None,
         backtest_overrides: dict[str, JsonValue] | None = None,
     ) -> PlanResponse | PlanRejected:
-        """Prepare a frozen backtest with synthetic program checks only.
+        """Prepare one frozen backtest plan using synthetic program checks only.
 
-        Needs a runnable/promoted revision and saved evidence_id. parameters
-        recursively overrides base parameters; costs go in research only, other
-        settings in backtest_overrides. Inheriting a generated strategy needs
-        revision_id.
-        Plan review: deliver readable confirmation_artifact HTML via
-        get_artifact_download or get_artifact before quoting confirmation_summary
-        verbatim; end the turn and await explicit approval."""
+        Requires a runnable/promoted revision and saved evidence_id. parameters
+        recursively overrides base parameters; costs belong only in research,
+        backtest_overrides changes other execution settings. Explicit inheritance
+        of a generated strategy requires revision_id.
+        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
+        deliver confirmation_artifact as readable HTML, end the turn and await
+        explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -144,13 +144,13 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare 1–8 fixed parameter sets for independent backtests on shared data.
 
-        Each candidate needs a label, rationale and parameter overrides. Backtests
-        only; training-required research needs walk-forward.
+        Each candidate needs a label, rationale and parameter overrides. Ordinary
+        backtest strategies only; training-required research needs walk-forward.
         evidence_id must cover every candidate's effective parameter leaves;
-        see get_strategy_contract(section="evidence"). Synthetic checks only.
-        Plan review: deliver readable confirmation_artifact HTML via
-        get_artifact_download or get_artifact before quoting confirmation_summary
-        verbatim; end the turn and await whole-set approval.
+        see get_strategy_contract(section="evidence"). Preparation is synthetic only.
+        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
+        deliver confirmation_artifact as readable HTML, end the turn and await
+        whole-set approval.
         Report the completed set with generate_report(comparison_job_id=job_id)."""
         return await prepare(
             "comparison",
@@ -176,17 +176,13 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare training/validation using synthetic program checks only.
 
-        validation_config replaces all validation settings; omit to keep them.
-        Choose mode=automatic folds, mode=explicit inclusive UTC day windows, or
-        mode=purged folds with positive label_horizon.
-        For explicit folds, the resolved research period (including inherited dates)
-        must cover first training midnight through the final test microsecond (UTC).
-        The fold excludes next midnight. For final nanoseconds and annual limits
-        see get_strategy_contract(section="configuration").
-        Use saved evidence_id.
-        Plan review: deliver readable confirmation_artifact HTML via
-        get_artifact_download or get_artifact before quoting confirmation_summary
-        verbatim; end the turn and await explicit approval."""
+        validation_config replaces the complete validation section; omission keeps
+        the selected configuration. Choose mode=automatic folds, mode=explicit
+        inclusive UTC day windows, or mode=purged folds with positive label_horizon.
+        Explicit windows must fit the research period. Supply saved evidence_id.
+        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
+        deliver confirmation_artifact as readable HTML, end the turn and await
+        explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -218,9 +214,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         Research covers exactly train_start 00:00 through test_end 23:59:59.999999 UTC.
         evidence_id must cover base and every merged search-axis option;
         see get_strategy_contract(section="evidence").
-        Plan review: deliver readable confirmation_artifact HTML via
-        get_artifact_download or get_artifact before quoting confirmation_summary
-        verbatim; end the turn and await explicit approval."""
+        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
+        deliver confirmation_artifact as readable HTML, end the turn and await
+        explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -245,11 +241,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         )
     )
     def get_execution_plan(plan_id: str) -> PlanResponse | PlanRejected:
-        """Read saved confirmation and program checks without rerunning code.
+        """Read saved confirmation and program-check evidence without rerunning code.
 
-        If ready, follow Plan review: deliver readable HTML via get_artifact_download
-        or get_artifact before quoting confirmation_summary verbatim; end the turn
-        and await a later decision. If delivery fails, withhold the summary and stop."""
+        Use the shared confirmation workflow when presenting a ready plan."""
         return service.get(plan_id)
 
     @mcp.tool(

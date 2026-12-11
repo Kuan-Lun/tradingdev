@@ -21,15 +21,7 @@ class FeatureSpec(BaseModel):
     type: Literal["dvol", "funding_rate", "custom"]
     source: str
     column: str
-    path: str | None = Field(
-        default=None,
-        description=(
-            "Server-side feature Parquet path (also a download destination for missing "
-            "Deribit DVOL). An existing file needs a timestamp column. Use dated "
-            "values or full ISO dates; convert numeric epochs in their source unit. "
-            "Full reads validate all rows, bounded scans each returned batch."
-        ),
-    )
+    path: str | None = None
     raw_path: str | None = None
 
     @model_validator(mode="after")

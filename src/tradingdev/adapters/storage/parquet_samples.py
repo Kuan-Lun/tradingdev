@@ -9,8 +9,6 @@ import pyarrow as arrow
 import pyarrow.dataset as arrow_dataset
 from pyarrow import types as arrow_types
 
-from tradingdev.domain.data.observation_dates import observation_time_index
-
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import datetime
@@ -48,5 +46,5 @@ def iter_parquet_window(
     )
     for batch in scanner.to_batches():
         frame = batch.to_pandas()
-        frame["timestamp"] = observation_time_index(frame["timestamp"])
+        frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True)
         yield frame.loc[frame["timestamp"].between(start, end)]

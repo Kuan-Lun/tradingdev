@@ -150,7 +150,7 @@ def _publish(
         else [1000.0, 1010.0, 995.0, 1020.0],
         returns=None if volume else [0.0, 0.01, -0.014851, 0.025125],
         timestamps=[
-            "20240101",
+            "2024-01-01T00:00:00.000000000Z",
             "2024-01-02T00:00:00.000000000Z",
             "2024-01-02T23:59:59.999999999Z",
             "2024-01-03T00:00:00.000000000Z",
@@ -330,20 +330,6 @@ def test_equity_is_saved_aligned_and_has_explicit_capital_basis(
         assert trade["record"]["entry_slippage"] == 0.1
 
 
-def test_distant_history_bounds_depend_on_requested_precision(
-    storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService],
-) -> None:
-    _publish(storage)
-    service = storage[2]
-    for end in ("2500-01-01", "2500-01-01T00:00:00.000000Z", "9999-12-31"):
-        page = RunEquityResponse.model_validate(service.get_run_equity("run", end=end))
-        assert page.matched == page.total == 4
-    too_precise = service.get_run_equity("run", end="2500-01-01T00:00:00.000000000Z")
-    assert too_precise["code"] == "invalid_history_query"
-    invalid = service.get_run_equity("run", start="2500-01-02", end="2500-01-01")
-    assert invalid["code"] == "invalid_history_query"
-
-
 def test_summary_requires_scalar_scope_and_missing_times_are_not_invented(
     storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService],
 ) -> None:
@@ -380,8 +366,6 @@ def test_summary_requires_scalar_scope_and_missing_times_are_not_invented(
         {"direction": "both"},
         {"status": "filled"},
         {"entry_start": "not-a-date"},
-        {"entry_start": "20240101"},
-        {"entry_end": 42},
         {"entry_start": "2025-01-01", "entry_end": "2024-01-01"},
     ],
 )

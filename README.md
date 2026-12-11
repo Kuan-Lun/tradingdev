@@ -327,8 +327,8 @@ docker compose up -d --build
 跨電腦以 HTTP 連線時，助手可提供確認單與報告的短效閱讀網址，不必存取伺服器檔案路徑。
 連結有效十五分鐘，持有者皆可讀取該份文件；請只分享給預期的讀者。
 連結過期或伺服器重啟後，可請助手重新取得，無須重跑研究，也不延長計畫有效期。
-使用 stdio、拿不到 HTTP 連結或瀏覽器無法開啟連結時，可請助手提供你能開啟的確認單或報告原檔。助手會先以保存的 SHA-256 核對檔案。
-若你無法存取原檔，則由客戶端[交付已核對的完整副本或附件](docs/run_artifacts.md#reading-artifact-delivery)。無法交付可讀文件時，助手會說明限制，待你能閱讀後才請你確認。
+使用 stdio 或無法取得 HTTP 連結時，若你能開啟該檔案，助手可直接提供原檔路徑；
+否則由客戶端交付已核對的完整副本或附件。無法交付可讀文件時，助手會說明限制，待你能閱讀後才請你確認。
 這個流程依賴助手如實轉交你的決定，系統無法獨立驗證回覆是否來自你本人；
 詳細限制見[執行確認契約](docs/execution_plans.md#execution-plans-and-confirmation-documents)。
 確認單有效期為一小時，過期後需重新準備。通過檢查不代表行情可取得或正式執行一定成功；
@@ -392,7 +392,7 @@ docker compose up -d --build
 **Walk-forward（分段訓練與測試）** 將資料分成一組或多組訓練與測試區間，
 用來觀察策略在不同期間的表現。具備訓練能力的策略會在每組訓練區間訓練，
 其他策略只會分段回測，不會自動學習或調整參數。
-明確分折的研究期間至少須涵蓋首個訓練日零時至最後測試日的最後一微秒（UTC）。若要納入最後一微秒之後、次日零時之前的 K 棒，請依[分折日界與年末取行情的限制](docs/strategy_contract.md#strategy-walk-forward-settings)設定研究終點。
+你可以描述希望的切分方式；指定日期時以 UTC 完整日計算，訓練與測試區間都須落在研究期間內。
 執行前請核對確認單上的實際區間，保存的策略版本不會因這次分段而改變。
 
 訓練標籤若使用未來價格，請說明向前看多少根 K 線，並要求助手避免訓練標籤與測試區間重疊。例如：
@@ -419,12 +419,10 @@ docker compose up -d --build
 並確認搜尋是否完整，以及是否實際執行保留測試。
 [最佳化試驗產物](docs/run_artifacts.md#optimization-trial-results)說明可查的內容。
 
-要分析[參數平臺](docs/parameter_plateau.md)，可請助手「比較這次保存的完整訓練網格，每格附近一格作鄰域，交付摘要與網格」。完整訓練網格及保存的保留測試都須通過核驗，只有訓練結果參與評分。
-
 **建議預留最終評估資料。** 開始開發前，可以先保留一段資料作為最終評估，等規則、特徵與參數
 都選定後才使用。若看過這段資料的結果後又回頭修改策略，它就不再是獨立的最終測試，之後的結果
 應視為開發過程的一部分。這是使用上的建議：系統不會檢查你是否這樣做，也不會驗證某段資料
-未被使用過。開發時可以使用最近一段期間的資料。一般回測結果也可列入比較，無須另外保留最終評估資料。
+未被使用過；開發時可以使用最近一段期間的資料，保留測試期或樣本外證據也不是結果列入比較的條件。
 
 ## 研究機器學習訊號
 
@@ -447,7 +445,9 @@ docker compose up -d --build
 [ML series evidence](docs/reports.md#composable-offline-reports)。
 
 後續可以請助手「比較剛才保存的候選，列出排名與沒有分數的原因」。
-也可請助手分析已保存的訊號候選，比較規則門檻或模型數值參數是否位於平臺。缺值格會保留。
+需要檢查參數是否位於平臺時，可請助手「只分析這次已保存的完整最佳化訓練網格，
+以已搜尋的數值參數為軸，每格附近一格作鄰域，不重跑實驗，交付摘要與完整網格」。
+也可選定已保存的訊號候選，比較規則門檻或模型數值參數。缺值格會保留。
 資料集 ID 可以不同，但每個格點都須能核對到相同的原始 K 棒與評估列。
 搜尋軸以外的資料、方法與評估條件須一致；若比較不同模型，還須確認它們使用同一個訓練資料集。
 重複座標須先選定候選，缺少證據時會說明原因。結果附固定集合的 JSON 網格，
@@ -590,7 +590,7 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 報告保存在工作區的 `reports/`。若助手提供的檔案路徑無法在你的電腦開啟，
 請它透過客戶端取得檔案；執行 MCP 的主機上的路徑不是公開網址。
 關閉 MCP server 不會刪除報告或回測結果；離線 HTML 仍可閱讀，重新連接同一工作區
-可繼續查詢原結果。若只需取回[已發布的 HTML](docs/reports.md#composable-offline-reports)，可用原報告身分及雜湊核對。重新產生報告需要來源結果通過核驗。
+可繼續查詢原結果。若報告產生或交付失敗，請沿用已完成的結果重試，不必重新回測。
 
 報告格式、指標口徑與程式查詢介面見
 [報告契約](docs/reports.md#composable-offline-reports)。
@@ -684,7 +684,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
   -- --run-id "YOUR_RUN_ID"
 ```
 
-側邊欄可產生並下載標準 HTML 報告。即使圖表可開啟，新報告仍需核驗保存的結果。若舊結果的日期失驗，可請助手[取回先前已發布的 HTML](docs/reports.md#composable-offline-reports)，或開啟已核對的本機副本。
+側邊欄也可生成並下載同一份標準 HTML 報告。
 請將 `YOUR_RUN_ID` 換成助手查到的實際值。最佳化結果請透過對話查詢或生成 HTML 報告，
 目前不產生 Dashboard 所需的圖表產物。結束圖表服務時，在終端機按 `Ctrl+C`。
 
@@ -704,7 +704,7 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 即使只回測一個月，也可能需要下載該年度的行情。
 系統會重用符合條件的本機行情；只有在請求區間結束至少 7 天後成功查詢的資料才會重用，
 近期區間每次載入都會重新查詢。請勿指定未來日期，延長期間時也可能需要下載新資料。
-查詢成功的區間仍可能缺棒，來源也可能修正行情。若可重用的年檔含無法辨識的時間，請依[行情快取契約](docs/run_artifacts.md#market-data-cache)還原或重新取得資料。
+已有快取或資料檢查通過，不保證每根 K 棒齊全，也不排除來源日後修正資料。
 
 舊版未記錄來源的快取會保留，但新研究需要重新下載行情。
 更新失敗不會刪除原資料；更新成功後也會保留舊版本，因此反覆更新會增加磁碟用量，
@@ -712,9 +712,9 @@ uv run --locked --extra dashboard streamlit run src/tradingdev/adapters/dashboar
 [行情快取契約](docs/run_artifacts.md#market-data-cache)。
 
 DVOL 未指定檔案路徑時，會依完整研究期間從 Deribit 取得，並使用上述 7 天重用政策；
-延長或更換期間會查詢新的範圍，下載失敗會保留既有版本。若自動取得的 DVOL 檔無法讀取，重試可能仍選到同一個檔案，請依[自動 DVOL 快取的復原方式](docs/run_artifacts.md#automatic-dvol-queries)處理。
+延長或更換期間會查詢新的範圍，下載失敗會保留既有版本。
 若指定本機 DVOL 檔案，已有檔案不會因研究期間延長而自動更新，須自行確認資料範圍。
-資金費率與自訂特徵須指定本機 Parquet 檔。完整讀取本機 DVOL、資金費率或自訂特徵檔時，檔內每列都須有完整日期，包括請求區間以外的列。數字時間須先按來源單位轉換。[YAML 契約的 `data.requirements.features` 範例](docs/strategy_contract.md#yaml-contract)
+資金費率與自訂特徵需要設定指定的本機 Parquet 檔案。
 額外特徵的開頭若缺資料，會保留缺值，不會用較晚的資料回填。
 策略須處理這些缺值，該期間可能無法產生有效訊號。
 
@@ -842,7 +842,8 @@ uv run --locked tradingdev-statistics \
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。
 
-結束碼 1 表示查詢失敗。結束碼 0 時，請先檢查各區塊狀態再取值；日期超出統計範圍時，整個區塊也可能無法計算。詳見[統計分析契約](docs/statistics_analysis.md)。
+腳本可用結束碼 1 判斷整體查詢失敗。結束碼 0 時，個別指標仍可能無法計算；
+原因與結果的讀法見[統計分析契約](docs/statistics_analysis.md)。
 
 ### 從終端機操作研究筆記
 
@@ -869,7 +870,7 @@ uv run --locked python -m tradingdev.adapters.cli.research_notes \
 | 行情下載失敗或資料不足 | 依工作錯誤確認來源、交易對、頻率與期間，並檢查來源能否連線；資金費率／自訂特徵需有本機檔案，DVOL 則也可能在下載時失敗。已有快取不代表已更新到最新日期。 |
 | 助手回報策略檢查失敗 | 工具會提供診斷供助手修正；若需改變你的交易規則或補充資料，再確認需求。未通過檢查的自建版本不會取得回測資格。 |
 | 回測完成，Dashboard 卻找不到結果 | 確認 `TRADINGDEV_WORKSPACE` 與 MCP 的 `--workspace` 相同。Dashboard 需要該次回測保存的圖表資料；最佳化結果請改在對話中查詢或生成 HTML 報告。 |
-| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。舊檔的[日期格式](docs/performance_artifacts.md#performance-scopes-and-provenance)可能使明細、統計及新報告無法產生。只有觀察檔失驗時，仍可查已存績效。仍可取回[曾發布且雜湊相符的報告](docs/reports.md#composable-offline-reports)。需重新分析時請另選可核驗的回測。Dashboard 圖表原檔遺失或無法讀取時，請還原備份或另行回測。 |
+| 升級後舊策略或圖表無法使用 | 請助手依[策略契約](docs/strategy_contract.md)檢查舊設定，另存並驗證新版策略；原策略與檔案保留，不會直接覆寫或自動遷移。舊結果可讀範圍取決於當時保存的資料，完整新版圖表可能需要重新回測。 |
 | 更新 GLFT 後無法沿用設定，或更換 K 棒頻率後結果不同 | 舊設定不會自動遷移，請助手依[GLFT 參數說明](docs/strategies/glft_strategy.md#multi-timeframe)更新後建立新研究。策略要求固定間距行情，更換頻率也會改變持倉及預測的實際時長，詳見[時間尺度](docs/strategies/glft_strategy.md#時間尺度)。 |
 | 升級後無法查詢或取消舊工作 | 若涉及舊版等待確認的最佳化工作，依[升級舊工作區](#升級舊工作區)停止舊服務並另建工作區，保留原研究資料。 |
 | macOS 出現 `libomp.dylib` 載入錯誤 | XGBoost／LightGBM 需要 OpenMP runtime。有 Homebrew 的 macOS 可執行 `brew install libomp`；沒有 Homebrew（例如只有 Anaconda）請見下方「沒有 Homebrew 時設定 OpenMP」。修改後請重新啟動客戶端或命令。 |

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 REPORT_SCHEMA_VERSION = 3
-REPORT_TEMPLATE_VERSION = "25"
+REPORT_TEMPLATE_VERSION = "24"
 SCOPED_REPORT_SECTIONS = frozenset(
     {"settings", "metrics", "benchmark", "equity", "ledger", "trades"}
 )
@@ -47,9 +47,7 @@ REPORT_SECTIONS = MappingProxyType(
                 "metrics",
                 "績效分析與保存指標",
                 "QuantStats HTML analysis derived from saved returns, plus original "
-                "values, definitions and explicit unavailable reasons. If sources "
-                "verify and only QuantStats fails, retry with an explicit section "
-                "list omitting metrics. Read saved values with get_run_metrics.",
+                "values, definitions and explicit unavailable reasons.",
             ),
             ReportSectionDefinition(
                 "benchmark",

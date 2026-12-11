@@ -102,8 +102,12 @@ def _publish(
         for index in range(count)
     }
     zone = "" if historical else "Z"
-    train = _observations([f"2024-01-0{day}T00:00:00{zone}" for day in (1, 2)])
-    test = _observations([f"2024-02-0{day}T00:00:00{zone}" for day in (1, 2)])
+    train = _observations().model_copy(
+        update={"timestamps": [f"2024-01-0{day}T00:00:00{zone}" for day in (1, 2)]}
+    )
+    test = _observations().model_copy(
+        update={"timestamps": [f"2024-02-0{day}T00:00:00{zone}" for day in (1, 2)]}
+    )
     observations = dict.fromkeys(scopes, train) | {"test": test}
     scopes["test"] = scope(
         "test", None, 1 if wrong_test_params else count, -1.0 / count

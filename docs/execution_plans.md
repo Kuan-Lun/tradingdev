@@ -86,11 +86,9 @@ Host-worker termination alone is insufficient cleanup evidence when it owned
 containers.
 
 The plan schema is version 3; the confirmation-document schema remains version 2.
-Older plans must be prepared and reviewed again for approval; they are not
-automatically migrated or deleted. To read an intact registered confirmation, use
-its saved artifact ID and expected digest for [delivery](run_artifacts.md#reading-artifact-delivery).
-For a current plan, `get_execution_plan(plan_id)` returns its confirmation descriptor.
-[Previously published research reports](reports.md#composable-offline-reports) use their own report identities.
+Older confirmation
+plans must be prepared and approved again; they are not automatically migrated
+or deleted. Existing run results and reports do not need to be recomputed.
 
 Within a research draft, `ConfirmationPresentation` accepts model-authored title, summary and
 `parameter_descriptions`. Description keys are JSON pointers relative to captured
@@ -174,19 +172,23 @@ consume the descriptor; stored plans and confirmation files are unchanged.
 
 For HTTP delivery, call `get_artifact_download` with the descriptor's artifact ID
 and `sha256` as `expected_sha256`, then present its `download_url` unchanged.
-If a usable URL cannot be issued or the reader cannot open it, follow the
-[artifact delivery contract](run_artifacts.md#reading-artifact-delivery).
-A digest-checked `get_artifact` content read verifies the original HTML. Link
-its returned path when the user can open it, or deliver a complete copy verified
-against the descriptor's SHA-256. If verification fails or the returned path
-differs from the descriptor, use `get_execution_plan(plan_id)` to recover the reviewed plan’s
-artifact ID, digest and path. Resolve any conflict before linking the document or asking for approval.
+The [reading artifact delivery contract](run_artifacts.md#reading-artifact-delivery)
+defines verification, expiry, refresh and deployment requirements.
+Clients may link `server_path` only when that exact path is accessible to the user;
+stdio or HTTP transport alone does not establish file access. Otherwise use the
+host's file/attachment mechanism if HTTP delivery is unavailable. For MCP text
+retrieval, call `get_artifact` with the descriptor's artifact ID, `include_content=true`
+and its `sha256` as `expected_sha256` on every page, starting at zero. Follow
+`content_page.next_offset` until null, preserve the concatenated UTF-8 text exactly,
+and verify the saved file's bytes against the descriptor's hash. A partial page or
+model-reconstructed HTML is not delivery. The artifact tool documents paging bounds
+and failures; a changed/missing file requires inspecting the saved plan, not silently
+accepting new content or submitting a job.
 
 Present one readable HTML link, preserving the exact destination and encoding
 special path characters. Once a client copy is delivered, omit the inaccessible
 server path. If no readable document can be delivered, explain the limitation and
-stop without claiming the document is readable, presenting the approval summary or
-requesting approval. Neither
+stop without claiming the document is readable or requesting approval. Neither
 MCP text retrieval nor a valid Markdown path proves a human can open the file.
 
 Full confirmation text remains in the saved plan; it is not copied into ordinary

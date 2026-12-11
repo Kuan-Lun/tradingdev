@@ -3,7 +3,6 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-CLI 參數錯誤時在 stderr 顯示用法，結束碼為 2。服務傳回查詢結果時，CLI 輸出 JSON。查詢成功的結束碼為 0，個別區塊仍可能不可用；結構化查詢錯誤的結束碼為 1。
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
 
@@ -51,17 +50,12 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
 | DSR | 僅適用於選定的訓練範圍。依原始嘗試數與各 trial Sharpe 重建母體，模式、本金、頻率、年化、無風險利率與 `return_std_ddof` 須一致。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。所選範圍的摘要、PSR 等仍各自依其證據提供。試驗間的相關性可能讓修正過高或過低。 |
 
-每日推論的觀察時間及分組所需的 UTC 日界都要能以 64 位元奈秒表示。固定 K 棒頻率必須能形成日觀察值。相鄰時間戳必須相差一根 K 棒。
+每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
-選定範圍及 DSR 使用的各個 trial 都要核對頻率。各區塊回報先遇到的限制。
-日期或必要日界超出奈秒範圍，可使整個描述性摘要回報 `unsupported_timestamp_range`。
-Sharpe 區間、PSR 和 DSR 共用所選範圍的日報酬檢查，失敗時三者均不可用。
-統計查詢的 `summary` 依保存觀察值重新計算。只要觀測時刻與所需日界可表示，就能依已觀測的 UTC 年月分組。Python 的 `period_pnl` 與 `period_returns` 在月頻模式使用 [`period_closing_equity`](../src/tradingdev/domain/statistics/periods.py) 重採樣，首月月初與末月的下個月初也要能以奈秒表示，否則可能拋出例外。損益兩平以保存的配對交易與首末觀察時間計算，可跨越 64 位元奈秒範圍。
-DSR 先比較各 trial 的凍結設定，口徑不一致時回報 `trial_basis_differs`。設定相符後，其他 trial 的日期超出統計範圍或相鄰觀察的間隔不符 K 棒頻率，會使 DSR 回報 `unsupported_timestamp_range` 或 `observation_gap_unsupported`。這項間隔檢查無法確認試驗首尾的資料覆蓋。
-其 `unavailable.detail` 指出 trial，`source` 仍指所選範圍。頻率判定見
+這項核對適用於選定範圍及 DSR 使用的每個 trial。頻率判定見
 [`daily_observation_unavailable_reason` 與 `bar_duration_ns`](../src/tradingdev/domain/performance/sampling.py)。
 
-查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。已宣告的執行 manifest 無法核對時，會回報 `execution_manifest_invalid`，請依該 run 的保存身分檢查其 manifest。若已宣告的[核准區間或研究證據](run_artifacts.md#research-evidence-records)未通過核驗，整項查詢回報 `research_evidence_invalid`。發布中可稍後重試，中斷則請工作區管理者復原。績效或觀察產物缺少登錄時，依 `performance_artifact_unavailable` 指出的名稱還原原檔及登錄，或改選兩者齊全的 run。已登錄的績效或觀察檔遺失、損壞，或任一範圍的[保存日期格式](performance_artifacts.md#performance-scopes-and-provenance)失驗，則回報 `performance_artifact_invalid`。若檔案損壞可還原有效備份，若原始時間本身無效請改選其他 run。績效檔仍可核驗時，可用 `get_run_metrics` 查詢。
+查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
 個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
@@ -76,7 +70,7 @@ DSR 先比較各 trial 的凍結設定，口徑不一致時回報 `trial_basis_d
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
-artifact 工具查到。排除錯誤後再次保存，只有產出內容的完整 SHA-256 相同才會重用檔案；演算法版本異動會產生新的檔案身分。
+artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保存，服務會核對完整 SHA-256 後重用檔案。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)

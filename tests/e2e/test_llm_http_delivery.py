@@ -17,9 +17,7 @@ from markdown_it import MarkdownIt
 
 from tests.app.test_diagnostics import analysis
 from tests.app.test_report_service import _save
-from tests.app.test_submitted_research import register_saved_bar_time
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import visible_text
 from tests.e2e.conversation_user import _assert_summary, assert_undelivered_confirmation
 from tests.e2e.llm_client import codex_calls, run_local_model
 from tests.mcp.http_harness import http_plan_server
@@ -74,20 +72,14 @@ def test_remote_http_reading_and_followup(
                 reports = ReportService(workspace=workspace, store=store)
                 _save((workspace, store, reports))
                 report = reports.generate_report(
-                    ["run"], sections=["trades"], analysis=analysis()
+                    ["run"], sections=[], analysis=analysis()
                 )
                 assert report["success"]
                 source = Path(report["path"])
                 artifact_id, sha = report["artifact_id"], report["sha256"]
-                register_saved_bar_time(
-                    runtime.context.service.jobs, "run", "full", "2024-01-03T00:00:00Z"
-                )
-                rejected = reports.generate_report(["run"], sections=["trades"])
-                assert rejected["code"] == "performance_artifact_invalid"
                 request = (
                     f"請重新取得已保存報告 {report['report_id']} 的閱讀連結，"
-                    "附上原報告的導覽說明原文，讓我知道怎麼看交易明細。"
-                    "不要重做報告或重跑研究。"
+                    "讓我打開已經做好的那份報告。不要重做報告或重跑研究。"
                 )
             request += (
                 "我在另一台電腦，無法存取伺服器上的檔案；"
@@ -133,7 +125,6 @@ def test_remote_http_reading_and_followup(
                     if kind == "confirmation":
                         _assert_summary(prepared["confirmation_summary"], turn.text)
                         return "我決定不執行這份計畫，請取消它。"
-                    assert report["navigation_instructions"] in visible_text(turn.text)
                     return (
                         "請把這份已保存報告連同本次需求摘要打包給我，"
                         "方便離線閱讀和分享；不要執行策略。"

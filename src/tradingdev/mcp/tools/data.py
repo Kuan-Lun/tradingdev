@@ -93,18 +93,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Offline inventory. Any bad annual receipt or missing generation can abort it.
-        For details use server YAML with the outer backtest period. For a submitted
-        single-strategy job ask the operator for runs/<job_id>/config.yaml or its
-        manifest.config as YAML. For CLI use the input YAML with absolute roots and
-        feature paths resolved from its launch directory and environment.
-        market_available measures reuse. dataset_fingerprint can hash unreadable
-        market.paths (see market.errors). market.rows counts readable bars before
-        clipping (zero or partial, null if none loaded). Unreadable features have null
-        rows/missing_values without an error. Managed DVOL can still report exists
-        and query_reusable.
-        For file recovery and changing paths see
-        get_strategy_contract(section='configuration').
+        """Inspect local caches, optionally against an existing run config.
+
+        No downloads. Missing caches do not block preparation; approved backtests
+        fetch independently. ensure_data requires an explicit download request.
+        Query coverage does not prove complete candles.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -127,14 +120,13 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. Approved runs fetch independently.
-        Choose via list_data_sources. Reuse needs coverage acquired >=7 days after
-        each year slice ends; recent loads refresh. rows counts selected bars,
-        possibly zero. Nonempty data can have gaps.
-        processed_path names the first year's file. Fetch normalizes provider dates.
-        Reads validate every timestamp in each selected annual Parquet before clipping.
-        See inspect_dataset for recovery. Without matching YAML ask the operator to
-        match the market identity in processed_dir/cache-v2/*/<year>.json.
+        """Cache queried OHLCV for the requested interval.
+
+        Requires an explicit download request. Preparation uses code/settings and
+        synthetic fixtures. Approved backtests fetch independently; no prerequisite.
+        Choose source/market via list_data_sources. Recent ranges refresh each load;
+        reuse needs a query acquired >=7 days after the interval ended. Queries may be
+        empty and do not prove complete candles.
         """
         try:
             MarketDataRequest.model_validate(

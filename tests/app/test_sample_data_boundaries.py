@@ -304,34 +304,6 @@ def test_sufficient_earlier_year_cache_avoids_fetching_later_year(
     assert not calls
 
 
-def test_cached_market_reads_validate_rows_before_filtering(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    frame = _frame(pd.date_range("2024-01-02", periods=2, freq="h", tz="UTC"))
-    service, config, calls = _service(
-        tmp_path,
-        monkeypatch,
-        frame,
-        timeframe="1h",
-        start="2024-01-02",
-        end="2024-01-03",
-        cached=True,
-    )
-    path = cached_market_path(tmp_path / "workspace/data/processed", symbol="AAPL")
-    frame["timestamp"] = ["2023-12", "2024-01-02T01:00:00Z"]
-    frame.to_parquet(path, index=False)
-    with pytest.raises(ValueError, match="fixed ISO date with a day"):
-        service.load_cached(
-            symbol="AAPL",
-            timeframe="1h",
-            start_date="2024-01-02",
-            end_date="2024-01-03",
-        )
-    with pytest.raises(ValueError, match="fixed ISO date with a day"):
-        service.load_sample({}, config, max_rows=64, output_dir=tmp_path / "sample")
-    assert not calls
-
-
 @pytest.mark.parametrize("as_strings", [False, True])
 def test_unsorted_cache_batches_keep_earliest_unique_utc_bars(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, as_strings: bool

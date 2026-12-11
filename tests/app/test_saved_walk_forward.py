@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.app.test_submitted_research import approve, register_saved_bar_time
+from tests.app.test_submitted_research import approve
 from tests.domain.test_research_walk_forward import _EXPLICIT, _artifacts
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
@@ -14,7 +15,6 @@ from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.statistics_service import StatisticsService
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import build_artifacts
@@ -22,10 +22,7 @@ from tradingdev.domain.performance.artifacts import build_artifacts
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tradingdev.domain.performance.artifacts import (
-        ObservationsBundle,
-        PerformanceArtifacts,
-    )
+    from tradingdev.domain.performance.artifacts import PerformanceArtifacts
 
 
 def _save_fold_run(
@@ -146,12 +143,9 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
     assert manifest.model_dump(mode="json") == frozen
 
 
-@pytest.mark.parametrize(
-    ("approved", "invalid"),
-    [(True, "today"), (False, "2024-02-01T00:00:00Z")],
-)
-def test_unselected_invalid_bar_time_blocks_structured_reads(
-    tmp_path: Path, approved: bool, invalid: str
+@pytest.mark.parametrize(("approved", "relative"), [(True, "today"), (False, "now")])
+def test_unselected_relative_time_invalidates_registered_observations(
+    tmp_path: Path, approved: bool, relative: str
 ) -> None:
     jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
     manifest, artifacts = _artifacts(_EXPLICIT)
@@ -161,41 +155,18 @@ def test_unselected_invalid_bar_time_blocks_structured_reads(
 
     # Simulate registered historical bytes from before fixed dates were required.
     path = jobs.workspace.runs / "old" / "observations.json"
-    digest = register_saved_bar_time(jobs, "old", "fold/0/train", invalid)
+    saved = json.loads(path.read_bytes())
+    saved["scopes"]["fold/0/train"]["timestamps"][-1] = relative
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    digest = sha256_file(path)
+    with jobs.store.connection() as connection:
+        updated = connection.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (digest, "old:observations_json"),
+        )
+        assert updated.rowcount == 1
 
-    with pytest.raises(HistoryReadError, match="fixed ISO date|canonical UTC") as exc:
+    with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
         history.load_scope("old", "fold/0/test")
     assert exc.value.code == "performance_artifact_invalid"
-    assert "get_run_metrics" in str(exc.value)
-    statistics = StatisticsService(workspace=jobs.workspace, store=jobs.store)
-    result = statistics.analyze("old", "fold/0/test")
-    assert result["success"] is False and result["code"] == exc.value.code
-    reports = ReportService(workspace=jobs.workspace, store=jobs.store)
-    report = reports.generate_report(["old"], sections=[])
-    assert report["success"] is False and report["code"] == exc.value.code
-    assert not (jobs.workspace.root / "reports").exists()
-    assert not any(
-        item["artifact_type"] == "research_report_html"
-        for item in jobs.store.list_artifacts()
-    )
     assert sha256_file(path) == digest
-
-
-def test_changed_performance_file_preserves_its_own_history_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
-    manifest, artifacts = _artifacts(_EXPLICIT)
-    _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=False)
-    read_observations = PerformanceStore.load_observations
-
-    def change_performance(store: PerformanceStore, run_id: str) -> ObservationsBundle:
-        (jobs.workspace.runs / run_id / "performance.json").write_bytes(b"{}")
-        return read_observations(store, run_id)
-
-    monkeypatch.setattr(PerformanceStore, "load_observations", change_performance)
-    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
-    with pytest.raises(HistoryReadError, match="valid performance artifact") as exc:
-        history.load_scope("old", "fold/0/test")
-    assert exc.value.code == "performance_artifact_invalid"
-    assert "get_run_metrics" not in str(exc.value)

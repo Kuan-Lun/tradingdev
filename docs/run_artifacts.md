@@ -134,13 +134,15 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-Historical scope reads verify parameter membership before attaching provenance.
+When approved research is recorded, history verifies the scope memberships before selection.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-For backtest and walk-forward runs with bound research evidence, publication and historical observation reads check the outer approved period. Walk-forward also verifies each scalar fold. An explicit fold includes its first UTC midnight and excludes midnight after its last day. Automatic checks do not reconstruct split geometry. Optimization publication checks every training trial and the held-out test against their manifest splits, including direct jobs. Each split needs observations within its bounds; gaps are possible. Historical observation reads repeat these split checks when research evidence is bound. [Plateau construction](parameter_plateau.md) checks those splits against the manifest even without bound research.
+Scope bounds use UTC, including for offset-free labels. An explicit fold includes
+its entire UTC end day up to the next midnight, within the exact outer research bounds. Automatic
+fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
 
@@ -458,7 +460,7 @@ fields or incompatible normalization cause execution to fail, not reinterpret th
 request. Schema version 5 requires the version, effective strategy fields,
 performance settings, the fixed optimization direction, and the canonical
 top-level `random_seed`; versions 1/2/3/4 or unknown versions require a new submission. No manifest is migrated
-in place. Historical run IDs remain discoverable. Reads of saved performance and observations follow the [artifact contract](performance_artifacts.md#performance-scopes-and-provenance).
+in place, and historical result metadata remains readable.
 
 Workers receive only a job ID and load this fixed manifest path. They verify the
 supported schema, content digest, expected job hash, and strategy/mode identity
@@ -496,57 +498,19 @@ identity and honor configured raw/processed roots. The inventory tool uses the
 default root; config inspection inventories the configured root.
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
-files use immutable generation IDs. The processed `<year>.json` receipt records
-the market identity, generation, bounds and acquisition time of provider queries,
-including successful empty ones.
+files use immutable generation IDs; `<year>.json` in the processed directory
+points to the current generation and records identity, successful query bounds
+and acquisition time. These bounds describe the provider query, not the first
+or last returned candle. Empty successful queries have receipts too. Inspection
+exposes query evidence and observed rows separately. `rows` is `null` when no
+generation can be read; otherwise it counts the loaded annual generations,
+including successful empty ones. This count can be partial when other requested
+years are missing or unreadable. Callers must also inspect `exists` and `errors`;
+a known row count does not establish that every requested year was read or that
+the requested interval has complete observations.
 
-For a failed CLI run, give `inspect_dataset` a server-side copy of the input YAML.
-Use the invocation's effective absolute data roots and explicit feature paths:
-expand `~`, resolve relative paths from its launch directory and fill omitted roots
-from its environment. For a submitted single-strategy MCP job, a workspace
-operator can provide the server path to `runs/<job_id>/config.yaml`, written
-before worker launch. If it is missing, the operator can save the
-[execution manifest](#execution-manifest)'s `config` object as server-side YAML
-with `backtest` and `data` at the top level and provide that path.
-Fixed comparisons have a [shared inspection YAML](#fixed-comparison-evidence).
-For standalone `ensure_data`, use the requested market identity and each UTC year
-in the interval to locate the receipts in the server's processed root. A request
-ending at January 1 midnight includes the new year's receipt.
-
-Without a config path, `inspect_dataset` returns only inventory. Pass matching
-server-side YAML as `config_path` for market paths, readable row counts, errors,
-a fingerprint and feature inspection. The tool first inventories that processed
-root. A malformed annual receipt or missing generation, even for another market,
-can abort inspection before it returns any details. After inventory succeeds,
-`market.paths` lists receipt-selected files;
-`market.exists` means every requested year supplied a path. A file with invalid
-dates can still be fingerprinted and have reusable coverage (`market_available`),
-while its read failure appears in `market.errors`. `market.rows` counts all bars
-in the files that loaded before clipping. It can be zero or partial, and is null
-if none loaded. Neither coverage nor counts establish candle continuity.
-
-Full CSV and Parquet reads require explicit, nonmissing dates at a common lossless UTC resolution before clipping. Convert numeric epochs in their source unit. See [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) for inputs. A full file may contain unordered or duplicate times. [Bounded sampling](#bounded-historical-sampling) sorts and deduplicates market bars before joining features. ML rejects duplicates within the selection and requires signed 64-bit nanoseconds. See the [engine contract](strategy_contract.md#signal-and-execution-semantics) for execution order.
-
-Fresh OHLCV and separately fetched benchmarks convert provider timestamps with
-`pandas.to_datetime(..., utc=True)` before processing. A provider's `2024-02`
-can become February 1. The saved-file and direct engine parsers reject the same
-string. Managed downloads retain converted provider rows in raw CSV and write
-normalized, clipped Parquet. The [typed timestamps in saved results](performance_artifacts.md#performance-scopes-and-provenance)
-use canonical UTC spelling. This check does not cover arbitrary scope metadata
-or retain the provider's original spelling.
-
-A retry with a reusable receipt reads the same Parquet. Restore the matching
-`<generation>.parquet` beside its receipt, using a matching backup for a damaged
-receipt. Replacing the raw CSV does not repair the managed read. For a fresh
-OHLCV download, use a clean server `TRADINGDEV_DATA_ROOT` and align any consuming
-YAML overrides with its `raw/` and `processed/` directories. A new plan takes
-omitted roots from server defaults and keeps explicit YAML roots.
-To change pinned roots or feature paths for a generated
-strategy, save and [check a new revision](strategy_contract.md#revision-identity-and-eligibility)
-before preparing and approving a new execution. For a direct CLI run, change a
-copy of the input YAML. The existing fixed execution requires its files in place.
-
-The annual query ends at the earlier of the pre-fetch clock and December 31 at 23:59:59.999999 UTC. The receipt records acquisition after processing. A receipt is reusable only if it covers the requested
+The application queries each requested UTC year through its end or acquisition
+time, whichever is earlier. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. Future request endpoints fail. Successful
@@ -556,8 +520,8 @@ is absent; empty observations cannot serve as ML input.
 
 A per-identity/year file lock serializes refreshes. The storage adapter stages
 CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failures preserve the previous receipt and its generation bytes and
-remove unpublished attempt files. Older or narrower query evidence cannot
+the receipt. Failures leave the previous receipt and generation readable and
+remove unpublished attempt files; older or narrower query evidence cannot
 replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -581,12 +545,8 @@ DVOL, using the already resolved data roots. Preparation must not convert an
 automatic query into an unchecked local file. Explicit feature paths remain local
 file inputs when present, with existing exact-join/forward-fill behavior; they
 are not refreshed merely because a requested period changes. Missing explicit
-DVOL files can be downloaded from Deribit to the specified path. Deribit converts
-provider epoch milliseconds to UTC. For a missing explicit path the loader saves
-the crawler frame and uses it directly on that load. Managed acquisition converts
-timestamps to UTC, clips to the query and reads back the published Parquet.
-The [saved-file timestamp rules](#market-data-cache) apply whenever either file
-is read. A `raw_path` requires an explicit `path`; omit both to use managed caching.
+DVOL files can be downloaded from Deribit to the specified path. A `raw_path`
+requires an explicit `path`; omit both to use managed caching.
 
 All automatic DVOL downloads require `source: deribit`, including pathless
 managed queries and downloads to missing explicit paths. Existing explicit
@@ -596,13 +556,6 @@ Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query has zero rows and its receipt. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
-If an existing feature's [dates](strategy_contract.md#yaml-contract) cannot be
-read, its row count is unknown. A reusable managed DVOL receipt can still select
-the same unreadable generation. Use `inspect_dataset` with the [effective inspection
-YAML](#market-data-cache) and restore the Parquet named in `features[].path`.
-To acquire it again, use clean effective roots with both DVOL paths unset.
-Follow the [market cache procedure](#market-data-cache) for fixed settings and
-a fresh execution. That execution fetches DVOL; `ensure_data` downloads OHLCV.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. Otherwise it fetches bounded selected timestamps into the
 sample directory, leaving source caches unchanged and publishing no evidence
@@ -618,7 +571,8 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-The market row cap bounds retained output. A Parquet scan continues through the current file to find its earliest distinct bars and applies the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join. Restore a damaged [annual OHLCV generation](#market-data-cache), [managed DVOL generation](#automatic-dvol-queries) or explicit feature file. For a legacy feature file with numeric epochs, convert them using the known source unit to a [supported timestamp format](strategy_contract.md#yaml-contract). Feature caches project only the timestamp
+Cached Parquet data is read in batches, interpreting timezone-naive timestamps
+as UTC just like ordinary loading. Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill
@@ -664,7 +618,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Current metric definitions or saved values/comparisons | `get_metric_catalog`, `get_run_metrics`, `compare_runs` |
 | Statistical analysis of one saved run/scope | `analyze_run_statistics`; see [statistics analysis](statistics_analysis.md) |
 | Parameter stability across saved optimization trials or signal candidates | `analyze_parameter_plateau` creates the analysis and `get_parameter_plateau` reads further grid pages. See [source selection and delivery](parameter_plateau.md). |
-| Saved observations or diagnostics (all scopes must verify) | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history`, `get_run_diagnostics` |
+| Selected saved observations | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history` |
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 
 ### Discovery Pages
@@ -704,7 +658,8 @@ Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
 claim that the file still matches the registered `artifact.sha256`. Send the
-expected hash on every page from offset zero via `expected_sha256`. For delivery, use the [artifact's identity and digest](#reading-artifact-delivery). Pinning only the first observed digest checks consistency across pages. Reading pages does not rewrite files or normalize JSON.
+first page's `content_sha256` as `expected_sha256` on subsequent requests to
+reject changed content. Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -716,7 +671,8 @@ A server-local path is not a public download URL.
 
 `get_artifact_download(artifact_id, expected_sha256)` provides a short-lived HTTP
 URL for registered execution confirmation HTML, research report HTML, research
-archive ZIP and parameter plateau JSON. Use the producer's artifact ID and digest. The reviewed plan's `confirmation_artifact` identifies its HTML, `plateau:<analysis_id>` encodes its JSON digest, and `get_research_archive(archive_id)` retrieves the saved ZIP identity. For a missing report ID or digest, follow [report recovery](reports.md#composable-offline-reports). Stop if registered metadata conflicts with the producer. The [response schema](../src/tradingdev/app/contracts/research.py)
+archive ZIP and parameter plateau JSON. Obtain the identity/hash from the producer response or `get_artifact`
+metadata. The [response schema](../src/tradingdev/app/contracts/research.py)
 defines `ArtifactDownload`; [the tool](../src/tradingdev/mcp/tools/artifacts.py)
 provides the client-visible contract. Other artifacts, including conversation
 exports, arbitrary files and manifests, are not served by this endpoint.
@@ -752,16 +708,9 @@ public HTTP origin with an optional proxy prefix; otherwise the request base URL
 is used. The option does not create a proxy or bypass its access controls. Deployment
 must expose the common route and configure public addressing as described in the
 [MCP setup](../README.md#2-啟動-mcp-server-並連接助手). Stdio returns
-`artifact_delivery_unavailable`. For original confirmation or report HTML and
-plateau JSON, use a [digest-verified text read](#reading-artifact-text). This
-checks the bytes at the registered path at read time. The canonical-path,
-symlink, regular-file and size checks above apply to HTTP delivery. A local link
-opens the file directly, so compare the returned path to the producer's and verify
-reader access before linking it. For ZIP, `get_research_archive`
-checks the saved archive. Match its `sha256` to the expected digest before
-linking its accessible path. For a complete host copy, verify the destination
-bytes against the same digest.
-Do not infer file access from the transport or invent a download URL. A successful issuance verifies server bytes, not human
+`artifact_delivery_unavailable`; use a verified host copy or an accessible local
+file. Do not infer file access from the transport, invent a URL or append an
+inaccessible server path. A successful issuance verifies server bytes, not human
 access or approval; clients must report delivery failures.
 
 ### Completed Run Files
@@ -802,7 +751,8 @@ Direct backtest CLI runs keep dashboard pickles under the processed-data `cache`
 `runs.artifact_dir` points to `runs/cli_<cache_key>_<execution_id>/` with the
 registered manifest and shared performance/observation JSON. Each save gets a
 fresh execution ID and separate pickle; rerunning the same request can preserve
-different results. Clearing the pickle prevents a fresh load of that run’s dashboard charts. The saved JSON bytes remain subject to [history validation](#historical-observation-queries). No previous backtest is automatically reused.
+different results. Clearing the pickle leaves historical JSON readable but its
+dashboard unavailable. No previous backtest is automatically reused.
 
 The pipeline result embeds the executed config and manifest. Saving uses those
 snapshots, not a later YAML read; `config_path` is descriptive metadata. The cache
@@ -826,7 +776,7 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it. These counts and the `get_job_status` progress projection do not decode each scope’s observations. A completed trial can still fail a selected metric read; plateau analysis checks its published inputs separately.
+With a valid ledger, `list_jobs` derives completed and total counts from it.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
@@ -853,18 +803,15 @@ candidate failure allows the worker to continue through the approved grid.
 Other errors from the synthetic checks, such as invalid execution settings or
 an exception the pinned runtime cannot classify, stop the job with a diagnostic.
 
-Infrastructure faults stop the job with status `failed`. When a job fails or is
-cancelled, any started training or held-out attempt without a committed outcome
-appears as `interrupted`. A date-validation failure before commit is one example.
-Earlier committed trials remain readable while the ledger verifies.
+Infrastructure faults stop the job with status `failed`. Successfully committed
+trials remain available. An attempted trial that never committed a result is
+shown as interrupted once a failed or cancelled job ends.
 
 The held-out test runs only when the full training grid has observations and a
 finite leader. The ledger records its state separately. A job that exhausts its
 candidates without a complete searchable grid, has no finite objective, or incurs
 a known test failure ends as `partial`. A completed held-out test records one
 evaluation on the approved dates and does not establish generalization.
-
-`get_optimization_trials` verifies every committed ledger hash, including the held-out test, without decoding its observations. A completed entry in an unindexed job can still return `optimization_evidence_invalid` from `get_run_metrics`, which also validates the selected trial or held-out `test` entry’s [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and split. After indexing, `get_run_metrics` reads published performance independently of the ledger.
 
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
@@ -874,9 +821,10 @@ instead of publishing corrupted evidence. Older failed jobs without a ledger ret
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
-Final publication revalidates each training trial and the held-out test, including saved dates. A failure marks the job `failed` and retains committed records. A bad ledger digest blocks the ledger page and pre-index metric reads. With intact digests, a date or split error can instead leave the trial listed as completed while its selected metrics fail. A successful run requires a full grid, finite winner and completed test. Optimization `result.json` includes the winning parameters, train/test
+Only a full grid, finite winner and completed test are published as a successful
+run. Optimization `result.json` includes the winning parameters, train/test
 metrics, objective and fixed direction. Its complete numerical projection remains
-in SQLite. `get_run` and completed `get_job_status` read the summary from published performance. If that file fails validation, the job retains `done` and its run ID, with empty metrics and `detail_error`. Invalid observations alone leave this summary readable.
+in SQLite; `get_run` and completed `get_job_status` select a summary at read time.
 The complete `performance.json` and `observations.json` preserve all trial and test
 scopes with `test` as the default. Unsearched parameters retain the manifest's
 captured constructor defaults and preparation-time overrides.
@@ -894,31 +842,16 @@ timeframe. Each scalar scope is a separate row; fixed constructor parameters fro
 the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
-For unreadable runs, `find_runs` returns `issues[].run_id` and `complete: false`
-alongside readable matches. Direct trade, equity, execution, account and diagnostic
-queries validate the run before selecting a scope or page. A timestamp that fails
-bundle validation in any scope stops the request. Inspect the run and the field named in
-the error, such as `scopes.<scope>.timestamps` or `benchmarks.<scope>.coverage.end`.
-If no scope is identified, inspect the whole bundle. An empty `available_scopes`
-offers no retry choice. A smaller page cannot recover rows from an invalid run.
+Unreadable runs produce `issues` with `complete: false` alongside readable matches.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
-Malformed [saved timestamps](performance_artifacts.md#performance-scopes-and-provenance)
-give `performance_artifact_invalid`. If only observations fail, `get_run_metrics`
-can still read verified published performance. With bound research, a violated
-approved split gives `research_evidence_invalid`. See [fixed comparison reports](reports.md#composable-offline-reports)
-for snapshot validation.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.
-A start date includes its UTC midnight; an end date excludes the next midnight.
-Calendar dates and inclusive exact bounds can extend beyond the nanosecond range
-at a coarser resolution. Trailing zeros can affect the parsed precision.
-`2500-01-01T00:00:00.000000Z` is accepted and `2500-01-01T00:00:00.000000000Z`
-returns `invalid_history_query`. Use at most nine fractional digits for exact
-filtering because finer bounds may truncate. Naive times use UTC. When the scope
-has a timestamp array, individual trades with an unknown entry time (for example, a legacy record without `entry_idx`) do not pass
+time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
+bound includes the entire UTC date, while timestamps select exact instants. Naive
+times are UTC. When the scope has a timestamp array, individual trades with an
+unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
 empty filtered page. Without time bounds, both queries can return observations
@@ -974,17 +907,13 @@ performance and observations. Constructor defaults come from that execution's
 manifest, with the same recursive trial overlay as execution. Today's registry
 never fills historical identity. Creation verifies the run row against the
 manifest, the registered historical strategy source, both performance artifacts,
-and every scope’s [saved dates](performance_artifacts.md#performance-scopes-and-provenance) and [manifest windows](#research-evidence-records), including explicit fold endpoints even without bound research. Creation and revision also require
+and the complete manifest/scope relationship. Creation and revision also require
 an owning optimization job to be `done` when its record exists. Fold summaries are refused; a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its source is missing, changed or fails current validation, and
-report `source_available: false` with `unavailable_reason`. When the pinned bytes themselves
-have invalid saved dates, restoring them repeats the error and editing them changes the
-pinned digest. To replace the choice, explicitly revise it to a verified run/scope.
-Temporary run ranking can use intact performance and a verified manifest even if the
-historical search evidence cannot be read. These snapshots allow
+Reads retain the snapshot when its original source disappears or changes, and
+report `source_available: false` with `unavailable_reason`. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,
@@ -1013,7 +942,7 @@ unknown representative records retain the requested ID/version and failure reaso
 An optimization representative preserves the selection evidence at the time of
 the choice. If its source later disappears, the skipped row retains that historical
 search summary, scope role and reference, or the recorded reason the search was
-unavailable. A pinned representative requires its source observations even when its performance metrics remain readable. To read individual trials, use the verified selection evidence reference described below.
+unavailable. Reading individual trials still requires the original artifacts.
 For older versions that omitted search evidence, a verified source can supply it
 for the current ranking. If that source is lost, the search is reported as
 unavailable and the saved version stays intact.
@@ -1089,7 +1018,9 @@ artifacts must still pass the applicable verification.
 Call `get_selection_evidence` with `run_id` and `performance_sha256` from
 `selection_evidence.reference`. Keep both values and follow `trials.next_offset`.
 The reference also identifies the saved manifest. Its `source` is `trial_ledger`
-when published performance contains the search summary. Lookup verifies it against the manifest without reading observations or the live ledger. A `verified_historical_bundle` also needs intact observations. If those fail, a temporary ranking can retain its metric without search evidence, while a pinned representative is skipped.
+for the summary published from committed trial records, or
+`verified_historical_bundle` for a historical bundle verified against its manifest
+and saved observations.
 
 The page includes the selected training trial's execution context and any saved
 definitions for the objective or training Sharpe. Each trial gives its grid

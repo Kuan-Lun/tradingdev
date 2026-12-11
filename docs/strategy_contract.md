@@ -122,14 +122,8 @@ them from `close`. This additional high/low check does not apply to bars without
 logged order attempts. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
-The engine uses the `timestamp` column when present. An invalid column fails
-even with a valid DatetimeIndex. Without the column it uses that index if available.
-Without either, date-dependent features such as the volume monthly loss breaker
-lack bar times. The [input parser](../src/tradingdev/domain/data/observation_dates.py) accepts ISO dates (`YYYY-MM-DD` or `YYYYMMDD`) and timestamps such as
-`2024-02-01T12:00:00.5Z` with up to nine fractional digits. Direct Python engine inputs also accept date and
-datetime values. Convert numeric epochs using their source unit.
-`observation_time_index` treats naive times as UTC and converts offsets to UTC. When bar times are supplied, all rows must have
-unique, increasing times in UTC years 0001–9999 at a common lossless resolution.
+When supplied, the `timestamp` column or DatetimeIndex must contain valid,
+nonmissing, unique, increasing timestamps; they are normalized to UTC.
 
 Volume mode applies optional `size_weight` values to the following bar with
 `shift(1).fillna(1.0)`. The resulting weights must be finite and strictly positive;
@@ -362,9 +356,8 @@ Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
 and interpret a missing timezone as UTC. A date without a time means midnight;
 ordinary backtest bounds do not automatically expand to cover the final day.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
-using inclusive bounds truncated to microseconds. CLI YAML requires both
-`backtest` bounds to carry a timezone or both to omit it.
-The bound refers to the candle timestamp, independently of its close or execution time.
+including either endpoint when matching data exists; this does not define the
+final candle's close or execution time.
 `end_date` must follow `start_date`. Unknown fields and explicit `null` choices
 are rejected. Optional fields must be omitted to request their defaults.
 
@@ -503,10 +496,6 @@ data:
         path: "workspace/data/processed/btc_funding_rate_2025.parquet"
 ```
 
-Every timestamp in an existing feature file must identify a calendar date. Full reads validate the
-whole column and [bounded reads](run_artifacts.md#bounded-historical-sampling)
-validate returned batches. See [FeatureSpec.path](../src/tradingdev/domain/data/requirements.py)
-or MCP `get_strategy_contract(section="configuration")` for inputs. For precision, see [`observation_time_index`](../src/tradingdev/domain/data/observation_dates.py) or the `core` section of that tool.
 Feature values join market bars on exact timestamps. Earlier matched values may
 fill subsequent gaps, but leading gaps remain missing rather than using later
 observations. Strategies must handle these missing values without backfilling
@@ -521,8 +510,8 @@ and do not automatically refresh when the period changes. See
 
 ### Strategy Walk-Forward Settings
 
-All strategy walk-forward modes require a `timestamp` column. The top-level YAML
-`validation` mapping uses `WalkForwardConfig` and `WalkForwardValidator`. It is separate from the ML
+The top-level YAML `validation` mapping configures strategy backtests through
+`WalkForwardConfig` and `WalkForwardValidator`. It is separate from the ML
 [`train_model(validation=...)` contract](ml_research.md#fold-validation-and-signal-interpretation):
 it does not select an ML scheme by name or infer a label horizon from an ML dataset.
 
@@ -571,20 +560,10 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The training and test windows each include their own first UTC midnight and exclude
-midnight after their own last day. With bound research, each observed bar must also
-fall within its inclusive outer period. In the confirmation, the backtest start
-and end are inclusive market bounds. The four training/test fields show effective
-UTC midnights (start inclusive, end exclusive) and each field explains its original
-setting. Preparation requires the outer period to cover
-the first training midnight through the final test day's last microsecond.
-For a June 30 test end, a user who wants later submicrosecond bars may choose July 1
-at 00:00 UTC as the outer `end_date` (CLI `backtest.end_date`) once it has elapsed.
-The market request then includes July 1 midnight and the test window still excludes it.
-Extending a December 31 request selects the following year’s cache and can trigger a fetch or a validation failure. It cannot recover finer bars clipped by the preceding year’s acquisition cutoff.
-See [approved window checks](run_artifacts.md#research-evidence-records) and
-[annual acquisition bounds](run_artifacts.md#market-data-cache).
-Explicit folds need ascending times, nonempty windows and no shared
+The complete UTC days must fit inside the requested research period; preparation
+rejects rather than clips or extends them. Bundled examples therefore end their
+backtest period at `23:59:59.999999`; a date-only research end still means midnight.
+The loaded frame must have ascending timestamps, nonempty windows and no shared
 train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
 
 A positive horizon audits all selected windows before fitting or scoring any fold.

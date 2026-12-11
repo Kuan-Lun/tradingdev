@@ -21,9 +21,8 @@ if TYPE_CHECKING:
 
 def _artifacts(
     validation: dict[str, Any],
-    manifest: ExecutionManifest | None = None,
 ) -> tuple[ExecutionManifest, PerformanceArtifacts]:
-    manifest = manifest or _manifest("walk_forward", validation=validation)
+    manifest = _manifest("walk_forward", validation=validation)
     config = manifest.config_copy()
     explicit = validation["mode"] == "explicit"
     count = 1 if explicit else validation["n_splits"]

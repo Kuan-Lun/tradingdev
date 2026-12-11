@@ -76,17 +76,6 @@ def strategy_contract_payload(
                 "are rejected on fixtures and actual execution data. Never use "
                 "future rows or backfill indicators; emit zero "
                 "until required values are finite.",
-                "Engines reject an invalid timestamp column. Only when absent can a "
-                "DatetimeIndex supply bar times. With neither, time-based features "
-                "such as the monthly loss breaker lack dates. "
-                "Engine bars must increase strictly. Engine bars, a full feature file "
-                "or each returned bounded feature batch must each fit one lossless UTC "
-                "resolution. Feature files may contain repeated or unordered times. "
-                "Use dated values or YYYY-MM-DD / YYYYMMDD with optional time "
-                "(up to nine fractional digits). If one time needs ns, all must fit "
-                "int64 ns. Convert numeric epochs in their source "
-                "unit first. Naive times mean UTC; offsets must resolve to UTC years "
-                "0001–9999. Walk-forward runs and market files require the column.",
                 "Expose configurable values as constructor keyword parameters and "
                 "get_parameters(). YAML strategy.parameters supplies them. Defaults "
                 "must be finite JSON values. Generated constructors cannot accept "
@@ -149,13 +138,7 @@ def strategy_contract_payload(
                 "use the existing training workflow. Fixed comparison does not "
                 "authorize adaptive optimization or selection of only successes. "
                 "Generate the complete report with comparison_job_id so failed, "
-                "cancelled and unexecuted candidates remain visible. A parent "
-                "snapshot must pass the engine timestamp rules before a successful "
-                "child's full scope is compared with it. For comparison_report_invalid "
-                "read get_job_status for comparison.candidates or detail_error. A "
-                "workspace operator can inspect the parent receipt and snapshot. "
-                "Read successful children's full scope with get_run_equity; child "
-                "bundle failures keep their history error codes.",
+                "cancelled and unexecuted candidates remain visible.",
                 "Each validation, dry run and optimization trial/test starts a "
                 "fresh run-local random stream. A backtest or walk-forward run "
                 "shares one stream across constructor and folds. Contexts do not "
@@ -257,8 +240,7 @@ def strategy_contract_payload(
                 "when repairing. Bundled sample dates cannot supply missing choices.",
                 "Research periods select candle timestamps with "
                 "start_date <= timestamp <= end_date, including both endpoints "
-                "when matching candles exist. Submicrosecond bounds truncate. "
-                "Dates without timezone are interpreted "
+                "when matching candles exist. Dates without timezone are interpreted "
                 "as UTC; explicit offsets convert to UTC. Date-only values mean "
                 "00:00:00 UTC, not the whole final day. Review these exact resolved "
                 "bounds with the user. No history is read before approval, so actual "
@@ -287,16 +269,6 @@ def strategy_contract_payload(
                 "research supplies market/date/capital/cost/annualization fields; "
                 "they may be omitted from the authored YAML. The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
-                "For feature file timestamp formats and UTC precision read "
-                "get_strategy_contract(section='core').",
-                "Retries reuse eligible caches. Restore the damaged OHLCV receipt/"
-                "generation or the file at features[].path. For a fresh fetch use "
-                "a clean server TRADINGDEV_DATA_ROOT (also used by MCP ML). Managed "
-                "DVOL needs path and raw_path unset. A new plan takes server defaults "
-                "only for omitted roots. For a generated strategy, save and check a "
-                "new revision to change explicit roots or feature paths. Prepare and "
-                "approve a new plan for changed settings. CLI can use a corrected "
-                "execution copy of the YAML. Missing caches allow preparation.",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "
                 "Use validation training/test windows for training-required "
@@ -308,15 +280,7 @@ def strategy_contract_payload(
                 "rows into consecutive test folds through the final loaded row; "
                 "test sizes differ by at most one. Rolling keeps the initial "
                 "training length; expanding keeps the first row. Empty train/test "
-                "windows are rejected. For explicit folds, cover "
-                "first training midnight through the last test day's final microsecond "
-                "in UTC. If the selected end excludes desired submicrosecond bars, "
-                "offer an extension to the next midnight once elapsed. The market "
-                "request includes that midnight and the fold excludes it. Obtain "
-                "the user's choice before changing research.end_date, including "
-                "inherited settings. Keep test_end "
-                "on the final test day. Extending Dec 31 also selects next year's "
-                "cache. The prior year's fetch still clips at its final microsecond.",
+                "windows are rejected. Explicit and purged modes are unchanged.",
                 "Set backtest.periods_per_year for observed UTC daily returns: "
                 "365 for continuously traded crypto, an appropriate calendar for "
                 "other markets. It is independent of bar timeframe. risk_free_rate "

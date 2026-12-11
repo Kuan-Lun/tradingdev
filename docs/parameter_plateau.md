@@ -24,15 +24,13 @@ metric definitions. The derived artifact freezes that chosen definition.
   `trial/<index>/train` contributes cells. The selected test and fold summaries
   never become grid points. Axes must exactly cover the declared saved search;
   missing or additional levels are rejected. A partial, unpublished or historical
-  search without verifiable grid evidence is unavailable. Before indexing, use
-  [`get_optimization_trials` and `get_run_metrics`](run_artifacts.md#optimization-trial-results)
-  to find committed scopes and read metrics from a selected scope. On a published
-  run, `get_run_equity` verifies saved timestamps across scopes. It checks approved
-  windows only for bound research.
+  search without verifiable grid evidence is unavailable; completed trials are
+  not reconstructed from a leaderboard, and worker failure persistence is unchanged.
   Coordinates use the manifest's effective constructor overlay, including captured
   defaults and recursively merged objects, rather than raw trial overrides.
-  Training scopes must have the same timestamps in canonical saved UTC form
-  and the same saved metric settings. Every training trial and the held-out test must pass the [saved-time checks](performance_artifacts.md#performance-scopes-and-provenance) and their manifest splits before the grid can be scored or published, even without bound research.
+  All training scopes must share the complete timestamp sequence after UTC
+  normalization and the same saved metric calculation settings. Changed
+  interior timestamps reject the collection; equivalent timezone spellings do not.
 - Signal reads one complete atomic leaderboard generation, then selects all
   specified entries, including rows with undefined or unrecorded metrics. Dataset
   bytes and manifest are verified against each entry's saved context. Selection is
@@ -135,11 +133,8 @@ timeout. Artifact file publication and SQLite registration are separate operatio
 may leave a valid unregistered file, and an identical retry can register it. Reads
 refuse absent or inconsistent registration, missing files and changed bytes.
 
-If saved observations fail decoding, analysis returns `performance_artifact_invalid`.
-Indexed `get_run_metrics` can still read intact performance. A timestamp outside
-the approved split returns `research_evidence_invalid` when bound research is verified
-at load time, or `plateau_unavailable` when the collection checks the split.
-Analysis and page-read failures include an explanation and a `next_step`. Inputs that violate the tool schema produce an MCP tool error
+Analysis and page-read failures reported by the service include an explanation
+and a `next_step`. Inputs that violate the tool schema produce an MCP tool error
 before the service runs. Correct the request or resolve the missing evidence
 before retrying.
 

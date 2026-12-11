@@ -29,7 +29,6 @@ from tradingdev.adapters.storage.filesystem import (
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.statistics import BreakevenSummaryRecord
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
-from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.performance.sampling import (
     bar_duration_ns,
     daily_observation_unavailable_reason,
@@ -56,7 +55,7 @@ if TYPE_CHECKING:
     )
     from tradingdev.domain.statistics.breakeven import BreakevenSummary
 
-ALGORITHM_VERSION = "statistics-analysis-v2"
+ALGORITHM_VERSION = "statistics-analysis-v1"
 BOOTSTRAP_REPS = 1000
 BOOTSTRAP_SEED = 20261125
 BOOTSTRAP_CONFIDENCE = 0.95
@@ -100,9 +99,8 @@ _NEXT = {
     ),
     "performance_artifact_invalid": (
         "Check the performance or observation artifact named in the error. "
-        "Use another verified run or restore a valid file and matching registration "
-        "from backup. An invalid original date requires a different run. "
-        "If only observations failed, MCP get_run_metrics can read valid performance."
+        "Restore its matching original file and registration from backup, "
+        "or choose another verified run."
     ),
     "execution_manifest_invalid": (
         "Check the original execution manifest against the run's recorded "
@@ -138,12 +136,6 @@ _NEXT = {
     "timestamps_unavailable": (
         "Use a saved scope with recorded UTC timestamps for calendar analysis."
     ),
-    "unsupported_timestamp_range": (
-        "For summaries and daily Sharpe inference, choose observations and UTC "
-        "day boundaries within the int64 nanosecond range. Check the training trial "
-        "if named in detail, otherwise the selected scope. Break-even analysis can "
-        "remain available."
-    ),
     "observation_gap_unsupported": (
         "Use a complete fixed-cadence saved run, or define a gap-aware inference "
         "method before interpreting this series."
@@ -164,8 +156,8 @@ _NEXT = {
         "no Sharpe ratio."
     ),
     "no_valid_resample": (
-        "No bootstrap draw produced a defined statistic. Inspect the saved "
-        "returns or select a longer scope with varying returns."
+        "Inspect the saved returns and try an explicit block size; no bootstrap "
+        "draw produced a defined statistic."
     ),
     "not_selected_training_scope": (
         "Analyze the selected training scope; a test scope never inherits the "
@@ -395,7 +387,7 @@ class StatisticsService:
         try:
             result = summarize_performance(
                 _equity_values(scope),
-                observation_time_index(observations.timestamps),
+                observations.timestamps,
                 observations.trades,
                 init_cash=settings.init_cash,
                 frequency=settings.frequency,
@@ -405,7 +397,7 @@ class StatisticsService:
         except ValueError as exc:
             return _outcome(
                 "unavailable",
-                unavailable=_unavailable(_calculation_reason(exc), source, str(exc)),
+                unavailable=_unavailable("invalid_equity", source, str(exc)),
             )
         record: dict[str, Any] = {
             "start": result.start.isoformat(),
@@ -453,19 +445,16 @@ class StatisticsService:
                 unavailable=_unavailable("insufficient_time_range", source),
             )
         try:
-            start, end = observation_time_index(
-                [observations.timestamps[0], observations.timestamps[-1]]
-            )
             result = summarize_breakeven(
                 observations.trades,
-                start=start,
-                end=end,
+                start=observations.timestamps[0],
+                end=observations.timestamps[-1],
                 capital=settings.init_cash,
             )
         except ValueError as exc:
             return _outcome(
                 "unavailable",
-                unavailable=_unavailable(_calculation_reason(exc), source, str(exc)),
+                unavailable=_unavailable("invalid_equity", source, str(exc)),
             )
         try:
             record = BreakevenSummaryRecord.model_validate(
@@ -674,14 +663,13 @@ class StatisticsService:
                     ),
                     None,
                 )
-            times = observation_time_index(observations.timestamps)
-            trial_gap = _gap_reason(times, settings.frequency)
+            trial_gap = _gap_reason(observations.timestamps, settings.frequency)
             if trial_gap is not None:
-                return _unavailable(trial_gap, source, trial_id), None
+                return _unavailable(trial_gap, source), None
             try:
                 summary = summarize_performance(
                     _equity_values(trial),
-                    times,
+                    observations.timestamps,
                     observations.trades,
                     init_cash=settings.init_cash,
                     frequency=settings.frequency,
@@ -690,9 +678,7 @@ class StatisticsService:
                 )
             except ValueError as exc:
                 return _unavailable(
-                    _calculation_reason(exc, "trial_basis_differs"),
-                    source,
-                    f"{trial_id}: {exc}",
+                    "trial_basis_differs", source, f"{trial_id}: {exc}"
                 ), None
             if summary.sharpe_ratio is None or not math.isfinite(summary.sharpe_ratio):
                 return (
@@ -854,34 +840,27 @@ def _daily_returns(
         )
     observations = scope.observations
     assert observations.timestamps is not None
-    times = observation_time_index(observations.timestamps)
-    gap = _gap_reason(times, settings.frequency)
+    gap = _gap_reason(observations.timestamps, settings.frequency)
     if gap is not None:
         return pd.Series(dtype="float64"), _unavailable(gap, source)
     try:
         returns = daily_excess_returns(
             _equity_values(scope),
-            times,
+            observations.timestamps,
             init_cash=settings.init_cash,
             periods_per_year=settings.periods_per_year,
             risk_free_rate=settings.risk_free_rate,
         )
     except ValueError as exc:
         return pd.Series(dtype="float64"), _unavailable(
-            _calculation_reason(exc), source, str(exc)
+            "invalid_equity", source, str(exc)
         )
     if returns.empty:
         return returns, _unavailable("insufficient_observations", source)
     return returns, None
 
 
-def _calculation_reason(exc: ValueError, fallback: str = "invalid_equity") -> str:
-    if isinstance(exc, (pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta)):
-        return "unsupported_timestamp_range"
-    return fallback
-
-
-def _gap_reason(timestamps: pd.DatetimeIndex, frequency: str) -> str | None:
+def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
     """Refuse missing bars and cadences that cannot supply daily observations."""
     unsupported = daily_observation_unavailable_reason(frequency)
     if unsupported is not None:
@@ -890,11 +869,13 @@ def _gap_reason(timestamps: pd.DatetimeIndex, frequency: str) -> str | None:
     if duration is None:
         return "bar_cadence_unknown"
     try:
-        parsed = timestamps.as_unit("ns")
-    except pd.errors.OutOfBoundsDatetime:
-        return "unsupported_timestamp_range"
-    except ValueError, OverflowError:
+        parsed = pd.to_datetime(timestamps, utc=True, format="ISO8601")
+    except TypeError, ValueError:
         return "timestamps_unavailable"
+    if len(parsed) < 2:
+        return None
+    # pandas 3 preserves the input resolution; compare on a fixed ns basis.
+    parsed = parsed.as_unit("ns")
     deltas = parsed[1:].astype("int64") - parsed[:-1].astype("int64")
     return None if bool((deltas == duration).all()) else "observation_gap_unsupported"
 

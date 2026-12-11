@@ -45,8 +45,6 @@ def register(mcp: MCPServer, service: PlateauService) -> None:
 
         Select run_id + run.<metric> for the full training grid, or explicit
         entry_ids + signal.<metric>. Include all numeric levels, even undefined.
-        For run_id, each trial and test must match its manifest split and pass the
-        saved-time checks in get_run_equity.
         Use parameter JSON pointers (/window, /threshold); bare horizon, window
         and n_quantiles are signal evaluation settings. Radius counts grid steps;
         min_neighborhood sets the neighbor count needed for plateau-best.

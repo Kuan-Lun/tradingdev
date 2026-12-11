@@ -53,7 +53,6 @@ def _fixture(
     statuses: tuple[CandidateStatus, ...] = ("succeeded", "failed", "not_run"),
     *,
     snapshot: bool = True,
-    snapshot_dates: list[str] | None = None,
     status: str = "failed",
 ) -> ComparisonFixture:
     workspace = WorkspacePaths(tmp_path / "workspace")
@@ -105,13 +104,10 @@ def _fixture(
         },
     )
     if snapshot:
-        market = (
-            frame if snapshot_dates is None else frame.assign(timestamp=snapshot_dates)
-        )
         receipt = comparisons.publish_snapshot(
             "comparison",
             expected_hash=manifest.manifest_hash,
-            snapshot_bytes=market.to_parquet(engine="pyarrow", index=None),
+            snapshot_bytes=frame.to_parquet(engine="pyarrow", index=None),
             data_binding_json=execution_data_binding(manifest.candidates[0].manifest),
             source_dataset_id="synthetic-market",
         )
@@ -316,7 +312,6 @@ def test_zero_success_reports_are_complete_without_fabricated_metrics(
         "child_metrics",
         "child_parameters",
         "child_timestamps",
-        "child_relative_date",
         "child_assumptions",
     ],
 )
@@ -369,8 +364,7 @@ def test_changed_or_missing_evidence_is_rejected(tmp_path: Path, change: str) ->
                 (value, "comparison_candidate_1"),
             )
     else:
-        date_changes = {"child_timestamps", "child_relative_date"}
-        name = "observations" if change in date_changes else "performance"
+        name = "observations" if change == "child_timestamps" else "performance"
         artifact_id = f"comparison_candidate_1:{name}_json"
         artifact = store.get_artifact(artifact_id)
         assert artifact is not None
@@ -379,12 +373,8 @@ def test_changed_or_missing_evidence_is_rejected(tmp_path: Path, change: str) ->
         scope = value["scopes"]["full"]
         if change == "child_parameters":
             scope["parameters"]["period"] = 99
-        elif change in date_changes:
-            scope["timestamps"][0] = (
-                "today"
-                if change == "child_relative_date"
-                else "2023-12-31T00:00:00+00:00"
-            )
+        elif change == "child_timestamps":
+            scope["timestamps"][0] = "2023-12-31T00:00:00+00:00"
         else:
             scope["metadata"]["execution_context"]["fees"] = 0.5
         path.write_text(json.dumps(value))
@@ -397,23 +387,7 @@ def test_changed_or_missing_evidence_is_rejected(tmp_path: Path, change: str) ->
         comparison_job_id="comparison", sections=[]
     )
     assert report["success"] is False, report
-    if change == "child_relative_date":
-        assert report["code"] == "performance_artifact_invalid"
-        assert "fixed ISO date" in report["error"]
-    if change == "child_timestamps":
-        assert report["code"] == "comparison_report_invalid"
     assert not (fixture.workspace.root / "reports").exists()
-
-
-def test_valid_snapshot_hash_cannot_hide_an_incomplete_bar_date(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path, snapshot_dates=["2024-01", "2024-01-02", "2024-01-03"])
-    before = fixture.store.list_artifacts()
-    report = fixture.service.generate_report(
-        comparison_job_id="comparison", sections=[]
-    )
-    assert report["code"] == "comparison_report_invalid"
-    assert "Cannot read the comparison's recorded market data" in report["error"]
-    assert fixture.store.list_artifacts() == before
 
 
 def test_absent_receipt_cannot_hide_parent_data_claims(tmp_path: Path) -> None:

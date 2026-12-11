@@ -17,10 +17,8 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp_types import CallToolResult
 from pydantic import ValidationError
-from tests.app.test_submitted_research import register_saved_bar_time
 from tests.strategy_fixtures import GENERATED_PROGRAM
 
-from tradingdev.adapters.cli.statistics import main as statistics_cli
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
@@ -39,9 +37,7 @@ from tradingdev.app.contracts.statistics import (
     StatisticsAnalysisResponse,
     StatisticsQueryError,
 )
-from tradingdev.app.job_store import JobStore
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.run_service import RunService
 from tradingdev.app.statistics_service import StatisticsService
 from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
@@ -81,7 +77,6 @@ def _publish(
     run_id: str = "run",
     missing_entry: bool = False,
     timestamps: bool = True,
-    year: int = 2024,
     settings: dict[str, Any] | None = None,
 ) -> None:
     params = {"fast": 12, "slow": 26, "nested": {"signal": 9}}
@@ -90,8 +85,8 @@ def _publish(
         "backtest": {
             "symbol": "BTC/USDT",
             "timeframe": "1d",
-            "start_date": f"{year:04d}-01-01",
-            "end_date": f"{year:04d}-01-03",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-03",
             "init_cash": 1000.0,
             "fees": 0.0004,
             "slippage": 0.0,
@@ -148,7 +143,11 @@ def _publish(
         init_cash=1000.0,
         equity_curve=[1000.0, 1010.0, 1015.0],
         returns=[0.0, 0.01, 0.004950495],
-        timestamps=[f"{year:04d}-01-{day:02d}T00:00:00Z" for day in (1, 2, 3)]
+        timestamps=[
+            "2024-01-01T00:00:00Z",
+            "2024-01-02T00:00:00Z",
+            "2024-01-03T00:00:00Z",
+        ]
         if timestamps
         else None,
         trades=[
@@ -208,38 +207,6 @@ async def _call(
     response = payload.get("result", payload)
     assert isinstance(response, dict)
     return response
-
-
-def test_diagnostics_reject_dates_in_an_unselected_scope(tmp_path: Path) -> None:
-    from tests.app.test_saved_walk_forward import _save_fold_run
-    from tests.domain.test_research_walk_forward import _EXPLICIT, _artifacts
-
-    workspace = WorkspacePaths(tmp_path)
-    store = SQLiteStore(workspace)
-    jobs = JobStore(workspace=workspace, store=store)
-    manifest, artifacts = _artifacts(_EXPLICIT)
-    _save_fold_run(jobs, "folds", manifest, artifacts, with_evidence=True)
-    register_saved_bar_time(jobs, "folds", "fold/0/train", "2024-01-01T00:00:00Z")
-    server = StrictMCPServer("historical-diagnostics")
-    history.register(
-        server,
-        TradeHistoryService(workspace=workspace, store=store),
-        ReportService(workspace=workspace, store=store),
-    )
-    result = asyncio.run(
-        _call(
-            server, "get_run_diagnostics", {"run_id": "folds", "scope": "fold/0/test"}
-        )
-    )
-    error = ErrorResponse.model_validate(result)
-    assert (
-        error.code == "performance_artifact_invalid" and "canonical UTC" in error.error
-    )
-    runs.register(server, RunService(workspace=workspace, store=store))
-    metrics = asyncio.run(
-        _call(server, "get_run_metrics", {"run_id": "folds", "scope": "fold/0/test"})
-    )
-    assert metrics["success"] and metrics["metrics"]["total_return"] == 0.0
 
 
 def test_history_tool_schemas_and_real_paginated_queries(
@@ -351,30 +318,6 @@ def test_history_tool_schemas_and_real_paginated_queries(
         )
         assert accounts.availability == "not_recorded"
         assert accounts.states == [] and accounts.total == 0
-
-    asyncio.run(check())
-
-
-def test_history_bounds_keep_exact_instants_and_report_unrepresentable_precision(
-    context: tuple[
-        WorkspacePaths, SQLiteStore, MCPServer, TradeHistoryService, ReportService
-    ],
-) -> None:
-    _, _, server, _, _ = context
-
-    async def check() -> None:
-        async def equity(**bounds: str) -> dict[str, Any]:
-            return await _call(server, "get_run_equity", {"run_id": "run", **bounds})
-
-        # The excess digit cannot move the lower bound past the January 2 bar.
-        selected = RunEquityResponse.model_validate(
-            await equity(start="2024-01-02T00:00:00.0000000001Z", end="2500-01-01")
-        )
-        assert [point.bar_index for point in selected.points] == [1, 2]
-        error = HistoryQueryError.model_validate(
-            await equity(end="2500-01-01T00:00:00.000000000Z")
-        )
-        assert not error.success and error.code == "invalid_history_query"
 
     asyncio.run(check())
 
@@ -724,52 +667,6 @@ def test_statistics_tools_share_one_service_and_keep_unavailable_explicit(
         assert error.success is False and error.code == "run_not_found"
 
     asyncio.run(check())
-
-
-@pytest.mark.parametrize("case", ["outside_calendar", "invalid_saved_time"])
-def test_saved_dates_have_consistent_cli_and_mcp_outcomes(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
-) -> None:
-    workspace = WorkspacePaths(tmp_path / "workspace")
-    store = SQLiteStore(workspace)
-    _publish(workspace, store, year=1650 if case == "outside_calendar" else 2024)
-    if case == "invalid_saved_time":
-        register_saved_bar_time(
-            JobStore(workspace=workspace, store=store),
-            "run",
-            "full",
-            "2024-01",
-            index=0,
-        )
-
-    server = StrictMCPServer("statistics-date-contract")
-    runs.register_statistics(
-        server, StatisticsService(workspace=workspace, store=store)
-    )
-    result = asyncio.run(_call(server, "analyze_run_statistics", {"run_id": "run"}))
-    arguments = ["--workspace", str(workspace.root), "--run-id", "run"]
-    if case == "invalid_saved_time":
-        with pytest.raises(SystemExit) as caught:
-            statistics_cli(arguments)
-        assert caught.value.code == 1
-        error = StatisticsQueryError.model_validate(result)
-        assert error.code == "performance_artifact_invalid"
-        assert error.unavailable is not None
-        assert error.unavailable.source == "run:default"
-        assert "get_run_metrics" in error.unavailable.next_step
-        assert (
-            StatisticsQueryError.model_validate_json(capsys.readouterr().out) == error
-        )
-    else:
-        statistics_cli(arguments)
-        analysis = StatisticsAnalysisResponse.model_validate(result)
-        assert analysis.source.run_id == "run" and analysis.source.scope == "full"
-        assert analysis.source.source_hash
-        problem = analysis.summary.unavailable
-        assert problem and problem.reason == "unsupported_timestamp_range"
-        assert problem.next_step and "run" in problem.source
-        cli = StatisticsAnalysisResponse.model_validate_json(capsys.readouterr().out)
-        assert cli == analysis
 
 
 def test_statistics_mcp_reports_missing_return_ddof(tmp_path: Path) -> None:

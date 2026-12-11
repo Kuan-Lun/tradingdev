@@ -26,7 +26,6 @@ from tradingdev.domain.backtest.result import BacktestResult
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import (
     PerformanceArtifacts,
-    ScopeObservations,
     build_artifacts,
     scope_from_backtest,
 )
@@ -393,35 +392,6 @@ def test_invalid_observation_alignment_fails_before_publication(invalid: str) ->
         scope_from_backtest(result)
 
 
-@pytest.mark.parametrize(
-    "label", ["2024", "2024-02", "02/03/2024", "2024-02-01T00:00:00.1234567891Z"]
-)
-def test_incomplete_or_ambiguous_bar_time_is_rejected_before_normalizing(
-    label: str,
-) -> None:
-    result = _result()
-    result.timestamps = np.array([label, "2025-01-01"])
-    with pytest.raises(ValueError, match="fixed ISO date"):
-        scope_from_backtest(result)
-
-
-def test_scope_requires_a_common_lossless_time_resolution() -> None:
-    result = _result()
-    _, observations = scope_from_backtest(result)
-    payload = observations.model_dump()
-    payload["timestamps"] = ["2000-01-01T00:00:00.000000001Z", "2500-01-01"]
-    with pytest.raises(ValueError, match="common.*resolution"):
-        ScopeObservations.model_validate(payload)
-    payload["timestamps"] = [
-        "2000-01-01T00:00:00.000001000Z",
-        "2500-01-01T00:00:00.000001000Z",
-    ]
-    assert ScopeObservations.model_validate(payload).timestamps == [
-        "2000-01-01T00:00:00.000001+00:00",
-        "2500-01-01T00:00:00.000001+00:00",
-    ]
-
-
 def test_publication_validates_saved_labels_after_normalizing_source_dates(
     tmp_path: Path,
 ) -> None:
@@ -436,11 +406,11 @@ def test_publication_validates_saved_labels_after_normalizing_source_dates(
         metrics={},
     )
     result = _result()
-    result.timestamps = np.array(["20241225", "2024-12-26T08:00:00.000000001+08:00"])
+    result.timestamps = np.array(["12/25/2024", "12/26/2024"])
     scope, observations = scope_from_backtest(result)
     assert observations.timestamps == [
         "2024-12-25T00:00:00+00:00",
-        "2024-12-26T00:00:00.000000001+00:00",
+        "2024-12-26T00:00:00+00:00",
     ]
     artifacts = build_artifacts(
         run_id, None, "full", {"full": scope}, {"full": observations}

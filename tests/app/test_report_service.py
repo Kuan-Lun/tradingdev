@@ -25,9 +25,7 @@ from tradingdev.adapters.storage.execution_manifests import ExecutionManifestSto
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.sqlite import SQLiteStore
-from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.run_service import RunService
 from tradingdev.domain.benchmark import BENCHMARKS
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import (
@@ -669,11 +667,14 @@ def test_csv_downloads_bind_every_run_and_scope_to_its_own_complete_records(
     assert "atob(button.dataset.json)" in path.read_text()
 
 
+@pytest.mark.parametrize(
+    "previous_version", ["6", "7", "8", "9", "10", "11", "12", "17"]
+)
 def test_template_upgrade_publishes_new_report_and_keeps_previous_report(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
     monkeypatch: pytest.MonkeyPatch,
+    previous_version: str,
 ) -> None:
-    previous_version = "24"
     _, _, service = context
     _save(context)
     with monkeypatch.context() as previous:
@@ -1000,11 +1001,7 @@ def test_table_exports_preserve_nanosecond_times_after_utc_conversion(
     assert row["start"] == "2024-01-01T00:00:00.123456789+00:00"
     assert row["end"] == "2024-01-01T00:00:00.123456791+00:00"
     scope = payload["runs"][0]["scopes"][0]
-    assert scope["observations"]["timestamps"] == [
-        row["start"],
-        "2024-01-01T00:00:00.123456790+00:00",
-        row["end"],
-    ]
+    assert scope["observations"]["timestamps"] == list(timestamps)
     trade = scope["tables"]["trades"]["rows"][0]
     assert trade["entry_time"] == row["start"] and trade["mark_time"] == row["end"]
     csv_trade = _csv_rows(path.read_text(), "trades-0-0")[0]
@@ -1544,21 +1541,7 @@ def test_summary_only_still_checks_observation_bundle_integrity(
     assert not (workspace.root / "reports").exists()
 
 
-def test_overview_distinguishes_disjoint_submicrosecond_observations(
-    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
-) -> None:
-    for run_id, first_ns in [("early", 1), ("late", 4)]:
-        timestamps = tuple(
-            f"2024-01-01T00:00:00.{ns:09d}Z" for ns in range(first_ns, first_ns + 3)
-        )
-        _save(context, run_id, timestamps=timestamps)
-    result = context[2].generate_report(["early", "late"], sections=["overview"])
-    assert result["success"], result
-    assert result["run_ids"] == ["early", "late"]
-    assert "的觀測日期重疊" not in Path(result["path"]).read_text()
-
-
-def test_report_uses_the_same_utc_instants_for_plot_table_and_embedded_evidence(
+def test_utc_labels_convert_offsets_without_changing_original_timestamps(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
 ) -> None:
     _, _, service = context
@@ -1575,9 +1558,9 @@ def test_report_uses_the_same_utc_instants_for_plot_table_and_embedded_evidence(
     assert ">2024-01-03 00:00 UTC</text>" in text
     assert ">2024-01-03T08:00:00</text>" not in text
     assert "<td>2024-01-01T00:00:00+00:00</td>" in text
-    assert _payload(path)["runs"][0]["scopes"][0]["observations"]["timestamps"] == [
-        f"2024-01-{day:02}T00:00:00+00:00" for day in (1, 2, 3)
-    ]
+    assert _payload(path)["runs"][0]["scopes"][0]["observations"]["timestamps"] == list(
+        stamps
+    )
 
 
 @pytest.mark.parametrize("scope_count", [1, 35])
@@ -1725,52 +1708,6 @@ def _benchmark(**changes: Any) -> BenchmarkScope:
             **changes,
         }
     )
-
-
-def test_invalid_saved_benchmark_date_blocks_metrics_comparison_and_publication(
-    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
-) -> None:
-    workspace, store, service = context
-    _save(context, benchmarks={"full": _benchmark()})
-    _save(context, run_id="other")
-    published = service.generate_report(["run"], sections=[])
-    assert published["success"], published
-    original_html = Path(published["path"]).read_bytes()
-    path = workspace.runs / "run" / "performance.json"
-    saved = json.loads(path.read_bytes())
-    benchmark = saved["benchmarks"]["full"]
-    assert (
-        benchmark["coverage"]["start"]
-        == benchmark["timestamps"][0]
-        == "2024-01-01T00:00:00+00:00"
-    )
-    benchmark["coverage"]["end"] = "2024-01"
-    path.write_text(json.dumps(saved), encoding="utf-8")
-    with store.connection() as connection:
-        updated = connection.execute(
-            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
-            (sha256_file(path), "run:performance_json"),
-        )
-        assert updated.rowcount == 1
-
-    runs = RunService(workspace=workspace, store=store)
-    assert "run" in {entry.run_id for entry in runs.list_runs_page().items}
-    summary = runs.get_run("run")["run"]
-    assert summary["run_id"] == "run"
-    assert summary["detail_error"]["code"] == "performance_artifact_invalid"
-    assert runs.get_run_metrics("run")["code"] == "performance_artifact_invalid"
-    comparison = runs.compare_runs([("other", None), ("run", None)])
-    assert comparison["code"] == "performance_artifact_invalid"
-    result = service.generate_report(["run"], sections=[])
-    assert result["success"] is False
-    assert result["code"] == "performance_artifact_invalid"
-    assert set((workspace.root / "reports").iterdir()) == {
-        Path(published["path"]).parent
-    }
-    artifacts = ArtifactService(workspace=workspace, store=store)
-    download = artifacts.read_download(published["artifact_id"], published["sha256"])
-    assert download.content == original_html
-    assert hashlib.sha256(download.content).hexdigest() == published["sha256"]
 
 
 @pytest.mark.parametrize("asset_class", ["crypto", "tw_equity"])

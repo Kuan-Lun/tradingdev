@@ -150,7 +150,7 @@ scored-frame position, unless that position appears in `unscored_bars`.
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
 `metadata.strategy_parameters` contains the strategy's complete reported values.
-Reads preserve the original bytes. In older artifacts, full and
+Previously published artifacts are read unchanged. In older artifacts, full and
 summary parameters may be empty and fold parameters may contain fitted values;
 queries do not infer missing values from current strategy files.
 
@@ -170,27 +170,13 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. [Input times](strategy_contract.md#signal-and-execution-semantics)
-normalize to UTC. Each bar or benchmark sequence must increase strictly at a
-common lossless resolution. Order and account times must match their bars.
-Typed fields ([`BarTimestamp` and `BarTimestamps`](../src/tradingdev/domain/data/observation_dates.py)),
-including present benchmark coverage endpoints, normalize date strings supplied from Python to
-canonical UTC (e.g. `2024-01-02T00:00:00+00:00`). Serialized JSON must already use
-that spelling at publication and readback. Earlier schema-1 readers accepted `Z`
-or `.000000+00:00` for the same exact second. Restoring those bytes preserves
-the rejected spelling, even when the file hash matches. An independently verified
-[published report](reports.md#composable-offline-reports) remains readable.
-
-[PerformanceStore](../src/tradingdev/adapters/storage/performance.py) validates
-all scopes before publishing either file. A run row or job manifest may already
-exist. Observation queries verify both files. Invalid benchmark dates in
-performance block history, `get_run_metrics` and `compare_runs` with
-`performance_artifact_invalid`. `get_run` returns empty metrics and `detail_error`.
-If only observations fail, `get_run`, `get_run_metrics` and eligible `compare_runs`
-selections still read verified performance. See [saved-run ranking](run_artifacts.md#ranking-saved-run-scopes)
-for skipped candidates and pinned choices with unavailable sources.
-
-Volume returns and missing timestamps remain `null`. Available equity,
+records. Each saved label must be a fixed ISO date. Offset-free labels mean UTC,
+and instants must be unique and strictly increasing within each scope. Publication
+and history reads validate the complete observations file. A relative label such
+as `today` in any scope makes that file invalid, even when another scope is requested
+(`performance_artifact_invalid` in historical queries). Stored metrics and existing
+report files have separate read paths. Volume returns and missing timestamps
+remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable
 through artifact lookup without Python pickle.
@@ -255,7 +241,7 @@ scope was used and as `run_id#scope` when a scope was named, so two scopes of on
 run stay distinct instead of collapsing into one entry. Comparison reads stored
 values only; nothing is recomputed.
 
-Structured reads verify supported schema, run/manifest identity and recorded
+Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
 existing different content is not overwritten. Retrying a background job's same
@@ -350,7 +336,7 @@ The round trip contributes one closed trade to the shared metric calculations.
 Benchmark metadata records both fills' prices, fees and notional amounts, and
 the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
-The producer derives coverage from bars aligned at exact UTC times. Readers validate the series and each coverage endpoint against the [saved timestamp contract](#performance-scopes-and-provenance). Readback does not compare the endpoints with each other or the aligned series.
+Bars align on shared UTC timestamps only:
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
 and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
@@ -361,10 +347,9 @@ symbol, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
 that ignore it. `dataset_id` includes source, effective market and full UTC bounds.
-Otherwise the baseline is fetched and processed in memory, using the same
-[provider timestamp conversion](run_artifacts.md#market-data-cache) as fresh OHLCV.
-This requires an available provider. Acquisition uses no temporary dataset files
-and does not read, rewrite or remove ordinary caches. A fixed comparison captures one
+Otherwise the baseline is fetched and processed in memory, without creating
+temporary dataset files. Acquisition requires its provider to be available; no
+ordinary cache is reused, rewritten or removed. A fixed comparison captures one
 baseline before the candidate loop and shares that evidence with all candidates;
 each derives its own aligned scalar-scope values. Other eligible executions
 acquire their own baseline. The saved performance artifact retains the baseline
@@ -377,4 +362,5 @@ also reports aligned/total bar counts.
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization
 worker does not capture a baseline for them in this version, so they have none.
-No benchmark is reconstructed when the saved mapping is absent. Structured reads still require the [saved timestamp contract](#performance-scopes-and-provenance).
+Artifacts saved before this field existed load unchanged and simply have no
+`benchmarks` mapping; reads do not recompute them.

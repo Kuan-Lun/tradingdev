@@ -14,8 +14,9 @@ Saved ML candidates can instead be selected with `ml_entry_ids`, either alone or
 alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs from
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
-[`REPORT_TEMPLATE_VERSION`](../src/tradingdev/domain/presentation/reports.py) participates in
-report identity. Read `template_version` in the HTML’s embedded `report-data` JSON or in its manifest. The visible “Report SHA-256” is the payload digest (`report_id`). Use the returned `sha256` for HTML bytes; for manifest bytes, get the registered digest via `get_artifact(manifest_artifact_id)` and [read verified text pages](run_artifacts.md#reading-artifact-text).
+Newly generated reports include interpretation and diagnostic fields under template
+version 24, so their identity differs from earlier templates even without ML.
+Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
 terminal with a complete ledger. This selector includes every approved candidate;
@@ -23,17 +24,9 @@ successes link to existing run detail views, while failures, cancellations and
 unexecuted rows show reasons without fake metrics or detail links. Even `sections=[]`
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
-ledger, verified snapshot/receipt and successful child artifacts. For each
-success, [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
-and applicable [research windows](run_artifacts.md#research-evidence-records)
-must verify or return the [history errors](run_artifacts.md#historical-observation-queries). Before loading child observations, generation checks the shared snapshot. When any candidate succeeds, its timestamp column or
-DatetimeIndex must satisfy the
-[engine's time rules](strategy_contract.md#signal-and-execution-semantics) and
-match each verified child's UTC sequence. Invalid snapshot times or disagreement
-with a verified child return `comparison_report_invalid`, even with `sections=[]`. A failed or
+ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
-A report for a child run alone does not verify its parent’s shared snapshot.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -127,12 +120,12 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 3 uses two navigation levels within one offline HTML
+Report schema 3 / template 24 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
 principal saved metrics, and the baseline symbol, its buy-and-hold return and the
-strategy's excess return over it. When a walk-forward `test_summary` is present, its fold distributions leave overview cells blank. Read them in `metrics`, the embedded JSON or `get_run_metrics`.
+strategy's excess return over it.
 Interactive and static overview tables show explicit `查看明細 →` links in the
 result-sequence column, with a separate navigation hint beside the table.
 The interactive table also supports plain row clicks; keyboard focus alone does
@@ -153,7 +146,8 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-Explain generation or delivery failures and retain the sources. Retry generation with verified results, or retrieve the intended published HTML using its original artifact ID and SHA-256. If the artifact ID, digest or navigation instructions are missing, follow the recovery instructions in the MCP [`generate_report` description](../src/tradingdev/mcp/tools/history.py). The verified manifest and the HTML introduction both provide the report’s navigation text. Previously published HTML can still verify after its sources become unavailable.
+If report generation or delivery fails, the client should preserve those sources
+and retry reporting instead of running the strategy again.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -178,7 +172,8 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. To query the ledgers, follow the [historical observation checks](run_artifacts.md#historical-observation-queries). Existing reports retain their original versions and remain untouched.
+or compatibility shim. Their MCP history query tools and saved observations are
+unchanged. Existing reports retain their original versions and remain untouched.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -241,9 +236,8 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. A date-grouping `ValueError` fails generation with `report_generation_failed`.
-Unknown provider exceptions become `QuantStatsReportError` with the same result.
-With verified sources, omit `metrics` to bypass QuantStats (e.g. CLI `--sections overview equity`). Dashboard always uses the standard recipe. Process interrupts propagate.
+metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
+and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
 plot state, and removes temporary output/new figures on success or failure. It
@@ -319,12 +313,7 @@ accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
 
-Before rendering, every saved scope must pass [observation bundle validation](performance_artifacts.md#performance-scopes-and-provenance), including sources of omitted sections, even with `sections=[]`.
-A malformed bundle or noncanonical timestamp first returns `performance_artifact_invalid`. Once the bundle verifies, bound backtest and walk-forward runs must fit the inclusive research period and any explicit fold windows. Bound optimization runs must fit their approved train or test windows. A violation returns `research_evidence_invalid`; see the [research window rules](run_artifacts.md#research-evidence-records). `tradingdev-report` prints the error as JSON and
-exits with status 1. Dashboard displays the error and clears the previous download.
-MCP clients can still retrieve a verified published report by its identity.
-The overview
-checks overlapping first-to-last UTC instants for timestamped scopes across runs and for train/test pairs within each run. Scopes without timestamps have no overlap check. Overlap does not establish bar-by-bar alignment. Scalar
+All saved scopes are validated, including sources of omitted sections. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
@@ -421,9 +410,8 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. Without a reader-accessible URL, follow the same
-contract to verify the original HTML before linking its user-accessible path or
-to deliver a complete, verified copy.
+short-lived link, verification and refresh contract. `get_artifact` supports text
+retrieval for verified client copies; local paths require actual file access.
 
 Publication prevents overwriting different content. Identical requests reuse an
 intact registered report; missing/modified files for a registered report are errors.
@@ -435,7 +423,7 @@ cross-resource transaction, and an external kill can leave a busy marker. Reads
 do not repair old output or delete the marker. CLI and dashboard use the same
 application service; LLM prose and report recipes require no new Python/HTML.
 
-Dashboard charts can still load from a pipeline pickle when invalid saved observations prevent fresh report generation. Sessions retain the generated report ID and expected HTML SHA-256.
+Dashboard sessions retain the generated report ID and expected HTML SHA-256.
 On every rerun, `ReportService.get_report_download(report_id, expected_sha256=...)`
 validates the registered HTML type, fixed report path and stored hash, then reads
 and hashes the same bytes supplied to the download button. This in-process
@@ -448,7 +436,7 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. Before selecting the requested or default scope, it validates the [whole observation bundle](run_artifacts.md#historical-observation-queries). If only observations fail, use `get_run_metrics` for saved performance.
+market data or rerunning a strategy. Omitted scope selects the saved default.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.

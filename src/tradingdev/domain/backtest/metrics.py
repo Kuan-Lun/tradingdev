@@ -13,7 +13,6 @@ import quantstats as qs
 import vectorbt as vbt
 from vectorbt.portfolio.enums import trade_dt
 
-from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.performance.catalog import METRIC_CATALOG, MetricScalar
 from tradingdev.domain.performance.sampling import (
     DAILY_EQUITY_METRICS,
@@ -35,7 +34,7 @@ def timestamp_index(df: pd.DataFrame) -> pd.DatetimeIndex | None:
     values = df.get("timestamp", df.index)
     if "timestamp" not in df and not isinstance(df.index, pd.DatetimeIndex):
         return None
-    index = observation_time_index(values)
+    index = pd.DatetimeIndex(pd.to_datetime(values, utc=True))
     if index.hasnans or not index.is_monotonic_increasing or index.has_duplicates:
         raise ValueError("Market timestamps must be valid, unique, and increasing")
     return index

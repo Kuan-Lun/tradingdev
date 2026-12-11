@@ -302,37 +302,6 @@ data:
     ]
 
 
-def test_inspection_counts_readable_years_when_a_reusable_file_has_invalid_dates(
-    tmp_path: Path,
-) -> None:
-    workspace = WorkspacePaths(tmp_path / "workspace")
-    previous = seed_market_cache(
-        workspace.processed_data, pd.DataFrame({"timestamp": ["2023-12-31"]}), year=2023
-    )
-    following = seed_market_cache(
-        workspace.processed_data, pd.DataFrame({"timestamp": ["2024-12-01"]})
-    )
-    config = tmp_path / "run.yaml"
-    config.write_text(
-        "backtest:\n  symbol: BTC/USDT\n  timeframe: 1h\n  init_cash: 10000\n"
-        '  start_date: "2023-12-31"\n  end_date: "2024-01-01"\n',
-        encoding="utf-8",
-    )
-    service = DataService(workspace)
-    before = service.inspect_dataset(config)
-    assert before["market"]["rows"] == 2
-    first_fingerprint = before["dataset_fingerprint"]["fingerprint"]
-
-    pd.DataFrame({"timestamp": ["2024-12"]}).to_parquet(following, index=False)
-    after = service.inspect_dataset(config)
-    assert after["market_available"] is True
-    assert after["dataset_fingerprint"]["fingerprint"] != first_fingerprint
-    market = after["market"]
-    assert market["exists"] and market["paths"] == [str(previous), str(following)]
-    assert market["rows"] == 1
-    assert len(market["errors"]) == 1 and str(following) in market["errors"][0]
-
-
 def test_requirements_default_to_market_data_only(tmp_path: Path) -> None:
     workspace = WorkspacePaths(tmp_path / "workspace")
     service = DataService(workspace)

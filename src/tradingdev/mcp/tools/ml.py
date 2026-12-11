@@ -142,9 +142,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> BuildDatasetResponse | ErrorResponse:
-        """Build one symbol's saved features/labels from cache. Never downloads.
-        get_ml_contract lists features and guidance.datasets for cache/read failures.
-        Select a market via list_data_sources. Returns dropped_rows and dataset_id.
+        """Build a saved single-symbol feature/label dataset from cached bars.
+
+        Choose features via get_ml_contract; source/market via list_data_sources.
+        Requires queries acquired >=7 days after the interval ended; never downloads.
+        Returns dropped rows and dataset_id for training/evaluation.
         """
         try:
             result = service.build_dataset(
@@ -179,9 +181,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
         missing_policy: str = "drop",
         max_staleness: int | None = None,
     ) -> BuildPanelResponse | ErrorResponse:
-        """Build an immutable multi-symbol panel. In get_ml_contract, guidance.datasets
-        covers cache/read failures and guidance.panels covers alignment and staleness.
-        Check coverage, drops and fills. Evaluate panel models on a single symbol.
+        """Build an immutable multi-symbol dataset on a shared calendar.
+
+        Read get_ml_contract guidance for calendar_mode, missing_policy and
+        max_staleness. Inspect returned coverage/drop/fill counts before training.
+        Evaluation of a panel-trained model requires a single-symbol dataset.
         """
         try:
             result = service.build_panel(
@@ -284,10 +288,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> LeaderboardPageResponse | ErrorResponse:
         """Rank one source of saved candidates on a directed metric.
 
-        For run.<name>, use the requested {representative_id, version} pairs from
-        get_strategy_representatives (see get_ml_contract.guidance.representatives)
-        or runs (null scope = default). Pins need valid observations (get_run_equity).
-        A run metric can survive without them. Check search via get_selection_evidence.
+        For saved representatives use 'run.<name>' and pass only their exact
+        {representative_id, version} pairs in representatives, even when newer or
+        higher-scoring runs exist. Resolve choices with get_strategy_representatives.
+        Use runs for a separate, explicit run/scope comparison (null scope = default).
         Use 'signal.<name>' with signal filters. See get_ml_contract.ranking.sources
         and get_metric_catalog for metric IDs. Follow next_offset and keep caveats.
         """

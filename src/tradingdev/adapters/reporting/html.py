@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime
+from typing import Any
 
 from tradingdev.adapters.presentation.html import (
     details_html,
@@ -34,16 +35,11 @@ from tradingdev.adapters.reporting.research import (
     render_research_documents,
 )
 from tradingdev.adapters.reporting.tables import render_table
-from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.presentation.reports import (
     REPORT_SECTIONS,
     SCOPED_REPORT_SECTIONS,
     report_navigation_instructions,
 )
-
-if TYPE_CHECKING:
-    import pandas as pd
-
 
 _STYLE = """
 .metric{font-variant-numeric:tabular-nums}
@@ -844,8 +840,11 @@ def _scope_settings(
     )
 
 
-def _utc(value: str) -> pd.Timestamp:
-    return observation_time_index([value])[0]
+def _utc(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    return (
+        parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    )
 
 
 def _overlap_warnings(payload: dict[str, Any]) -> list[str]:

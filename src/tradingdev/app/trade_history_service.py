@@ -13,13 +13,11 @@ import pandas as pd
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.performance import (
-    InvalidObservationsError,
     PerformanceArtifactError,
     PerformanceStore,
 )
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
-from tradingdev.domain.data.observation_dates import observation_time_index
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.research_scope import (
     effective_scope_parameters,
@@ -115,13 +113,6 @@ class TradeHistoryService:
         try:
             performance = self._performance.load(run_id)
             observations = self._performance.load_observations(run_id)
-        except InvalidObservationsError as exc:
-            raise HistoryReadError(
-                exc.code,
-                f"{exc}. Saved observations must verify for all scopes. "
-                "Select another run for observations, or use get_run_metrics "
-                "to read independently saved performance values.",
-            ) from exc
         except PerformanceArtifactError as exc:
             raise HistoryReadError(exc.code, str(exc)) from exc
         manifest = None
@@ -345,16 +336,15 @@ class TradeHistoryService:
             bounds = _bounds(entry_start, entry_end)
             loaded = self.load_scope(run_id, scope)
             observations = loaded.observations
-            times = _observation_times(observations, bounds)
+            _require_filter_timestamps(observations, bounds)
             rows = []
             for trade_id, record in enumerate(observations.trades):
-                entry_time = _timestamp(times, record.get("entry_idx"))
-                if not bounds.contains(entry_time):
-                    continue
-                row = _trade_row(trade_id, record, entry_time, times)
+                row = _trade_row(trade_id, record, observations)
                 if status is not None and row["status"] != status:
                     continue
                 if direction is not None and row["direction"] != direction:
+                    continue
+                if not _in_bounds(row["entry_timestamp"], bounds):
                     continue
                 rows.append(row)
             return {
@@ -381,16 +371,16 @@ class TradeHistoryService:
             bounds = _bounds(start, end)
             loaded = self.load_scope(run_id, scope)
             observations = loaded.observations
-            times = _observation_times(observations, bounds)
+            _require_filter_timestamps(observations, bounds)
             rows = []
             for index, value in enumerate(observations.equity_curve):
-                timestamp = _timestamp(times, index)
-                if not bounds.contains(timestamp):
+                timestamp = _timestamp(observations, index)
+                if not _in_bounds(timestamp, bounds):
                     continue
                 rows.append(
                     {
                         "bar_index": index,
-                        "timestamp": _iso_time(timestamp),
+                        "timestamp": timestamp,
                         "equity": value,
                         "bar_return": observations.returns[index]
                         if observations.returns is not None
@@ -438,20 +428,17 @@ class TradeHistoryService:
             records = observations.execution_records
             rows = []
             if records is not None:
-                times = _observation_times(observations, bounds)
+                _require_filter_timestamps(observations, bounds)
                 for record in records:
                     if status is not None and record.status != status:
                         continue
                     if side is not None and record.side != side:
                         continue
-                    timestamp = _timestamp(times, record.bar_index)
-                    if not bounds.contains(timestamp):
+                    timestamp = _timestamp(observations, record.bar_index)
+                    if not _in_bounds(timestamp, bounds):
                         continue
                     rows.append(
-                        {
-                            **record.model_dump(mode="json"),
-                            "timestamp": _iso_time(timestamp),
-                        }
+                        {**record.model_dump(mode="json"), "timestamp": timestamp}
                     )
             return {
                 **_ledger_identity(loaded, records),
@@ -481,16 +468,13 @@ class TradeHistoryService:
             states = observations.account_history
             rows = []
             if states is not None:
-                times = _observation_times(observations, bounds)
+                _require_filter_timestamps(observations, bounds)
                 for state in states:
-                    timestamp = _timestamp(times, state.bar_index)
-                    if not bounds.contains(timestamp):
+                    timestamp = _timestamp(observations, state.bar_index)
+                    if not _in_bounds(timestamp, bounds):
                         continue
                     rows.append(
-                        {
-                            **state.model_dump(mode="json"),
-                            "timestamp": _iso_time(timestamp),
-                        }
+                        {**state.model_dump(mode="json"), "timestamp": timestamp}
                     )
             return {
                 **_ledger_identity(loaded, states),
@@ -600,7 +584,7 @@ def _page(total: int, matched: int, offset: int, limit: int) -> dict[str, Any]:
     }
 
 
-def _parse_time(value: str, *, following_midnight: bool = False) -> pd.Timestamp:
+def _parse_time(value: str, *, end: bool = False) -> pd.Timestamp:
     try:
         if not isinstance(value, str) or not re.match(
             r"^\d{4}-\d{2}-\d{2}(?:$|T| )", value
@@ -611,65 +595,53 @@ def _parse_time(value: str, *, following_midnight: bool = False) -> pd.Timestamp
             raise ValueError("Missing date/time")
         if moment.tzinfo is None:
             moment = moment.tz_localize("UTC")
-        utc = moment.tz_convert("UTC")
-        return utc + pd.Timedelta(days=1) if following_midnight else utc
+        if end and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            moment = moment + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
+        return moment.tz_convert("UTC")
     except (TypeError, ValueError, OverflowError) as exc:
         raise HistoryReadError(
             "invalid_history_query", f"Invalid ISO date/time: {value}"
         ) from exc
 
 
-@dataclass(frozen=True)
-class _TimeBounds:
-    first: pd.Timestamp | None
-    last: pd.Timestamp | None
-    exclusive_end: bool
-
-    def contains(self, timestamp: pd.Timestamp | None) -> bool:
-        if timestamp is None:
-            return self.first is None and self.last is None
-        if self.first is not None and timestamp < self.first:
-            return False
-        if self.last is None:
-            return True
-        return timestamp < self.last if self.exclusive_end else timestamp <= self.last
-
-
-def _bounds(start: str | None, end: str | None) -> _TimeBounds:
+def _bounds(
+    start: str | None, end: str | None
+) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
     first = _parse_time(start) if start is not None else None
-    exclusive_end = (
-        isinstance(end, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end) is not None
-    )
-    last = (
-        _parse_time(end, following_midnight=exclusive_end) if end is not None else None
-    )
-    bounds = _TimeBounds(first, last, exclusive_end)
-    if first is not None and not bounds.contains(first):
+    last = _parse_time(end, end=True) if end is not None else None
+    if first is not None and last is not None and first > last:
         raise HistoryReadError("invalid_history_query", "start must not be after end")
-    return bounds
+    return first, last
 
 
-def _observation_times(
+def _in_bounds(
+    timestamp: str | None, bounds: tuple[pd.Timestamp | None, pd.Timestamp | None]
+) -> bool:
+    first, last = bounds
+    if first is None and last is None:
+        return True
+    if timestamp is None:
+        return False
+    moment = _parse_time(timestamp)
+    return (first is None or moment >= first) and (last is None or moment <= last)
+
+
+def _require_filter_timestamps(
     observations: ScopeObservations,
-    bounds: _TimeBounds,
-) -> pd.DatetimeIndex | None:
-    if observations.timestamps is not None:
-        return observation_time_index(observations.timestamps)
-    if bounds.first is not None or bounds.last is not None:
+    bounds: tuple[pd.Timestamp | None, pd.Timestamp | None],
+) -> None:
+    if any(bound is not None for bound in bounds) and observations.timestamps is None:
         raise HistoryReadError(
             "timestamps_unavailable", "Date filtering requires recorded timestamps"
         )
-    return None
 
 
-def _timestamp(times: pd.DatetimeIndex | None, index: JsonValue) -> pd.Timestamp | None:
-    if times is None or type(index) is not int or not 0 <= index < len(times):
+def _timestamp(observations: ScopeObservations, index: JsonValue) -> str | None:
+    if observations.timestamps is None or type(index) is not int:
         return None
-    return times[index]
-
-
-def _iso_time(timestamp: pd.Timestamp | None) -> str | None:
-    return timestamp.isoformat() if timestamp is not None else None
+    if not 0 <= index < len(observations.timestamps):
+        return None
+    return _parse_time(observations.timestamps[index]).isoformat()
 
 
 def _number(value: JsonValue) -> float | None:
@@ -683,10 +655,7 @@ def _optional_string(value: object) -> str | None:
 
 
 def _trade_row(
-    trade_id: int,
-    record: dict[str, JsonValue],
-    entry_time: pd.Timestamp | None,
-    times: pd.DatetimeIndex | None,
+    trade_id: int, record: dict[str, JsonValue], observations: ScopeObservations
 ) -> dict[str, Any]:
     status = record.get("status")
     known_status = status if status in ("open", "closed") else None
@@ -694,14 +663,17 @@ def _trade_row(
     direction = "long" if side == 1 else "short" if side == -1 else None
     marked = known_status == "open"
     closed = known_status == "closed"
-    exit_time = _iso_time(_timestamp(times, record.get("exit_idx")))
     return {
         "trade_id": trade_id,
         "direction": direction,
         "status": known_status,
-        "entry_timestamp": _iso_time(entry_time),
-        "exit_timestamp": exit_time if closed else None,
-        "mark_timestamp": exit_time if marked else None,
+        "entry_timestamp": _timestamp(observations, record.get("entry_idx")),
+        "exit_timestamp": _timestamp(observations, record.get("exit_idx"))
+        if closed
+        else None,
+        "mark_timestamp": _timestamp(observations, record.get("exit_idx"))
+        if marked
+        else None,
         "entry_price": _number(record.get("entry_price")),
         "exit_price": _number(record.get("exit_price")) if closed else None,
         "mark_price": _number(record.get("exit_price")) if marked else None,

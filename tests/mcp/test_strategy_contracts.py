@@ -119,8 +119,6 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
     assert sections["runtime"]["limits_schema"] == RuntimeLimits.model_json_schema()
     schema = sections["configuration"]["config_schema"]
     assert schema["additionalProperties"] is False
-    feature_path = schema["$defs"]["RunFeatureSpec"]["properties"]["path"]
-    assert "epoch" in feature_path["description"]
     assert "random_seed" in schema["properties"]
     assert "random_seed" not in schema["$defs"]["BacktestConfig"]["properties"]
     assert schema["$defs"]["BacktestConfig"]["additionalProperties"] is False

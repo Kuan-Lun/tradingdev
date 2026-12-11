@@ -50,8 +50,7 @@ def register(
         Omitted scope selects the saved default; aggregate scopes are explicitly
         unavailable. Suggestions are untested experiments, not causes or approval.
         Market regimes/volatility sensitivity are not measured by this provider.
-        Read trades/equity for specific claims. For invalid dates in any scope, see
-        get_run_equity. If only observations fail, get_run_metrics can read performance.
+        Read relevant trades/equity before making more specific claims.
         """
         return DiagnosticService(history).get(run_id, scope)
 
@@ -66,10 +65,9 @@ def register(
     ) -> FindRunsResponse | HistoryQueryError:
         """Find saved run/scopes by historical effective parameter subsets.
 
-        Each matching scalar scope has a row. Select run_id and scope for trades. Dates,
-        costs, revisions and data can differ. Invalid times in any scope omit the run
-        (issues, complete=false). See get_run_equity. For a known run, get_run_metrics
-        can read intact performance. limit 1..500. No rerun.
+        Each optimization trial is a separate match. Select a run_id and scope
+        before requesting trades; the same parameters can have different dates,
+        costs, revisions, and datasets. limit is 1..500. No strategy is rerun.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -94,12 +92,13 @@ def register(
         entry_start: str | None = None,
         entry_end: str | None = None,
     ) -> RunTradesResponse | HistoryQueryError:
-        """Read paired trades. For order attempts use get_run_executions.
+        """Read saved position/trade records with UTC dates and stable pagination.
 
-        Open positions have a final mark without an exit fill. Filter by entry
-        time, including both exact bounds. See get_run_equity for whole UTC days,
-        request precision and saved-time checks. Omit scope for the saved default.
-        For an aggregate, choose an available_scopes entry. limit 1..500. No replay.
+        Open positions have a final mark, not an executed exit. These are paired
+        trades, not individual orders. Filter dates refer to entry time; date-only
+        end includes that entire UTC day, timestamps are inclusive instants.
+        Omitted scope selects the saved default; aggregate fold scopes have no
+        individual trades. limit is 1..500. Never recalculates or reruns a strategy.
         """
         result = history.get_run_trades(
             run_id,
@@ -126,19 +125,9 @@ def register(
     ) -> RunEquityResponse | HistoryQueryError:
         """Read aligned saved per-bar equity or cumulative volume-mode PnL.
 
-        Before scope selection, a validation failure in the saved performance or
-        observations bundle returns performance_artifact_invalid. Bar/ledger
-        times, benchmark series and coverage endpoints require canonical UTC (e.g.
-        2024-01-02T00:00:00+00:00); bar and benchmark series must increase at one
-        lossless resolution. If only observations fail, get_run_metrics can still
-        read intact performance.
-        Bounds start YYYY-MM-DD. A date-only start includes UTC midnight; a date-only
-        end excludes the following midnight, which must be representable. Exact bounds
-        are inclusive. Padded fractions can require ns; beyond nine digits precision
-        may truncate. Whole days can lie outside int64 ns. Unrepresentable bounds
-        give invalid_history_query.
-        With bound research, bars outside an approved window cause
-        research_evidence_invalid. limit 1..500. Volume is PnL without capital.
+        Date-only end includes that entire UTC day; timestamps are inclusive
+        instants. limit is 1..500. Volume mode has no initial capital and its
+        observed values must not be described as account balances.
         """
         result = history.get_run_equity(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -165,9 +154,9 @@ def register(
         filled_price is simulated execution. Equity marks before/after at the
         request price. Time identifies the bar, not an exact intrabar execution.
         Generic VectorBT accounting is not an exchange margin wallet. Check
-        availability for missing ledgers. See get_run_equity for saved-time checks
-        and UTC filter syntax and precision. No reconstruction. limit 1..500.
-        side filters fills only.
+        availability: legacy/volume results may not record this ledger. Never
+        reconstructs absent records. limit 1..500; inclusive UTC dates, a date-only
+        end includes the whole day. side filters filled orders only.
         """
         result = history.get_run_executions(
             run_id,
@@ -197,8 +186,8 @@ def register(
         Equity/asset_value use bar close. This is VectorBT generic accounting,
         not exchange margin, funding or liquidation balances. Check availability
         before interpreting an empty page; old or volume-mode results have no
-        account ledger. See get_run_equity for saved-time checks and UTC filter
-        syntax and precision. No replay. limit 1..500.
+        account ledger. No replay or reconstruction. limit 1..500. Date-only end
+        includes the entire UTC day; timestamp bounds are inclusive instants.
         """
         result = history.get_run_account_history(
             run_id, scope=scope, offset=offset, limit=limit, start=start, end=end
@@ -239,41 +228,34 @@ def register(
     ) -> ReportResponse | ErrorResponse:
         """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
 
-        Choose run_ids or comparison_job_id. Add ML to either or use ML alone.
-        Choose 1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or
-        evaluate_signal(record=true).recorded.entry_id. To keep a signal score, pass
-        its bare name as ml_ranking_metric.
-        ML is cost-free signal research, not a backtest. Never infer model/run links.
-        See get_ml_contract for ml_ options and frozen market checks. Unsaved series
-        stay unavailable. A missing, corrupt or mismatched referenced series gives
-        report_generation_failed even with []. Inspect its candidate/settings
-        manifest with get_evaluation_series_page by artifact_id. Runs require
-        verified scopes (get_run_equity); for QuantStats see get_report_sections.
-        A terminal comparison needs a complete ledger even with zero successes.
-        All outcomes/reasons stay visible. With successful children, invalid parent
-        snapshot times give comparison_report_invalid. For snapshot rules and
-        parent/child checks, see get_strategy_contract(section="core").
+        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
+        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
+        with a signal.<metric> or from recorded evaluate_signal results. For the
+        same score, pass the bare name as ml_ranking_metric. Never infer model/run
+        associations.
+        ML is cost-free signal research, not a backtest;
+        unsaved series stay unavailable.
+        Read get_ml_contract for ml_ comparison options and frozen market checks.
+        A comparison needs a terminal job and complete ledger; every candidate,
+        including failed/cancelled/not_run reasons, remains visible with any sections.
+        Use its parent job ID even when zero candidates succeeded.
 
-        Omit sections for standard plus selected ML (ML alone defaults to ['ml']).
-        Order details or use [] to omit optional sections. Selected overview comes
-        first; switching results needs detail. Section choices do not redact loaded
-        scopes/config/trades/equity or selected ML. Follow the shared interpretation
-        workflow and analysis schema. Reference exact run/scopes; for ML alone
-        use [] references and name entry IDs. Explain each candidate and flag
-        unanalysed scopes. Missing analysis is labelled. Optional plain-text
-        commentary is separate (20 entries, 20,000 characters total).
-        No execution or market download.
-        Deliver readable HTML, selected IDs/scopes and navigation_instructions in the
-        final answer. The returned path is server-local.
-        Pin the producer's artifact_id and sha256. For a lost ID, page list_artifacts
-        (artifact_type=research_report_html); match any known hash. With a trusted
-        HTML hash, read navigation from the verified HTML introduction. For a lost
-        hash or manifest navigation, get_artifact(report:<id>:manifest) gives
-        artifact.sha256. Read all pages with that expected_sha256. Match report_id
-        to <id> in report:<id>:html, selections/evidence to the request and
-        html_sha256 to any trusted HTML hash. Verify HTML against that digest.
-        Stop on conflict; clarify ambiguity. Deliver via get_artifact_download or
-        get_artifact (accessible original or verified copy). Keep reports and sources.
+        Discover section IDs with get_report_sections. Omit sections for the complete
+        standard report plus selected ML evidence (ML alone defaults to ['ml']),
+        select detail order, or use [] to omit optional sections.
+        overview is first when selected. Result switching requires a detail section.
+        Every report embeds all loaded scopes/config/trades/equity even with []; section
+        selection does not redact data. Supply analysis with summary, evidence-based
+        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
+        references. ML-only: empty references; name selected entry IDs in prose.
+        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
+        require inspected evidence. Missing analysis is visibly not provided.
+        Commentary is optional supplementary plain text, labelled
+        separately from calculations (at most 20 entries, 20,000 total characters).
+        Returns an artifact and local path; no strategy or market download runs. Deliver
+        the link with selected IDs/scopes and the returned navigation_instructions
+        in the final answer, not only an intermediate message. Preserve reports and
+        source evidence after server shutdown.
         """
         result = reports.generate_report(
             run_ids,

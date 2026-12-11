@@ -16,8 +16,6 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from tradingdev.domain.data.observation_dates import BarTimestamp
-
 if TYPE_CHECKING:
     import vectorbt as vbt
 
@@ -55,7 +53,7 @@ class ExecutionRecord(ExecutionModel):
     execution_id: int = Field(ge=0)
     order_id: int | None = Field(default=None, ge=0)
     bar_index: int = Field(ge=0)
-    timestamp: BarTimestamp | None
+    timestamp: str | None
     status: Literal["filled", "ignored", "rejected"]
     status_info: str | None
     side: Literal["buy", "sell"] | None
@@ -139,7 +137,7 @@ class AccountState(ExecutionModel):
     """End-of-bar state marked at close, including bars without orders."""
 
     bar_index: int = Field(ge=0)
-    timestamp: BarTimestamp | None
+    timestamp: str | None
     cash: float
     free_cash: float
     position: float

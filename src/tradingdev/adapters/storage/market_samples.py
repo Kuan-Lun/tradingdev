@@ -20,7 +20,7 @@ def read_market_sample(
     """Retain the first distinct UTC bars in range without loading a whole year.
 
     Native timestamps support predicate pushdown with matching timezone bounds.
-    Returned batches validate timestamps with observation_time_index before filtering.
+    Other stored types follow the ordinary loader's pandas conversion in batches.
     Each batch and the retained result are bounded even for unsorted caches.
     """
     dataset = arrow_dataset.dataset(path, format="parquet")

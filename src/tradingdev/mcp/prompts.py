@@ -63,18 +63,16 @@ Strategy development workflow
      training/validation to bypass a rejection. Preparation does not establish data
      availability or successful full execution.
 
-5. Plan review for new or reopened plans.
-   - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP.
-     Without a usable URL, follow get_artifact for a verified original or complete copy.
-     Link the returned artifact.path if accessible; transport alone does not
-     prove access.
-     On failed verification or server_path mismatch, recover the descriptor with
-     get_execution_plan(plan_id). Stop if verification still fails or ID, hash or
-     path conflicts. Give one Markdown link with its exact destination (encode special
-     characters). No code block, file:// or invented URI.
-     Never paste the whole plan or append an inaccessible original link.
-   - If delivery fails, withhold the summary, explain why and stop; do not claim
-     the user can read the HTML or ask for approval.
+5. Present the prepared plan for review (all prepare_* tools).
+   - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP
+     delivery. If unavailable, get_artifact describes complete, hash-bound copying
+     through the host's file/attachment mechanism. Link server_path only when that
+     exact path is accessible to the user; transport alone does not prove access.
+     Present one readable HTML link on a normal Markdown line, preserving its exact
+     destination (encode special path characters). No code block, file:// or invented
+     URI. Do not paste the entire plan data or append an inaccessible original link.
+   - If delivery is unavailable, explain the limitation and stop; do not claim the
+     user can read the HTML or ask for approval of an undelivered document.
    - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
      blockquote. Preserve every label, value, unit and train/test role; do not
      recalculate or shorten the execution assumptions needed for approval.
@@ -133,8 +131,9 @@ Strategy development workflow
      intermediate link or delegated answer alone is not delivery: the orchestrator
      must include the link and guide in its own final answer. Do not claim omitted
      sections are included.
-     For HTTP, explain link expiry and refresh without rerunning. Follow generate_report
-     for verified HTML delivery and recovery.
+     Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
+     otherwise deliver a verified host copy or a user-accessible local path.
+     Explain link expiry; refresh links without rerunning research.
 
 9. Preserve research summaries and deliverables.
    - When saving/sharing research is requested, use save_research_note at meaningful
@@ -148,12 +147,11 @@ Strategy development workflow
      HTML/JSON and referenced reports. Final delivery explains selected version and
      full extraction/opening index.html. For HTTP link download_url; it expires in
      15 minutes. get_research_archive refreshes saved ZIP links without source files.
-     For local ZIP/HTML, follow get_artifact_download's digest checks and link only
-     a file the reader can open.
+     Link local ZIP/HTML paths only when the client can access the server filesystem.
      Missing/corrupt sources require repair or explicit note correction, never rerun.
    - Completion or server shutdown never authorizes deleting reports or research
      workspaces; deletion requires explicit user authorization. Do not deliver a
      temporary path then delete it during cleanup.
-   - Keep sources. Retry reports from verified results or recover prior HTML per
-     generate_report. Explain failures without rerunning the strategy.
+   - If reporting/delivery fails, explain and retain saved results for report retry
+     without rerunning the strategy.
 """
