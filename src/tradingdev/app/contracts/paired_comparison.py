@@ -181,6 +181,16 @@ class ComparisonResult(ContractModel):
     correlation: float | None
 
 
+class ComparisonArtifact[MediaType: Literal["text/markdown", "text/html"]](
+    ContractModel
+):
+    """Published workspace file. Verify the original UTF-8 bytes against sha256."""
+
+    artifact_id: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    media_type: MediaType
+
+
 class PairedComparisonResponse(ContractModel):
     """Expected data failures return status=unavailable and a recovery action."""
 
@@ -200,6 +210,8 @@ class PairedComparisonResponse(ContractModel):
         min_length=2, max_length=2
     )
     limitations: list[str]
+    artifact: ComparisonArtifact[Literal["text/markdown"]] | None = None
+    html_artifact: ComparisonArtifact[Literal["text/html"]] | None = None
 
     @model_validator(mode="after")
     def outcome_matches_status(self) -> Self:
@@ -213,4 +225,8 @@ class PairedComparisonResponse(ContractModel):
             raise ValueError(
                 "An unavailable comparison requires a reason and no result"
             )
+        if (self.artifact is None) != (self.html_artifact is None):
+            raise ValueError("Published comparisons require both files")
+        if self.status == "unavailable" and self.artifact is not None:
+            raise ValueError("Unavailable comparisons cannot have published files")
         return self
