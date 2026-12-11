@@ -15,8 +15,9 @@ from tooling.context_budget import audit_environment, json_size, tool_context_re
 # Maintenance budgets, not model token limits or a client compatibility promise.
 BUDGETS = {
     "instructions": 11000,
-    # Includes saved-grid and paired-series inputs. Results and full audit
-    # details stay in the response schema and saved artifacts.
+    # #326 measured 83923 bytes for the tree combining #311 and #323.
+    # The paired-series tree separately measured 87437 model-tool bytes.
+    # Detailed results stay in response schemas and saved artifacts.
     "model_tools": 87500,
     "initial_total": 98500,
     "strategy_section": 16000,
