@@ -175,11 +175,14 @@ midnight UTC, and a timestamp without an offset uses UTC. Instants must be
 unique and strictly increasing within each scope. Publication and structured
 observation reads validate the entire file. A relative label such as `today`
 or `now` in any scope makes the file invalid, including for queries of another
-scope (`performance_artifact_invalid`). After the registration, path and digest checks pass, `TradeHistoryService.load_run`
-decodes the observation bundle and validates it against the performance bundle.
-If either step fails and the bytes are valid UTF-8, the error includes the artifact
-ID and verified SHA-256. Approved research bounds are checked later; violations
-return `research_evidence_invalid` without this inspection hint.
+scope (`performance_artifact_invalid`). After checking registration, path and digest,
+[`PerformanceStore.load_observations`](../src/tradingdev/adapters/storage/performance.py) decodes the
+observation bundle and validates it against the performance bundle. If either step
+fails and the bytes are valid UTF-8, the store attaches the artifact ID and verified
+SHA-256 to its error. [`TradeHistoryService.load_run`](../src/tradingdev/app/trade_history_service.py)
+uses that reference to tell the caller how to inspect the original. A subsequent
+failure to verify approved research bounds returns `research_evidence_invalid`
+without this inspection hint.
 
 To inspect the registered bytes through MCP, use the ID with `get_artifact(include_content=true)` and pass
 the registered SHA-256 as `expected_sha256` on every page. See
