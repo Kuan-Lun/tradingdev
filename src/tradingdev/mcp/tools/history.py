@@ -132,10 +132,10 @@ def register(
         2024-01-02T00:00:00+00:00); bar and benchmark series must increase at one
         lossless resolution. If only observations fail, get_run_metrics can still
         read intact performance.
-        Bounds start YYYY-MM-DD. End dates include the UTC day even outside int64 ns.
-        Exact bounds are inclusive and must fit their parsed precision; even padded
-        fractions can require ns or fail with invalid_history_query. Beyond nine
-        digits precision may truncate.
+        Bounds start YYYY-MM-DD. A whole UTC end day requires a representable next
+        midnight, even beyond int64 ns. Exact bounds are inclusive; padded fractions
+        can require ns. Unrepresentable bounds give invalid_history_query. Beyond
+        nine fractional digits precision may truncate.
         With bound research, bars outside an approved window cause
         research_evidence_invalid. limit 1..500. Volume is PnL without capital.
         """

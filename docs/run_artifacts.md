@@ -884,16 +884,21 @@ timeframe. Each scalar scope is a separate row; fixed constructor parameters fro
 the saved manifest are recursively overlaid with optimization trial parameters.
 Fitted parameters remain separate metadata. Results expose parameter provenance
 and completeness; incomplete legacy parameters are not assumed to match a filter.
-Unreadable runs produce `issues` with their run IDs and `complete: false` alongside
-readable matches. In a direct history query, an integrity error can identify the
-failing field (e.g. `scopes.<scope>.timestamps` or `benchmarks.<scope>.coverage.end`). It can point
-to a different scope than the one requested. An empty `available_scopes` provides
-no alternative scope in that run.
+For unreadable runs, `find_runs` returns `issues[].run_id` and `complete: false`
+alongside readable matches. Direct trade, equity, execution, account and diagnostic
+queries validate the run before selecting a scope or page. A timestamp that fails
+bundle validation in any scope stops the request. Inspect the run and the field named in
+the error, such as `scopes.<scope>.timestamps` or `benchmarks.<scope>.coverage.end`.
+If no scope is identified, inspect the whole bundle. An empty `available_scopes`
+offers no retry choice. A smaller page cannot recover rows from an invalid run.
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
-All scopes must pass the [saved date checks](performance_artifacts.md#performance-scopes-and-provenance) before selection. If only observations fail, `get_run_metrics` can still read published performance.
-Malformed saved times return `performance_artifact_invalid`; when research evidence is bound, a violated approved split returns `research_evidence_invalid`. See [fixed comparison reports](reports.md#composable-offline-reports) for snapshot validation.
+Malformed [saved timestamps](performance_artifacts.md#performance-scopes-and-provenance)
+give `performance_artifact_invalid`. If only observations fail, `get_run_metrics`
+can still read verified published performance. With bound research, a violated
+approved split gives `research_evidence_invalid`. See [fixed comparison reports](reports.md#composable-offline-reports)
+for snapshot validation.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time. Equity filters use bar time. Bounds require a `YYYY-MM-DD` prefix.

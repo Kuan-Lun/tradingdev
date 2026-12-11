@@ -26,8 +26,9 @@ metric definitions. The derived artifact freezes that chosen definition.
   missing or additional levels are rejected. A partial, unpublished or historical
   search without verifiable grid evidence is unavailable. Before indexing, use
   [`get_optimization_trials` and `get_run_metrics`](run_artifacts.md#optimization-trial-results)
-  to find committed scopes and read metrics from a selected scope. For a published
-  run, `get_run_equity` checks observation dates across scopes even if no ledger remains.
+  to find committed scopes and read metrics from a selected scope. On a published
+  run, `get_run_equity` verifies saved timestamps across scopes. It checks approved
+  windows only for bound research.
   Coordinates use the manifest's effective constructor overlay, including captured
   defaults and recursively merged objects, rather than raw trial overrides.
   Training scopes must have the same timestamps in canonical saved UTC form
