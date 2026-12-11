@@ -9,8 +9,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 ## 輸入與來源綁定
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
-  提供同一份已核驗快照的績效與完整觀察值。[保存的觀察檔](performance_artifacts.md#performance-scopes-and-provenance)中任一範圍含無效時間標籤時，整項查詢會在選取範圍前回報 `performance_artifact_invalid`。
-  省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
+  提供同一份已核驗快照的績效與完整觀察值。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
 - `source_hash` 綁定 run、績效定義與選擇紀錄、所有保存的績效範圍（含彙總）與觀察值（含非選中的 trial），
   以及所選範圍的參數與執行設定。摘要、推論與分析檔共用此指紋。讀取時會核對檔案雜湊與
@@ -23,9 +22,6 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 
 ## 計算語意
 
-- 同一範圍內混用帶時區與無時區的固定時間標籤時，保存的觀察值可通過核驗。
-  若摘要或每日報酬推論執行到[權益序列解析（`equity_series`、`to_utc_index`）](../src/tradingdev/domain/statistics/periods.py)，會回報 `invalid_equity`。
-  每日推論先檢查適用條件與 K 棒間隔，損益兩平分析獨立計算。
 - 整段淨損益從原始本金起算（volume 為 0）；「首筆觀察後變化」是另一個欄位，
   兩者不可互換。初始成本或第一筆觀察前的虧損不得被丟棄。
 - `closed_trades` 僅統計已平倉交易；`marked_trades` 包含留在期末的未平倉部位，

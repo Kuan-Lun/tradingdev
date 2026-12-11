@@ -233,9 +233,6 @@ the separate configured required return. The native EOY table's `Return` sums da
 returns within each year; `Cumulative` compounds within each year, not across years.
 Both columns use percentage units. These differences are disclosed.
 
-QuantStats reports `invalid_timestamps` for a scope if its labels cannot be
-parsed in the inferred format as unique, increasing UTC instants. This can occur
-when the scope contains timestamps both with and without offsets.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
@@ -416,10 +413,8 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Publication prevents overwriting different content. An identical generation request
-revalidates its sources before reusing an intact registered report. If source
-validation fails, the intact registered HTML can still be retrieved by its artifact ID.
-Missing or modified files for a registered report are errors.
+Publication prevents overwriting different content. Identical requests reuse an
+intact registered report; missing/modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

@@ -170,17 +170,16 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. Each saved ISO timestamp identifies a fixed instant. Timestamps without
-an offset use UTC, and a date alone means midnight UTC. Within each scope the
-instants must be unique and strictly increasing. Publishing a run or decoding
-its observations for a structured query validates every scope in the file.
-A relative label such as `today` in any scope causes `performance_artifact_invalid`
-in observation queries for that run.
+records. Each saved ISO timestamp identifies a fixed instant. A date alone means
+midnight UTC, and a timestamp without an offset uses UTC. Instants must be
+unique and strictly increasing within each scope. Publication and structured
+observation reads validate the entire file. A relative label such as `today`
+or `now` in any scope makes the file invalid, including for queries of another
+scope (`performance_artifact_invalid`). The registered JSON remains available
+as original text through `get_artifact(include_content=true)`.
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
-arrays. Open marks are separate from executed exits. To inspect the original
-JSON, use `get_artifact(include_content=true)`. This reads the registered text
-even when its timestamp labels fail validation.
+arrays. Open marks are separate from executed exits.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,
@@ -242,10 +241,8 @@ scope was used and as `run_id#scope` when a scope was named, so two scopes of on
 run stay distinct instead of collapsing into one entry. Comparison reads stored
 values only; nothing is recomputed.
 
-Detailed reads verify the schema, run/manifest identity and recorded digest of
-the artifacts they use. Published metric queries can read `performance.json`
-even when a structured query rejects `observations.json`.
-Missing or corrupted artifacts are errors rather than a request
+Detailed reads verify supported schema, run/manifest identity and recorded
+artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
 existing different content is not overwritten. Retrying a background job's same
 result also checks all registered artifact files and hashes before reporting

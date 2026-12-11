@@ -134,15 +134,15 @@ a completed run's registered copy. Missing or changed declared evidence is an er
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
 
-When approved research is recorded, history verifies the scope memberships before selection.
+Historical scope reads verify parameter membership before attaching provenance.
 Optimization binds each training trial to its Cartesian search position, including
 duplicate-valued options, and the selected test scope to the saved winning trial.
 Walk-forward constructor settings remain distinct from fitted model parameters.
 Walk-forward reads require the complete numbered train/test fold set and summary,
 ordered disjoint test windows, and training observations before their test window.
-Scope bounds use UTC, including for offset-free labels. An explicit fold includes
-its entire UTC end day up to the next midnight, within the exact outer research bounds. Automatic
-fold checks do not reconstruct the original dataset or prove its split geometry.
+For approved research, offset-free labels are interpreted as UTC. Each explicit
+fold includes every instant on its final UTC day and excludes the next midnight.
+The outer research interval still limits the fold. Automatic fold checks do not reconstruct the original dataset or prove its split geometry.
 
 ## SQLite Tables
 
@@ -816,12 +816,9 @@ evaluation on the approved dates and does not establish generalization.
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
-scope has an explicit unavailable reason. Both the ledger page and partial metrics
-verify the evidence hashes of all completed entries. Partial metrics also decode
-the requested entry, so an invalid [observation timestamp](performance_artifacts.md#performance-scopes-and-provenance)
-there returns `optimization_evidence_invalid` even when its hash matches.
-Older failed jobs without a ledger return evidence unavailable.
-Partial observations are retained in SQLite; completed-run
+scope has an explicit unavailable reason. Ledger integrity errors are reported
+instead of publishing corrupted evidence. Older failed jobs without a ledger return
+evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
@@ -849,9 +846,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
-History queries validate the [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
-before selecting a scope. A relative timestamp in any scope therefore returns
-`performance_artifact_invalid` for every scope in that run.
+Queries validate the [saved observations](performance_artifacts.md#performance-scopes-and-provenance)
+before selecting a scope.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
@@ -918,9 +914,9 @@ an owning optimization job to be `done` when its record exists. Fold summaries a
 numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
-Reads retain the snapshot when its original source disappears, changes, or fails
-verification, and report `source_available: false` with `unavailable_reason`.
-These snapshots allow historical interpretation; they are not raw observations or recomputation inputs.
+Reads retain the snapshot when its original source disappears or changes, and
+report `source_available: false` with `unavailable_reason`. These snapshots allow
+historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,
 inspect all pages of the run-reference query. Generated draft cleanup also retains
@@ -941,8 +937,8 @@ the limit from `get_ml_contract.ranking.representatives.max_selection`.
 Every ranked representative has a `representative` binding containing its group,
 version and saved content identities; its parameters are complete effective
 values. Ranked and skipped representatives retain run/scope, trading conditions
-and source identity whenever the stored record is readable. A source that fails
-verification is skipped with `source_available: false`; a verified source with an
+and source identity whenever the stored record is readable. A lost or changed
+source is skipped with `source_available: false`; a verified source with an
 unusable metric retains `metric_unavailable_reason`, never zero. Corrupt or
 unknown representative records retain the requested ID/version and failure reason.
 An optimization representative preserves the selection evidence at the time of
