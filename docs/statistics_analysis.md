@@ -23,8 +23,9 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
 
 ## 計算語意
 
-- 同一範圍內混用帶時區與無時區的固定時間標籤時，保存的觀察值可通過核驗，
-  但需要[權益時間序列](../src/tradingdev/domain/statistics/periods.py)的摘要與每日報酬推論會回報 `invalid_equity`。損益兩平分析獨立計算。
+- 同一範圍內混用帶時區與無時區的固定時間標籤時，保存的觀察值可通過核驗。
+  若摘要或每日報酬推論執行到[權益序列解析（`equity_series`、`to_utc_index`）](../src/tradingdev/domain/statistics/periods.py)，會回報 `invalid_equity`。
+  每日推論先檢查適用條件與 K 棒間隔，損益兩平分析獨立計算。
 - 整段淨損益從原始本金起算（volume 為 0）；「首筆觀察後變化」是另一個欄位，
   兩者不可互換。初始成本或第一筆觀察前的虧損不得被丟棄。
 - `closed_trades` 僅統計已平倉交易；`marked_trades` 包含留在期末的未平倉部位，

@@ -242,8 +242,10 @@ scope was used and as `run_id#scope` when a scope was named, so two scopes of on
 run stay distinct instead of collapsing into one entry. Comparison reads stored
 values only; nothing is recomputed.
 
-Detailed reads verify supported schema, run/manifest identity and recorded
-artifact digest. Missing or corrupted artifacts are errors rather than a request
+Detailed reads verify the schema, run/manifest identity and recorded digest of
+the artifacts they use. Published metric queries can read `performance.json`
+even when a structured query rejects `observations.json`.
+Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
 existing different content is not overwritten. Retrying a background job's same
 result also checks all registered artifact files and hashes before reporting
