@@ -166,8 +166,8 @@ _ML_GUIDANCE = {
     "datasets": (
         "Cache only. Missing coverage: ensure_data. Recent fetches can be ineligible. "
         "Wait for its per-year reuse cutoff, then fetch again. Bad annual dates block "
-        "both builds before clipping; retry reuses eligible files. See ensure_data for "
-        "recovery or inspect_dataset with matching server YAML. Selected bars need "
+        "both builds before clipping; retry reuses eligible files. See inspect_dataset "
+        "for cache inspection and recovery. Selected bars need "
         "int64 ns. UTC bounds truncate to µs, inclusive; dates mean midnight. Per "
         "symbol before alignment: features and sign(close[t+horizon]/close[t]-1). "
         "Check warm-up/tail drops. Same request, data and feature code share an "

@@ -283,6 +283,14 @@ def strategy_contract_payload(
                 "research provenance and strategy identity. Do not manufacture them.",
                 "For feature file timestamp formats and UTC precision read "
                 "get_strategy_contract(section='core').",
+                "Retries reuse eligible caches. Restore the damaged OHLCV receipt/"
+                "generation or the file at features[].path. For a fresh fetch use "
+                "a clean server TRADINGDEV_DATA_ROOT (also used by MCP ML). Managed "
+                "DVOL needs path and raw_path unset. A new plan takes server defaults "
+                "only for omitted roots. For a generated strategy, save and check a "
+                "new revision to change explicit roots or feature paths. Prepare and "
+                "approve a new plan for changed settings. CLI can use a corrected "
+                "execution copy of the YAML. Missing caches allow preparation.",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "
                 "Use validation training/test windows for training-required "

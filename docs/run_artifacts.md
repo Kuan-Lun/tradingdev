@@ -531,8 +531,9 @@ Fresh OHLCV and separately fetched benchmarks convert provider timestamps with
 `pandas.to_datetime(..., utc=True)` before processing. A provider's `2024-02`
 can become February 1. The saved-file and direct engine parsers reject the same
 string. Managed downloads retain converted provider rows in raw CSV and write
-normalized, clipped Parquet. Saved results validate the canonical UTC spelling
-of serialized labels. Those labels do not preserve the original provider spelling.
+normalized, clipped Parquet. The [typed timestamps in saved results](performance_artifacts.md#performance-scopes-and-provenance)
+use canonical UTC spelling. This check does not cover arbitrary scope metadata
+or retain the provider's original spelling.
 
 A retry with a reusable receipt reads the same Parquet. Restore the matching
 `<generation>.parquet` beside its receipt, using a matching backup for a damaged
@@ -580,8 +581,12 @@ DVOL, using the already resolved data roots. Preparation must not convert an
 automatic query into an unchecked local file. Explicit feature paths remain local
 file inputs when present, with existing exact-join/forward-fill behavior; they
 are not refreshed merely because a requested period changes. Missing explicit
-DVOL files can be downloaded from Deribit to the specified path. A `raw_path`
-requires an explicit `path`; omit both to use managed caching.
+DVOL files can be downloaded from Deribit to the specified path. Deribit converts
+provider epoch milliseconds to UTC. For a missing explicit path the loader saves
+the crawler frame and uses it directly on that load. Managed acquisition converts
+timestamps to UTC, clips to the query and reads back the published Parquet.
+The [saved-file timestamp rules](#market-data-cache) apply whenever either file
+is read. A `raw_path` requires an explicit `path`; omit both to use managed caching.
 
 All automatic DVOL downloads require `source: deribit`, including pathless
 managed queries and downloads to missing explicit paths. Existing explicit
@@ -613,7 +618,7 @@ Market requests normalize their bounds to UTC before selecting reusable cache re
 or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Reversed intervals fail before data access;
 one inclusive instant remains valid for the data utilities.
-The market row cap bounds retained output. A Parquet scan continues through the current file to find its earliest distinct bars and applies the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join. Restore the scanned [annual OHLCV generation](#market-data-cache), [managed DVOL generation](#automatic-dvol-queries) or explicit feature file. Feature caches project only the timestamp
+The market row cap bounds retained output. A Parquet scan continues through the current file to find its earliest distinct bars and applies the [saved-file rules](#market-data-cache) to each returned batch. Native timestamp predicates exclude nulls and can skip out-of-window rows. Other column types are validated before filtering. An invalid returned date stops market sampling or the feature join. Restore a damaged [annual OHLCV generation](#market-data-cache), [managed DVOL generation](#automatic-dvol-queries) or explicit feature file. For a legacy feature file with numeric epochs, convert them using the known source unit to a [supported timestamp format](strategy_contract.md#yaml-contract). Feature caches project only the timestamp
 and requested value column, retaining exact matches to selected market bars.
 Join cardinality is checked before materializing duplicate-key expansions;
 Both sampling and ordinary loading use exact left joins followed by forward fill

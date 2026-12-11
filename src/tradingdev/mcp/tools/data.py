@@ -93,17 +93,18 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Offline inventory without YAML. Bad annual receipts or missing generations
-        anywhere in the root can abort it. With server YAML, market_available follows
-        ensure_data's reuse rule. It may be true and dataset_fingerprint may hash
-        files rejected in market.errors. See market.paths. market.rows counts readable
-        bars before clipping: possibly zero or partial, null if none loaded.
-        Whole-file feature counts (rows/missing_values) are null on read failure, with
-        no feature error. Managed DVOL exists and query_reusable may stay true, so
-        retries select the same Parquet. Restore features[].path or prepare/approve
-        a run with clean roots and path/raw_path unset. See
-        get_strategy_contract(section='configuration'). Missing caches allow
-        preparation.
+        """Offline inventory. Any bad annual receipt or missing generation can abort it.
+        For details use server YAML with the outer backtest period. For a submitted
+        single-strategy job ask the operator for runs/<job_id>/config.yaml or its
+        manifest.config as YAML. For CLI use the input YAML with absolute roots and
+        feature paths resolved from its launch directory and environment.
+        market_available measures reuse. dataset_fingerprint can hash unreadable
+        market.paths (see market.errors). market.rows counts readable bars before
+        clipping (zero or partial, null if none loaded). Unreadable features have null
+        rows/missing_values without an error. Managed DVOL can still report exists
+        and query_reusable.
+        For file recovery and changing paths see
+        get_strategy_contract(section='configuration').
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -130,13 +131,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Choose via list_data_sources. Reuse needs coverage acquired >=7 days after
         each year slice ends; recent loads refresh. rows counts selected bars,
         possibly zero. Nonempty data can have gaps.
-        processed_path names the first year's file. Annual dates validate before
-        request clipping. On failure use inspect_dataset with matching server YAML.
-        Otherwise ask the operator to match the requested market identity in
-        processed_dir/cache-v2/*/<year>.json. Retries reuse eligible Parquet.
-        Restore its receipt/generation or fetch in a clean server TRADINGDEV_DATA_ROOT
-        (also used by MCP ML). Match YAML overrides. To change a prepared run's roots,
-        prepare and approve it again.
+        processed_path names the first year's file. Fetch normalizes provider dates.
+        Reads validate every timestamp in each selected annual Parquet before clipping.
+        See inspect_dataset for recovery. Without matching YAML ask the operator to
+        match the market identity in processed_dir/cache-v2/*/<year>.json.
         """
         try:
             MarketDataRequest.model_validate(

@@ -573,7 +573,10 @@ is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 The training and test windows each include their own first UTC midnight and exclude
 midnight after their own last day. With bound research, each observed bar must also
-fall within its inclusive outer period. Preparation requires that period to cover
+fall within its inclusive outer period. In the confirmation, the backtest start
+and end are inclusive market bounds. The four training/test fields show effective
+UTC midnights (start inclusive, end exclusive) and each field explains its original
+setting. Preparation requires the outer period to cover
 the first training midnight through the final test day's last microsecond.
 For a June 30 test end, a user who wants later submicrosecond bars may choose July 1
 at 00:00 UTC as the outer `end_date` (CLI `backtest.end_date`) once it has elapsed.
