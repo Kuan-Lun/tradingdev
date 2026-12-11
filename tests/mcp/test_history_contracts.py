@@ -355,6 +355,30 @@ def test_history_tool_schemas_and_real_paginated_queries(
     asyncio.run(check())
 
 
+def test_history_bounds_keep_exact_instants_and_report_unrepresentable_precision(
+    context: tuple[
+        WorkspacePaths, SQLiteStore, MCPServer, TradeHistoryService, ReportService
+    ],
+) -> None:
+    _, _, server, _, _ = context
+
+    async def check() -> None:
+        async def equity(**bounds: str) -> dict[str, Any]:
+            return await _call(server, "get_run_equity", {"run_id": "run", **bounds})
+
+        # The excess digit cannot move the lower bound past the January 2 bar.
+        selected = RunEquityResponse.model_validate(
+            await equity(start="2024-01-02T00:00:00.0000000001Z", end="2500-01-01")
+        )
+        assert [point.bar_index for point in selected.points] == [1, 2]
+        error = HistoryQueryError.model_validate(
+            await equity(end="2500-01-01T00:00:00.000000000Z")
+        )
+        assert not error.success and error.code == "invalid_history_query"
+
+    asyncio.run(check())
+
+
 def test_trade_date_filter_excludes_individual_unknown_times_through_mcp(
     context: tuple[
         WorkspacePaths, SQLiteStore, MCPServer, TradeHistoryService, ReportService

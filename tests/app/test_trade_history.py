@@ -335,7 +335,7 @@ def test_distant_history_bounds_depend_on_requested_precision(
 ) -> None:
     _publish(storage)
     service = storage[2]
-    for end in ("2500-01-01", "2500-01-01T00:00:00.000000Z"):
+    for end in ("2500-01-01", "2500-01-01T00:00:00.000000Z", "9999-12-31"):
         page = RunEquityResponse.model_validate(service.get_run_equity("run", end=end))
         assert page.matched == page.total == 4
     too_precise = service.get_run_equity("run", end="2500-01-01T00:00:00.000000000Z")
@@ -381,6 +381,7 @@ def test_summary_requires_scalar_scope_and_missing_times_are_not_invented(
         {"status": "filled"},
         {"entry_start": "not-a-date"},
         {"entry_start": "20240101"},
+        {"entry_end": 42},
         {"entry_start": "2025-01-01", "entry_end": "2024-01-01"},
     ],
 )

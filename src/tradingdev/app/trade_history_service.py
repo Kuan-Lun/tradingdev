@@ -600,7 +600,7 @@ def _page(total: int, matched: int, offset: int, limit: int) -> dict[str, Any]:
     }
 
 
-def _parse_time(value: str) -> pd.Timestamp:
+def _parse_time(value: str, *, following_midnight: bool = False) -> pd.Timestamp:
     try:
         if not isinstance(value, str) or not re.match(
             r"^\d{4}-\d{2}-\d{2}(?:$|T| )", value
@@ -611,7 +611,8 @@ def _parse_time(value: str) -> pd.Timestamp:
             raise ValueError("Missing date/time")
         if moment.tzinfo is None:
             moment = moment.tz_localize("UTC")
-        return moment.tz_convert("UTC")
+        utc = moment.tz_convert("UTC")
+        return utc + pd.Timedelta(days=1) if following_midnight else utc
     except (TypeError, ValueError, OverflowError) as exc:
         raise HistoryReadError(
             "invalid_history_query", f"Invalid ISO date/time: {value}"
@@ -636,12 +637,12 @@ class _TimeBounds:
 
 def _bounds(start: str | None, end: str | None) -> _TimeBounds:
     first = _parse_time(start) if start is not None else None
-    last = _parse_time(end) if end is not None else None
     exclusive_end = (
-        end is not None and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end) is not None
+        isinstance(end, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end) is not None
     )
-    if exclusive_end and last is not None:
-        last += pd.Timedelta(days=1)
+    last = (
+        _parse_time(end, following_midnight=exclusive_end) if end is not None else None
+    )
     bounds = _TimeBounds(first, last, exclusive_end)
     if first is not None and not bounds.contains(first):
         raise HistoryReadError("invalid_history_query", "start must not be after end")

@@ -96,10 +96,10 @@ def register(
     ) -> RunTradesResponse | HistoryQueryError:
         """Read paired trades. For order attempts use get_run_executions.
 
-        Open positions have a final mark without an exit fill. UTC entry filters
-        include the whole end date or the exact instant. Omit scope for the saved
-        default. An aggregate scope has no trades. Retry with an available_scopes entry.
-        See get_run_equity for validation. limit 1..500. No replay.
+        Open positions have a final mark without an exit fill. Filter by entry
+        time, including both exact bounds. See get_run_equity for whole UTC days,
+        request precision and saved-time checks. Omit scope for the saved default.
+        For an aggregate, choose an available_scopes entry. limit 1..500. No replay.
         """
         result = history.get_run_trades(
             run_id,

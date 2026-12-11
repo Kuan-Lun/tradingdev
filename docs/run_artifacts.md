@@ -823,9 +823,9 @@ candidate failure allows the worker to continue through the approved grid.
 Other errors from the synthetic checks, such as invalid execution settings or
 an exception the pinned runtime cannot classify, stop the job with a diagnostic.
 
-Infrastructure faults stop the job with status `failed`. Successfully committed
-trials remain available. An attempted trial that never committed a result is
-shown as interrupted once a failed or cancelled job ends.
+Infrastructure faults stop the job with status `failed`. If a trial starts and its
+observation dates fail validation before commit, the job fails and that attempt
+appears as interrupted. Earlier committed trials remain readable while the ledger verifies.
 
 The held-out test runs only when the full training grid has observations and a
 finite leader. The ledger records its state separately. A job that exhausts its
@@ -843,7 +843,7 @@ instead of publishing corrupted evidence. Older failed jobs without a ledger ret
 evidence unavailable. Partial observations are retained in SQLite; completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
-Final publication revalidates each training trial and the held-out test, including saved dates. Failure at this stage marks the job `failed` and leaves committed trial records available. A successful run requires a full grid, finite winner and completed test. Optimization `result.json` includes the winning parameters, train/test
+Final publication revalidates each training trial and the held-out test, including saved dates. A failure marks the job `failed` and retains committed records. A bad ledger digest blocks the ledger page and pre-index metric reads. With intact digests, a date or split error can instead leave the trial listed as completed while its selected metrics fail. A successful run requires a full grid, finite winner and completed test. Optimization `result.json` includes the winning parameters, train/test
 metrics, objective and fixed direction. Its complete numerical projection remains
 in SQLite. `get_run` and completed `get_job_status` read the summary from published performance. If that file fails validation, the job retains `done` and its run ID, with empty metrics and `detail_error`. Invalid observations alone leave this summary readable.
 The complete `performance.json` and `observations.json` preserve all trial and test
@@ -937,7 +937,11 @@ numbered scalar fold can be selected, without claiming it is a concatenated
 walk-forward path. New experiments and higher scores never change a choice.
 
 Reads retain the snapshot when its source is missing, changed or fails current validation, and
-report `source_available: false` with `unavailable_reason`. These snapshots allow
+report `source_available: false` with `unavailable_reason`. When the pinned bytes themselves
+have invalid saved dates, restoring them repeats the error and editing them changes the
+pinned digest. To replace the choice, explicitly revise it to a verified run/scope.
+Temporary run ranking can use intact performance and a verified manifest even if the
+historical search evidence cannot be read. These snapshots allow
 historical interpretation; they are not raw observations or recomputation inputs.
 The retention policy permits source removal with explicit unavailability on
 subsequent reads, never automatic retargeting. Before removing run artifacts,

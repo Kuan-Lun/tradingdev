@@ -103,7 +103,8 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections that resolve to the same measurement are refused. metric_ids
         selects stored metrics; omission selects summaries. Fold statistics retain
         valid_count. Rows report metric_source: bundle or legacy_summary.
-        Incompatible definitions, modes, or settings are explicitly reported.
+        See metric_compatibility and context_differences. Invalid saved performance
+        fails the request; locate it with get_run_metrics per selection.
         Use display_metrics for presentation; raw metrics retain saved units.
         Rolling traces are summaries with artifact_id and json_pointer;
         get_artifact(include_content=true) pages the complete saved evidence.
@@ -248,10 +249,11 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         """Analyze a saved run's default or specified scope without rerunning it.
 
         Saved-date and approved-window checks can fail the entire query before
-        scope selection (see get_run_equity). After verification, dates or UTC day
-        bounds outside int64 ns can disable summary and Sharpe independently of
-        breakeven. inference.dsr.unavailable.detail identifies another training
-        trial with unsupported statistical dates or cadence. Check each next_step.
+        scope selection (see get_run_equity). After verification, unsupported dates
+        or UTC day bounds in the selected scope can disable summary and all Sharpe
+        results while breakeven remains available. If only another trial fails date
+        or cadence checks, only DSR is affected: unavailable.detail names that trial
+        and source identifies the selected scope. Follow each next_step.
         Uses frozen settings. save_artifact publishes immutable Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)

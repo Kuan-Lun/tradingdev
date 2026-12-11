@@ -134,8 +134,11 @@ timeout. Artifact file publication and SQLite registration are separate operatio
 may leave a valid unregistered file, and an identical retry can register it. Reads
 refuse absent or inconsistent registration, missing files and changed bytes.
 
-Analysis and page-read failures reported by the service include an explanation
-and a `next_step`. Inputs that violate the tool schema produce an MCP tool error
+If saved observations fail decoding, analysis returns `performance_artifact_invalid`.
+Indexed `get_run_metrics` can still read intact performance. A timestamp outside
+the approved split returns `research_evidence_invalid` when bound research is verified
+at load time, or `plateau_unavailable` when the collection checks the split.
+Analysis and page-read failures include an explanation and a `next_step`. Inputs that violate the tool schema produce an MCP tool error
 before the service runs. Correct the request or resolve the missing evidence
 before retrying.
 
