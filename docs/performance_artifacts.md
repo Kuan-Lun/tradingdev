@@ -181,6 +181,11 @@ includes its artifact ID and the verified SHA-256 when the bytes are valid UTF-8
 registered bytes, use the ID with `get_artifact(include_content=true)` and pass
 the registered SHA-256 as `expected_sha256` on every page. See
 [Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
+For a published run, `get_run_metrics` and `compare_runs` can still read saved
+scope metrics if the separate `performance.json` verifies.
+[Optimization selection evidence](#optimization-selection-evidence) also needs the
+original observations when the bundle has no saved selection summary.
+
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits.

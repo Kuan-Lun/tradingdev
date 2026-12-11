@@ -237,7 +237,9 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
+metrics remain readable. In a verified scope, a date-only label followed by a
+timestamp with a UTC offset can still make the native tear sheet unavailable
+with `invalid_timestamps`. Unknown provider exceptions become `QuantStatsReportError`
 and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
