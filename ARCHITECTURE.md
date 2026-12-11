@@ -353,9 +353,10 @@ HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源
 | `domain/benchmark.py`、`app/benchmark_service.py` | 資產類別對應的固定基準、買進持有計算與基準行情取得；報告只讀已保存基準 |
 | `domain/statistics/plateau.py` | `trials_from_metrics` 將全部參數試驗列轉為網格與有效試驗，`plateau_summary` 比較最佳試驗與鄰域平台；獨立計算，不讀取 jobs／runs。`app/plateau_sources.py` 從完整保存集合核驗來源，`app/plateau_service.py` 共用計算與固定 artifact，MCP 提供分析及續讀；來源、缺值、容量與交付見[參數平臺契約](docs/parameter_plateau.md) |
 | [`domain/statistics/alignment.py`](src/tradingdev/domain/statistics/alignment.py) | Python 的 `align_masked_pair` 將兩條時間戳唯一、帶時區的序列轉為 UTC，取精確交集且不補值。`MaskedPairAlignment` 保留共同座標、逐側排除原因、有效配對遮罩與日曆稽核。 |
-| `domain/statistics/comparison.py` | 對齊呼叫端提供的報酬序列，以 stationary bootstrap 提供配對統計量差值推論與各序列統計量的個別區間；公開入口為 `align_returns`、`difference_interval`、`difference_interval_outcome`、`interval_table` 與 `interval_table_outcome`。各入口的回傳契約、不可用結果、區塊長度、輸入邊界與解讀限制見 `domain/statistics/comparison.py` 的模組與函式 docstring。領域函式只接收呼叫端提供的序列 |
-| `domain/statistics/benchmark.py` | 由呼叫端提供的價格序列產生買進持有報酬並對其做策略迴歸比較；公開入口為 `buy_and_hold_returns` 與 `compare_to_benchmark`，結果欄位型別為 `BenchmarkComparison`。屬研究用序列分析，與 `domain/benchmark.py` 的產品基準分屬不同職責。欄位定義、與產品基準的數值差異及解讀限制見 `domain/statistics/benchmark.py` 的模組與函式 docstring。獨立計算，尚未接入績效發布或 MCP 查詢 |
-| [PairedComparisonService](src/tradingdev/app/paired_comparison_service.py) | 透過歷史服務載入回測與產品基準，從儲存層核驗零成本價格與保存的 ML 評估序列，再以共同觀察計算配對統計。可選擇保存 Markdown 與離線互動 HTML。MCP 的 `compare_runs` 提供已存指標比較。[Python 使用契約](docs/paired_comparison.md) |
+| `domain/statistics/comparison.py` | 配對服務將共同有效觀察送入 `difference_interval_outcome` 估計兩個平均值的差。Python 的 `align_returns` 依索引取交集；`difference_interval`、`difference_interval_outcome` 比較自選統計量，`interval_table`、`interval_table_outcome` 提供個別區間。回傳與解讀見[模組及函式 docstring](src/tradingdev/domain/statistics/comparison.py)。 |
+| `domain/statistics/benchmark.py` | 明選零成本基準時，配對服務呼叫 `buy_and_hold_returns` 從已核驗的原始價格產生日報酬。產品基準使用 run 保存的含成本基準。Python 研究另可使用 `compare_to_benchmark` 與 `BenchmarkComparison`；定義見[模組及函式 docstring](src/tradingdev/domain/statistics/benchmark.py)。 |
+| `app/paired_comparison_service.py`、`app/paired_sources.py`、`app/paired_benchmarks.py`、`app/paired_signal_sources.py` | 兩個 MCP 比較工具與工作區 Python 共用此服務。由歷史服務核驗回測及產品基準，由儲存 adapter 核驗已登錄的零成本價格檔或 ML 訊號的 manifest 與 Parquet，再將固定的觀察交給領域統計。見[配對契約](docs/paired_comparison.md)。 |
+| `adapters/reporting/paired_publication.py`、`paired.py` | 將同次計算的完整來源與對齊證據寫為 Markdown 與自含 HTML，逐檔核驗及登錄。 |
 | RunService／JobService | 摘要、探索與詳細查詢；摘要大小不決定保存哪些指標 |
 | `app/statistics_service.py`、`mcp/tools/runs.py`、`adapters/cli/statistics.py` | 單一 saved run/scope 統計分析；透過 `TradeHistoryService.load_run` 取得已核驗 snapshot，呼叫 domain 統計函式，MCP 與 CLI 共用同一結果，可出版衍生 artifact |
 
@@ -384,10 +385,7 @@ Bootstrap 內部的 `comparison.align_returns` 拒絕非有限報酬後取標籤
 `sharpe.py` 的 `sharpe_ratio` 計算比率，`sharpe_interval_outcome` 提供 bootstrap
 區間或不可用原因；`probabilistic_sharpe_ratio` 與 `deflated_sharpe_ratio` 分別計算
 相對指定門檻及搜尋調整門檻的機率。各函式的 docstring 維護報酬輸入、年化設定、
-不可用條件與推論假設。`comparison.py` 提供配對差值推論與各序列的個別區間，
-`benchmark.py` 提供研究用的買進持有報酬與策略迴歸比較，後者與前述產品基準的
-保存值不是同一種測量；兩者的公開入口、回傳契約與解讀限制見各模組與函式 docstring
-（`domain/statistics/comparison.py`、`domain/statistics/benchmark.py`）。
+不可用條件與推論假設。
 摘要保留金額與比例回撤；帳戶權益的整段淨損益以原始本金為基準，累積 P&L
 （`init_cash=None`，例如 Volume 模式）以零為基準，首筆觀測後的權益變化另行命名。
 `summarize_performance` 依當次無風險利率計算摘要的 `sharpe_ratio` 欄位，
@@ -478,8 +476,11 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 
 ### MCP 回覆契約
 
-`mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付；詳細契約由標準 MCP tools
-按需提供。Schema、模擬政策、指標及靜態規則取自正式定義，不整份載入 Markdown，
+`mcp/prompts.py` 保留階段流程、契約探索、授權與成果交付，詳細契約由標準 MCP tools 按需提供。`create_server` 組裝完整產品，`compare_saved_series` 與訊號專用的 `compare_signal_series` 共用服務與工作區。來源查證、推論資格與出版復原見[配對比較契約](docs/paired_comparison.md)。
+
+自訂主機用 `runs.register` 提供一般配對與 run 查詢，用 `ml.register` 提供訊號配對與逐點序列探索。歷史觀察查詢由 `history.register` 提供，檔案探索與讀取由 `artifacts.register` 提供；需要單一 run 統計的主機另加 `runs.register_statistics`。各服務須指向同一工作區，組裝範例見 [create_server](src/tradingdev/mcp/server.py)。
+
+比較回覆列出來源、資格、限制與數量受限的稽核範例。Schema、模擬政策、指標及靜態規則取自正式定義，不整份載入 Markdown，
 也不假設客戶端可讀 server 檔案或自動載入 resources。量測與機械檢查入口見
 [開發指南](docs/development.md#量測模型上下文)。
 
@@ -487,7 +488,8 @@ StrictMCPServer 拒絕未知頂層參數，application DTO 驗證回覆；動態
 明確 JSON 邊界。客戶端按 `tools/list` 的 `outputSchema` 讀取 `structuredContent`：
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 
-預期應用失敗有穩定 code／diagnostics；參數錯誤、未預期例外與無效回覆使用 MCP error。
+預期應用失敗有穩定 code／diagnostics。輸入 schema 驗證失敗、未預期例外與無效回覆使用 MCP error。
+例如[配對比較](docs/paired_comparison.md)會區分選擇器輸入錯誤、應用層拒絕的比較選項或出版失敗，以及資料不足的正常回覆。
 `isError` 不能單獨判斷應用是否成功；未預期內部原因留在 server 日誌。
 可成長的探索清單以 Page 回傳摘要，詳細內容另查；分頁不提供跨寫入的一致快照。
 欄位與排序見[探索分頁](docs/run_artifacts.md#discovery-pages)。

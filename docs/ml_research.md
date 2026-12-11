@@ -782,6 +782,10 @@ substitute the evaluation dataset for a missing training one.
 
 #### Saved pointwise evaluation series
 
+Use `compare_signal_series` with two saved evaluation artifact IDs to compare the
+same IC column or the underlying asset’s forward return (`realized_return`) under matching evaluation settings. Standard fold predictions also appear in the inventory, but their `forward_return` column and fold settings do not qualify for a paired comparison. Each selector loads and verifies its own bundle. See the
+[paired comparison contract](paired_comparison.md) for eligibility and audit delivery.
+
 A recorded evaluation also publishes a separate versioned artifact under
 `ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. `series.parquet`
 holds one row per scored dataset row with its zero-based `source_row`, UTC
@@ -797,8 +801,8 @@ parameters under `settings.candidate`, method family, producer source, full
 signal fingerprint, training dataset ID and status, and a SHA-256 content hash.
 The signal-series writer passes the computed leaderboard `entry_id` into the
 manifest; fold-validation artifacts have no leaderboard row and leave it empty.
-`training_status` is `fitted`, `no_fitting` or `unknown`; only backend model/rule
-execution can confirm a fitting state, so caller arrays and unknown sources stay
+The standard evaluation writers derive `training_status` as `fitted`,
+`no_fitting` or `unknown`. Caller arrays and unknown sources stay
 `unknown` even when they name a model. For backend-model signal evaluations,
 `fitted` means the model artifact recorded a training dataset ID, while
 `no_fitting` is reserved for backend rules. A backend model
@@ -809,8 +813,9 @@ fitted on training subsets of the bound dataset; it does not assert that a model
 artifact was saved. See [Fold prediction series](#fold-prediction-series).
 `holdout_relationship` reports
 `in_sample`, `different_dataset`, `not_applicable` or `unknown` from the recorded
-pair alone. Different IDs never assert a holdout, and a rule records
-`no_fitting` rather than pretending the evaluation dataset trained it.
+pair alone. A low-level bundle writer can supply its own training and source
+declarations. File verification preserves those declarations without independently
+verifying the training procedure. Different IDs alone cannot establish a holdout.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
@@ -866,23 +871,23 @@ coordinates; chronological ordering is not imposed on fold rows. A failed
 publication leaves the previous artifact readable and attempts to remove its
 staging directory in `finally`; if that removal fails, the staging directory can
 remain for operator cleanup and never becomes a published artifact.
-`protect_evaluation_series` marks artifacts cited by saved reports; that marker
+The Python `MLService.protect_evaluation_series` method marks evaluation artifacts for retention; that marker
 is permanent through the documented API: neither the store nor `MLService`
 provides a removal operation, and pruning skips an artifact once the marker is
 visible. `protect()` takes the same lock as pruning and checks that the artifact
 still exists and verifies before writing the marker; a missing or corrupt
-artifact fails instead of reporting a false success. Report generation protects
+artifact fails instead of reporting a false success. Standard report generation (`generate_report`) protects
 the series IDs it cites before publication, and successful fold validation
 protects its fold series at publication. Report publication is not transactional
 with those markers: if a later artifact check or publication step fails, the
 markers already written remain even though no report was published, and default
 cleanup keeps those artifacts. A retry may protect additional cited artifacts.
-With the default cleanup call, `cleanup_evaluation_series`
+Publishing a paired analysis does not mark either original series for retention.
+With the default Python cleanup call, `MLService.cleanup_evaluation_series`
 removes only artifacts that are neither leaderboard-referenced nor protected.
 Passing an explicit `protected` set replaces the leaderboard-derived references,
 so callers must include every unmarked ID they want retained. Permanent protection
-markers remain effective regardless of that set; see
-[Reports](reports.md) for that explicit-set semantics.
+markers remain effective with any set.
 Cleanup is not transactional: each artifact is removed as it is visited, with no
 rollback, so a removal error can leave a partially completed cleanup. Re-run
 discovery to see what remains; a failed cleanup is not evidence that no artifact

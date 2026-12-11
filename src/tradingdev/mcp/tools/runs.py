@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from mcp_types import ToolAnnotations
+from pydantic import StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.performance import PerformanceArtifactError
 from tradingdev.app.contracts.common import (
@@ -17,6 +18,10 @@ from tradingdev.app.contracts.common import (
 from tradingdev.app.contracts.optimization import (  # noqa: TC001
     OptimizationTrialsResponse,
     SelectionEvidencePage,
+)
+from tradingdev.app.contracts.paired_comparison import (  # noqa: TC001
+    PairedComparisonResponse,
+    SeriesSelection,
 )
 from tradingdev.app.contracts.research import (
     CompareRunsResponse,
@@ -31,6 +36,12 @@ from tradingdev.app.contracts.statistics import (
     StatisticsAnalysisResponse,
     StatisticsQueryError,
 )
+from tradingdev.app.paired_comparison_service import PairedComparisonService
+from tradingdev.mcp.tools.paired_guidance import (
+    SAVED_SERIES_DESCRIPTION,
+    PairedMode,
+    PublishPairedFiles,
+)
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -39,8 +50,12 @@ if TYPE_CHECKING:
     from tradingdev.app.statistics_service import StatisticsService
 
 
-def register(mcp: MCPServer, service: RunService) -> None:
-    """Register run tools."""
+def register(
+    mcp: MCPServer,
+    service: RunService,
+    paired: PairedComparisonService | None = None,
+) -> None:
+    """Register run tools. create_server() adds ML discovery and artifact delivery."""
 
     @mcp.tool(
         annotations=ToolAnnotations(
@@ -96,17 +111,12 @@ def register(mcp: MCPServer, service: RunService) -> None:
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare saved run scopes without ranking; check each metric's compatibility.
-
-        Each selection names one run and optionally one saved scope, so two scopes
-        of the same run can be compared; omit scope for that run's default. Two
-        selections that resolve to the same measurement are refused. metric_ids
-        selects stored metrics; omission selects summaries. Fold statistics retain
-        valid_count. Rows report metric_source: bundle or legacy_summary.
-        Incompatible definitions, modes, or settings are explicitly reported.
-        Use display_metrics for presentation; raw metrics retain saved units.
-        Rolling traces are summaries with artifact_id and json_pointer;
-        get_artifact(include_content=true) pages the complete saved evidence.
+        """Compare distinct saved run/scope measurements without ranking. Omit scope for
+        the run default; select two scopes of one run if needed. Omit metric_ids for
+        summaries. Rows include bundle/legacy_summary source, fold valid_count and
+        incompatible definitions, modes or settings. Present display_metrics; raw
+        values retain saved units. For rolling traces, follow artifact_id/json_pointer
+        with get_artifact(include_content=true).
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -208,17 +218,54 @@ def register(mcp: MCPServer, service: RunService) -> None:
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
         """Read saved metrics, definitions, settings and null reasons for one scope.
-
-        Omit scope for a published run's default. Partial optimizations require
-        the job ID and explicit scope from get_optimization_trials. Unknown IDs
-        or scopes return choices. Fold summaries describe distributions over folds.
-        Use display_metrics as formatted. For published rolling traces, use
-        artifact_id and json_pointer with get_artifact for details.
+        Omit scope for a run's default. Partial trials: job ID and scope from
+        get_optimization_trials. Unknown IDs/scopes return choices. Fold summaries
+        span folds. Use display_metrics. Only published rolling traces have
+        artifact_id/json_pointer for get_artifact.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
             return MetricQueryError.model_validate(payload)
         return RunMetricsResponse.model_validate(payload)
+
+    @mcp.tool(
+        description=SAVED_SERIES_DESCRIPTION,
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+    )
+    def compare_saved_series(
+        a: SeriesSelection,
+        b: SeriesSelection,
+        mode: PairedMode = "descriptive",
+        reps: StrictInt = 1000,
+        seed: StrictInt = 20261127,
+        block_size: StrictInt | None = None,
+        confidence: StrictFloat = 0.95,
+        save_artifact: PublishPairedFiles = False,
+    ) -> PairedComparisonResponse | ErrorResponse:
+        from tradingdev.app.paired_comparison_service import PairedComparisonError
+
+        paired_service = paired or PairedComparisonService(
+            workspace=service.workspace, store=service.store
+        )
+        try:
+            payload = paired_service.compare(
+                a,
+                b,
+                mode=mode,
+                reps=reps,
+                seed=seed,
+                block_size=block_size,
+                confidence=confidence,
+                save_artifact=save_artifact,
+            )
+        except PairedComparisonError as exc:
+            return ErrorResponse(success=False, code=exc.code, error=str(exc))
+        return PairedComparisonResponse.model_validate(payload)
 
 
 def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
@@ -235,10 +282,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Analyze a saved run's default or specified scope without rerunning it.
+        """Read summary, breakeven and Sharpe inference from a frozen run/scope.
 
-        Returns a summary, breakeven and available Sharpe inference using frozen
-        settings. Set save_artifact to publish an immutable Markdown analysis.
+        Omit scope for the default. Use save_artifact=true only when the user
+        requests this run's separate statistics Markdown.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

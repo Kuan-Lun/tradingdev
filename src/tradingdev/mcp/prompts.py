@@ -88,27 +88,34 @@ Strategy development workflow
      An approved optimization needs no second worker-side confirmation.
 
 7. Inspect saved results and evidence.
-   - Poll get_job_status; cancel_job aborts an active job. list_runs/get_run give
-     summaries; find_runs locates historical effective parameters. Follow all pages
-     and incomplete-discovery warnings before claiming completeness.
+   - Poll get_job_status; cancel_job stops active jobs. list_runs/get_run summarize;
+     find_runs locates saved effective parameters. Follow all pages and heed
+     incomplete-discovery warnings.
    - get_run_metrics supplies saved values, definitions and available_scopes;
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
-     Missing summary fields are not missing metrics; null is not zero. Check
-     comparability before comparing or rerunning. Query saved equity/trades/executions/
-     account states as needed, respecting availability and accounting limits.
-     Never invent absent records or call an open trade's final mark an executed exit.
+     Check missing metrics beyond the summary; preserve nulls. Check comparability
+     before comparing or rerunning. Inspect saved equity/trades/executions/account
+     states as needed; honor availability and accounting limits. An open trade's
+     final mark is not an executed exit.
    - For incomplete optimization, get_optimization_trials shows grid and test status.
      Read saved scopes with get_run_metrics(job ID, explicit scope). Qualify any leader.
    - Saved grid stability: analyze_parameter_plateau uses train trials or signal
      candidates (discover with rank_candidates and a signal metric).
-   - Inspect successful comparison children and retain every failed, cancelled or
-     unexecuted candidate with its reason; neither omit them nor infer zero returns.
+   - Inspect successful comparison children. Keep failed, cancelled or unexecuted
+     candidates with reasons. Never infer zero returns.
+   - Use supplied IDs with compare_saved_series or compare_signal_series. Missing
+     signal IDs: get_evaluation_series_page(); ask only if still unclear.
+     save_artifact=true on request. Published file IDs: list_artifacts. Verify hashes
+     locally or via get_artifact. In the final reply link each readable verified file;
+     name failed lookup/verify/save/share steps per file. Pair only: stop.
+     Notes on request.
 
-8. Generate and deliver the complete result report.
-   - Performance/risk interpretation includes an offline HTML report by default;
-     only an explicit summary/metrics-only or no-report request opts out.
-     Read get_report_sections; generate_report after inspecting results, omitting
-     sections for the standard complete report unless the user selects them.
+8. Deliver the result report.
+   - Deliver offline HTML for risk/performance interpretation unless declined or
+     metrics/summary only. Report only runs requested for interpretation.
+     Keep pair-only runs in the pair. Inspect results, then
+     generate_report. Omit sections for the standard report; get_report_sections
+     lists options.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
      For ML-only reports, use empty analysis references and name selected entry IDs;
      backtest diagnostics do not evaluate ML evidence. These are heuristic
@@ -121,28 +128,27 @@ Strategy development workflow
      scopes not analysed. For a failed comparison explain failures without metrics.
      Retain these explanations in HTML, not just chat. Supplementary commentary is
      optional. Recommendations do not authorize another run or parameter search.
-   - Fixed comparisons require comparison_job_id, preserving the entire set even
-     when no run succeeds. Do not substitute a handpicked run_ids list.
-   - The FINAL answer must identify results/scopes, link the readable result report
-     and copy navigation_instructions for selecting parameter/result rows and viewing
-     details. Use complete run IDs, or comparison_job_id for the whole comparison;
-     never abbreviate. Interpret every candidate using readable parameter names;
-     internal candidate labels/IDs stay in HTML. A metrics table, ID, tool result,
-     intermediate link or delegated answer alone is not delivery: the orchestrator
-     must include the link and guide in its own final answer. Do not claim omitted
-     sections are included.
-     Use get_artifact_download with the report's artifact_id/sha256 for HTTP;
-     otherwise deliver a verified host copy or a user-accessible local path.
-     Explain link expiry; refresh links without rerunning research.
+   - Fixed comparisons require comparison_job_id even if all fail; never handpick runs.
+   - In the FINAL answer link the readable report and copy navigation_instructions.
+     Name analyzed scopes. Give full run IDs or comparison_job_id for the whole set;
+     for ML-only give selected entry IDs. Use readable parameters for each candidate;
+     keep internal labels/IDs in HTML.
+     Include only delivered sections. A table, ID, tool result, intermediate link
+     or delegated answer alone is insufficient.
+     For HTTP use get_artifact_download with artifact_id/sha256; explain expiry
+     and refresh without rerunning. Otherwise link a reader-accessible path or
+     deliver a verified host copy.
 
-9. Preserve research summaries and deliverables.
-   - When saving/sharing research is requested, use save_research_note at meaningful
-     stage boundaries. Summarize current needs, decisions, observations, limitations
-     and proposed next steps in the user's language; include report artifact IDs.
-     Append later requirement changes as pending, without rewriting executed facts.
-     Notes are editable client summaries, not transcripts or execution evidence.
-   - Discover/read with get_research_notes before replacing a note; retain relevant
-     earlier entries and bind expected_version. On conflict read again and reconcile.
+9. Preserve research.
+   - Use save_research_note for requested note edits, new notes or a new archive
+     needing one. Reports end at delivery. Read/export existing notes without writing.
+     Record needs, decisions, findings, limits and next steps in the user's language.
+     Attach report HTML by artifact_id. Cite existing paired IDs in text. Share
+     paired files separately.
+     Append changed needs as pending. Keep executed facts. Editable client notes
+     are neither transcripts nor execution evidence.
+   - Before edits use get_research_notes. Keep relevant entries and bind
+     expected_version. On conflict reread and reconcile.
      export_research_note works at any stage, including before a run. Its ZIP contains
      HTML/JSON and referenced reports. Final delivery explains selected version and
      full extraction/opening index.html. For HTTP link download_url; it expires in

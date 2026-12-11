@@ -18,10 +18,14 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Comparison membership and candidate limits | [ComparisonManifest](../src/tradingdev/domain/comparison.py) |
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
-| Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
-| Finding registered prices for a zero-cost benchmark | In Python, use `ArtifactService.list_artifacts_page(artifact_type="raw_price_series")`. The [paired comparison contract](paired_comparison.md#比較基準) explains registration and verification. |
+| Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. [publish_paired_analysis](../src/tradingdev/adapters/reporting/paired_publication.py) publishes the [requested available pair analysis](paired_comparison.md). |
+| Finding registered prices for a zero-cost benchmark | Use MCP `list_artifacts` or Python `ArtifactService.list_artifacts_page` with `artifact_type="raw_price_series"`. The [paired-comparison contract](paired_comparison.md#比較基準) covers registration, price verification and comparison eligibility. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
+
+[`SQLiteStore.create_artifact(require_match=True)`](../src/tradingdev/adapters/storage/sqlite.py)
+preserves a paired file's registered identity on retry and rejects conflicting content. Other
+writers, including raw-price registration, can update an existing ID.
 
 The following sections retain cross-file meaning and failure behavior; they are
 not a second field-by-field schema. A digest detects inconsistency only while its
@@ -46,9 +50,9 @@ result exists. Standard roots are resolved by
 | `research_evidence/`, `submitted_research/` | Draft explanations and approved job snapshots, described below. |
 | `execution_plans/<plan_id>/` | Saved confirmation text/HTML and approval lock; see [Execution Plans](execution_plans.md). |
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
+| `paired_comparisons/` | Requested Markdown and offline HTML. Use the returned file IDs with `get_artifact`. To recover a missing ID, list each type (`paired_comparison`, `paired_comparison_html`) without a run filter. Both registrations have `run_id=null`. See [Paired Comparison](paired_comparison.md). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
-| `paired_comparisons/` | Requested Markdown and offline HTML for a saved pair; each file has its own registration and SHA-256. See [paired publication and recovery](paired_comparison.md#出版閱讀與復原). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
 | `.conversation-clients/<conversation_id>/` | Native client state and logs used for live conversation resume, not sharing artifacts; see [Codex recording](reports.md#codex-cli-recording-adapter). The original Codex profile is also required for resume. |
 
@@ -135,6 +139,7 @@ Removing the original draft, confirmation HTML or submitted copy does not invali
 a completed run's registered copy for an individual history read. Missing or changed declared evidence is an error;
 legacy runs and direct callers that never supplied evidence remain explicitly
 `not_recorded`, rather than receiving reconstructed explanations.
+To inspect a recorded disclosure, list the run’s `research_evidence` and read the registered ID with its own SHA-256, independently of the paired source hash.
 
 When approved research is recorded, history verifies all scope memberships before selecting one. Invalid or absent required evidence yields `research_evidence_invalid`.
 Optimization binds each training trial to its Cartesian search position, including
@@ -604,8 +609,8 @@ A plan fixes the manifest; preparing it does not start a formal job or backtest.
 
 ## MCP Lookup
 
-Choose queries by purpose; exact arguments, bounds and output fields come from
-the registered MCP schemas. Tool definitions and response models are maintained in
+Choose queries by purpose; the registered schemas and tool descriptions give the
+arguments, service-enforced bounds and output fields. Definitions are maintained in
 [`mcp/tools/`](../src/tradingdev/mcp/tools/) and
 [`app/contracts/`](../src/tradingdev/app/contracts/).
 
@@ -620,6 +625,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Statistical analysis of one saved run/scope | `analyze_run_statistics`; see [statistics analysis](statistics_analysis.md) |
 | Parameter stability across saved optimization trials or signal candidates | `analyze_parameter_plateau` creates the analysis and `get_parameter_plateau` reads further grid pages. See [source selection and delivery](parameter_plateau.md). |
 | Selected saved observations | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history` |
+| Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 
 ### Discovery Pages
@@ -662,6 +668,8 @@ claim that the file still matches the registered `artifact.sha256`. Send the
 first page's `content_sha256` as `expected_sha256` on subsequent requests to
 reject changed content. Reading pages does not rewrite files or normalize JSON.
 
+For paired Markdown and HTML, see [publication and recovery](paired_comparison.md#出版閱讀與復原).
+
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
 Metadata remains available for binary artifacts and does not read their contents.
@@ -675,8 +683,9 @@ URL for registered execution confirmation HTML, research report HTML, research
 archive ZIP and parameter plateau JSON. Obtain the identity/hash from the producer response or `get_artifact`
 metadata. The [response schema](../src/tradingdev/app/contracts/research.py)
 defines `ArtifactDownload`; [the tool](../src/tradingdev/mcp/tools/artifacts.py)
-provides the client-visible contract. Other artifacts, including conversation
-exports, arbitrary files and manifests, are not served by this endpoint.
+provides the client-visible contract. Paired Markdown and HTML use
+[text artifact delivery](#reading-artifact-text). The signed endpoint also
+excludes conversation exports, arbitrary files and manifests.
 
 `ArtifactService.read_download` delegates to
 [read_delivery_artifact](../src/tradingdev/adapters/storage/artifact_delivery.py),
@@ -847,7 +856,8 @@ Unreadable runs produce `issues` with `complete: false` alongside readable match
 
 `get_run_trades` and `get_run_equity` accept `run_id`, optional `scope`, zero-based
 `offset` and `limit` (1..500). Responses carry total/matched counts and `next_offset`.
-Omitting scope chooses the saved default; an aggregate fold scope returns an error
+An omitted or null scope chooses the saved default. An empty string requests that
+named scope. To inspect strategy observations for a paired run, pass its resolved scope. An aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
 time; equity filters refer to bar time. Bounds are inclusive; a date-only upper
 bound includes the entire UTC date, while timestamps select exact instants. Naive
@@ -856,7 +866,10 @@ unknown entry time (for example, a legacy record without `entry_idx`) do not pas
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 any time bound to either query returns `timestamps_unavailable`, rather than an
 empty filtered page. Without time bounds, both queries can return observations
-with unknown timestamps.
+with unknown timestamps. `get_run_equity` returns each stored `bar_return`; it will
+show null for a missing series or a missing item. To distinguish them, read the
+run’s registered `observations_json` with its digest using [text paging](#reading-artifact-text).
+See [paired source eligibility](paired_comparison.md#來源與資格) for equity reconstruction.
 
 Trades retain an unmodified `record` and stable source-order `trade_id`, along with
 normalized timestamps, prices, sizes, costs and PnL. An open position's mark is

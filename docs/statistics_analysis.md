@@ -3,7 +3,7 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。
-MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢結果欄位與限制；
+MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢分析區塊、部分指標及限制；
 開發者可查[回覆契約](../src/tradingdev/app/contracts/statistics.py)。
 
 ## 輸入與來源綁定
@@ -31,7 +31,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查詢�
   K 棒頻率粗於日頻或無法辨識時，日／月損益平均與標準差會附原因回傳 `null`。
 - 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
   採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。推論的序列入口是
-  [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
+  [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。要比較兩個範圍的逐期報酬，見[配對比較的來源資格](paired_comparison.md#來源與資格)。
 - 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式
   缺少本金時不提供這兩項比率。交易損益、名目金額與成本的計算見

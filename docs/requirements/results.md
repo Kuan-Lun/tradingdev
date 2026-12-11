@@ -12,7 +12,7 @@
 ## FR-RES-002 績效與基準解讀
 
 - **需求**：回測 run 的績效提供保存的定義、單位、適用性及不可用原因；依模式區分報酬、金額損益、交易統計與分折結果。可提供基準的結果依資產類別的正式政策計算及保存基準。
-- **驗收**：缺值不當作零，未平倉不冒充已平倉；粗於日頻資料不假造年化與日／月統計。回測與 walk-forward 的個別執行 scope 可保存基準，`test_summary` 因無單一路徑而沒有基準，最佳化目前不保存基準。不支援或資料覆蓋不足的基準明示原因，不借用其他市場基準；基準取得失敗不使已完成的回測失敗。回測 run 保存的歷史指標定義不被目前 catalog 替換。
+- **驗收**：缺值不當作零，未平倉不冒充已平倉；粗於日頻資料不假造年化與日／月統計。回測與 walk-forward 的個別執行 scope 可保存基準，`test_summary` 因無單一路徑而沒有基準，最佳化目前不保存基準。基準只有部分重疊但可計算時保留實際覆蓋數；不支援、沒有共同觀察或計算失敗時明示原因，不借用其他市場基準；基準取得失敗不使已完成的回測失敗。回測 run 保存的歷史指標定義不被目前 catalog 替換。
 - **契約**：[績效解讀與基準](../performance_artifacts.md)。
 - **驗證**：[歷史績效查詢](../../tests/app/test_run_metrics.py)、[績效數值](../../tests/domain/backtest/test_performance_metrics.py)、[基準 service](../../tests/app/test_benchmark_service.py) 核對定義、缺值與對齊。
 
@@ -21,21 +21,21 @@
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
 - **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
-- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
+- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 檢查引用範圍不符時拒絕出版；另驗收引用缺失或損壞，以及目標瀏覽器操作。
 
 ## FR-RES-004 研究解讀與最終交付
 
-- **需求**：要求完成研究並解讀績效時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要摘要；建議不自動授權下一次實驗。
+- **需求**：解讀新完成或已保存結果的績效或風險時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要指標、摘要。保存序列的配對比較依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 交付。建議不自動授權下一次實驗。
 - **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可提供綁定已保存確認單、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
 - **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 為離線驗證器測試；[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
 
 ## FR-RES-005 研究筆記與封存
 
-- **需求**：可保存研究摘要、更新目前筆記，並將指定版本與報告匯出為可獨立閱讀的封存；筆記不替代原始研究證據或執行授權。
-- **驗收**：更新需核對預期版本，衝突不覆寫；匯出核對附件身分、內容與容量，缺少或變更時拒絕。後續筆記更新不改變舊封存；HTTP 下載期限及 stdio 本機路徑差異明示。封存不等同整個工作區、全部行情或重現環境。
+- **需求**：可保存研究摘要、更新目前筆記，並將指定版本與支援的報告附件匯出為可獨立閱讀的封存；筆記不替代原始研究證據或執行授權。
+- **驗收**：更新需核對預期版本，衝突不覆寫；匯出核對附件身分、內容與容量，缺少、變更或類型不支援時拒絕。筆記可在內文引用配對分析 ID，配對檔案另行交付。後續筆記更新不改變舊封存；HTTP 下載期限及 stdio 本機路徑差異明示。封存不等同整個工作區、全部行情或重現環境。
 - **契約**：[研究筆記與封存](../reports.md#research-notebooks-and-archives)、[封存下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[筆記 service](../../tests/app/test_research_notes.py)、[MCP 筆記](../../tests/mcp/test_mcp_research_notes.py) 檢查版本、附件完整性、匯出及交付入口。
+- **驗證**：[筆記 service](../../tests/app/test_research_notes.py)、[MCP 筆記](../../tests/mcp/test_mcp_research_notes.py) 檢查版本、附件完整性、匯出及交付入口。另以配對檔 ID 驗收：內文引用可匯出，列為附件可保存筆記，但匯出須失敗；筆記與既有封存仍可讀。
 
 ## FR-RES-006 可見對話保存與閱讀
 
@@ -74,10 +74,12 @@
 
 ## FR-RES-011 保存序列的配對比較
 
-- **需求**：研究者可用工作區 Python 比較已發布的 signal 回測、保存的產品基準或有登錄價格的零成本基準，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。兩個已保存 ML 訊號可比較所選 IC 或前瞻報酬的平均差。
+- **需求**：研究者可透過 MCP 或工作區 Python 比較已發布的 signal 回測、保存的產品基準或有登錄價格的零成本基準，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。兩個已保存 ML 訊號可比較所選 IC 或前瞻報酬的平均差。
 - **驗收**：允許相同或不同的 run／scope。兩種模式都要核驗來源與等價頻率。回測與產品基準另核對自身保存的本金與年化設定，零成本基準須核驗原始價格，兩個訊號可來自不同候選，所選欄位與評估設定須相同且頻率可核實。大型來源身分可回查完整產物。按 UTC 精確配對，完成對齊後揭露實測配對與排除數。預設區間供描述比較。條件推論另須滿足格點與逐側暖機規則。只有兩側都選回測且核驗為已核准研究的測試範圍才可標記樣本外。輸入無效應在讀取前拒絕，資料不足或不相容應提供原因及下一步。要求保存時，成功比較交付可分別核驗的 Markdown 與離線互動 HTML，部分出版失敗時可找回已登錄檔案並重試。
+  - 一般比較與訊號專用工具使用相同訊號時，應得到相同結果。只要求比較時回覆摘要；明確要求出版才保存。交付前核驗兩份檔案與讀者可開啟的連結，失敗時指出該檔與步驟並交付其餘已核驗檔案。
 - **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)。
 - **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[兩種基準](../../tests/app/test_paired_benchmarks.py)、[訊號設定與來源核驗](../../tests/app/test_paired_signals.py)、[雙檔內容與復原](../../tests/app/test_paired_publication.py)、[研究證據與訓練／測試範圍](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。以相同的有效觀察比較已核准的測試、訓練及未記錄研究的範圍，核對樣本外標記。來源核驗通過、設定相容且有效配對足量的四小時資料應可作描述比較，推論應回報 `cadence_gap_unsupported`。
+  - [MCP 工具與分頁讀回](../../tests/mcp/test_paired_comparison_contracts.py)、[stdio 契約](../../tests/integration/test_mcp_contracts.py)、[對話驗收](../../tests/e2e/test_llm_paired_comparison.py)。以目標客戶端核對同機連結或遠端完整副本，以及部分交付失敗的回報。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 
@@ -88,7 +90,7 @@
 
 ## NFR-UX-001 報告可閱讀與操作
 
-- **需求**：MCP 確認文件與研究成果提供可閱讀的白話說明；報告可離線開啟，研究者能從總覽到明細、檢視完整精度並匯出資料。
+- **需求**：MCP 確認文件與研究成果提供可閱讀的白話說明；績效報告可離線從總覽查看明細，配對分析可在同頁閱讀摘要與逐筆值；兩者均可檢視原始精度並匯出。
 - **驗收**：在交付環境開啟實際報告 HTML，操作明細、篩選、排序及匯出，核對所選結果與原數值。MCP 確認文件須可離線閱讀，不能把未執行檢查呈現為已通過；確認文件的驗收不包含互動表格。配對分析 HTML 可依 UTC 日期篩選、排序及翻頁，匯出所有有效觀察的原始順序與精度。未實測的瀏覽器與遠端客戶端交付能力須明示。
 - **契約**：[報告呈現](../reports.md#composable-offline-reports)、[配對分析明細](../paired_comparison.md#出版閱讀與復原)、[確認文件](../execution_plans.md#execution-plans-and-confirmation-documents)。
 - **驗證**：人工驗收：在目標瀏覽器離線閱讀保存的 MCP 確認 HTML，核對檢查狀態；另以單次、比較報告及配對分析操作明細、篩選、排序及匯出，核對下載內容。記錄當次瀏覽器與結果，本需求引用不表示已完成操作驗收。
