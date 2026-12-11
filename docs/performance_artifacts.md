@@ -172,10 +172,11 @@ use `null`.
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
 records. Each saved ISO timestamp identifies a fixed instant. Timestamps without
 an offset use UTC, and a date alone means midnight UTC. Within each scope the
-instants must be unique and strictly increasing. Publication
-and history reads validate the complete observations file. A relative label such
-as `today` in any scope makes that file invalid, even when another scope is requested
-(`performance_artifact_invalid` in historical queries).
+instants must be unique and strictly increasing. Publishing a run or reading its
+saved observations validates the whole file. A relative label such as `today`
+in any scope causes `performance_artifact_invalid` in observation queries for
+that run. For rankings that read saved metrics, see
+[ranking saved run scopes](run_artifacts.md#ranking-saved-run-scopes).
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
 arrays. Open marks are separate from executed exits. Raw observations are readable

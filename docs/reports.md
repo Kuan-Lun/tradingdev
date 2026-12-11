@@ -413,8 +413,10 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Publication prevents overwriting different content. Identical requests reuse an
-intact registered report; missing/modified files for a registered report are errors.
+Publication prevents overwriting different content. An identical generation request
+revalidates its sources before reusing an intact registered report. If source
+validation fails, the intact registered HTML can still be retrieved by its artifact ID.
+Missing or modified files for a registered report are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
