@@ -420,7 +420,7 @@ def test_dates_and_dictionary_order_have_stable_hashes() -> None:
     equivalent = dict(reversed(list(original.items())))
     equivalent["backtest"] = dict(reversed(list(original["backtest"].items())))
     equivalent["backtest"]["start_date"] = dt.date(2024, 1, 1)
-    equivalent["backtest"]["end_date"] = dt.datetime(2024, 4, 30)
+    equivalent["backtest"]["end_date"] = dt.date(2024, 4, 30)
     first = ExecutionManifest.create(
         strategy_execution=_strategy_execution(), kind="backtest", config=original
     )

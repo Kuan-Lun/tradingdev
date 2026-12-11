@@ -644,7 +644,7 @@ def _benchmark_scope(
         )
     if timestamps is None:
         return _absent_benchmark(evidence, "unavailable", "missing_timestamps")
-    index = pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True))
+    index = pd.DatetimeIndex(pd.to_datetime(timestamps, format="ISO8601", utc=True))
     aligned_index, closes, missing = aligned_closes(evidence, index)
     coverage = {
         "scope_bars": len(index),

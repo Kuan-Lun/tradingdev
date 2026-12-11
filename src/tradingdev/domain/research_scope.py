@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import itertools
 import re
-from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.optimization.grid_search import (
     finite_metric_value,
@@ -27,6 +27,8 @@ from tradingdev.domain.validation.config import (
 from tradingdev.domain.validation.date_windows import inclusive_day_window
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pydantic import JsonValue
 
     from tradingdev.domain.approved_research import ApprovedResearch
@@ -74,7 +76,7 @@ def verify_research_scopes(
         )
         test_bounds = optimization_date_bounds(optimization_backtest(manifest, "test"))
         for scope_id, observed in observations.scopes.items():
-            _verify_optimization_observation_range(
+            _verify_half_open_range(
                 observed, *(test_bounds if scope_id == "test" else train_bounds)
             )
         return selection
@@ -219,11 +221,10 @@ def _verify_walk_forward(
             if explicit:
                 start, end = explicit[split]
                 lower, upper = inclusive_day_window(start, end)
-                _verify_dates(
-                    observations,
-                    scope_id,
-                    lower.isoformat(),
-                    (upper - timedelta(microseconds=1)).isoformat(),
+                _verify_half_open_range(
+                    observations.scopes[scope_id],
+                    pd.Timestamp(lower),
+                    pd.Timestamp(upper),
                 )
 
 
@@ -318,9 +319,7 @@ def verify_optimization_observations(
         scope, split, expected, _optimization_scope_context(manifest, expected)
     )
     effective_scope_parameters(manifest, scope)
-    _verify_optimization_observation_range(
-        observations, *optimization_date_bounds(expected)
-    )
+    _verify_half_open_range(observations, *optimization_date_bounds(expected))
 
 
 def _optimization_scope_context(
@@ -366,7 +365,7 @@ def _verify_optimization_scope(
         )
 
 
-def _verify_optimization_observation_range(
+def _verify_half_open_range(
     observations: ScopeObservations, start: pd.Timestamp, end: pd.Timestamp
 ) -> None:
     if (
@@ -391,7 +390,7 @@ def optimization_backtest(
     return BacktestConfig.model_validate(
         {
             **manifest.config_copy()["backtest"],
-            "start_date": start.isoformat(),
+            "start_date": f"{start.isoformat()}T00:00:00",
             "end_date": f"{end.isoformat()}T23:59:59.999999",
         }
     )
@@ -402,7 +401,7 @@ def optimization_date_bounds(
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     """The approved dates are complete UTC calendar days."""
     return (
-        pd.Timestamp(config.start_date, tz="UTC"),
+        utc_instant(config.start_date),
         pd.Timestamp(config.end_date.date(), tz="UTC") + pd.Timedelta(days=1),
     )
 

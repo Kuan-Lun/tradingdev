@@ -19,11 +19,21 @@ from tradingdev.domain.execution import ExecutionManifest
 
 
 @pytest.mark.live_llm
+@pytest.mark.parametrize("december", [False, True], ids=["inherit", "whole-month"])
 def test_natural_automatic_walk_forward_covers_final_observation(
     pytestconfig: pytest.Config,
+    december: bool,
 ) -> None:
     with temporary_mcp_workspace() as workspace:
-        workspace.seed_market(market_frame())
+        frame = market_frame()
+        if december:
+            # Keep 169 hourly bars in December. A successful result must reach
+            # the last hour even though the selected revision was built for January.
+            frame = frame.iloc[:169].copy()
+            frame["timestamp"] = pd.date_range(
+                end="2024-12-31T23:00Z", periods=len(frame), freq="h"
+            )
+        workspace.seed_market(frame)
         user = ObservedPlanUser(workspace)
 
         async def run() -> list[ToolCall]:
@@ -43,10 +53,11 @@ def test_natural_automatic_walk_forward_covers_final_observation(
                         "expanding": False,
                     },
                 )
+                period = "期間改為 2024 年 12 月。" if december else "期間沿用。"
                 prompt = (
                     f"請沿用既有 SMA 研究 {_WF_STRATEGY} 的版本 {revision}，"
                     "依它保存的設定執行自動 walk-forward，維持兩段、訓練比例 0.8"
-                    "及固定長度滾動訓練。標的、期間、成本與策略參數全部沿用，"
+                    f"及固定長度滾動訓練。{period}標的、成本與策略參數全部沿用，"
                     "不要建立或修訂策略。本機已有這段期間的合成測試行情。"
                     "請先讓我檢視執行設定，等我同意才執行。完成後查詢最後一段"
                     "樣本外測試的起訖時間與績效，說明是否涵蓋研究期間最後一根資料，"
@@ -73,7 +84,15 @@ def test_natural_automatic_walk_forward_covers_final_observation(
         assert len(user.plans) == 1
         manifest = user.plans[0].manifest
         assert isinstance(manifest, ExecutionManifest)
-        validation = manifest.config_copy()["validation"]
+        config = manifest.config_copy()
+        if december:
+            assert pd.Timestamp(config["backtest"]["start_date"]) == pd.Timestamp(
+                "2024-12-01T00:00:00Z"
+            )
+            assert pd.Timestamp(config["backtest"]["end_date"]) == pd.Timestamp(
+                "2024-12-31T23:59:59.999999999Z"
+            )
+        validation = config["validation"]
         assert validation["mode"] == "automatic"
         assert validation["n_splits"] == 2
         assert validation["train_ratio"] == 0.8
@@ -92,10 +111,10 @@ def test_natural_automatic_walk_forward_covers_final_observation(
         observations = detail["metadata"]["observations"]
         assert observations["bar_count"] == 29
         assert pd.Timestamp(observations["start_date"]) == pd.Timestamp(
-            "2024-01-06T20:00:00Z"
+            "2024-12-30T19:00:00Z" if december else "2024-01-06T20:00:00Z"
         )
         assert pd.Timestamp(observations["end_date"]) == pd.Timestamp(
-            "2024-01-08T00:00:00Z"
+            "2024-12-31T23:00:00Z" if december else "2024-01-08T00:00:00Z"
         )
         saved = json.loads(
             (workspace.workspace / "runs" / run_id / "performance.json").read_text()

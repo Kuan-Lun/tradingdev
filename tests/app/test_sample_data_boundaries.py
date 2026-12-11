@@ -113,7 +113,7 @@ def test_monthly_sample_clips_to_requested_dates_before_arithmetic(
     if not cached:
         assert len(calls) == 2
         assert calls[0][0] == pd.Timestamp("2024-01-01", tz="UTC")
-        assert calls[-1][1] == pd.Timestamp("2025-12-31", tz="UTC")
+        assert calls[-1][1] == pd.Timestamp("2025-12-31T23:59:59.999999999Z")
 
 
 @pytest.mark.parametrize("timezone", [None, "UTC", "America/New_York"])
@@ -173,7 +173,7 @@ def test_sample_searches_past_holiday_without_expanding_each_fetch(
         pd.Timestamp("2023-01-01", tz="UTC")
         <= start
         <= end
-        <= pd.Timestamp("2023-01-08", tz="UTC")
+        < pd.Timestamp("2023-01-09", tz="UTC")
         for start, end in calls
     )
     if not cached:
@@ -195,8 +195,8 @@ def test_empty_provider_windows_exhaust_interval_with_clear_failure(
     )
     with pytest.raises(ValueError, match="No historical bars"):
         service.load_sample({}, config, max_rows=64, output_dir=tmp_path / "sample")
-    assert calls[-1][1] == pd.Timestamp("2024-01-02", tz="UTC")
-    assert len(calls) < 10
+    assert calls[-1][1] == pd.Timestamp("2024-01-02T23:59:59.999999999Z")
+    assert len(calls) == 15  # Two days, sampled in 192-minute windows.
     assert not (tmp_path / "sample").exists()
 
 

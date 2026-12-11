@@ -270,7 +270,7 @@ summary against the approved grid and saved objectives. It determines the winnin
 trial from the saved training objectives using the manifest's search direction
 and verifies that `selected_train_scope` identifies that winner. It checks that
 `test` uses the winner's parameters and that the saved observations fall within
-their approved training or test ranges.
+their approved training or test UTC days. This membership check is separate from the worker’s [outer market-data cutoff](run_artifacts.md#optimization-trial-results).
 Trial values and calculation settings stay in their original scopes. The same
 hashed bundle preserves metric definition snapshots from the committed evidence.
 The selected training scope and `test` use the same grid overrides in distinct
@@ -336,11 +336,10 @@ and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
-with its reason. A baseline is captured when the run executes. When the benchmark symbol equals the traded
-symbol, the already loaded frame is reused. Its `source` records the requested
+with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` includes source, effective market and full UTC bounds.
+that ignore it. `dataset_id` identifies the benchmark request (symbol, timeframe, source, effective market and resolved UTC bounds).
 Otherwise the baseline is fetched and processed in memory, without creating
 temporary dataset files. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one
