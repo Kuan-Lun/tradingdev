@@ -37,6 +37,7 @@ class LoadedSource:
     cadence: str
     claim_scope: ClaimScope
     definition: str
+    signal_reference: dict[str, Any] | None = None
 
 
 def load_run_snapshot(
@@ -52,6 +53,7 @@ def load_run_source(
     history: TradeHistoryService,
     snapshots: dict[str, LoadedHistoryRun],
 ) -> LoadedSource:
+    assert selection.run_id is not None
     loaded = load_run_snapshot(history, selection.run_id, snapshots)
     scope = history.select_scope(
         loaded,

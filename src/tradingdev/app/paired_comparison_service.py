@@ -1,4 +1,4 @@
-"""Compare saved runs and benchmarks on their shared UTC observations."""
+"""Compare saved run, benchmark and signal series at their shared UTC observations."""
 
 from __future__ import annotations
 
@@ -18,6 +18,11 @@ from tradingdev.app.contracts.paired_comparison import (
     SeriesSelection,
 )
 from tradingdev.app.paired_benchmarks import load_benchmark_source
+from tradingdev.app.paired_signal_sources import (
+    incompatible_signal_settings,
+    load_signal_source,
+    producer_tag_allows_inference,
+)
 from tradingdev.app.paired_sources import LoadedSource, load_run_source
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.backtest.schemas import BacktestConfig
@@ -51,6 +56,8 @@ _LIMITATIONS = (
     "Check instruments, holding periods and costs. A zero-cost price omits fees.",
 )
 _NEXT = {
+    "series_unavailable": "Select a verified bundle with a saved numeric column.",
+    "source_qualification_unknown": "Select signals with a declared producer tag.",
     "zero_cost_prices_unavailable": (
         'Use ArtifactService.list_artifacts_page(artifact_type="raw_price_series") '
         "to find a workspace price file. Verify its bytes, provenance and dates."
@@ -59,7 +66,7 @@ _NEXT = {
         "Choose a saved product benchmark with returns or a capital basis."
     ),
     "no_common_timestamps": "Choose sources with overlapping UTC timestamps.",
-    "no_valid_observations": "Choose sources with finite returns at shared timestamps.",
+    "no_valid_observations": "Choose finite observations at shared timestamps.",
     "insufficient_observations": (
         f"Select at least {MIN_BOOTSTRAP_OBSERVATIONS} jointly valid observations."
     ),
@@ -70,9 +77,9 @@ _NEXT = {
         "values do not represent a monetary loss."
     ),
     "not_applicable": "Select a signal-mode run with returns or usable equity.",
-    "frequency_unknown": "Select scopes with verifiable frozen sampling frequencies.",
-    "frequency_mismatch": "Choose scopes with the same frozen sampling frequency.",
-    "incompatible_definitions": "Check initial capital and annualization settings.",
+    "frequency_unknown": "Choose sources with verifiable sampling frequencies.",
+    "frequency_mismatch": "Choose sources with the same verifiable sampling frequency.",
+    "incompatible_definitions": "Check capital or the signal column and settings.",
     "cadence_gap_unsupported": "Use a complete UTC daily/hourly pair for inference.",
     "timestamps_unavailable": "Choose a scope with fixed ISO observation dates.",
     "unknown_history_scope": "Check saved scopes with get_run or omit scope.",
@@ -130,6 +137,12 @@ def _validate_options(
 
 def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
     definitions = {a.definition, b.definition}
+    signal_pair = "signal" in (a.identity["kind"], b.identity["kind"])
+    if signal_pair and len(definitions) != 1:
+        return (
+            "incompatible_definitions",
+            f"{a.definition} cannot be compared with {b.definition}",
+        )
     if definitions == {"zero_cost_price_return", "cost_bearing_benchmark_return"}:
         return (
             "incompatible_definitions",
@@ -139,6 +152,8 @@ def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
         return "frequency_unknown", "A saved scope has no verifiable sampling frequency"
     if a.cadence != b.cadence:
         return "frequency_mismatch", f"{a.cadence} versus {b.cadence}"
+    if signal_pair:
+        return incompatible_signal_settings(a, b)
     if "zero_cost_price_return" in definitions:
         return None
     for key in ("init_cash", "periods_per_year", "risk_free_rate"):
@@ -253,11 +268,17 @@ class PairedComparisonService:
                     "scope": side.scope,
                     "artifact_id": side.price_artifact_id
                     if side.kind == "benchmark" and side.benchmark_mode == "zero_cost"
-                    else None,
+                    else side.artifact_id,
+                    "column": side.column,
                 }
                 for side in choices
             ],
         }
+        if any(side.kind == "signal" for side in choices):
+            reply["limitations"].append(
+                "Forward returns exclude costs. Verify label periods and instruments. "
+                "A recorded producer or different dataset IDs do not prove a holdout."
+            )
         aligned = None
 
         def unavailable(reason: str, detail: str) -> dict[str, Any]:
@@ -276,25 +297,30 @@ class PairedComparisonService:
                     "detail": detail,
                     "next_step": _NEXT.get(
                         reason,
-                        "Inspect the saved run, evidence and scope.",
+                        "Inspect the saved source and selected observation.",
                     ),
                 },
             }
 
         snapshots: dict[str, LoadedHistoryRun] = {}
         prices: dict[str, LoadedSource] = {}
+
+        def load(side: SeriesSelection) -> LoadedSource:
+            if side.kind == "signal":
+                return load_signal_source(self._history.workspace, side)
+            if side.kind == "benchmark":
+                return load_benchmark_source(side, self._history, snapshots, prices)
+            return load_run_source(side, self._history, snapshots)
+
         try:
-            left, right = [
-                load_benchmark_source(side, self._history, snapshots, prices)
-                if side.kind == "benchmark"
-                else load_run_source(side, self._history, snapshots)
-                for side in choices
-            ]
+            left, right = (load(side) for side in choices)
         except HistoryReadError as exc:
             return unavailable(exc.code, str(exc))
         except (ValueError, KeyError, TypeError, OSError) as exc:
             return unavailable("comparison_error", str(exc))
-        reply["sources"] = [left.identity, right.identity]
+        reply["sources"] = [
+            source.signal_reference or source.identity for source in (left, right)
+        ]
         problem = _incompatible(left, right)
         if problem:
             return unavailable(*problem)
@@ -303,6 +329,15 @@ class PairedComparisonService:
             problem = _ineligible(aligned, mode)
             if problem:
                 return unavailable(*problem)
+            if mode == "inferential" and any(
+                not producer_tag_allows_inference(
+                    source.identity.get("producer_source")
+                )
+                for source in (left, right)
+            ):
+                return unavailable(
+                    "source_qualification_unknown", "One side has no recorded producer"
+                )
             outcome = difference_interval_outcome(
                 aligned.paired["a"],
                 aligned.paired["b"],
