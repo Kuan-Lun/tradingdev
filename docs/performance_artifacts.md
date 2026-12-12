@@ -286,12 +286,13 @@ those results. Historical values are not asserted to follow the new definitions.
 
 Call `RunService.compare_runs` with two distinct `(run_id, scope)` pairs and
 `metric_ids=["total_pnl"]`. Use individual walk-forward folds for scalar amounts.
-If the metric is unavailable, check the selected scope's saved metric IDs with
-`get_run_metrics`; for a legacy summary, use the default selection and inspect
-`run.available_metric_ids` in the `get_run` response.
+If a scope never recorded the metric, `unknown_metric_id` lists the available
+IDs. For a legacy summary, use the default selection.
 
-On success, read each row's `metrics["total_pnl"]`. Each amount covers its
-scope's full period. Confirm that both are finite and check
+On success, read each row's `metrics["total_pnl"]`. A saved null has no
+comparable amount. Check the row's `metadata.unavailable` for a recorded
+reason, or choose a scope with a finite amount. Each amount covers its
+scope's full period. Check that both are finite and inspect
 `metric_compatibility["total_pnl"]`, periods, currencies and costs before
 interpreting the difference.
 
