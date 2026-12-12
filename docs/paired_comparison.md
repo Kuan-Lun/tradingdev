@@ -1,0 +1,58 @@
+# 保存序列的配對比較
+
+用 Python 比較工作區中兩個已發布的 signal 回測範圍，取得共同有效觀察上 A 減 B 的平均逐期報酬差與區間。比較在記憶體中執行，保留已發布的回測產物。要留下當次判定，請由 Python 呼叫端保存完整回覆；要重新核驗樣本外資格，請保留原工作區，包含 SQLite 裡的工作與 run 紀錄、manifest、結果及核准研究證據。
+
+```python
+from pathlib import Path
+
+from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tradingdev.app.paired_comparison_service import PairedComparisonService
+
+service = PairedComparisonService(WorkspacePaths(Path("/path/to/workspace")))
+result = service.compare(
+    {"kind": "run", "run_id": "run-a"},
+    {"kind": "run", "run_id": "run-b", "scope": "fold/0/test"},
+)
+if result["status"] == "available":
+    interval = result["result"]
+    print(interval["estimate"], interval["lower"], interval["upper"])
+else:
+    print(result["unavailable"])
+```
+
+## 選擇可比較的範圍
+
+用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。`list_runs_page()` 從最新的 run 開始。從 `page.items` 讀取 `item.run_id`；若要續查，沿用篩選條件，將 `page.next_offset` 傳給下一頁的 `offset`，直到找到目標或 `next_offset` 為 `None`。[分頁契約](run_artifacts.md#discovery-pages)
+
+呼叫 `get_run(run_id)` 後先檢查 `response["success"]`。若為假，讀取 `code` 與 `error`；遇到 `run_not_found`，請確認工作區並重新查找 ID。成功時從 `response["run"]["available_scopes"]` 選取範圍，若清單為空，查看該 run 的 `detail_error`。
+
+同一次比較中，同一 run 的兩個範圍共用一次讀取的快照。不同 run 各自載入，兩側沒有共同的快照時點保證。省略 `scope` 或傳 `None` 會選預設範圍。walk-forward 請選個別分折，預設的 `test_summary` 缺逐棒觀察。volume、僅有舊摘要的 run 與未發布帳本也無法配對。
+
+先核驗績效檔與觀察檔。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`，選到這類範圍時，若其餘來源條件成立，會回報 `timestamps_unavailable`。歷史 run 從未宣告 manifest 時，只要可核驗的產物與保存設定足以完成比較，仍可使用。已宣告的 manifest 若在核驗時遺失或失驗，會回報 `execution_manifest_invalid`。
+
+成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。同一範圍與自身比較也可取得此標記，差值為零，樣本獨立性與資料洩漏仍須另行判斷。直接執行或歷史 run 從未提供核准研究證據時，可在其餘條件成立時比較，資格為 `in_sample_or_unknown`。已宣告的研究證據若缺少 run 副本或登錄，或未通過核驗，會回報 `research_evidence_invalid`。`source_hash` 識別所選範圍的快照，研究證據另行核驗。
+
+兩種模式都先核對各範圍內的保存設定，再比對兩側的頻率、觀察本金、年化期數及無風險利率。頻率缺少或無法辨識時回報 `frequency_unknown`。若回報 `frequency_mismatch`，請先檢查同一範圍內的頻率宣告是否衝突，再確認兩側頻率是否一致。兩種情況都在對齊前停止。固定頻率按時長比對（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
+
+歷史設定不套用現行預設。同側省略年化期數時可採其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；比較兩側的年化期數時，省略與 `null` 同為未設定。利率可兩側同缺；若只有一側缺少已知利率，即使另一側為零也不相容。明示 `null` 無效。觀察檔決定本金，已知的保存本金必須一致；設定不能補上缺少的觀察本金。僅一側缺本金時不相容，兩側有保存報酬時可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同。[source_settings](../src/tradingdev/app/paired_sources.py)
+
+有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金與前一筆權益回推。回推在對齊前涵蓋整個所選範圍，須有正本金。末筆權益從正值降至零，可計入 −100% 的報酬。若零權益後還有下一筆，或範圍內任何一筆權益為負，即使在共同期間之外也會拒絕該來源。此時可另選範圍，或用 [RunService.compare_runs 比較完整範圍的淨損益](performance_artifacts.md#performance-scopes-and-provenance)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
+
+## 選擇模式與解讀結果
+
+兩側在同一 UTC 時刻都有有限報酬才配對，缺棒與缺值均不補。兩種模式都用相同的區塊索引重抽兩側的有效配對。`result.estimate=0.01` 表示 A 的平均逐期報酬高一個百分點；`lower` 與 `upper` 為該差值的區間，均未年化。最低有效配對數見 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。
+
+- 預設 `descriptive` 的區間與 p 值供描述，抽樣可將缺口兩端視為相鄰。相同的四小時頻率可作描述比較，此時 `alignment.cadence="unsupported"` 表示略過格點稽核。
+- 要求推論時，在上述 `service.compare` 呼叫傳入 `mode="inferential"`。此模式稽核兩側共有的 UTC 時刻，日頻或小時格點須完整；額外的共有離格點也會失格。只出現在單側的時刻列入排除明細。暖機按各側完整序列判定；該側首次出現有限值後，共同時刻再出現該側缺值就無法推論。p 值從百分位區間反推，解讀依賴區塊與平穩性假設，未校正多重比較。
+
+日頻或小時序列至少有兩個共同時刻才會稽核格點；格點涵蓋整段，記憶體用量隨跨距增加。長序列可指定 `block_size` 省去逐筆留一估算。[align_masked_pair](../src/tradingdev/domain/statistics/alignment.py)、[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
+
+## 處理不可用的結果
+
+讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕格式錯誤的選擇器。重抽參數的預設值與限制見 [PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)，無效選項會引發 `PairedComparisonError`。範圍名稱則在載入後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
+
+`compare()` 回傳字典。任一側載入失敗時，兩個 `source_hash` 都是 `unavailable`，來源項目會省略 `manifest_hash`、`settings` 等欄位。需要型別與欄位預設值時，以 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析回覆。
+
+若觀察檔失驗且 `detail` 提供 artifact ID 與 SHA-256，可用同一工作區的 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查閱原文以診斷問題。從第一頁起，每頁都傳入該 ID、`include_content=True`，並以診斷中的雜湊作為 `expected_sha256`。將 `content_page.next_offset` 傳給下一頁的 `offset`，直到它為 `None`。[讀取產物文字](run_artifacts.md#reading-artifact-text)
+
+若 `detail` 指出對齊前已停止，零計數與空明細都只是占位。對齊後，`overlap` 與 `common_period` 涵蓋所有共同時刻，包括缺值；`valid_observations` 是雙側皆有有限值的配對數；即使大於零，也要 `status` 為 `available` 才有估計值。`excluded_counts` 按原因及側別計數，同一時刻可能在兩側各計一次。明細限量，略過格點稽核時，零缺格數也不能證明格點完整。[PairedComparisonResponse、AlignmentRecord 與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)

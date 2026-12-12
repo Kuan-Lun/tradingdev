@@ -250,11 +250,24 @@ can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` when they came from a run row that has no bundle. Comparability
+`legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
-values only; nothing is recomputed.
+values only.
+
+To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)
+instance named `runs`, call `runs.compare_runs(
+selections=[("run-a", "fold/0/test"), ("run-b", "fold/0/test")], metric_ids=["total_pnl"])`.
+Use `(run_id, None)` to select the default scope in Python. For scalar
+walk-forward amounts, select individual folds.
+If a scope never recorded the metric, `unknown_metric_id` lists the available
+IDs. On success, read each row's `metrics["total_pnl"]`. For a saved null, check
+the row's `metadata.unavailable` for a recorded reason or select a scope with
+a finite amount. Compare two distinct measurements with finite values. Each covers
+its scope's full period. Positive values mean profit and negative values mean loss.
+Check `metric_compatibility["total_pnl"]`, periods, currencies and
+costs before interpreting the difference.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request

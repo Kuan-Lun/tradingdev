@@ -72,6 +72,13 @@
 - **契約**：[保存的參數平臺分析](../parameter_plateau.md)。
 - **驗證**：[保存集合與缺值回歸](../../tests/app/test_parameter_plateau.py)、[MCP 合約](../../tests/mcp/test_plateau_tools.py)、[自然需求驗收](../../tests/e2e/test_llm_plateau.py)；自然需求須另啟模型測試，入口不代表已通過。
 
+## FR-RES-011 保存序列的配對比較
+
+- **需求**：研究者可用工作區 Python 比較兩個已發布的 signal 回測範圍，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。
+- **驗收**：兩側可選同一或不同 run／scope。核驗兩側來源及配對契約所列的設定相容性後，按 UTC 精確配對，揭露對齊後的配對與排除數。預設區間供描述比較；條件推論另須滿足格點與逐側暖機規則。合格且樣本足量的四小時配對可描述，推論回報 `cadence_gap_unsupported`。只有兩側都是已核驗的核准研究測試範圍才可標記樣本外。選擇器格式或統計選項錯誤應在讀取前拒絕；找不到範圍、資料不足或設定不相容時，提供原因及下一步。
+- **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)。
+- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[核准研究的測試與訓練範圍，以及從未宣告核准研究證據的 run](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。另以同一對合格的四小時範圍呼叫兩種模式，核對上述驗收條件。
+
 ## NFR-DATA-001 保存完整性與可追溯性
 
 - **需求**：歷史結果固定各自保存的設定與來源身分；回測 run 另保存當時指標定義。讀取及發佈須核對相關證據，區分完整結果、部分狀態與不可用資料，並區分指標定義的取得時點。

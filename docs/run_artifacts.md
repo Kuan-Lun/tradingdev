@@ -844,6 +844,9 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
+To compare returns from two published signal scopes in Python, see
+[scope selection and interval interpretation with PairedComparisonService.compare](paired_comparison.md).
+
 `find_runs` matches a historical effective parameter subset, strategy, symbol and
 timeframe. Each scalar scope is a separate row; fixed constructor parameters from
 the saved manifest are recursively overlaid with optimization trial parameters.
