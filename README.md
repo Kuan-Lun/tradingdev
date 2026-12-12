@@ -476,7 +476,7 @@ docker compose up -d --build
 
 ## 查看結果與圖表
 
-在對話中可比較已保存的績效指標。要比較兩個已發布 signal 回測範圍的逐期報酬差及其區間，請用 Python 存取保存結果的工作區；walk-forward 請選個別分折。[範圍選擇與區間解讀](docs/paired_comparison.md)
+在對話中可比較已保存的績效指標。要比較兩個已發布 signal 回測範圍在共同有效觀察上的平均逐期報酬差及其區間，請用 Python 存取保存結果的工作區；walk-forward 請選個別分折。[範圍選擇與區間解讀](docs/paired_comparison.md)
 
 ### 在對話中查詢
 
