@@ -256,6 +256,15 @@ scope was used and as `run_id#scope` when a scope was named, so two scopes of on
 run stay distinct instead of collapsing into one entry. Comparison reads stored
 values only.
 
+To compare monetary losses, pass `metric_ids=["total_pnl"]` to
+`RunService.compare_runs`. Use individual walk-forward folds for scalar amounts.
+If a scope never recorded the metric, `unknown_metric_id` lists the available
+IDs. On success, read each row's `metrics["total_pnl"]`. For a saved null, check
+the row's `metadata.unavailable` for a recorded reason or select a scope with
+a finite amount. Both amounts must be finite and each covers its scope's full
+period. Check `metric_compatibility["total_pnl"]`, periods, currencies and
+costs before interpreting the difference.
+
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
@@ -281,20 +290,6 @@ Historical runs without performance artifacts remain readable through ordinary
 run lookup, marked as lacking detailed provenance. `get_run_metrics` reports
 `performance_artifact_unavailable`; reads never migrate, unpickle or recompute
 those results. Historical values are not asserted to follow the new definitions.
-
-### Comparing saved monetary losses
-
-Call `RunService.compare_runs` with two distinct `(run_id, scope)` pairs and
-`metric_ids=["total_pnl"]`. Use individual walk-forward folds for scalar amounts.
-If a scope never recorded the metric, `unknown_metric_id` lists the available
-IDs. For a legacy summary, use the default selection.
-
-On success, read each row's `metrics["total_pnl"]`. A saved null has no
-comparable amount. Check the row's `metadata.unavailable` for a recorded
-reason, or choose a scope with a finite amount. Each amount covers its
-scope's full period. Check that both are finite and inspect
-`metric_compatibility["total_pnl"]`, periods, currencies and costs before
-interpreting the difference.
 
 ## Optimization Selection Evidence
 

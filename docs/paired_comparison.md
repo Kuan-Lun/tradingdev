@@ -29,7 +29,7 @@ else:
 
 歷史設定不套用現行預設。同側省略年化期數時可採其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；跨側比較時，省略與 `null` 同為未設定。零利率是有效值。本金以觀察檔為準，只有一側缺本金時不相容；兩側都有保存報酬時，本金可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同。[source_settings](../src/tradingdev/app/paired_sources.py)
 
-有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金和前一筆保存的權益回推。缺本金、本金非正、權益為負或分母為零時無法回推；可改查[完整範圍的金額損益](performance_artifacts.md#comparing-saved-monetary-losses)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
+有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金和前一筆保存的權益回推。缺本金、本金非正、權益為負或分母為零時無法回推；可改查[完整範圍的金額損益](performance_artifacts.md#performance-scopes-and-provenance)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
 
 ## 選擇模式與解讀結果
 
