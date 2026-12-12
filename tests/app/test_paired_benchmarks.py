@@ -96,6 +96,30 @@ def _prices(**changes: Any) -> dict[str, Any]:
     } | changes
 
 
+@pytest.mark.parametrize("benchmark_dataset", ["btc-dataset", None])
+def test_product_identity_uses_only_the_saved_benchmark_dataset(
+    context: Context, benchmark_dataset: str | None
+) -> None:
+    workspace, store, comparison = context
+    _publish_run(
+        workspace,
+        store,
+        "run",
+        benchmark=_product(dataset_id=benchmark_dataset, reused_run_frame=False),
+    )
+    with store.connection() as conn:
+        conn.execute("update runs set dataset_id='eth-dataset' where run_id='run'")
+    response = comparison.compare(RUN, PRODUCT, reps=100)
+    assert response["status"] == "available"
+    run, product = response["sources"]
+    assert run["run_id"] == product["run_id"] == "run"
+    assert run["scope"] == product["scope"] == "full"
+    assert run["dataset_id"] == "eth-dataset"
+    assert product["dataset_id"] == benchmark_dataset
+    assert run["producer_source"] == "saved_backtest_observations"
+    assert product["producer_source"] == "saved_product_benchmark"
+
+
 def test_saved_product_uses_its_own_costs_and_verified_observations(
     context: Context,
 ) -> None:

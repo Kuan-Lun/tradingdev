@@ -271,7 +271,9 @@ def run_identity(
         "run_id": str(loaded.run["run_id"]),
         "scope": scope.scope_id,
         "manifest_hash": loaded.performance.manifest_hash,
-        "dataset_id": loaded.run.get("dataset_id"),
+        "dataset_id": benchmark.dataset_id
+        if benchmark is not None
+        else loaded.run.get("dataset_id"),
         "mode": scope.performance.mode,
         "frequency": settings["frequency"]
         if isinstance(settings.get("frequency"), str)
@@ -284,6 +286,8 @@ def run_identity(
             if benchmark is not None
             else "saved_execution_with_costs"
         ),
-        "producer_source": "saved_backtest_observations",
+        "producer_source": "saved_product_benchmark"
+        if benchmark is not None
+        else "saved_backtest_observations",
         "settings": settings,
     }
