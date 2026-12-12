@@ -170,10 +170,31 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. Volume returns and missing timestamps remain `null`. Available equity,
+records. Each saved ISO timestamp identifies a fixed instant. A date alone means
+midnight UTC, and a timestamp without an offset uses UTC. Instants must be
+unique and strictly increasing within each scope. Publication and structured
+observation reads validate the entire file. A relative label such as `today`
+or `now` in any scope makes the file invalid, including for queries of another
+scope (`performance_artifact_invalid`). After checking registration, path and digest,
+[`PerformanceStore.load_observations`](../src/tradingdev/adapters/storage/performance.py) decodes the
+observation bundle and validates it against the performance bundle. If either step
+fails and the bytes are valid UTF-8, the store attaches the artifact ID and verified
+SHA-256 to its error. [`TradeHistoryService.load_run`](../src/tradingdev/app/trade_history_service.py)
+uses that reference to tell the caller how to inspect the original. A subsequent
+failure to verify approved research bounds returns `research_evidence_invalid`
+without this inspection hint.
+
+To inspect the registered bytes through MCP, use the ID with `get_artifact(include_content=true)` and pass
+the registered SHA-256 as `expected_sha256` on every page. See
+[Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
+For a published run, `get_run_metrics` and `compare_runs` can still read saved
+scope metrics if the separate `performance.json` verifies.
+[Optimization selection evidence](#optimization-selection-evidence) also needs the
+original observations when the bundle has no saved selection summary.
+
+Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
-arrays. Open marks are separate from executed exits. Raw observations are readable
-through artifact lookup without Python pickle.
+arrays. Open marks are separate from executed exits.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,

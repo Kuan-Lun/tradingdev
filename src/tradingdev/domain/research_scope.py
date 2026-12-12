@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import itertools
 import re
-from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
@@ -27,6 +26,8 @@ from tradingdev.domain.validation.config import (
 from tradingdev.domain.validation.date_windows import inclusive_day_window
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pydantic import JsonValue
 
     from tradingdev.domain.approved_research import ApprovedResearch
@@ -74,7 +75,7 @@ def verify_research_scopes(
         )
         test_bounds = optimization_date_bounds(optimization_backtest(manifest, "test"))
         for scope_id, observed in observations.scopes.items():
-            _verify_optimization_observation_range(
+            _verify_half_open_range(
                 observed, *(test_bounds if scope_id == "test" else train_bounds)
             )
         return selection
@@ -207,11 +208,12 @@ def _verify_walk_forward(
         test = observations.scopes[f"fold/{index}/test"].timestamps
         if not train or not test:
             raise ManifestError("Research walk-forward has no recorded timestamps")
-        if pd.Timestamp(train[-1]) >= pd.Timestamp(test[0]) or (
-            previous_test_end is not None and previous_test_end >= pd.Timestamp(test[0])
+        test_start = pd.to_datetime(test[0], utc=True)
+        if pd.to_datetime(train[-1], utc=True) >= test_start or (
+            previous_test_end is not None and previous_test_end >= test_start
         ):
             raise ManifestError("Research walk-forward windows overlap or are reversed")
-        previous_test_end = pd.Timestamp(test[-1])
+        previous_test_end = pd.to_datetime(test[-1], utc=True)
         for split in ("train", "test"):
             scope_id = f"fold/{index}/{split}"
             if performance.scopes[scope_id].kind != "backtest":
@@ -219,11 +221,10 @@ def _verify_walk_forward(
             if explicit:
                 start, end = explicit[split]
                 lower, upper = inclusive_day_window(start, end)
-                _verify_dates(
-                    observations,
-                    scope_id,
-                    lower.isoformat(),
-                    (upper - timedelta(microseconds=1)).isoformat(),
+                _verify_half_open_range(
+                    observations.scopes[scope_id],
+                    pd.Timestamp(lower),
+                    pd.Timestamp(upper),
                 )
 
 
@@ -318,9 +319,7 @@ def verify_optimization_observations(
         scope, split, expected, _optimization_scope_context(manifest, expected)
     )
     effective_scope_parameters(manifest, scope)
-    _verify_optimization_observation_range(
-        observations, *optimization_date_bounds(expected)
-    )
+    _verify_half_open_range(observations, *optimization_date_bounds(expected))
 
 
 def _optimization_scope_context(
@@ -366,7 +365,7 @@ def _verify_optimization_scope(
         )
 
 
-def _verify_optimization_observation_range(
+def _verify_half_open_range(
     observations: ScopeObservations, start: pd.Timestamp, end: pd.Timestamp
 ) -> None:
     if (
@@ -419,16 +418,9 @@ def _verify_dates(
 def _verify_observation_dates(scope: ScopeObservations, start: str, end: str) -> None:
     if not scope.timestamps:
         raise ManifestError("Research scope has no recorded timestamps")
-    first = pd.Timestamp(start)
-    last = pd.Timestamp(end)
-    first = (
-        first.tz_localize("UTC") if first.tzinfo is None else first.tz_convert("UTC")
-    )
-    last = last.tz_localize("UTC") if last.tzinfo is None else last.tz_convert("UTC")
-    if (
-        pd.Timestamp(scope.timestamps[0]) < first
-        or pd.Timestamp(scope.timestamps[-1]) > last
-    ):
+    if pd.to_datetime(scope.timestamps[0], utc=True) < pd.to_datetime(
+        start, utc=True
+    ) or pd.to_datetime(scope.timestamps[-1], utc=True) > pd.to_datetime(end, utc=True):
         raise ManifestError(
             "Research observations lie outside the approved scope range"
         )
