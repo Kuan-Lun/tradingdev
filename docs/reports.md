@@ -147,8 +147,9 @@ include it with the final link. It does not advertise unselected detail sections
 trade links for a comparison with no successful results. Tool success and an
 intermediate link do not establish delivery. Reports and their source runs remain
 workspace artifacts after server shutdown; shutdown does not authorize cleanup.
-If report generation or delivery fails, the client should preserve those sources
-and retry reporting instead of running the strategy again.
+Preserve the saved sources after a failure. Retry a transient generation or
+delivery failure using verified results. If source validation fails, report the
+reason to the user.
 Without `overview`, a result chooser links to the selected detail sections.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
@@ -237,7 +238,9 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
+metrics remain readable. In a verified scope, a date-only label followed by a
+timestamp with a UTC offset can still make the native tear sheet unavailable
+with `invalid_timestamps`. Unknown provider exceptions become `QuantStatsReportError`
 and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores
@@ -437,7 +440,8 @@ file. Reads do not repair or regenerate the report.
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
-market data or rerunning a strategy. Omitted scope selects the saved default.
+market data or rerunning a strategy. The [observation validation and inspection rules](performance_artifacts.md#performance-scopes-and-provenance)
+apply before selecting the requested scope. Omitted scope selects the saved default.
 The initial provider adapts six recommendation checks from MaverickMCP commit
 `da70d074dcdac5fb21e3b2e6383cfebf391f28b5` (MIT). This is a limited source
 adaptation, not an installed Maverick server or its complete analysis engine.
