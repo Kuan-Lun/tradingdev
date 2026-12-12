@@ -259,7 +259,8 @@ values only.
 To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)
 instance named `runs`, call `runs.compare_runs(
 selections=[("run-a", "fold/0/test"), ("run-b", "fold/0/test")], metric_ids=["total_pnl"])`.
-Use individual walk-forward folds for scalar amounts.
+Use `(run_id, None)` to select the default scope in Python. For scalar
+walk-forward amounts, select individual folds.
 If a scope never recorded the metric, `unknown_metric_id` lists the available
 IDs. On success, read each row's `metrics["total_pnl"]`. For a saved null, check
 the row's `metadata.unavailable` for a recorded reason or select a scope with
