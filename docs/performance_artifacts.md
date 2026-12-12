@@ -284,17 +284,16 @@ those results. Historical values are not asserted to follow the new definitions.
 
 ### Comparing saved monetary losses
 
-Select two distinct `(run_id, scope)` pairs. For each scope with a bundle, call
-`RunService.get_run_metrics(run_id, scope=scope)` and check that the scope has a
-saved scalar `total_pnl`. Select individual walk-forward folds for scalar amounts.
-For an older run with no registered bundle, only the default selection can use
-the legacy summary. Use `None` for the scope in the pair and check
-`run.available_metric_ids` in the successful `get_run` response.
+Call `RunService.compare_runs` with two distinct `(run_id, scope)` pairs and
+`metric_ids=["total_pnl"]`. Use individual walk-forward folds for scalar amounts.
+If the metric is unavailable, check the selected scope's saved metric IDs with
+`get_run_metrics`; for a legacy summary, use the default selection and inspect
+`run.available_metric_ids` in the `get_run` response.
 
-Call `RunService.compare_runs` with those pairs and `metric_ids=["total_pnl"]`.
-Check `success` before reading either row. Check that both amounts are finite.
-Each covers its scope's full period. Inspect `metric_compatibility["total_pnl"]`
-and compare the periods, currencies and costs before interpreting the difference.
+On success, read each row's `metrics["total_pnl"]`. Each amount covers its
+scope's full period. Confirm that both are finite and check
+`metric_compatibility["total_pnl"]`, periods, currencies and costs before
+interpreting the difference.
 
 ## Optimization Selection Evidence
 

@@ -75,9 +75,9 @@
 ## FR-RES-011 保存序列的配對比較
 
 - **需求**：研究者可用工作區 Python 比較兩個已發布的 signal 回測範圍，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。
-- **驗收**：允許相同或不同的 run／scope。兩種模式都要核驗來源及頻率、本金與年化設定，按 UTC 精確配對，完成對齊後揭露實測配對與排除數。預設區間供描述比較。條件推論另須滿足格點與逐側暖機規則。兩個來源合格、設定相容且有效配對足量的四小時序列，描述比較可用，推論回報 `cadence_gap_unsupported`。只有兩側都核驗為已核准研究的測試範圍才可標記樣本外。選擇器格式或統計選項錯誤應在讀取前拒絕；範圍名稱不存在、資料不足或設定不相容時，提供原因及下一步。
+- **驗收**：兩側可選同一或不同 run／scope。核驗來源、頻率、本金與年化設定後按 UTC 精確配對，揭露對齊後的配對與排除數。預設區間供描述比較；條件推論另須滿足格點與逐側暖機規則。合格且樣本足量的四小時配對可描述，推論回報 `cadence_gap_unsupported`。只有兩側都是已核驗的核准研究測試範圍才可標記樣本外。選擇器格式或統計選項錯誤應在讀取前拒絕；找不到範圍、資料不足或設定不相容時，提供原因及下一步。
 - **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)。
-- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[研究證據與訓練／測試範圍](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。以相同的有效觀察比較已核准的測試、訓練及未記錄研究的範圍，核對樣本外標記。四小時案例另以同一對合格的保存範圍呼叫兩種模式，比對各自的狀態及原因。
+- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[核准、訓練與未登錄研究的資格](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。另以同一對合格的四小時範圍呼叫兩種模式，核對上述驗收條件。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 
