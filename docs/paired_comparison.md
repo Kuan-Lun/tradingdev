@@ -26,13 +26,15 @@ else:
 
 取得 ID 後，以 `get_run(run_id)` 查詢 `response["run"]["available_scopes"]`。查詢成功但清單為空時，查看該 run 的 `detail_error`；有列出的範圍仍須通過來源核驗。兩側可來自同一 run；省略 `scope` 或傳 `None` 會選預設範圍。walk-forward 請選個別分折，預設的 `test_summary` 缺逐棒觀察。volume、僅有舊摘要的 run 與未發布帳本也無法配對。
 
-來源須通過績效檔、觀察檔及已宣告紀錄的核驗。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`；其餘來源條件成立時，選到這類範圍會回報 `timestamps_unavailable`。成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。這個標記只核驗原有的測試角色；同一範圍與自身比較也可取得標記，差值為零，仍需另行判斷樣本獨立性與資料洩漏。從未提供核准研究證據的舊 run 在其他條件成立時仍可比較，資格為 `in_sample_or_unknown`。若已宣告的研究證據缺少 run 副本或登錄，或核驗未通過，會回報 `research_evidence_invalid`。`source_hash` 識別所選範圍的快照，核准研究證據另行核驗。
+先核驗績效檔與觀察檔。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`，選到這類範圍時，若其餘來源條件成立，會回報 `timestamps_unavailable`。歷史 run 從未宣告 manifest 時，只要可核驗的產物與保存設定足以完成比較，仍可使用。已宣告的 manifest 若在核驗時遺失或失驗，會回報 `execution_manifest_invalid`。
 
-比較先核對各範圍內的保存設定，再比對兩側的頻率、觀察本金、年化期數及無風險利率。無法確認保存頻率時，兩種模式都會在對齊前回報 `frequency_unknown`。固定頻率按時長比對（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
+成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。同一範圍與自身比較也可取得此標記，差值為零，樣本獨立性與資料洩漏仍須另行判斷。直接執行或歷史 run 從未提供核准研究證據時，可在其餘條件成立時比較，資格為 `in_sample_or_unknown`。已宣告的研究證據若缺少 run 副本或登錄，或未通過核驗，會回報 `research_evidence_invalid`。`source_hash` 識別所選範圍的快照，研究證據另行核驗。
+
+兩種模式都先核對各範圍內的保存設定，再比對兩側的頻率、觀察本金、年化期數及無風險利率。頻率缺少或無法辨識時回報 `frequency_unknown`。若回報 `frequency_mismatch`，請先檢查同一範圍內的頻率宣告是否衝突，再確認兩側頻率是否一致。兩種情況都在對齊前停止。固定頻率按時長比對（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
 
 歷史設定不套用現行預設。同側省略年化期數時可採其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；比較兩側的年化期數時，省略與 `null` 同為未設定。利率可兩側同缺；若只有一側缺少已知利率，即使另一側為零也不相容。明示 `null` 無效。觀察檔決定本金，已知的保存本金必須一致；設定不能補上缺少的觀察本金。僅一側缺本金時不相容，兩側有保存報酬時可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同。[source_settings](../src/tradingdev/app/paired_sources.py)
 
-有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金和前一筆保存的權益回推。缺本金、本金非正、權益為負或分母為零時無法回推；可改查[完整範圍的金額損益](performance_artifacts.md#performance-scopes-and-provenance)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
+有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金和前一筆保存的權益回推。缺本金、本金非正、權益為負或分母為零時無法回推，可用 [RunService.compare_runs 比較完整範圍的淨損益](performance_artifacts.md#performance-scopes-and-provenance)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
 
 ## 選擇模式與解讀結果
 
