@@ -169,11 +169,32 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
-initial capital, equity, per-bar returns and normalized trades. Backtest scopes normalize accepted source dates to UTC ISO labels. At publication and read, each recorded label must be a fixed ISO date, unique and strictly increasing in UTC within its scope. Offset-free labels mean UTC. A relative label such as `today` invalidates the complete observations file, including reads of another scope. Metrics can still be read from a verified performance bundle. To inspect the [registered original](run_artifacts.md#reading-artifact-text), pass its expected hash.
+initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
+records. Each saved ISO timestamp identifies a fixed instant. A date alone means
+midnight UTC, and a timestamp without an offset uses UTC. Instants must be
+unique and strictly increasing within each scope. Publication and structured
+observation reads validate the entire file. A relative label such as `today`
+or `now` in any scope makes the file invalid, including for queries of another
+scope (`performance_artifact_invalid`). After checking registration, path and digest,
+[`PerformanceStore.load_observations`](../src/tradingdev/adapters/storage/performance.py) decodes the
+observation bundle and validates it against the performance bundle. If either step
+fails and the bytes are valid UTF-8, the store attaches the artifact ID and verified
+SHA-256 to its error. [`TradeHistoryService.load_run`](../src/tradingdev/app/trade_history_service.py)
+uses that reference to tell the caller how to inspect the original. A subsequent
+failure to verify approved research bounds returns `research_evidence_invalid`
+without this inspection hint.
+
+To inspect the registered bytes through MCP, use the ID with `get_artifact(include_content=true)` and pass
+the registered SHA-256 as `expected_sha256` on every page. See
+[Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
+For a published run, `get_run_metrics` and `compare_runs` can still read saved
+scope metrics if the separate `performance.json` verifies.
+[Optimization selection evidence](#optimization-selection-evidence) also needs the
+original observations when the bundle has no saved selection summary.
+
 Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
-arrays. Open marks are separate from executed exits. Raw observations are readable
-through artifact lookup without Python pickle.
+arrays. Open marks are separate from executed exits.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,
@@ -233,7 +254,20 @@ omitted scope paired with the explicit name of that run's default. Each row repo
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
-values only. For a monetary loss comparison, request `metric_ids=["total_pnl"]` for two distinct scalar scopes. Check that both saved amounts are finite and inspect `metric_compatibility`, periods, currencies and costs. The amounts cover each scope’s full period. Select individual walk-forward folds for scalar amounts.
+values only.
+
+To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)
+instance named `runs`, call `runs.compare_runs(
+selections=[("run-a", "fold/0/test"), ("run-b", "fold/0/test")], metric_ids=["total_pnl"])`.
+Use `(run_id, None)` to select the default scope in Python. For scalar
+walk-forward amounts, select individual folds.
+If a scope never recorded the metric, `unknown_metric_id` lists the available
+IDs. On success, read each row's `metrics["total_pnl"]`. For a saved null, check
+the row's `metadata.unavailable` for a recorded reason or select a scope with
+a finite amount. Compare two distinct measurements with finite values. Each covers
+its scope's full period. Positive values mean profit and negative values mean loss.
+Check `metric_compatibility["total_pnl"]`, periods, currencies and
+costs before interpreting the difference.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request

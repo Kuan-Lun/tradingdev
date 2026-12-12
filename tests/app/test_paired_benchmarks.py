@@ -117,6 +117,7 @@ def test_saved_product_uses_its_own_costs_and_verified_observations(
     run, product = payload["sources"]
     assert payload["result"]["estimate"] == pytest.approx(-0.01)
     assert payload["alignment"]["valid_observations"] == 25
+    assert payload["claim_scope"] == "in_sample_or_unknown"
     assert product["capital_basis"] == "run_init_cash"
     assert product["cost_basis"] == "saved_product_benchmark_with_costs"
     assert product["benchmark_definition"] == "saved-product"
@@ -156,10 +157,6 @@ def test_saved_product_uses_its_own_costs_and_verified_observations(
     [
         ({"init_cash": 2000.0}, "incompatible_definitions"),
         (
-            {"metadata": {"settings": _settings(risk_free_rate=False)}},
-            "incompatible_definitions",
-        ),
-        (
             {"metadata": {"settings": _settings(risk_free_rate=0.06)}},
             "incompatible_definitions",
         ),
@@ -169,6 +166,8 @@ def test_saved_product_uses_its_own_costs_and_verified_observations(
         ),
         ({"metadata": {"settings": _settings(frequency="1h")}}, "frequency_mismatch"),
         ({"metadata": {}}, "frequency_unknown"),
+        ({"metadata": {"settings": {"frequency": "1d"}}}, "incompatible_definitions"),
+        ({"init_cash": None}, "incompatible_definitions"),
     ],
 )
 def test_product_compatibility_uses_its_own_frozen_settings(
@@ -183,6 +182,33 @@ def test_product_compatibility_uses_its_own_frozen_settings(
         assert result["sources"][1]["settings"]["init_cash"] == updates.get(
             "init_cash", 1000.0
         )
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("risk_free_rate", False), ("risk_free_rate", -1), ("periods_per_year", 0)],
+)
+def test_invalid_product_settings_reject_even_self_comparison(
+    context: Context, key: str, value: float | bool
+) -> None:
+    workspace, store, comparison = context
+    benchmark = _product(metadata={"settings": _settings(**{key: value})})
+    _publish_run(workspace, store, "run", benchmark=benchmark)
+    result = comparison.compare(PRODUCT, PRODUCT)
+    assert result["unavailable"]["reason"] == "incompatible_definitions"
+    assert key in result["unavailable"]["detail"]
+    assert all(side["source_hash"] == "unavailable" for side in result["sources"])
+
+
+def test_product_saved_returns_do_not_require_unrecorded_settings(
+    context: Context,
+) -> None:
+    workspace, store, comparison = context
+    benchmark = _product(init_cash=None, metadata={"settings": {"frequency": "24h"}})
+    _publish_run(workspace, store, "run", benchmark=benchmark)
+    result = comparison.compare(PRODUCT, PRODUCT, reps=100)
+    assert result["result"]["estimate_a"] == pytest.approx(0.02)
+    assert result["sources"][0]["settings"] == {"frequency": "24h", "init_cash": None}
 
 
 def test_volume_benchmark_uses_its_unit_capital_and_can_compare_with_another_product(
@@ -324,7 +350,8 @@ def test_zero_cost_uses_daily_labels_and_observed_closes_after_missing_days(
         workspace,
         store,
         "run",
-        settings=_settings(risk_free_rate=False, periods_per_year=240),
+        settings=_settings(risk_free_rate=0.03, periods_per_year=240),
+        backtest={"risk_free_rate": 0.03, "periods_per_year": 240},
     )
     # Jan 1's two intraday observations are one nanosecond apart. Jan 2 has no price.
     stamps = [
@@ -347,11 +374,24 @@ def test_zero_cost_uses_daily_labels_and_observed_closes_after_missing_days(
     assert result["result"]["estimate_b"] == pytest.approx((0.20 - 0.25) / 29)
     assert result["sources"][1]["source_hash"] == digest
     assert result["sources"][1]["benchmark_costs"] == "fees=0,slippage=0"
+    assert result["claim_scope"] == "in_sample_or_unknown"
     assert result["sources"][1]["settings"]["start"] == "2024-01-01T00:00:00+00:00"
     assert (
         comparison.compare(RUN, PRICE, mode="inferential")["unavailable"]["reason"]
         == "cadence_gap_unsupported"
     )
+
+
+def test_zero_cost_does_not_exempt_run_from_validating_its_saved_rate(
+    context: Context,
+) -> None:
+    workspace, store, comparison = context
+    _publish_run(workspace, store, "run", settings=_settings(risk_free_rate=False))
+    _register(context, _prices())
+    result = comparison.compare(PRICE, RUN)
+    assert result["unavailable"]["reason"] == "incompatible_definitions"
+    assert "risk_free_rate" in result["unavailable"]["detail"]
+    assert all(side["source_hash"] == "unavailable" for side in result["sources"])
 
 
 @pytest.mark.parametrize(
@@ -463,10 +503,11 @@ def test_one_price_snapshot_per_call_preserves_bytes_and_validates_each_run(
     assert distinct["result"]["estimate"] > 0
     assert distinct["sources"][1]["source_hash"] == other_digest
     for left, right in [(PRODUCT, PRICE), (PRICE, PRODUCT)]:
-        assert (
-            comparison.compare(left, right)["unavailable"]["reason"]
-            == "incompatible_definitions"
-        )
+        unavailable = comparison.compare(left, right)["unavailable"]
+        assert unavailable["reason"] == "incompatible_definitions"
+        guidance = unavailable["next_step"]
+        assert "Replace one benchmark with a compatible saved run" in guidance
+        assert "same benchmark_mode" in guidance
 
 
 def test_zero_cost_has_daily_frequency_and_requires_an_explicit_price_id(
@@ -475,7 +516,13 @@ def test_zero_cost_has_daily_frequency_and_requires_an_explicit_price_id(
     from pydantic import ValidationError
 
     workspace, store, comparison = context
-    _publish_run(workspace, store, "run", settings=_settings(frequency="1h"))
+    _publish_run(
+        workspace,
+        store,
+        "run",
+        settings=_settings(frequency="1h"),
+        backtest={"timeframe": "1h"},
+    )
     _register(context, _prices())
     assert (
         comparison.compare(RUN, PRICE)["unavailable"]["reason"] == "frequency_mismatch"

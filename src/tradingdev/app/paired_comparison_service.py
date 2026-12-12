@@ -7,7 +7,6 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from pydantic import TypeAdapter, ValidationError
 
 from tradingdev.app.contracts.paired_comparison import (
     MAX_EXCLUDED_IN_RESPONSE,
@@ -20,7 +19,6 @@ from tradingdev.app.contracts.paired_comparison import (
 from tradingdev.app.paired_benchmarks import load_benchmark_source
 from tradingdev.app.paired_sources import LoadedSource, load_run_source
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
-from tradingdev.domain.backtest.schemas import BacktestConfig
 from tradingdev.domain.statistics.alignment import (
     MaskedPairAlignment,
     align_masked_pair,
@@ -37,18 +35,13 @@ if TYPE_CHECKING:
     from tradingdev.app.trade_history_service import LoadedHistoryRun
 
 
-_ANNUAL_SETTINGS = {
-    key: TypeAdapter[float | None](
-        BacktestConfig.model_fields[key].rebuild_annotation()
-    )
-    for key in ("periods_per_year", "risk_free_rate")
-}
-
 _LIMITATIONS = (
     "This estimate uses one selected pair without a multiple-comparison correction.",
     "A full UTC grid does not establish equal holding periods or stationarity.",
     "Descriptive resampling treats rows across gaps as adjacent; p is descriptive.",
-    "Check instruments, holding periods and costs. A zero-cost price omits fees.",
+    "Returns reflect each source's recorded costs, valuation and treatment of "
+    "positions at period end. Check instruments, periods and costs.",
+    "A zero-cost price omits fees and slippage.",
 )
 _NEXT = {
     "zero_cost_prices_unavailable": (
@@ -72,7 +65,10 @@ _NEXT = {
     "not_applicable": "Select a signal-mode run with returns or usable equity.",
     "frequency_unknown": "Select scopes with verifiable frozen sampling frequencies.",
     "frequency_mismatch": "Choose scopes with the same frozen sampling frequency.",
-    "incompatible_definitions": "Check initial capital and annualization settings.",
+    "incompatible_definitions": (
+        "Check the setting named in detail. Choose saved scopes with a valid, "
+        "matching value for that setting."
+    ),
     "cadence_gap_unsupported": "Use a complete UTC daily/hourly pair for inference.",
     "timestamps_unavailable": "Choose a scope with fixed ISO observation dates.",
     "unknown_history_scope": "Check saved scopes with get_run or omit scope.",
@@ -128,12 +124,16 @@ def _validate_options(
         )
 
 
-def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
+def _incompatible(
+    a: LoadedSource, b: LoadedSource
+) -> tuple[str, str] | tuple[str, str, str] | None:
     definitions = {a.definition, b.definition}
     if definitions == {"zero_cost_price_return", "cost_bearing_benchmark_return"}:
         return (
             "incompatible_definitions",
             "A zero-cost price cannot be paired with a product benchmark",
+            "Replace one benchmark with a compatible saved run, or select two "
+            "benchmarks with the same benchmark_mode.",
         )
     if "unsupported" in (a.cadence, b.cadence):
         return "frequency_unknown", "A saved scope has no verifiable sampling frequency"
@@ -142,14 +142,6 @@ def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
     if "zero_cost_price_return" in definitions:
         return None
     for key in ("init_cash", "periods_per_year", "risk_free_rate"):
-        if validator := _ANNUAL_SETTINGS.get(key):
-            for source in (a, b):
-                value = source.settings.get(key)
-                if value is not None:
-                    try:
-                        validator.validate_python(value, strict=True)
-                    except ValidationError:
-                        return "incompatible_definitions", f"Invalid frozen {key}"
         if a.settings.get(key) != b.settings.get(key):
             return (
                 "incompatible_definitions",
@@ -260,9 +252,15 @@ class PairedComparisonService:
         }
         aligned = None
 
-        def unavailable(reason: str, detail: str) -> dict[str, Any]:
+        def unavailable(
+            reason: str, detail: str, next_step: str | None = None
+        ) -> dict[str, Any]:
             if aligned is None:
                 detail += " (before alignment; counts are placeholders)"
+            if next_step is None:
+                next_step = _NEXT.get(
+                    reason, "Inspect the saved run, evidence and scope."
+                )
             return {
                 **reply,
                 "status": "unavailable",
@@ -274,10 +272,7 @@ class PairedComparisonService:
                     "reason": reason,
                     "source": "saved_sources",
                     "detail": detail,
-                    "next_step": _NEXT.get(
-                        reason,
-                        "Inspect the saved run, evidence and scope.",
-                    ),
+                    "next_step": next_step,
                 },
             }
 

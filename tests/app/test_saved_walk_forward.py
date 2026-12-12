@@ -14,10 +14,11 @@ from tradingdev.adapters.storage.execution_manifests import ExecutionManifestSto
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.performance import PerformanceStore
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.job_store import JobStore
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.app.report_service import ReportService
-from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
+from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import ScopeObservations, build_artifacts
 
@@ -145,13 +146,27 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
     assert manifest.model_dump(mode="json") == frozen
 
 
-def _paired_fold_artifacts() -> tuple[ExecutionManifest, PerformanceArtifacts]:
+def _paired_fold_artifacts(
+    periods_per_year: float = 365,
+) -> tuple[ExecutionManifest, PerformanceArtifacts]:
     manifest, artifacts = _artifacts(_EXPLICIT)
+    config = manifest.config_copy()
+    config["backtest"]["periods_per_year"] = periods_per_year
+    manifest = ExecutionManifest.create(
+        kind="walk_forward",
+        config=config,
+        strategy_execution=manifest.strategy_execution,
+    )
+    config = manifest.config_copy()
     for scope_id, month in (("fold/0/train", 1), ("fold/0/test", 7)):
         start = datetime(2024, month, 1, tzinfo=UTC)
         timestamps = [(start + timedelta(hours=i)).isoformat() for i in range(30)]
         artifacts.performance.scopes[scope_id].metadata["settings"] = {
             "frequency": "1h"
+        }
+        artifacts.performance.scopes[scope_id].metadata["execution_context"] = {
+            **config["backtest"],
+            "random_seed": config["random_seed"],
         }
         artifacts.observations.scopes[scope_id] = ScopeObservations(
             init_cash=10000,
@@ -160,7 +175,36 @@ def _paired_fold_artifacts() -> tuple[ExecutionManifest, PerformanceArtifacts]:
             timestamps=timestamps,
             trades=[],
         )
-    return manifest, artifacts
+    return manifest, build_artifacts(
+        "job",
+        manifest.manifest_hash,
+        "test_summary",
+        artifacts.performance.scopes,
+        artifacts.observations.scopes,
+    )
+
+
+def test_approved_test_folds_with_different_annual_counts_are_incompatible(
+    tmp_path: Path,
+) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    comparison = PairedComparisonService(workspace=jobs.workspace, store=jobs.store)
+    for run_id, periods in (("a", 252), ("b", 365)):
+        manifest, artifacts = _paired_fold_artifacts(periods)
+        _save_fold_run(jobs, run_id, manifest, artifacts, with_evidence=True)
+    result = comparison.compare(
+        {"kind": "run", "run_id": "a", "scope": "fold/0/test"},
+        {"kind": "run", "run_id": "b", "scope": "fold/0/test"},
+        mode="inferential",
+        reps=100,
+    )
+    assert result["status"] == "unavailable", result
+    assert result["unavailable"]["reason"] == "incompatible_definitions"
+    assert result["result"] is None and result["claim_scope"] == "in_sample_or_unknown"
+    assert [source["settings"]["periods_per_year"] for source in result["sources"]] == [
+        252,
+        365,
+    ]
 
 
 def test_paired_scope_requires_verified_research_for_both_runs(tmp_path: Path) -> None:
@@ -195,6 +239,7 @@ def test_unselected_relative_time_invalidates_registered_observations(
     manifest, artifacts = _paired_fold_artifacts()
     _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=approved)
     history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    assert history.load_scope("old", "fold/0/test").scope_id == "fold/0/test"
     comparison = PairedComparisonService(history=history)
     selection = {"kind": "run", "run_id": "old", "scope": "fold/0/test"}
     assert comparison.compare(selection, selection, reps=100)["status"] == "available"
@@ -203,19 +248,57 @@ def test_unselected_relative_time_invalidates_registered_observations(
     path = jobs.workspace.runs / "old" / "observations.json"
     saved = json.loads(path.read_bytes())
     saved["scopes"]["fold/0/train"]["timestamps"][-1] = relative
-    path.write_text(json.dumps(saved), encoding="utf-8")
+    digest = _replace_registered_observations(jobs, "old", json.dumps(saved).encode())
+
+    rejected = comparison.compare(selection, selection, reps=100)
+    assert rejected["status"] == "unavailable"
+    assert rejected["unavailable"]["reason"] == "performance_artifact_invalid"
+    assert rejected["result"] is None
+
+    failure = history.get_run_equity("old", scope="fold/0/test")
+    assert failure["code"] == "performance_artifact_invalid"
+    assert "fixed ISO date" in failure["error"]
+    assert "fold/0/train" in failure["error"]
+    assert "before scope selection" in failure["error"]
+    artifact_id = "old:observations_json"
+    assert (
+        f"get_artifact(artifact_id='{artifact_id}', include_content=true, "
+        f"expected_sha256='{digest}')"
+    ) in failure["error"]
+    reader = ArtifactService(workspace=jobs.workspace, store=jobs.store)
+    raw = reader.get_artifact(artifact_id, include_content=True, expected_sha256=digest)
+    assert relative in raw["content"]
+    assert sha256_file(path) == digest
+
+    path.write_text("{}", encoding="utf-8")
+    changed = reader.get_artifact(
+        artifact_id, include_content=True, expected_sha256=digest
+    )
+    assert changed["code"] == "artifact_content_changed"
+    assert "content" not in changed
+
+
+def test_non_utf8_observations_do_not_offer_text_recovery(tmp_path: Path) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    manifest, artifacts = _artifacts(_EXPLICIT)
+    _save_fold_run(jobs, "old", manifest, artifacts, with_evidence=False)
+    _replace_registered_observations(jobs, "old", b"\xff")
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    failure = history.get_run_equity("old", scope="fold/0/test")
+    assert failure["code"] == "performance_artifact_invalid"
+    assert "get_artifact" not in failure["error"]
+
+
+def _replace_registered_observations(
+    jobs: JobStore, run_id: str, content: bytes
+) -> str:
+    path = jobs.workspace.runs / run_id / "observations.json"
+    path.write_bytes(content)
     digest = sha256_file(path)
     with jobs.store.connection() as connection:
         updated = connection.execute(
             "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
-            (digest, "old:observations_json"),
+            (digest, f"{run_id}:observations_json"),
         )
         assert updated.rowcount == 1
-
-    with pytest.raises(HistoryReadError, match="fixed ISO date") as exc:
-        history.load_scope("old", "fold/0/test")
-    assert exc.value.code == "performance_artifact_invalid"
-    rejected = comparison.compare(selection, selection)
-    assert rejected["unavailable"]["reason"] == "performance_artifact_invalid"
-    assert rejected["result"] is None
-    assert sha256_file(path) == digest
+    return digest

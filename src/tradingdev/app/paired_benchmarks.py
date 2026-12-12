@@ -11,11 +11,11 @@ import pandas as pd
 from tradingdev.adapters.storage.benchmark_prices import read_benchmark_prices
 from tradingdev.app.paired_sources import (
     LoadedSource,
+    benchmark_settings,
     load_run_snapshot,
     observation_index,
     returns_from_equity,
     run_identity,
-    source_settings,
 )
 from tradingdev.app.trade_history_service import HistoryReadError
 from tradingdev.domain.statistics.alignment import declared_cadence
@@ -84,7 +84,7 @@ def load_benchmark_source(
             returns_from_equity(equity.tolist(), capital), index=equity.index
         )
 
-    settings = source_settings(benchmark.metadata, benchmark.init_cash)
+    settings = benchmark_settings(benchmark)
     identity = run_identity(loaded, scope, settings, benchmark)
     assert benchmark.definition is not None
     identity.update(
