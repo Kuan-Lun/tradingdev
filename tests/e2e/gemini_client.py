@@ -1,0 +1,652 @@
+"""Bridge Google Gemini REST generateContent tool calls to real MCP sessions."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import os
+import re
+import time
+from copy import deepcopy
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from typing import TYPE_CHECKING, Any
+
+import httpx
+from tooling.context_budget import RequestSizes, text_size
+from tooling.environment import (
+    GEMINI_API_BASE_URL,
+    EnvironmentCheckError,
+    gemini_service_url,
+    validate_gemini_api_key,
+)
+
+from tests.e2e.codex_harness import LIFECYCLE_TOOLS
+from tests.e2e.llm_client import (
+    ToolCall,
+    _short_text,
+    _tool_summary,
+    compact_tool_result,
+    tool_payload,
+)
+from tests.llm_plugin import (
+    GEMINI_REASONING_EFFORTS,
+    normalize_gemini_model,
+    validate_gemini_reasoning_effort,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from tests.e2e.conversation import UserReply
+    from tests.integration.mcp_harness import MCPClient
+
+__all__ = [
+    "GEMINI_API_BASE_URL",
+    "GEMINI_REASONING_EFFORTS",
+    "gemini_json_schema",
+    "gemini_service_url",
+    "gemini_thinking_config",
+    "normalize_gemini_model",
+    "run_gemini_model",
+    "validate_gemini_reasoning_effort",
+]
+
+_GEMINI_25_BUDGETS = {
+    "none": 0,
+    "minimal": 512,
+    "low": 1024,
+    "medium": 8192,
+    "high": 24576,
+}
+_MODEL_SAMPLING_SEED = 42
+_MAX_RATE_LIMIT_RETRIES = 6
+_RATE_LIMIT_BASE_DELAY_SECONDS = 5.0
+_RATE_LIMIT_MAX_FALLBACK_SECONDS = 60.0
+_RATE_LIMIT_CUSHION_SECONDS = 0.5
+_RETRY_DELAY_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(ms|s)\s*$", re.IGNORECASE)
+_MESSAGE_RETRY_RE = re.compile(
+    r"please retry in\s+([0-9]+(?:\.[0-9]+)?)\s*(ms|s)\b", re.IGNORECASE
+)
+_ZERO_LIMIT_RE = re.compile(r"\blimit:\s*0(?![.\d])", re.IGNORECASE)
+_STRIPPED_SCHEMA_KEYS = frozenset(
+    {"$defs", "$schema", "discriminator", "propertyNames"}
+)
+
+
+def _progress(message: str) -> None:
+    print(f"[gemini-llm] {message}", flush=True)
+
+
+def gemini_thinking_config(
+    model_id: str, reasoning_effort: str | None
+) -> dict[str, Any] | None:
+    """Translate --llm-reasoning-effort into Gemini 2.5 or Gemini 3+ thinkingConfig."""
+    if reasoning_effort is None:
+        return None
+    validated = validate_gemini_reasoning_effort(reasoning_effort)
+    if re.fullmatch(r"-?\d+", validated):
+        budget = int(validated)
+        return {"thinkingBudget": budget, "includeThoughts": budget != 0}
+    if model_id.startswith("gemini-2.5"):
+        budget = _GEMINI_25_BUDGETS[validated]
+        return {"thinkingBudget": budget, "includeThoughts": budget > 0}
+    if validated == "none":
+        return {"thinkingBudget": 0, "includeThoughts": False}
+    return {"thinkingLevel": validated.upper(), "includeThoughts": True}
+
+
+def _normalize_schema_object(cleaned: dict[str, Any]) -> dict[str, Any]:
+    """Rewrite draft-2020-12 keywords that Gemini's tool compiler rejects."""
+    if "const" in cleaned:
+        const_value = cleaned.pop("const")
+        cleaned.setdefault("enum", [const_value])
+    if "oneOf" in cleaned:
+        one_of = cleaned.pop("oneOf")
+        if (
+            "anyOf" in cleaned
+            and isinstance(cleaned["anyOf"], list)
+            and isinstance(one_of, list)
+        ):
+            cleaned["anyOf"] = [*cleaned["anyOf"], *one_of]
+        else:
+            cleaned["anyOf"] = one_of
+
+    notes: list[str] = []
+    excl_min = cleaned.pop("exclusiveMinimum", None)
+    if isinstance(excl_min, (int, float)) and not isinstance(excl_min, bool):
+        existing = cleaned.get("minimum")
+        existing_min = (
+            existing
+            if isinstance(existing, (int, float)) and not isinstance(existing, bool)
+            else None
+        )
+        if cleaned.get("type") == "integer" and isinstance(excl_min, int):
+            min_bound = excl_min + 1
+            cleaned["minimum"] = (
+                max(existing_min, min_bound) if existing_min is not None else min_bound
+            )
+        else:
+            cleaned["minimum"] = (
+                max(existing_min, excl_min) if existing_min is not None else excl_min
+            )
+            notes.append(f"must be > {excl_min}")
+
+    excl_max = cleaned.pop("exclusiveMaximum", None)
+    if isinstance(excl_max, (int, float)) and not isinstance(excl_max, bool):
+        existing = cleaned.get("maximum")
+        existing_max = (
+            existing
+            if isinstance(existing, (int, float)) and not isinstance(existing, bool)
+            else None
+        )
+        if cleaned.get("type") == "integer" and isinstance(excl_max, int):
+            max_bound = excl_max - 1
+            cleaned["maximum"] = (
+                min(existing_max, max_bound) if existing_max is not None else max_bound
+            )
+        else:
+            cleaned["maximum"] = (
+                min(existing_max, excl_max) if existing_max is not None else excl_max
+            )
+            notes.append(f"must be < {excl_max}")
+
+    if notes:
+        suffix = f"({'; '.join(notes)})"
+        existing_desc = cleaned.get("description")
+        cleaned["description"] = (
+            f"{existing_desc} {suffix}"
+            if isinstance(existing_desc, str) and existing_desc.strip()
+            else suffix
+        )
+    return cleaned
+
+
+def gemini_json_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Produce a cycle-free JSON Schema accepted by Gemini parametersJsonSchema.
+
+    Inline non-recursive local $defs references, break recursive self-references
+    (such as Pydantic's JsonValue) cleanly, rewrite const/oneOf/exclusive bounds,
+    and drop OpenAPI/draft keywords that Gemini's tool schema compiler rejects.
+    """
+    raw_defs = schema.get("$defs")
+    definitions = raw_defs if isinstance(raw_defs, dict) else {}
+
+    def transform_object(
+        mapping: dict[str, Any],
+        active_refs: frozenset[str],
+        *,
+        skip: frozenset[str],
+    ) -> dict[str, Any]:
+        cleaned: dict[str, Any] = {}
+        for key, value in mapping.items():
+            if key in skip:
+                continue
+            if key == "properties" and isinstance(value, dict):
+                cleaned[key] = {
+                    prop_name: transform(prop_schema, active_refs)
+                    for prop_name, prop_schema in value.items()
+                }
+            else:
+                cleaned[key] = transform(value, active_refs)
+        return cleaned
+
+    def transform(node: Any, active_refs: frozenset[str]) -> Any:
+        if isinstance(node, list):
+            return [transform(item, active_refs) for item in node]
+        if not isinstance(node, dict):
+            return node
+
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/$defs/"):
+            name = ref.removeprefix("#/$defs/")
+            siblings = transform_object(
+                node, active_refs, skip=_STRIPPED_SCHEMA_KEYS | {"$ref"}
+            )
+            target = definitions.get(name)
+            if not isinstance(target, dict) or name in active_refs:
+                return _normalize_schema_object(siblings)
+            resolved = transform(target, active_refs | {name})
+            if isinstance(resolved, dict):
+                merged = {**resolved, **siblings}
+                resolved_desc = resolved.get("description")
+                sibling_desc = siblings.get("description")
+                if (
+                    isinstance(resolved_desc, str)
+                    and resolved_desc.strip()
+                    and isinstance(sibling_desc, str)
+                    and sibling_desc.strip()
+                    and resolved_desc != sibling_desc
+                ):
+                    merged["description"] = (
+                        f"{sibling_desc} {resolved_desc}"
+                        if resolved_desc.startswith("(")
+                        else f"{sibling_desc} ({resolved_desc})"
+                    )
+                return _normalize_schema_object(merged)
+            return _normalize_schema_object(siblings)
+
+        return _normalize_schema_object(
+            transform_object(node, active_refs, skip=_STRIPPED_SCHEMA_KEYS)
+        )
+
+    result = transform(schema, frozenset())
+    assert isinstance(result, dict)
+    return result
+
+
+def _gemini_usage_summary(payload: dict[str, Any]) -> str:
+    usage = payload.get("usageMetadata")
+    if not isinstance(usage, dict):
+        return ""
+    fields = [
+        f"{label}={usage[key]}"
+        for key, label in (
+            ("promptTokenCount", "input_tokens"),
+            ("candidatesTokenCount", "output_tokens"),
+            ("thoughtsTokenCount", "reasoning_tokens"),
+        )
+        if isinstance(usage.get(key), int)
+    ]
+    return " " + " ".join(fields) if fields else ""
+
+
+def _redact_secret(text: str, secret: str) -> str:
+    return text.replace(secret, "[REDACTED]") if secret else text
+
+
+def _parse_duration_seconds(raw: object) -> float | None:
+    if not isinstance(raw, str):
+        return None
+    match = _RETRY_DELAY_RE.match(raw)
+    if match is None:
+        return None
+    value = float(match.group(1))
+    seconds = value / 1000.0 if match.group(2).lower() == "ms" else value
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
+def _parse_retry_after_header(value: str | None) -> float | None:
+    if not value or not value.strip():
+        return None
+    text = value.strip()
+    try:
+        seconds = float(text)
+    except ValueError:
+        pass
+    else:
+        return seconds if math.isfinite(seconds) and seconds >= 0 else None
+    try:
+        parsed = parsedate_to_datetime(text)
+    except TypeError, ValueError, OverflowError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return max(0.0, (parsed - datetime.now(UTC)).total_seconds())
+
+
+def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
+    error = payload.get("error")
+    if not isinstance(error, dict):
+        return False
+    message = error.get("message")
+    if isinstance(message, str) and (
+        "per day" in message.lower() or _ZERO_LIMIT_RE.search(message) is not None
+    ):
+        return True
+    details = error.get("details")
+    if not isinstance(details, list):
+        return False
+    for item in details:
+        if not isinstance(item, dict):
+            continue
+        type_name = item.get("@type")
+        if not isinstance(type_name, str) or not type_name.endswith("QuotaFailure"):
+            continue
+        violations = item.get("violations")
+        if not isinstance(violations, list):
+            continue
+        for violation in violations:
+            if not isinstance(violation, dict):
+                continue
+            quota_id = violation.get("quotaId")
+            if isinstance(quota_id, str) and "perday" in quota_id.lower():
+                return True
+            description = violation.get("description")
+            if isinstance(description, str) and "per day" in description.lower():
+                return True
+            quota_value = violation.get("quotaValue")
+            if (not isinstance(quota_value, bool) and quota_value == 0) or (
+                isinstance(quota_value, str) and quota_value.strip() == "0"
+            ):
+                return True
+    return False
+
+
+def _rate_limit_retry_delay(response: httpx.Response, attempt: int) -> float | None:
+    if response.status_code != 429:
+        return None
+    try:
+        raw_payload = response.json()
+    except ValueError:
+        payload: dict[str, Any] = {}
+    else:
+        payload = raw_payload if isinstance(raw_payload, dict) else {}
+    if _is_non_retryable_quota(payload):
+        return None
+
+    hints: list[float] = []
+    header_hint = _parse_retry_after_header(response.headers.get("retry-after"))
+    if header_hint is not None:
+        hints.append(header_hint)
+    error = payload.get("error")
+    if isinstance(error, dict):
+        details = error.get("details")
+        if isinstance(details, list):
+            for item in details:
+                if not isinstance(item, dict):
+                    continue
+                type_name = item.get("@type")
+                if isinstance(type_name, str) and type_name.endswith("RetryInfo"):
+                    detail_hint = _parse_duration_seconds(item.get("retryDelay"))
+                    if detail_hint is not None:
+                        hints.append(detail_hint)
+        message = error.get("message")
+        if isinstance(message, str):
+            match = _MESSAGE_RETRY_RE.search(message)
+            if match is not None:
+                value = float(match.group(1))
+                msg_hint = value / 1000.0 if match.group(2).lower() == "ms" else value
+                if math.isfinite(msg_hint) and msg_hint >= 0:
+                    hints.append(msg_hint)
+    if hints:
+        delay = max(hints)
+        return delay + _RATE_LIMIT_CUSHION_SECONDS if delay > 0 else 0.0
+    return min(
+        _RATE_LIMIT_MAX_FALLBACK_SECONDS,
+        _RATE_LIMIT_BASE_DELAY_SECONDS * float(2 ** max(0, attempt - 1)),
+    )
+
+
+async def run_gemini_model(
+    client: MCPClient,
+    prompt: str,
+    *,
+    model: str,
+    timeout_seconds: float,
+    base_url: str = GEMINI_API_BASE_URL,
+    api_key: str | None = None,
+    temperature: float | None = None,
+    reasoning_effort: str | None = None,
+    max_tool_calls: int = 64,
+    transport: httpx.AsyncBaseTransport | None = None,
+    user_reply: UserReply | None = None,
+    max_turns: int = 8,
+    tool_names: list[str] | None = None,
+    on_tool_call: Callable[[ToolCall], None] | None = None,
+) -> list[ToolCall]:
+    """Bridge Gemini REST generateContent tool calls to real MCP, with bounds.
+
+    No shell or file tool is exposed. Model response parts (including opaque
+    thoughtSignature fields and thought blocks) are echoed back verbatim into
+    conversation contents so multi-step reasoning and tool calls remain valid.
+    """
+    assert client.instructions.strip(), (
+        "MCP initialization instructions must be forwarded to the model"
+    )
+    try:
+        resolved_key = validate_gemini_api_key(
+            api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
+        )
+    except EnvironmentCheckError as exc:
+        raise AssertionError(str(exc)) from exc
+    model_id = normalize_gemini_model(model)
+    endpoint = f"{gemini_service_url(base_url)}/models/{model_id}:generateContent"
+    thinking_config = gemini_thinking_config(model_id, reasoning_effort)
+
+    calls: list[ToolCall] = []
+    recent_results: list[str] = []
+    stage = "MCP tool discovery"
+    round_number = 0
+    request_sizes = RequestSizes()
+    turn_number = 1
+    turn_start = 0
+    contents: list[dict[str, Any]] = [
+        {"role": "user", "parts": [{"text": prompt}]},
+    ]
+    try:
+        async with (
+            asyncio.timeout(timeout_seconds),
+            httpx.AsyncClient(
+                timeout=timeout_seconds, transport=transport, trust_env=True
+            ) as http,
+        ):
+            deadline = time.monotonic() + timeout_seconds
+            _progress(f"{stage}: started")
+            allowed_filter = (
+                set(LIFECYCLE_TOOLS) if tool_names is None else set(tool_names)
+            )
+            declarations: list[dict[str, Any]] = [
+                {
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "parametersJsonSchema": gemini_json_schema(tool.input_schema),
+                }
+                for tool in (await client.session.list_tools()).tools
+                if tool.name in allowed_filter
+            ]
+            allowed = {item["name"] for item in declarations}
+            _progress(f"{stage}: {len(allowed)} tools available")
+            _progress(f"model={model_id} sampling seed={_MODEL_SAMPLING_SEED}")
+
+            generation_config: dict[str, Any] = {"seed": _MODEL_SAMPLING_SEED}
+            if temperature is not None:
+                generation_config["temperature"] = temperature
+            if thinking_config is not None:
+                generation_config["thinkingConfig"] = thinking_config
+
+            while True:
+                round_number += 1
+                stage = f"model round {round_number}"
+                request: dict[str, Any] = {
+                    "systemInstruction": {
+                        "parts": [{"text": client.instructions}],
+                    },
+                    "contents": contents,
+                    "generationConfig": generation_config,
+                }
+                if declarations:
+                    request["tools"] = [{"functionDeclarations": declarations}]
+                    request["toolConfig"] = {"functionCallingConfig": {"mode": "AUTO"}}
+                _progress(f"{stage}: request started after {len(calls)} MCP calls")
+                outbound = http.build_request(
+                    "POST",
+                    endpoint,
+                    headers={"x-goog-api-key": resolved_key},
+                    json=request,
+                )
+                _progress(f"{stage}: {request_sizes.observe(outbound.content)}")
+                attempt = 0
+                while True:
+                    stage = f"model round {round_number}"
+                    started = time.monotonic()
+                    response = await http.send(outbound)
+                    elapsed = time.monotonic() - started
+                    skip_note = ""
+                    if response.status_code == 429:
+                        next_attempt = attempt + 1
+                        delay = (
+                            _rate_limit_retry_delay(response, next_attempt)
+                            if attempt < _MAX_RATE_LIMIT_RETRIES
+                            else None
+                        )
+                        remaining = deadline - time.monotonic()
+                        if delay is not None and delay < remaining:
+                            attempt = next_attempt
+                            _progress(
+                                f"model round {round_number}: HTTP 429 rate-limited; "
+                                f"waiting {delay:.1f}s before retry "
+                                f"{attempt}/{_MAX_RATE_LIMIT_RETRIES}"
+                            )
+                            stage = (
+                                f"model round {round_number} "
+                                f"(rate-limit backoff "
+                                f"{attempt}/{_MAX_RATE_LIMIT_RETRIES})"
+                            )
+                            await asyncio.sleep(delay)
+                            continue
+                        if delay is not None and delay >= remaining:
+                            rem = max(0.0, remaining)
+                            skip_note = (
+                                f"; rate-limit retry skipped "
+                                f"(need {delay:.1f}s, {rem:.1f}s remaining)"
+                            )
+                    try:
+                        response.raise_for_status()
+                    except httpx.HTTPStatusError as exc:
+                        detail = _short_text(
+                            _redact_secret(response.text, resolved_key), 1200
+                        )
+                        raise httpx.HTTPStatusError(
+                            f"{_redact_secret(str(exc), resolved_key)}\n"
+                            f"{stage} failed after {elapsed:.2f}s{skip_note}; "
+                            f"response body: {detail}",
+                            request=exc.request,
+                            response=exc.response,
+                        ) from exc
+                    break
+
+                payload = response.json()
+                candidates = payload.get("candidates")
+                assert isinstance(candidates, list) and candidates, payload
+                candidate = candidates[0]
+                assert isinstance(candidate, dict), candidate
+                finish_reason = candidate.get("finishReason")
+                content = candidate.get("content")
+                assert isinstance(content, dict), candidate
+                assert content.get("role") == "model", content
+                parts = content.get("parts") or []
+                assert isinstance(parts, list), content
+
+                requested = [
+                    part["functionCall"]
+                    for part in parts
+                    if isinstance(part, dict) and "functionCall" in part
+                ]
+                reasoning_chars = sum(
+                    len(part["text"])
+                    for part in parts
+                    if isinstance(part, dict)
+                    and part.get("thought") is True
+                    and isinstance(part.get("text"), str)
+                )
+                _progress(
+                    f"{stage}: response received in {elapsed:.2f}s"
+                    f"{_gemini_usage_summary(payload)} "
+                    f"reasoning_chars={reasoning_chars} tool_calls={len(requested)}"
+                )
+
+                if not requested:
+                    assert finish_reason == "STOP", candidate
+                    visible_reply = "".join(
+                        part["text"]
+                        for part in parts
+                        if isinstance(part, dict)
+                        and part.get("thought") is not True
+                        and isinstance(part.get("text"), str)
+                    )
+                    _progress(
+                        f"{stage}: finished; "
+                        f"final text: {_short_text(visible_reply) or '(empty)'}"
+                    )
+                    contents.append(deepcopy(content))
+                    if user_reply is None:
+                        return calls
+                    from tests.e2e.conversation import ModelTurn
+
+                    reply = await user_reply(
+                        ModelTurn(turn_number, visible_reply, calls[turn_start:])
+                    )
+                    if reply is None:
+                        return calls
+                    assert reply.strip(), "Test user reply must not be empty"
+                    assert turn_number < max_turns, (
+                        f"Model exceeded {max_turns} conversation turns"
+                    )
+                    contents.append({"role": "user", "parts": [{"text": reply}]})
+                    turn_number += 1
+                    turn_start = len(calls)
+                    continue
+
+                assert finish_reason in {"STOP", None}, candidate
+                assert len(calls) + len(requested) <= max_tool_calls, (
+                    f"Model exceeded {max_tool_calls} MCP tool calls"
+                )
+                # Validate the entire batch before allowing any side effect.
+                parsed: list[tuple[str | None, str, dict[str, Any]]] = []
+                seen_ids: set[str] = set()
+                for function_call in requested:
+                    assert isinstance(function_call, dict), function_call
+                    name = function_call.get("name")
+                    assert isinstance(name, str) and name in allowed, name
+                    raw_id = function_call.get("id")
+                    call_id: str | None = None
+                    if raw_id is not None:
+                        assert (
+                            isinstance(raw_id, str)
+                            and raw_id
+                            and raw_id not in seen_ids
+                        ), function_call
+                        seen_ids.add(raw_id)
+                        call_id = raw_id
+                    raw_args = function_call.get("args")
+                    arguments = {} if raw_args is None else raw_args
+                    assert isinstance(arguments, dict), arguments
+                    parsed.append((call_id, name, arguments))
+
+                contents.append(deepcopy(content))
+                response_parts: list[dict[str, Any]] = []
+                for call_id, name, arguments in parsed:
+                    stage = f"MCP tool {name} (model round {round_number})"
+                    _progress(f"{stage}: started")
+                    started = time.monotonic()
+                    result = await client.session.call_tool(name, arguments)
+                    wire_payload = result.model_dump(mode="json", by_alias=True)
+                    call = ToolCall(name, arguments, tool_payload(wire_payload))
+                    calls.append(call)
+                    if on_tool_call is not None:
+                        on_tool_call(deepcopy(call))
+                    summary = f"{_tool_summary(call)}; mcp_error={result.is_error}"
+                    recent_results.append(summary)
+                    _progress(
+                        f"{stage}: finished in {time.monotonic() - started:.2f}s; "
+                        f"{summary}"
+                    )
+                    compacted = compact_tool_result(wire_payload)
+                    serialized = json.dumps(compacted, ensure_ascii=False)
+                    size = text_size(serialized)
+                    _progress(
+                        f"{stage}: result_chars={size['characters']} "
+                        f"result_utf8_bytes={size['utf8_bytes']}"
+                    )
+                    function_response: dict[str, Any] = {
+                        "name": name,
+                        "response": compacted,
+                    }
+                    if call_id is not None:
+                        function_response["id"] = call_id
+                    response_parts.append({"functionResponse": function_response})
+
+                contents.append({"role": "user", "parts": response_parts})
+                # Avoid a tight polling loop while a real backtest worker starts.
+                if parsed and all(name == "get_job_status" for _, name, _ in parsed):
+                    stage = "backtest polling pause"
+                    await asyncio.sleep(0.5)
+    except (TimeoutError, httpx.TimeoutException) as exc:
+        recent = " | ".join(recent_results[-3:]) or "none"
+        msg = (
+            f"Gemini model exceeded {timeout_seconds:g}s after {len(calls)} MCP calls; "
+            f"stage: {stage}; recent tool results: {recent}"
+        )
+        raise AssertionError(msg) from exc

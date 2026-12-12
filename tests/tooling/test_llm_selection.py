@@ -22,7 +22,7 @@ def test_offline():
 @pytest.mark.live_llm
 def test_model(pytestconfig):
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}
+    assert provider in {"codex", "local", "gemini"}
     Path("model.ran").write_text(provider, encoding="utf-8")
     Path("model_name.ran").write_text(
         repr(pytestconfig.getoption("llm_model")), encoding="utf-8")
@@ -49,7 +49,12 @@ def _run_selection(
         "PYTEST_PLUGINS": "",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-    for key in ("TRADINGDEV_LLM_MODEL", "TRADINGDEV_LLM_REASONING_EFFORT"):
+    for key in (
+        "TRADINGDEV_LLM_MODEL",
+        "TRADINGDEV_LLM_REASONING_EFFORT",
+        "TRADINGDEV_GEMINI_MODEL",
+        "TRADINGDEV_GEMINI_REASONING_EFFORT",
+    ):
         environment.pop(key, None)
     environment.update(overrides or {})
     return subprocess.run(  # noqa: S603
@@ -85,7 +90,11 @@ def test_default_run_deselects_live_models_without_skipping(tmp_path: Path) -> N
 
 @pytest.mark.parametrize(
     ("provider", "options"),
-    [("codex", []), ("local", ["--llm-model", "fixture-model"])],
+    [
+        ("codex", []),
+        ("local", ["--llm-model", "fixture-model"]),
+        ("gemini", ["--llm-model", "models/gemini-2.5-pro"]),
+    ],
 )
 def test_explicit_provider_includes_live_tests(
     tmp_path: Path, provider: str, options: list[str]
@@ -101,6 +110,8 @@ def test_explicit_provider_includes_live_tests(
     )
     if provider == "codex":
         assert (tmp_path / "model_name.ran").read_text() == "'gpt-6.1-sol'"
+    if provider == "gemini":
+        assert (tmp_path / "model_name.ran").read_text() == "'gemini-2.5-pro'"
 
 
 @pytest.mark.parametrize(
@@ -367,6 +378,98 @@ def test_invalid_codex_settings_fail_before_tests(
 ) -> None:
     result = _run_selection(
         tmp_path, "--llm-provider=codex", *options, overrides=overrides
+    )
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert not (tmp_path / "offline.ran").exists()
+    assert not (tmp_path / "model.ran").exists()
+
+
+def test_gemini_settings_do_not_inherit_codex_env_and_accept_overrides(
+    tmp_path: Path,
+) -> None:
+    result = _run_selection(
+        tmp_path,
+        "--llm-provider=gemini",
+        "--llm-temperature=0.4",
+        overrides={
+            "TRADINGDEV_LLM_MODEL": "codex-only-model",
+            "TRADINGDEV_LLM_REASONING_EFFORT": "xhigh",
+            "TRADINGDEV_GEMINI_MODEL": "gemini-2.5-flash",
+            "TRADINGDEV_GEMINI_REASONING_EFFORT": "HIGH",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "model_name.ran").read_text() == "'gemini-2.5-flash'"
+    assert (tmp_path / "reasoning_effort.ran").read_text() == "'high'"
+    assert (tmp_path / "temperature.ran").read_text() == "0.4"
+
+
+@pytest.mark.parametrize("budget", ["0", "-1", "2048"])
+def test_gemini_cli_overrides_env_and_accepts_integer_thinking_budgets(
+    tmp_path: Path, budget: str
+) -> None:
+    result = _run_selection(
+        tmp_path,
+        "--llm-provider=gemini",
+        "--llm-model=gemini-2.5-pro",
+        f"--llm-reasoning-effort={budget}",
+        overrides={
+            "TRADINGDEV_GEMINI_MODEL": "gemini-2.5-flash",
+            "TRADINGDEV_GEMINI_REASONING_EFFORT": "low",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "model_name.ran").read_text() == "'gemini-2.5-pro'"
+    assert (tmp_path / "reasoning_effort.ran").read_text() == repr(budget)
+
+
+@pytest.mark.parametrize(
+    ("options", "overrides"),
+    [
+        ([], {}),
+        (["--llm-model=../traversal"], {}),
+        (["--llm-model=gemini-2.5-pro", "--llm-reasoning-effort=xhigh"], {}),
+        (["--llm-model=gemini-2.5-pro", "--llm-reasoning-effort=-2"], {}),
+        ([], {"TRADINGDEV_GEMINI_MODEL": ""}),
+        (
+            ["--llm-model=gemini-2.5-pro"],
+            {"TRADINGDEV_GEMINI_REASONING_EFFORT": ""},
+        ),
+        (
+            [
+                "--llm-model=gemini-2.5-pro",
+                "--gemini-base-url=http://generativelanguage.googleapis.com/v1beta",
+            ],
+            {},
+        ),
+        (
+            [
+                "--llm-model=gemini-2.5-pro",
+                "--gemini-base-url=https://generativelanguage.googleapis.com/v1beta?key=leak",
+            ],
+            {},
+        ),
+        (
+            [
+                "--llm-model=gemini-2.5-pro",
+                "--gemini-base-url=https://generativelanguage.googleapis.com/v1beta?",
+            ],
+            {},
+        ),
+        (
+            [
+                "--llm-model=gemini-2.5-pro",
+                "--gemini-base-url=https://@generativelanguage.googleapis.com/v1beta",
+            ],
+            {},
+        ),
+    ],
+)
+def test_invalid_gemini_settings_fail_before_tests(
+    tmp_path: Path, options: list[str], overrides: dict[str, str]
+) -> None:
+    result = _run_selection(
+        tmp_path, "--llm-provider=gemini", *options, overrides=overrides
     )
     assert result.returncode == pytest.ExitCode.USAGE_ERROR
     assert not (tmp_path / "offline.ran").exists()

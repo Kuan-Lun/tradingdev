@@ -20,7 +20,13 @@ from tests.e2e.discovery_workflow import (
     verify_market_cache_reply,
     verify_readonly_attempts,
 )
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.strategy_scenarios import SCENARIOS, market_frame
 from tests.e2e.workflow_diagnostics import workflow_diagnostics
 from tests.integration.mcp_harness import temporary_mcp_workspace
@@ -37,7 +43,7 @@ def test_natural_request_discovers_strategy_and_report(
     pytestconfig: pytest.Config,
 ) -> None:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}
+    assert provider in LIVE_LLM_PROVIDERS
     with (
         temporary_mcp_workspace() as workspace,
         workflow_diagnostics(workspace, SCENARIOS["sma"]),
@@ -62,12 +68,11 @@ def test_natural_request_discovers_strategy_and_report(
                     f"[discovery] Complete product tool set: {len(names)}", flush=True
                 )
                 options["tool_names"] = names
-                if provider == "local":
-                    return await run_local_model(
+                if provider in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         NATURAL_REQUEST,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(
@@ -127,12 +132,11 @@ def test_natural_request_reads_historical_job_duration(
                 ]
                 assert all(name not in request for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
@@ -244,12 +248,11 @@ def test_natural_request_inspects_separate_market_caches(
                 )
                 assert all(name not in request for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
@@ -374,12 +377,11 @@ def test_natural_request_distinguishes_queried_and_unqueried_dvol(
                 )
                 assert all(name not in prompt for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         prompt,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, prompt, **options))
