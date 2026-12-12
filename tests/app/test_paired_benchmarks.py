@@ -8,6 +8,7 @@ from pathlib import Path  # noqa: TC003
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 from tests.app.test_paired_runs import _publish_run, _settings, _timestamps
 
 from tradingdev.adapters.storage.benchmark_prices import RAW_PRICE_ARTIFACT_TYPE
@@ -109,7 +110,11 @@ def test_product_identity_uses_only_the_saved_benchmark_dataset(
     )
     with store.connection() as conn:
         conn.execute("update runs set dataset_id='eth-dataset' where run_id='run'")
-    response = comparison.compare(RUN, PRODUCT, reps=100)
+    response = comparison.compare(
+        {**RUN, "benchmark_mode": None, "price_artifact_id": None},
+        {**PRODUCT, "price_artifact_id": None},
+        reps=100,
+    )
     assert response["status"] == "available"
     run, product = response["sources"]
     assert run["run_id"] == product["run_id"] == "run"
@@ -392,7 +397,7 @@ def test_zero_cost_uses_daily_labels_and_observed_closes_after_missing_days(
     assert [(item.artifact_id, item.run_id) for item in registry.items] == [
         ("price", None)
     ]
-    result = comparison.compare(RUN, PRICE, reps=100)
+    result = comparison.compare(RUN, {**PRICE, "scope": "unused"}, reps=100)
     PairedComparisonResponse.model_validate(result)
     assert result["alignment"]["valid_observations"] == 29
     assert result["result"]["estimate_b"] == pytest.approx((0.20 - 0.25) / 29)
@@ -534,11 +539,7 @@ def test_one_price_snapshot_per_call_preserves_bytes_and_validates_each_run(
         assert "same benchmark_mode" in guidance
 
 
-def test_zero_cost_has_daily_frequency_and_requires_an_explicit_price_id(
-    context: Context,
-) -> None:
-    from pydantic import ValidationError
-
+def test_zero_cost_has_daily_frequency(context: Context) -> None:
     workspace, store, comparison = context
     _publish_run(
         workspace,
@@ -551,9 +552,26 @@ def test_zero_cost_has_daily_frequency_and_requires_an_explicit_price_id(
     assert (
         comparison.compare(RUN, PRICE)["unavailable"]["reason"] == "frequency_mismatch"
     )
-    for fields in (
-        {"kind": "benchmark", "run_id": "run"},
-        {"kind": "benchmark", "run_id": "run", "benchmark_mode": "zero_cost"},
-    ):
-        with pytest.raises(ValidationError):
-            SeriesSelection.model_validate(fields)
+
+
+@pytest.mark.parametrize(
+    ("selector", "field"),
+    [
+        ({**RUN, "benchmark_mode": "zero_cost"}, "benchmark_mode"),
+        ({**RUN, "price_artifact_id": ""}, "price_artifact_id"),
+        (
+            SeriesSelection.model_validate(PRODUCT).model_copy(
+                update={"price_artifact_id": "other-price"}
+            ),
+            "price_artifact_id",
+        ),
+        ({"kind": "benchmark", "run_id": "run"}, "benchmark_mode"),
+        ({**PRICE, "price_artifact_id": None}, "price_artifact_id"),
+    ],
+)
+def test_invalid_benchmark_selection_precedes_run_lookup(
+    context: Context, selector: SeriesSelection | dict[str, Any], field: str
+) -> None:
+    _, _, comparison = context
+    with pytest.raises(ValidationError, match=field):
+        comparison.compare({**RUN, "run_id": "missing"}, selector)

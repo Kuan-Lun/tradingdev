@@ -28,13 +28,17 @@ class SeriesSelection(ContractModel, revalidate_instances="always"):
 
     @model_validator(mode="after")
     def benchmark_is_selected(self) -> Self:
-        if self.kind == "benchmark":
-            if self.benchmark_mode is None:
-                raise ValueError("benchmark_mode is required for benchmark sources")
-            if self.benchmark_mode == "zero_cost" and not self.price_artifact_id:
+        if self.kind == "run" and self.benchmark_mode is not None:
+            raise ValueError("benchmark_mode is not valid for run sources")
+        if self.kind == "benchmark" and self.benchmark_mode is None:
+            raise ValueError("benchmark_mode is required for benchmark sources")
+        if self.benchmark_mode == "zero_cost":
+            if not self.price_artifact_id:
                 raise ValueError(
                     "price_artifact_id is required for a zero-cost benchmark"
                 )
+        elif self.price_artifact_id is not None:
+            raise ValueError("price_artifact_id is only valid in zero_cost mode")
         return self
 
 
