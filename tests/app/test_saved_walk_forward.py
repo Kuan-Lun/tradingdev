@@ -146,13 +146,27 @@ def test_saved_flat_settings_survive_trade_queries_and_html_without_reexecution(
     assert manifest.model_dump(mode="json") == frozen
 
 
-def _paired_fold_artifacts() -> tuple[ExecutionManifest, PerformanceArtifacts]:
+def _paired_fold_artifacts(
+    periods_per_year: float = 365,
+) -> tuple[ExecutionManifest, PerformanceArtifacts]:
     manifest, artifacts = _artifacts(_EXPLICIT)
+    config = manifest.config_copy()
+    config["backtest"]["periods_per_year"] = periods_per_year
+    manifest = ExecutionManifest.create(
+        kind="walk_forward",
+        config=config,
+        strategy_execution=manifest.strategy_execution,
+    )
+    config = manifest.config_copy()
     for scope_id, month in (("fold/0/train", 1), ("fold/0/test", 7)):
         start = datetime(2024, month, 1, tzinfo=UTC)
         timestamps = [(start + timedelta(hours=i)).isoformat() for i in range(30)]
         artifacts.performance.scopes[scope_id].metadata["settings"] = {
             "frequency": "1h"
+        }
+        artifacts.performance.scopes[scope_id].metadata["execution_context"] = {
+            **config["backtest"],
+            "random_seed": config["random_seed"],
         }
         artifacts.observations.scopes[scope_id] = ScopeObservations(
             init_cash=10000,
@@ -161,7 +175,36 @@ def _paired_fold_artifacts() -> tuple[ExecutionManifest, PerformanceArtifacts]:
             timestamps=timestamps,
             trades=[],
         )
-    return manifest, artifacts
+    return manifest, build_artifacts(
+        "job",
+        manifest.manifest_hash,
+        "test_summary",
+        artifacts.performance.scopes,
+        artifacts.observations.scopes,
+    )
+
+
+def test_approved_test_folds_with_different_annual_counts_are_incompatible(
+    tmp_path: Path,
+) -> None:
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    comparison = PairedComparisonService(workspace=jobs.workspace, store=jobs.store)
+    for run_id, periods in (("a", 252), ("b", 365)):
+        manifest, artifacts = _paired_fold_artifacts(periods)
+        _save_fold_run(jobs, run_id, manifest, artifacts, with_evidence=True)
+    result = comparison.compare(
+        {"kind": "run", "run_id": "a", "scope": "fold/0/test"},
+        {"kind": "run", "run_id": "b", "scope": "fold/0/test"},
+        mode="inferential",
+        reps=100,
+    )
+    assert result["status"] == "unavailable", result
+    assert result["unavailable"]["reason"] == "incompatible_definitions"
+    assert result["result"] is None and result["claim_scope"] == "in_sample_or_unknown"
+    assert [source["settings"]["periods_per_year"] for source in result["sources"]] == [
+        252,
+        365,
+    ]
 
 
 def test_paired_scope_requires_verified_research_for_both_runs(tmp_path: Path) -> None:

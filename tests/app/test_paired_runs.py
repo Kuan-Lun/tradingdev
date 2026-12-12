@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import pytest
 from pydantic import ValidationError
+from tests.app.test_selection_evidence import _publish as _publish_search
 from tests.domain.test_confirmation_presentation import _manifest
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
@@ -27,6 +28,7 @@ from tradingdev.app.paired_comparison_service import (
     PairedComparisonService,
 )
 from tradingdev.app.trade_history_service import TradeHistoryService
+from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import (
     PerformanceScope,
     ScopeObservations,
@@ -72,6 +74,10 @@ def _publish_run(
     settings: dict[str, Any] | None = None,
     scopes: Sequence[str] = ("full",),
     init_cash: float | None = 1000.0,
+    backtest: dict[str, Any] | None = None,
+    with_manifest: bool = True,
+    omitted_manifest_fields: Sequence[str] = (),
+    context: dict[str, Any] | None = None,
 ) -> None:
     if equity is None:
         count = len(timestamps) if timestamps is not None else 30
@@ -86,22 +92,34 @@ def _publish_run(
             "mode": mode,
             "timeframe": "1d",
             "init_cash": init_cash if init_cash and init_cash > 0 else 1000.0,
+            **(backtest or {}),
         },
     )
+    if omitted_manifest_fields:
+        payload = manifest.model_dump(mode="json", exclude={"manifest_hash"})
+        for field in omitted_manifest_fields:
+            del payload["config"]["backtest"][field]
+        manifest = ExecutionManifest.model_validate(
+            {**payload, "manifest_hash": ExecutionManifest._digest(payload)}
+        )
     store.create_run(
         run_id=run_id,
         job_id=run_id,
         strategy_id="fixture",
         artifact_dir=workspace.runs / run_id,
         metrics={},
-        manifest_hash=manifest.manifest_hash,
+        manifest_hash=manifest.manifest_hash if with_manifest else None,
     )
-    ExecutionManifestStore(workspace).publish(run_id, manifest)
+    if with_manifest:
+        ExecutionManifestStore(workspace).publish(run_id, manifest)
     performance = PerformanceScope(
         mode=mode,
         values={},
         parameters=manifest.strategy_execution.constructor_kwargs,
-        metadata={"settings": _settings() if settings is None else settings},
+        metadata={
+            "settings": _settings() if settings is None else settings,
+            **({"execution_context": context} if context is not None else {}),
+        },
     )
     observations = ScopeObservations(
         init_cash=init_cash,
@@ -113,7 +131,7 @@ def _publish_run(
     PerformanceStore(workspace, store).publish(
         build_artifacts(
             run_id,
-            manifest.manifest_hash,
+            manifest.manifest_hash if with_manifest else None,
             scopes[0],
             dict.fromkeys(scopes, performance),
             dict.fromkeys(scopes, observations),
@@ -213,6 +231,7 @@ def test_named_and_default_scopes_share_a_verified_snapshot(
         ([1000.0] * 12 + [None] + [2000.0] * 17, None, 1000.0, None, 0.0, 28),
         ([1000.0] * 30, [None] * 30, 1000.0, "no_valid_observations", None, 0),
         ([1000.0] * 30, None, None, "not_applicable", None, 0),
+        ([1000.0] * 30, [0.005] * 30, None, None, 0.005, 30),
         ([1000.0] * 30, None, 0.0, "nonpositive_capital", None, 0),
     ],
     ids=[
@@ -224,6 +243,7 @@ def test_named_and_default_scopes_share_a_verified_snapshot(
         "no-bridge",
         "saved-all-null",
         "missing-capital",
+        "saved-without-observation-capital",
         "zero-capital",
     ],
 )
@@ -250,21 +270,39 @@ def test_saved_and_reconstructed_returns(
 
 
 @pytest.mark.parametrize(
-    ("settings", "reason"),
+    ("settings", "backtest", "reason"),
     [
-        (_settings(frequency="24h"), None),
-        (_settings(frequency="1h"), "frequency_mismatch"),
-        ({}, "frequency_unknown"),
-        (_settings(risk_free_rate=0.07), "incompatible_definitions"),
-        (_settings(periods_per_year=252), "incompatible_definitions"),
+        (_settings(frequency="24h"), {}, None),
+        (_settings(frequency="1h"), {"timeframe": "1h"}, "frequency_mismatch"),
+        ({}, None, "frequency_unknown"),
+        (
+            _settings(risk_free_rate=0.07),
+            {"risk_free_rate": 0.07},
+            "incompatible_definitions",
+        ),
+        (
+            _settings(periods_per_year=252),
+            {"periods_per_year": 252},
+            "incompatible_definitions",
+        ),
     ],
 )
 def test_frozen_settings_determine_comparability(
-    service: Services, settings: dict[str, Any], reason: str | None
+    service: Services,
+    settings: dict[str, Any],
+    backtest: dict[str, Any] | None,
+    reason: str | None,
 ) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "a")
-    _publish_run(workspace, store, "b", settings=settings)
+    _publish_run(
+        workspace,
+        store,
+        "b",
+        settings=settings,
+        backtest=backtest,
+        with_manifest=backtest is not None,
+    )
     result = comparison.compare(_run("a"), _run("b"), mode="inferential", reps=100)
     if reason:
         assert result["unavailable"]["reason"] == reason
@@ -292,13 +330,102 @@ def test_frozen_numeric_settings_require_valid_values_on_both_sides(
 ) -> None:
     workspace, store, comparison = service
     for run_id, value in (("a", left), ("b", right)):
-        _publish_run(workspace, store, run_id, settings=_settings(**{key: value}))
+        _publish_run(
+            workspace,
+            store,
+            run_id,
+            settings=_settings(**{key: value}),
+            with_manifest=False,
+        )
     result = comparison.compare(_run("a"), _run("b"), reps=100)
     if comparable:
         assert result["status"] == "available"
     else:
         assert result["unavailable"]["reason"] == "incompatible_definitions"
         assert key in result["unavailable"]["detail"]
+
+
+@pytest.mark.parametrize(
+    ("settings", "context", "key"),
+    [
+        ({"periods_per_year": None}, {}, "periods_per_year"),
+        ({}, {"risk_free_rate": 0.03}, "risk_free_rate"),
+        ({"frequency": "1h"}, {}, "frequency"),
+        ({"initial_cash": 2000}, {}, "init_cash"),
+    ],
+)
+def test_conflicting_evidence_in_one_source_prevents_self_comparison(
+    service: Services, settings: dict[str, Any], context: dict[str, Any], key: str
+) -> None:
+    workspace, store, comparison = service
+    _publish_run(workspace, store, "r", settings=settings, context=context)
+    result = comparison.compare(_run("r"), _run("r"), reps=100)
+    assert result["result"] is None
+    assert result["unavailable"]["reason"] == (
+        "frequency_mismatch" if key == "frequency" else "incompatible_definitions"
+    )
+    assert key in result["unavailable"]["detail"]
+
+
+def test_configured_cash_cannot_replace_missing_observation_capital(
+    service: Services,
+) -> None:
+    workspace, store, comparison = service
+    _publish_run(workspace, store, "unknown", init_cash=None)
+    _publish_run(workspace, store, "known")
+    result = comparison.compare(_run("unknown"), _run("known"))
+    assert result["unavailable"]["reason"] == "incompatible_definitions"
+    assert [side["settings"]["init_cash"] for side in result["sources"]] == [None, 1000]
+
+
+def test_partial_historical_manifest_uses_only_recorded_fields(
+    service: Services,
+) -> None:
+    workspace, store, comparison = service
+    _publish_run(
+        workspace,
+        store,
+        "old",
+        settings={},
+        context={"risk_free_rate": 0.03},
+        omitted_manifest_fields=("risk_free_rate", "periods_per_year"),
+    )
+    _publish_run(
+        workspace,
+        store,
+        "legacy",
+        settings={"frequency": "24h", "risk_free_rate": 0.03},
+        with_manifest=False,
+    )
+    result = comparison.compare(_run("old"), _run("legacy"), reps=100)
+    assert result["status"] == "available", result
+    assert result["sources"][0]["settings"] == {
+        "frequency": "1d",
+        "risk_free_rate": 0.03,
+        "init_cash": 1000,
+    }
+
+
+def test_optimization_splits_use_their_own_dates_and_shared_backtest_settings(
+    service: Services,
+) -> None:
+    workspace, store, comparison = service
+    _publish_search(workspace, store, "search", 3)
+    result = comparison.compare(_run("search", "trial/0/train"), _run("search"))
+    # The actual split windows differ; neither dates nor trial parameters
+    # are definitions of per-bar returns.
+    assert result["unavailable"]["reason"] == "no_common_timestamps"
+    train, test = result["sources"]
+    assert (train["scope"], test["scope"]) == ("trial/0/train", "test")
+    assert train["source_hash"] != test["source_hash"]
+    expected_settings = {
+        "frequency": "1d",
+        "periods_per_year": 365,
+        "risk_free_rate": 0,
+        "init_cash": 1000,
+    }
+    assert train["settings"] == expected_settings
+    assert test["settings"] == expected_settings
 
 
 def test_date_exclusions_keep_full_counts_and_bound_the_response(

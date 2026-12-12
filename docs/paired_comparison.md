@@ -25,7 +25,9 @@ else:
 
 比較核驗完整績效與觀察檔、已宣告的 manifest 及適用的[核准研究證據](run_artifacts.md#research-evidence-records)。任一範圍的[保存日期](performance_artifacts.md#performance-scopes-and-provenance)失驗，整份觀察檔即不可用。`source_hash` 識別 run、範圍績效、觀察與參數。研究證據獨立核驗，須另存 `claim_scope` 才保有樣本外資格紀錄。[run_identity](../src/tradingdev/app/paired_sources.py)
 
-兩側保存頻率須可核實且等價，如 `24h` 與 `1d`。月頻另比對日曆慣例。兩側觀察本金、年化期數及無風險利率須相符。年化設定可同缺，有值時先按 [BacktestConfig.periods_per_year 與 risk_free_rate](../src/tradingdev/domain/backtest/schemas.py) 驗證再比對。觀察檔需有 `init_cash` 欄位，雙側都有保存報酬時可同為 `null`。[declared_cadence](../src/tradingdev/domain/statistics/alignment.py)
+比較只核對所選範圍的績效設定、執行情境與 manifest 已保存的回測設定；最佳化的訓練與測試沿用共同回測設定，各自核對該分割的紀錄。策略參數不是回測設定。任一側內部有矛盾，或兩側的頻率、觀察本金、年化期數或無風險利率不相容，就不計算。頻率須可核實且等價，如 `24h` 與 `1d`；月頻另比對日曆慣例。[declared_cadence](../src/tradingdev/domain/statistics/alignment.py)
+
+歷史紀錄缺欄不套用現行預設。兩側年化設定可同缺；明示的年化期數 `null` 表示未設定期數，不能與已知期數相符，零利率則是有效值。[BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 定義數值限制。本金取自觀察檔，已知本金須與適用的保存值一致，不用設定本金補值；雙側都有保存報酬時，觀察本金可同為 `null`。
 
 有保存的逐期報酬時按原值取用，保留空值。整條未保存才從權益推導，以初始本金及各期前值為分母。缺本金、初始本金非正、出現負權益或從零起算時，整條百分比不可用。權益空值使當期與下一期缺報酬，末期由正值歸零為 −100%。要比較虧損金額，可用 [RunService.compare_runs](../src/tradingdev/app/run_service.py) 傳入兩個不同的 `(run_id, scope)` 與 `metric_ids=["total_pnl"]`，核對回覆中的指標相容性，以及雙側期間、幣別與成本。
 

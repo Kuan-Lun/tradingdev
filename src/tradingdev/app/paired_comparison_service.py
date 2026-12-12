@@ -7,7 +7,6 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from pydantic import TypeAdapter, ValidationError
 
 from tradingdev.app.contracts.paired_comparison import (
     MAX_EXCLUDED_IN_RESPONSE,
@@ -19,7 +18,6 @@ from tradingdev.app.contracts.paired_comparison import (
 )
 from tradingdev.app.paired_sources import LoadedSource, load_run_source
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
-from tradingdev.domain.backtest.schemas import BacktestConfig
 from tradingdev.domain.statistics.alignment import (
     MaskedPairAlignment,
     align_masked_pair,
@@ -35,13 +33,6 @@ if TYPE_CHECKING:
     from tradingdev.adapters.storage.sqlite import SQLiteStore
     from tradingdev.app.trade_history_service import LoadedHistoryRun
 
-
-_ANNUAL_SETTINGS = {
-    key: TypeAdapter[float | None](
-        BacktestConfig.model_fields[key].rebuild_annotation()
-    )
-    for key in ("periods_per_year", "risk_free_rate")
-}
 
 _LIMITATIONS = (
     "This estimate uses one selected pair without a multiple-comparison correction.",
@@ -124,14 +115,6 @@ def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
     if a.cadence != b.cadence:
         return "frequency_mismatch", f"{a.cadence} versus {b.cadence}"
     for key in ("init_cash", "periods_per_year", "risk_free_rate"):
-        if validator := _ANNUAL_SETTINGS.get(key):
-            for source in (a, b):
-                value = source.settings.get(key)
-                if value is not None:
-                    try:
-                        validator.validate_python(value, strict=True)
-                    except ValidationError:
-                        return "incompatible_definitions", f"Invalid frozen {key}"
         if a.settings.get(key) != b.settings.get(key):
             return (
                 "incompatible_definitions",

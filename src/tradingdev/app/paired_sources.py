@@ -10,8 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
+from pydantic import TypeAdapter, ValidationError
 
 from tradingdev.app.trade_history_service import HistoryReadError
+from tradingdev.domain.backtest.schemas import BacktestConfig
 from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.statistics.alignment import declared_cadence
 
@@ -77,7 +79,7 @@ def load_run_source(
         raise HistoryReadError(
             "timestamps_unavailable", "Saved observations have no UTC timestamps"
         )
-    settings = source_settings(scope.performance.metadata, observed.init_cash)
+    settings = source_settings(scope)
     return LoadedSource(
         series=pd.Series(
             values,
@@ -101,23 +103,77 @@ def observation_index(timestamps: list[str]) -> pd.DatetimeIndex:
         raise HistoryReadError("timestamps_unavailable", str(exc)) from exc
 
 
-def source_settings(
-    metadata: dict[str, JsonValue], capital: float | None
-) -> dict[str, JsonValue]:
-    raw = metadata.get("settings")
-    settings = dict(raw) if isinstance(raw, dict) else {}
-    result: dict[str, JsonValue] = {}
-    for key in (
-        "frequency",
-        "periods_per_year",
-        "risk_free_rate",
-        "return_std_ddof",
-        "terminal_close_policy",
-        "trade_scope",
-        "calendar_timezone",
+_ANNUAL_SETTINGS = {
+    key: TypeAdapter[float | None](
+        BacktestConfig.model_fields[key].rebuild_annotation()
+    )
+    for key in ("periods_per_year", "risk_free_rate")
+}
+
+
+def _definition_value(key: str, value: JsonValue) -> str | float | None:
+    if key == "frequency":
+        cadence = declared_cadence(value)
+        if cadence == "unsupported":
+            raise HistoryReadError("frequency_unknown", "Invalid frozen frequency")
+        return cadence
+    if key in _ANNUAL_SETTINGS:
+        try:
+            _ANNUAL_SETTINGS[key].validate_python(value, strict=True)
+        except ValidationError as exc:
+            raise HistoryReadError(
+                "incompatible_definitions", f"Invalid frozen {key}"
+            ) from exc
+    if value is None or (
+        isinstance(value, (float, int)) and not isinstance(value, bool)
     ):
-        if key in settings:
-            result[key] = settings[key]
+        return value
+    raise HistoryReadError("incompatible_definitions", f"Invalid frozen {key}")
+
+
+def source_settings(scope: LoadedHistoryScope) -> dict[str, JsonValue]:
+    metadata = scope.performance.metadata
+    metric = metadata.get("settings")
+    metric = metric if isinstance(metric, dict) else {}
+    context = metadata.get("execution_context")
+    # optimization_backtest changes only the split dates. Read the common
+    # frozen fields directly: constructing BacktestConfig would add defaults.
+    backtest = (scope.execution_config or {}).get("backtest")
+    execution = [record for record in (context, backtest) if isinstance(record, dict)]
+    result: dict[str, JsonValue] = {
+        key: metric[key]
+        for key in (
+            "return_std_ddof",
+            "terminal_close_policy",
+            "trade_scope",
+            "calendar_timezone",
+        )
+        if key in metric
+    }
+    capital = scope.observations.init_cash
+    for key, metric_key, execution_key in (
+        ("frequency", "frequency", "timeframe"),
+        ("periods_per_year", "periods_per_year", "periods_per_year"),
+        ("risk_free_rate", "risk_free_rate", "risk_free_rate"),
+        ("init_cash", "initial_cash", "init_cash"),
+    ):
+        values = [metric[metric_key]] if metric_key in metric else []
+        values.extend(
+            record[execution_key] for record in execution if execution_key in record
+        )
+        if key == "init_cash":
+            values = [value for value in [capital, *values] if value is not None]
+        if not values:
+            continue
+        if len({_definition_value(key, value) for value in values}) != 1:
+            raise HistoryReadError(
+                "frequency_mismatch"
+                if key == "frequency"
+                else "incompatible_definitions",
+                f"Conflicting frozen {key} in {scope.run['run_id']}#{scope.scope_id}",
+            )
+        result[key] = values[0]
+    # Configured capital is corroboration, never a replacement denominator.
     result["init_cash"] = capital
     return result
 
