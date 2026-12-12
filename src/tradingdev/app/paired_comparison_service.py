@@ -53,7 +53,10 @@ _NEXT = {
     "not_applicable": "Select a signal-mode run with returns or usable equity.",
     "frequency_unknown": "Select scopes with verifiable frozen sampling frequencies.",
     "frequency_mismatch": "Choose scopes with the same frozen sampling frequency.",
-    "incompatible_definitions": "Check initial capital and annualization settings.",
+    "incompatible_definitions": (
+        "Check the setting named in detail. Choose saved scopes with a valid, "
+        "matching value for that setting."
+    ),
     "cadence_gap_unsupported": "Use a complete UTC daily/hourly pair for inference.",
     "timestamps_unavailable": "Choose a scope with fixed ISO observation dates.",
     "unknown_history_scope": "Check saved scopes with get_run or omit scope.",

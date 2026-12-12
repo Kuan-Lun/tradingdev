@@ -308,6 +308,11 @@ def test_frozen_settings_determine_comparability(
         assert result["unavailable"]["reason"] == reason
         assert result["sources"][1]["source_hash"] != "unavailable"
         assert result["alignment"]["overlap"] == 0
+        if backtest and "risk_free_rate" in backtest:
+            assert "risk_free_rate" in result["unavailable"]["detail"]
+            guidance = result["unavailable"]["next_step"].lower()
+            assert "detail" in guidance and "saved scopes" in guidance
+            assert "matching" in guidance
     else:
         assert result["result"]["p_value_interpretation"] == "conditional_percentile"
         assert result["alignment"]["cadence"] == "1d"
