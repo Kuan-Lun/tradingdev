@@ -816,11 +816,16 @@ evaluation on the approved dates and does not establish generalization.
 Read available partial metrics using `get_run_metrics(run_id=job_id, scope=...)`
 with an explicit scope from the ledger, such as `trial/0/train`. The response
 reports partial completeness, with no default scope. A failed or unattempted
-scope has an explicit unavailable reason. Ledger integrity errors are reported.
-Even a trial listed as `completed` returns `optimization_evidence_invalid` here if its
-observations fail the [saved-date checks](performance_artifacts.md#performance-scopes-and-provenance).
-Older failed jobs without a ledger return
-evidence unavailable. Partial observations are retained in SQLite; completed-run
+scope has an explicit unavailable reason. Older failed jobs without a ledger
+return evidence unavailable.
+
+For partial results, `get_run_metrics` checks the observation digests of all
+completed ledger entries. A mismatch blocks queries even for other trials.
+If the digests match, the query decodes only the requested scope. A trial can
+still appear as `completed` but return `optimization_evidence_invalid` if its
+observations violate the [fixed-date rules](performance_artifacts.md#performance-scopes-and-provenance).
+Other valid trials remain readable. Partial observations stay in SQLite and
+have no registered `observations.json` for `get_artifact` to read. Completed-run
 trade/equity, report and ranking tools require their published artifacts.
 
 Only a full grid, finite winner and completed test are published as a successful
