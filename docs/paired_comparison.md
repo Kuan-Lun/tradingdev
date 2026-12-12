@@ -1,6 +1,6 @@
 # 保存序列的配對比較
 
-用 Python 比較工作區中兩個已發布的 signal 回測範圍，取得共同有效觀察上 A 減 B 的平均逐期報酬差與區間。比較保留已發布的回測產物。保存完整回覆可查閱當次判定；要重新核驗樣本外資格，請保留原工作區，包含 SQLite 裡的工作與 run 紀錄、manifest、結果及核准研究證據。
+用 Python 比較工作區中兩個已發布的 signal 回測範圍，取得共同有效觀察上 A 減 B 的平均逐期報酬差與區間。比較在記憶體中執行，保留已發布的回測產物。要留下當次判定，請由 Python 呼叫端保存完整回覆；要重新核驗樣本外資格，請保留原工作區，包含 SQLite 裡的工作與 run 紀錄、manifest、結果及核准研究證據。
 
 ```python
 from pathlib import Path
@@ -24,11 +24,11 @@ else:
 
 用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。可用 `list_runs_page()` 找到 run ID，再以 `get_run(run_id)` 查詢 `response["run"]["available_scopes"]`。查詢成功但清單為空時，查看該 run 的 `detail_error`；有列出的範圍仍須通過來源核驗。兩側可來自同一 run；省略 `scope` 或傳 `None` 會選預設範圍。walk-forward 請選個別分折，預設的 `test_summary` 缺逐棒觀察。volume、僅有舊摘要的 run 與未發布帳本也無法配對。
 
-來源須通過績效檔、觀察檔及已宣告紀錄的核驗。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`；其餘來源條件成立時，選到這類範圍會回報 `timestamps_unavailable`。成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。舊 run 缺少研究登錄仍可比較，資格為 `in_sample_or_unknown`。`source_hash` 識別所選範圍的快照，核准研究證據另行核驗。
+來源須通過績效檔、觀察檔及已宣告紀錄的核驗。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`；其餘來源條件成立時，選到這類範圍會回報 `timestamps_unavailable`。成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。這個標記只核驗原有的測試角色；同一範圍與自身比較也可取得標記，差值為零，仍需另行判斷樣本獨立性與資料洩漏。舊 run 缺少研究登錄仍可比較，資格為 `in_sample_or_unknown`。`source_hash` 識別所選範圍的快照，核准研究證據另行核驗。
 
 比較先核對各範圍內的保存設定，再比對兩側的頻率、觀察本金、年化期數及無風險利率。無法確認保存頻率時，兩種模式都會在對齊前回報 `frequency_unknown`。固定頻率按時長比對（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
 
-歷史設定不套用現行預設。同側省略年化期數時可採其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；比較兩側的年化期數時，省略與 `null` 同為未設定。利率可省略，明示 `null` 無效，零利率有效。觀察檔決定本金，已知的保存本金必須一致；設定不能補上缺少的觀察本金。僅一側缺本金時不相容，兩側有保存報酬時可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同。[source_settings](../src/tradingdev/app/paired_sources.py)
+歷史設定不套用現行預設。同側省略年化期數時可採其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；比較兩側的年化期數時，省略與 `null` 同為未設定。利率可兩側同缺；若只有一側缺少已知利率，即使另一側為零也不相容。明示 `null` 無效。觀察檔決定本金，已知的保存本金必須一致；設定不能補上缺少的觀察本金。僅一側缺本金時不相容，兩側有保存報酬時可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同。[source_settings](../src/tradingdev/app/paired_sources.py)
 
 有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金和前一筆保存的權益回推。缺本金、本金非正、權益為負或分母為零時無法回推；可改查[完整範圍的金額損益](performance_artifacts.md#performance-scopes-and-provenance)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
 
@@ -45,4 +45,4 @@ else:
 
 讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕格式錯誤的選擇器，[PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py) 會以 `PairedComparisonError` 拒絕無效的統計選項。範圍名稱則在載入後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
 
-只有兩側都載入後才回傳來源雜湊；任一側載入失敗時，兩個 `source_hash` 都是 `unavailable`。若 `detail` 指出對齊前已停止，零計數與空明細都只是占位。對齊後，`overlap` 與 `common_period` 涵蓋所有共同時刻，包括缺值；`valid_observations` 才是用於估計的配對數。`excluded_counts` 按原因及側別計數，同一時刻可能在兩側各計一次。明細限量，略過格點稽核時，零缺格數也不能證明格點完整。[PairedComparisonResponse、AlignmentRecord 與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)
+只有兩側都載入後才回傳來源雜湊；任一側載入失敗時，兩個 `source_hash` 都是 `unavailable`。若 `detail` 指出對齊前已停止，零計數與空明細都只是占位。對齊後，`overlap` 與 `common_period` 涵蓋所有共同時刻，包括缺值；`valid_observations` 是雙側皆有有限值的配對數；即使大於零，也要 `status` 為 `available` 才有估計值。`excluded_counts` 按原因及側別計數，同一時刻可能在兩側各計一次。明細限量，略過格點稽核時，零缺格數也不能證明格點完整。[PairedComparisonResponse、AlignmentRecord 與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)
