@@ -22,9 +22,11 @@ else:
 
 ## 選擇可比較的範圍
 
-用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。可用 `list_runs_page()` 找到 run ID，再以 `get_run(run_id)` 查詢 `response["run"]["available_scopes"]`。查詢成功但清單為空時，查看該 run 的 `detail_error`；有列出的範圍仍須通過來源核驗。兩側可來自同一 run；省略 `scope` 或傳 `None` 會選預設範圍。walk-forward 請選個別分折，預設的 `test_summary` 缺逐棒觀察。volume、僅有舊摘要的 run 與未發布帳本也無法配對。
+用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。`list_runs_page()` 從最新的 run 開始。從 `page.items` 讀取 `item.run_id`；若要續查，沿用篩選條件，將 `page.next_offset` 傳給下一頁的 `offset`，直到找到目標或 `next_offset` 為 `None`。[分頁契約](run_artifacts.md#discovery-pages)
 
-來源須通過績效檔、觀察檔及已宣告紀錄的核驗。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`；其餘來源條件成立時，選到這類範圍會回報 `timestamps_unavailable`。成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。這個標記只核驗原有的測試角色；同一範圍與自身比較也可取得標記，差值為零，仍需另行判斷樣本獨立性與資料洩漏。舊 run 缺少研究登錄仍可比較，資格為 `in_sample_or_unknown`。`source_hash` 識別所選範圍的快照，核准研究證據另行核驗。
+取得 ID 後，以 `get_run(run_id)` 查詢 `response["run"]["available_scopes"]`。查詢成功但清單為空時，查看該 run 的 `detail_error`；有列出的範圍仍須通過來源核驗。兩側可來自同一 run；省略 `scope` 或傳 `None` 會選預設範圍。walk-forward 請選個別分折，預設的 `test_summary` 缺逐棒觀察。volume、僅有舊摘要的 run 與未發布帳本也無法配對。
+
+來源須通過績效檔、觀察檔及已宣告紀錄的核驗。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。舊格式允許 `timestamps=null`；其餘來源條件成立時，選到這類範圍會回報 `timestamps_unavailable`。成功比較時，只有兩側都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`。這個標記只核驗原有的測試角色；同一範圍與自身比較也可取得標記，差值為零，仍需另行判斷樣本獨立性與資料洩漏。從未提供核准研究證據的舊 run 在其他條件成立時仍可比較，資格為 `in_sample_or_unknown`。若已宣告的研究證據缺少 run 副本或登錄，或核驗未通過，會回報 `research_evidence_invalid`。`source_hash` 識別所選範圍的快照，核准研究證據另行核驗。
 
 比較先核對各範圍內的保存設定，再比對兩側的頻率、觀察本金、年化期數及無風險利率。無法確認保存頻率時，兩種模式都會在對齊前回報 `frequency_unknown`。固定頻率按時長比對（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
 
