@@ -254,7 +254,7 @@ omitted scope paired with the explicit name of that run's default. Each row repo
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
-values only. For a monetary loss comparison, request `metric_ids=["total_pnl"]` for two distinct scalar scopes. Check that both saved amounts are finite and inspect `metric_compatibility`, periods, currencies and costs. The amounts cover each scope’s full period. Select individual walk-forward folds for scalar amounts.
+values only.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
@@ -281,6 +281,20 @@ Historical runs without performance artifacts remain readable through ordinary
 run lookup, marked as lacking detailed provenance. `get_run_metrics` reports
 `performance_artifact_unavailable`; reads never migrate, unpickle or recompute
 those results. Historical values are not asserted to follow the new definitions.
+
+### Comparing saved monetary losses
+
+Select two distinct `(run_id, scope)` pairs. For each scope with a bundle, call
+`RunService.get_run_metrics(run_id, scope=scope)` and check that the scope has a
+saved scalar `total_pnl`. Select individual walk-forward folds for scalar amounts.
+For an older run with no registered bundle, only the default selection can use
+the legacy summary. Use `None` for the scope in the pair and check
+`run.available_metric_ids` in the successful `get_run` response.
+
+Call `RunService.compare_runs` with those pairs and `metric_ids=["total_pnl"]`.
+Check `success` before reading either row. Check that both amounts are finite.
+Each covers its scope's full period. Inspect `metric_compatibility["total_pnl"]`
+and compare the periods, currencies and costs before interpreting the difference.
 
 ## Optimization Selection Evidence
 
