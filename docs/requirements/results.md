@@ -74,10 +74,10 @@
 
 ## FR-RES-011 保存序列的配對比較
 
-- **需求**：研究者可用工作區 Python 比較兩個已發布的 signal 回測範圍，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。
-- **驗收**：兩側可選同一或不同 run／scope。核驗兩側來源及配對契約所列的設定相容性後，按 UTC 精確配對，揭露對齊後的配對與排除數。預設區間供描述比較；條件推論另須滿足格點與逐側暖機規則。合格且樣本足量的四小時配對可描述，推論回報 `cadence_gap_unsupported`。只有兩側都是已核驗的核准研究測試範圍才可標記樣本外。選擇器格式或統計選項錯誤應在讀取前拒絕；找不到範圍、資料不足或設定不相容時，提供原因及下一步。
+- **需求**：研究者可用工作區 Python 比較已發布的 signal 回測、保存的產品基準或有登錄價格的零成本基準，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。
+- **驗收**：兩側可選同一或不同 run／scope。回測與產品基準各自核驗保存設定；零成本基準核驗登錄價格，不與產品基準配對。核驗兩側來源及配對契約所列的設定相容性後，按 UTC 精確配對，揭露對齊後的配對與排除數。預設區間供描述比較；條件推論另須滿足格點與逐側暖機規則。合格且樣本足量的四小時配對可描述，推論回報 `cadence_gap_unsupported`。只有兩側都選回測且都是已核驗的核准研究測試範圍才可標記樣本外。選擇器格式或統計選項錯誤應在讀取前拒絕；找不到範圍、資料不足或設定不相容時，提供原因及下一步。
 - **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)。
-- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[核准研究的測試與訓練範圍，以及從未宣告核准研究證據的 run](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。另以同一對合格的四小時範圍呼叫兩種模式，核對上述驗收條件。
+- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[保存產品基準與登錄零成本價格](../../tests/app/test_paired_benchmarks.py)、[核准研究的測試與訓練範圍，以及從未宣告核准研究證據的 run](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。另以同一對合格的四小時範圍呼叫兩種模式，核對上述驗收條件。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 

@@ -19,6 +19,7 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
 | Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
+| Finding registered prices for a zero-cost benchmark | In Python, use `ArtifactService.list_artifacts_page(artifact_type="raw_price_series")`. The [paired comparison contract](paired_comparison.md#比較基準) explains registration and verification. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
 
@@ -844,7 +845,8 @@ integrity. Historical reads use saved evidence rather than rerunning strategies.
 
 ## Historical Observation Queries
 
-To compare returns from two published signal scopes in Python, see
+To compare per-period returns from published signal scopes, saved product
+benchmarks or registered zero-cost price series in Python, see
 [scope selection and interval interpretation with PairedComparisonService.compare](paired_comparison.md).
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and

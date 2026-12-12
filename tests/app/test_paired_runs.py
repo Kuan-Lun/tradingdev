@@ -30,6 +30,7 @@ from tradingdev.app.paired_comparison_service import (
 from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.performance.artifacts import (
+    BenchmarkScope,
     PerformanceScope,
     ScopeObservations,
     build_artifacts,
@@ -74,6 +75,7 @@ def _publish_run(
     settings: dict[str, Any] | None = None,
     scopes: Sequence[str] = ("full",),
     init_cash: float | None = 1000.0,
+    benchmark: BenchmarkScope | None = None,
     backtest: dict[str, Any] | None = None,
     with_manifest: bool = True,
     omitted_manifest_fields: Sequence[str] = (),
@@ -135,6 +137,7 @@ def _publish_run(
             scopes[0],
             dict.fromkeys(scopes, performance),
             dict.fromkeys(scopes, observations),
+            benchmarks={scopes[0]: benchmark} if benchmark is not None else None,
         )
     )
 
