@@ -38,7 +38,8 @@ _LIMITATIONS = (
     "This estimate uses one selected pair without a multiple-comparison correction.",
     "A full UTC grid does not establish equal holding periods or stationarity.",
     "Descriptive resampling treats rows across gaps as adjacent; p is descriptive.",
-    "Costs and open positions are retained. Check instruments, periods and fees.",
+    "Returns reflect each source's recorded costs, valuation and treatment of "
+    "positions at period end. Check instruments, periods and costs.",
 )
 _NEXT = {
     "no_common_timestamps": "Choose runs with overlapping UTC timestamps.",

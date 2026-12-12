@@ -176,6 +176,17 @@ def test_different_runs_use_only_joint_observations_without_changing_saved_artif
     assert result.alignment.excluded_counts == {"not_in_a:a": 1, "not_in_b:b": 1}
     assert result.sources[0].source_hash != result.sources[1].source_hash
     assert all(s.cost_basis == "saved_execution_with_costs" for s in result.sources)
+    limitations = " ".join(result.limitations).lower()
+    assert "open positions are retained" not in limitations
+    for term in (
+        "each source",
+        "positions at period end",
+        "recorded costs",
+        "valuation",
+        "instruments",
+        "periods",
+    ):
+        assert term in limitations
     assert store.list_artifacts() == registered
     assert {
         p: p.read_bytes() for p in workspace.runs.rglob("*") if p.is_file()
