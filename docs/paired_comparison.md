@@ -100,7 +100,9 @@ else:
 
 比較會讀取每側完整的評估產物，再用所選欄位與整條時間軸配對。探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。`realized_return`（混配診斷中的 `saved_forward_market_return`）直接採用標的自決策時間起算的前瞻報酬，不按訊號篩選交易或套用部位，也未扣交易成本。標準 fold 預測只保存 `forward_return` 等分折欄位，沒有上述三種可選欄位。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。標準 fold 預測只保存 `forward_return` 等分折欄位，沒有上述三種可選欄位。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
+
+`realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準[訊號評估](ml_research.md#recorded-signal-evaluations)保存的是資料集自決策時間起算的成本前前瞻報酬。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。核驗產物只能確認讀到保存的資料。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
 
 若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
 
@@ -120,7 +122,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 遇到缺檔、雜湊不符或 `producer_source` 缺失等預期讀取錯誤，兩種模式都回報 `series_unavailable`。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
 
-若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、`manifest.json` 與 `series.parquet`。用該工作區的 `store.load` 分別核驗。這項比較不查詢原工作區的排名或 run 登錄。
+若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。MCP 分頁與匯出提供的是 JSON 資料，無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。請用該工作區的 `store.load` 分別核驗。這項比較不查詢原工作區的排名或 run 登錄。
 
 若其他條件均符合，任一側的 `producer_source` 為空字串或 `unknown` 時仍可描述比較，推論則回報 `source_qualification_unknown`。請改選有明確來源標記的訊號。這項檢查只比對已保存的字串，其他字串（含 `caller_array`）都可通過。通過不代表來源已獨立查證，訓練狀態和資料集關係也無法證明樣本外資格。成功的訊號比較一律為 `in_sample_or_unknown`。
 
