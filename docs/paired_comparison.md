@@ -44,15 +44,19 @@ else:
 
 ## 比較基準
 
-比較回測時請勿指定基準模式；只有選擇零成本基準時才指定價格產物 ID。
+回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。若要將回測選擇器交給只支援回測的舊版本，請省略這兩個欄位，或用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 匯出。預設匯出會保留這兩個空值欄位，舊版驗證會拒絕。
 
-**保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。原始診斷如有保存，可按下方的查詢方式讀取所選基準的 `detail`。
+**保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
 
 [run_identity](../src/tradingdev/app/paired_sources.py) 以 run 身分、所選範圍的績效、觀察、參數與該基準等資料計算來源雜湊。其他範圍與整份檔案的完整性須另行核驗。`run_id`、`scope` 與 `mode` 指向所屬回測，`dataset_id` 只取自基準，可能為 `None`。費率、本金、頻率及年化設定也取自基準自身的紀錄，不從回測補值。
 
 解讀金額前，請另核對兩側的 `capital_basis`、幣別、期間和成本。服務比對本金數值，相同的 `1.0` 可能分別代表規範化單位本金與帳戶本金。volume run 的規範化基準可用來比較逐期報酬，無法代表貨幣損失。
 
-要查產品基準的淨損益，請用同一工作區的 [TradeHistoryService(workspace=workspace)](../src/tradingdev/app/trade_history_service.py) 實例呼叫 `load_run(run_id)`，將核驗成功的結果記為 `loaded`。以選擇器指定的範圍作為 `scope_id`，省略或傳 `None` 時改用 `loaded.performance.default_scope`。從 `loaded.performance.benchmarks` 查找該鍵。只有該基準可用且 `capital_basis` 為 `run_init_cash` 時，才將其 `values` 中保存的 `total_pnl` 解讀為貨幣損益。缺項或空值都不能當作零。
+要查基準診斷或淨損益，請用同一工作區的 [TradeHistoryService(workspace=workspace)](../src/tradingdev/app/trade_history_service.py) 實例呼叫 `load_run(run_id)`，將核驗成功的結果記為 `loaded`。以選擇器指定的範圍作為 `scope_id`，省略或傳 `None` 時改用 `loaded.performance.default_scope`。從 `loaded.performance.benchmarks` 查找該鍵。
+
+服務依 A、B 順序載入，遇到第一個錯誤就停止。若回覆未指出哪一側失敗，請按上述方式逐一查核各產品基準的 run 與實際選取的範圍，查看基準的 `status`、`reason` 及可能保存的 `detail`。
+
+只有基準可用且 `capital_basis` 為 `run_init_cash` 時，才將其 `values` 中保存的 `total_pnl` 解讀為貨幣損益。缺項或空值都不能當作零。
 
 產品基準的逐期報酬適用上面的保存／回推規則。回推時先按 UTC 時序排列基準權益，首期用基準初始本金；缺本金回報 `benchmark_unavailable`。部分覆蓋的基準仍可和回測或產品基準比較共同有效的逐期值。若要查全期差值，請另核對[保存的基準覆蓋與本金口徑](performance_artifacts.md#benchmarks)，以及[績效報告中 `benchmark` 對照表的金額與差值顯示條件](reports.md#composable-offline-reports)。
 
