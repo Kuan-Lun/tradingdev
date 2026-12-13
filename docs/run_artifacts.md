@@ -870,11 +870,18 @@ registered digest and parses those same bytes before alignment. A short
 comparison period does not limit file size. A failed price check yields
 `zero_cost_prices_unavailable` through the comparison service.
 
-Registering an existing ID replaces its metadata. To replay a comparison,
-keep the original run evidence and selectors, the price file and its registration.
-In the replay workspace the same ID must resolve to the matching bytes with
-the original digest. Compare the returned price `source_hash` with that digest.
-The selector always reads the current registration and cannot select an old version by hash.
+Registering an existing ID replaces its metadata. Each comparison resolves
+a price ID on first use. If both sides select that ID, they share the same
+verified version. A new comparison reads the registration afresh.
+The selector cannot request an earlier version by hash.
+
+For replay, keep the original workspace at the same absolute path, including
+its SQLite registrations, verified run evidence and price files. Copying files
+to a new root can invalidate registered paths before prices are read. Check
+the returned price `source_hash` against the original digest. To reproduce
+the interval and p-value, also retain the calculation environment, both
+selectors in order and the effective options passed to
+[PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py).
 
 ## Historical Observation Queries
 
