@@ -46,7 +46,7 @@ else:
 
 ## 比較基準
 
-回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。目前的選擇器可讀回 `SeriesSelection.model_dump()` 保留的 `None`；若將回測選擇器交給只支援回測的舊版本，請用 `model_dump(exclude_none=True)` 匯出，以免舊版拒絕未宣告的欄位。
+回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。目前的選擇器接受這些未使用欄位的 `None`。要將回測或基準選擇器交給支援該來源的舊版，請用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 匯出。已支援基準但尚未支援訊號的版本也會拒絕預設匯出中多出的訊號欄位，即使值為 `None`。
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
 
@@ -80,17 +80,21 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-訊號不選 run 或 scope。用原工作區的 [EvaluationSeriesStore(workspace.ml_evaluation_series)](../src/tradingdev/adapters/storage/evaluation_series.py) 建立 `store`，呼叫 `store.page(kind="signal_evaluation")` 查找逐筆評估。從回覆的 `items` 取 `artifact_id`。若 `next_offset` 不是 `None`，保持篩選條件，將它傳入 `offset` 續查。每份產物的 `manifest.json` 與 `series.parquet` 都在 `ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`。[保存的逐點評估與查詢](ml_research.md#saved-pointwise-evaluation-series)
+訊號不選 run 或 scope。用原工作區的 [EvaluationSeriesStore(workspace.ml_evaluation_series)](../src/tradingdev/adapters/storage/evaluation_series.py) 建立 `store`，呼叫 `store.page(kind="signal_evaluation")` 查找逐點評估。從回覆的 `items` 取 `artifact_id`。若 `next_offset` 不是 `None`，保持篩選條件，將它傳入 `offset` 續查。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是相關係數；`realized_return` 是從決策時間起算、未扣交易成本的標的前瞻報酬，不是策略帳戶報酬。標準 fold 預測的 `forward_return` 可讀原始列，但不是比較選項。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。`realized_return` 直接採用標的自決策時間起算的前瞻報酬，不按訊號篩選交易或套用部位，也未扣交易成本。標準 fold 預測的 `forward_return` 可讀原始列，但無法選來配對。
 
-可比較不同候選；除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。服務以各側全部原始 UTC 時間戳核實等距取樣，不採回測的宣告頻率。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。即使相容，仍須另查標的及標籤實際涵蓋的期間。
+可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 按鍵名排序後比較 JSON 表示，巢狀值的 `true`、`1` 與 `1.0` 也會分開判定。
 
-遇到 `series_unavailable` 時，用 `store.load(artifact_id)` 分別核驗兩份產物，並檢查所選欄位。清單只供查找，損壞的 manifest 也可能讓整頁查詢失敗。已知 ID 時可直接載入。檔案失驗時，請找回原工作區中的完整版本或改選另一份已保存的評估。
+服務以各側全部原始 UTC 時間戳核實等距取樣。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。請另查標的及標籤實際涵蓋的期間。配對採用所有共同有效列，沒有按模擬交易的 `horizon` 間隔抽取決策列。即使 UTC 格點完整，相鄰的多棒前瞻報酬仍可能涵蓋重疊期間，滾動 IC 也可能共用輸入觀察。解讀區間與 p 值時要考慮這些相依性。
 
-artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。檔案缺失、內容失驗或缺少字串 `producer_source` 時，兩種模式都回報 `series_unavailable`。空字串或 `unknown` 可做描述比較，但不能通過推論的來源資格檢查；`caller_array` 可通過此項檢查。訓練狀態與資料集關係無法證明樣本外資格。成功的訊號比較一律為 `in_sample_or_unknown`。
+artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。訊號檔案缺失、失驗或 manifest 缺少字串型別的 `producer_source` 時，兩種模式都回報 `series_unavailable`。請用 `store.load(artifact_id)` 分別核驗兩份產物，並檢查所選欄位。清單只供查找，損壞的 manifest 也可能讓整頁查詢失敗。已知 ID 時可直接載入。檔案失驗時，請找回原工作區中的完整版本或改選另一份已保存的評估。
 
-若訊號來源身分超過[契約的內嵌上限](../src/tradingdev/app/contracts/paired_comparison.py)，回覆改用 `metadata_status="referenced"`、artifact ID 與欄名。依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記，若有 fold 範圍，另查 `bundle.frame` 首列。過長標記在引用中為 `None`；`producer_tag_allows_inference` 只代表原始標記的資格。要分頁讀取逐筆資料，用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。比較仍使用完整來源。
+若其他條件均符合，任一側的 `producer_source` 為空字串或 `unknown` 時仍可描述比較，推論則回報 `source_qualification_unknown`。請改選有明確來源標記的訊號。這項檢查只比對已保存的字串，其他字串（含 `caller_array`）都可通過。通過不代表來源已獨立查證，訓練狀態和資料集關係也無法證明樣本外資格。成功的訊號比較一律為 `in_sample_or_unknown`。
+
+若完整來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
+
+要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。若有 fold 範圍，另查 `bundle.frame` 首列。要分頁讀取逐筆資料，用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。
 
 ## 選擇模式與解讀結果
 
@@ -107,7 +111,9 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 一側載入失敗時，`compare()` 的原始字典以占位身分回覆兩側，`source_hash` 均為 `unavailable`，省略 `manifest_hash`、`settings` 等欄位。回測與基準保留請求的 `run_id`、`scope`，不含 `column`；`artifact_id` 在零成本側是請求的價格 ID，在回測與產品基準側是 `None`。訊號側只保留請求的 `artifact_id` 與 `column` 作定位，不含 `run_id` 或 `scope`。這些選擇值不能證明檔案已通過核驗。
 
-交換或重新讀取回覆時，請用支援基準、訊號及其引用身分的 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`，只支援回測的舊模型會拒絕未宣告的欄位。即使兩側都選回測，載入失敗的原始字典也含 `artifact_id`。載入成功時原始回測來源的欄位不變，但用新模型預設的 `model_dump()` 匯出會補入基準與訊號身分欄位的預設值，舊模型同樣無法讀取。
+交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。只支援回測的舊版連回測載入失敗時多出的 `artifact_id` 也會拒絕。
+
+請區分 `compare()` 的原始字典與模型匯出。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
 
 若觀察檔失驗且 `detail` 提供 artifact ID 與 SHA-256，可用同一工作區的 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查閱原文以診斷問題。從第一頁起，每頁都傳入該 ID、`include_content=True`，並以診斷中的雜湊作為 `expected_sha256`。將 `content_page.next_offset` 傳給下一頁的 `offset`，直到它為 `None`。[讀取產物文字](run_artifacts.md#reading-artifact-text)
 
