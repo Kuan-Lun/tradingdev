@@ -2,7 +2,7 @@
 
 用 Python 比較工作區中已發布的 signal 回測範圍、保存的產品基準或使用登錄價格的零成本基準，取得共同有效觀察上 A 減 B 的平均逐期報酬差與區間。統計計算在記憶體中執行，保留已發布的回測產物。要留下當次判定，請由 Python 呼叫端保存完整回覆；要重新核驗樣本外資格，請保留原工作區，包含 SQLite 裡的工作與 run 紀錄、manifest、結果及核准研究證據。
 
-同一服務也可[比較兩個已保存的 ML 訊號](#比較已保存的-ml-訊號)，取得平均 IC 差或成本前前瞻報酬差與區間。不重算評估、不重訓模型，也不能將訊號與回測或基準混配。
+同一服務也可[比較兩個已保存的 ML 訊號](#比較已保存的-ml-訊號)，取得平均 IC 差或平均前瞻報酬差與區間。標準評估提供成本前市場報酬，自建產物請先核對保存值的計算口徑。比較不重算評估、不重訓模型，也不能將訊號與回測或基準混配。
 
 比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。首次初始化需要建立缺少的目錄與初始化資料庫的權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
@@ -106,7 +106,9 @@ else:
 
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。標準 fold 預測只保存 `forward_return` 等分折欄位，沒有上述三種可選欄位。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
 
-`realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準[訊號評估](ml_research.md#recorded-signal-evaluations)保存的是資料集自決策時間起算的成本前前瞻報酬。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。核驗產物只能確認讀到保存的資料。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
+載入器按保存的欄位判斷資格。若自建的 `fold_validation` 產物有合格欄位且符合其他條件，請留意內嵌的 [SourceIdentity](../src/tradingdev/app/contracts/paired_comparison.py) 中 `fold_range` 的範圍。[`_fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只取 Parquet 首列的訓練及評估起訖值，無法代表整份產物或共同配對期間。若缺少任一界線欄、沒有資料列或產物屬於其他種類，此欄為 `None`。
+
+`realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準[訊號評估](ml_research.md#recorded-signal-evaluations)保存的是資料集自決策時間起算的成本前前瞻報酬。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。這一欄的 `cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
 
 若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
 
