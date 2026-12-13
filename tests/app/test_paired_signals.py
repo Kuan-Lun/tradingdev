@@ -201,6 +201,9 @@ def test_forward_returns_are_distinct_from_saved_accounts_and_price_benchmarks(
         for a, b in ((signal, source), (source, signal)):
             result = comparison.compare(a, b)
             assert result["unavailable"]["reason"] == "incompatible_definitions"
+            labels = result["unavailable"]["detail"].split()
+            assert "saved_forward_market_return" in labels
+            assert not any("signal" in label and "_" in label for label in labels)
 
 
 @pytest.mark.parametrize(
@@ -445,6 +448,29 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         error = RuntimeError("unexpected decoder failure")
         with pytest.raises(RuntimeError, match="unexpected decoder failure"):
             comparison.compare(side, side)
+
+
+def test_all_missing_pearson_does_not_block_saved_spearman(
+    service: SignalContext,
+) -> None:
+    workspace, comparison = service
+    artifact = _publish_series(
+        workspace, "partial", ic=[None] * 30, spearman=[0.4] * 30
+    )
+    other = _publish_series(workspace, "reference", ic=[0.1] * 30)
+    saved = EvaluationSeriesStore(workspace.ml_evaluation_series).load(artifact)
+    pearson = saved.frame["pearson_ic"]
+    assert pearson.isna().all()
+    assert not pd.api.types.is_numeric_dtype(pearson.dtype)
+
+    failure = comparison.compare(_select(artifact), _select(other))["unavailable"]
+    assert failure["reason"] == "series_unavailable"
+    assert "column pearson_ic has no real numeric dtype" in failure["detail"]
+    result = comparison.compare(
+        _select(artifact, "spearman_ic"), _select(other, "spearman_ic")
+    )
+    assert result["status"] == "available"
+    assert result["result"]["estimate"] == pytest.approx(0.3)
 
 
 def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> None:

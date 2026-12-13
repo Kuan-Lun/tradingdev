@@ -77,7 +77,7 @@ def load_signal_source(
         "settings": settings,
     }
     if column == "realized_return":
-        definition = "zero_cost_signal_simulation"
+        definition = "saved_forward_market_return"
         identity["cost_basis"] = "saved_forward_return_without_execution_costs"
     else:
         definition = f"signal_{column}"

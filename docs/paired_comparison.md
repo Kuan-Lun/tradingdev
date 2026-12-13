@@ -46,6 +46,8 @@ else:
 
 ## 比較基準
 
+若從 JSON Schema 產生選擇器，請在送出前用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 核對來源所需的欄位。共用 schema 允許 `run_id` 省略或為 `null`，但回測及基準在驗證時都必須提供非空的 `run_id`。訊號則須提供非空的 `artifact_id` 與 `column`。回測和基準專用的欄位須省略或傳 `None`。
+
 回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。目前的選擇器接受這些未使用欄位的 `None`。要將回測或基準選擇器交給支援該來源的舊版，請用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 匯出。已支援基準但尚未支援訊號的版本也會拒絕預設匯出中多出的訊號欄位，即使值為 `None`。
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
@@ -82,7 +84,9 @@ else:
 
 訊號不選 run 或 scope。用原工作區的 [EvaluationSeriesStore(workspace.ml_evaluation_series)](../src/tradingdev/adapters/storage/evaluation_series.py) 建立 `store`，呼叫 `store.page(kind="signal_evaluation")` 查找逐點評估。從回覆的 `items` 取 `artifact_id`。若 `next_offset` 不是 `None`，保持篩選條件，將它傳入 `offset` 續查。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。`realized_return` 直接採用標的自決策時間起算的前瞻報酬，不按訊號篩選交易或套用部位，也未扣交易成本。標準 fold 預測的 `forward_return` 可讀原始列，但無法選來配對。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。`realized_return`（混配診斷中的 `saved_forward_market_return`）直接採用標的自決策時間起算的前瞻報酬，不按訊號篩選交易或套用部位，也未扣交易成本。標準 fold 預測只保存 `forward_return` 等分折欄位，沒有上述三種可選欄位。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
+
+若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
 
 可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 按鍵名排序後比較 JSON 表示，巢狀值的 `true`、`1` 與 `1.0` 也會分開判定。
 
@@ -94,7 +98,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 若完整來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
-要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。若有 fold 範圍，另查 `bundle.frame` 首列。要分頁讀取逐筆資料，用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。
+要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。標準 fold 產物無法進入此續讀流程。若其他可比較的分折資料帶有 `fold_range`，它只取自 `bundle.frame` 首列，其他列的分折界線須逐列查看。要分頁讀取逐筆資料，用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。
 
 ## 選擇模式與解讀結果
 
@@ -108,6 +112,8 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 ## 處理不可用的結果
 
 讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕格式錯誤的選擇器。重抽參數的預設值與限制見 [PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)，無效選項會引發 `PairedComparisonError`。回測與產品基準的範圍名稱則在載入 run 後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
+
+服務先按 A、B 順序載入，兩側成功後才檢查能否配對。因此訊號與基準混配時，可能先看到保存的基準失敗原因。即使代碼為 `series_unavailable` 或 `source_qualification_unknown`，也請先查看 `detail` 與 `next_step`。若指出產品基準不可用，請[核對該基準的保存紀錄](#比較基準)。
 
 一側載入失敗時，`compare()` 的原始字典以占位身分回覆兩側，`source_hash` 均為 `unavailable`，省略 `manifest_hash`、`settings` 等欄位。回測與基準保留請求的 `run_id`、`scope`，不含 `column`；`artifact_id` 在零成本側是請求的價格 ID，在回測與產品基準側是 `None`。訊號側只保留請求的 `artifact_id` 與 `column` 作定位，不含 `run_id` 或 `scope`。這些選擇值不能證明檔案已通過核驗。
 
