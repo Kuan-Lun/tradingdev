@@ -812,6 +812,12 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
+To diagnose a missing rolling IC, check the reason for that IC family. Some
+older series have only `availability_reason`. In that case the Python rows
+may omit the separate reason fields and MCP paging and export default them
+to empty strings. Use the combined reason for those rows. It cannot recover
+separate explanations for Pearson and Spearman IC.
+
 In workspace Python, use the `artifact_id` of each saved signal series to
 [compare rolling IC or forward market returns](paired_comparison.md#比較已保存的-ml-訊號).
 The comparison guide covers source eligibility and recovery of referenced metadata.

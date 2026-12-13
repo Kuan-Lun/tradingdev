@@ -4,6 +4,8 @@
 
 同一服務也可[比較兩個已保存的 ML 訊號](#比較已保存的-ml-訊號)，取得平均 IC 差或平均前瞻報酬差與區間。標準評估提供成本前市場報酬，自建產物請先核對保存值的計算口徑。比較不重算評估、不重訓模型，也不能將訊號與回測或基準混配。
 
+## 工作區與服務初始化
+
 比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。首次初始化需要建立缺少的目錄與初始化資料庫的權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
 ```python
@@ -12,7 +14,8 @@ from pathlib import Path
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 
-service = PairedComparisonService(WorkspacePaths(Path("/path/to/workspace")))
+workspace = WorkspacePaths(Path("/path/to/workspace"))
+service = PairedComparisonService(workspace)
 result = service.compare(
     {"kind": "run", "run_id": "run-a"},
     {"kind": "run", "run_id": "run-b", "scope": "fold/0/test"},
@@ -86,6 +89,31 @@ else:
 
 ## 比較已保存的 ML 訊號
 
+先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
+
+```python
+from pathlib import Path
+
+from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tradingdev.app.paired_comparison_service import PairedComparisonService
+
+workspace = WorkspacePaths(Path(input("工作區路徑：").strip()))
+artifact_a = input("評估 A 的 series_artifact_id：").strip()
+artifact_b = input("評估 B 的 series_artifact_id：").strip()
+service = PairedComparisonService(workspace)
+result = service.compare(
+    {"kind": "signal", "artifact_id": artifact_a, "column": "pearson_ic"},
+    {"kind": "signal", "artifact_id": artifact_b, "column": "pearson_ic"},
+    mode="descriptive",
+)
+if result["status"] == "available":
+    interval = result["result"]
+    print(interval["estimate"], interval["lower"], interval["upper"])
+else:
+    problem = result["unavailable"]
+    print(problem["reason"], problem["detail"], problem["next_step"])
+```
+
 訊號不選 run 或 scope。將已保存評估的 `series_artifact_id` 用作選擇器的 `artifact_id`。若從 MCP 找回 ID，仍需用工作區 Python 執行比較。
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
@@ -114,11 +142,13 @@ else:
 
 在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
 
-若要知道某列 IC 為何缺值，例如視窗內數值固定，請回查[逐點評估原始列](ml_research.md#saved-pointwise-evaluation-series)中的 `pearson_availability_reason` 或 `spearman_availability_reason`。若產物只保存合併原因，Python 原始列可能沒有這兩欄，MCP 分頁與匯出則預設為空字串。此時請查閱 `availability_reason`。合併原因無法還原兩種 IC 各自的原因。
+若要知道某列 IC 為何缺值，例如視窗內數值固定，請依[逐點評估的缺值原因](ml_research.md#saved-pointwise-evaluation-series)查閱該列。
 
 可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 按鍵名排序後比較 JSON 表示，巢狀值的 `true`、`1` 與 `1.0` 也會分開判定。
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請在保存前轉為這種固定時間，避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。核驗不強制此格式。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
+
+若 `signal_evaluation` 的時間戳在 `store.load` 核驗時失敗，配對回報 `series_unavailable`。對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或在配對載入時解析失敗會回報 `comparison_error`。
 
 服務從兩側各自解析後的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 

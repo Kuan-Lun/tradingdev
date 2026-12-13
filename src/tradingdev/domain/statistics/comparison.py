@@ -31,9 +31,11 @@ Reading the results:
   the same times. Callers must check that the experimental design and
   cost assumptions are comparable; no statistic can repair an unsuitable
   comparison.
-* For saved signals, see ``docs/paired_comparison.md`` for the same-column
-  requirement, source qualifications, and how to interpret descriptive
-  comparisons.
+* For saved signals, ``PairedComparisonService.compare`` checks that both
+  sources use the same column and compatible evaluation settings, determines
+  eligibility, and reports how to interpret the result. See ``比較已保存的 ML 訊號``
+  in ``docs/paired_comparison.md``. The functions here take caller-supplied
+  series; they neither read saved sources nor determine their eligibility.
 * Statistical significance is not economic significance. A tiny but
   precisely estimated edge may not survive costs or capacity, so the
   difference itself is always reported together with its interval.
@@ -284,8 +286,9 @@ def difference_interval_outcome(
 ) -> DifferenceInterval | IntervalUnavailable:
     """Paired stationary-bootstrap interval of ``statistic(a) - statistic(b)``.
 
-    Both series must measure the same quantity in the same units. They are
-    aligned with :func:`align_returns`, then resampled with
+    The two statistic estimates must be comparable. When comparing means
+    directly, both input series must measure the same quantity in the same units.
+    The series are aligned with :func:`align_returns`, then resampled with
     one :class:`arch.bootstrap.StationaryBootstrap` so every resample draws
     the same period indices for ``a`` and ``b``, preserving the pairing of
     the two statistic estimates. The bounds are percentiles of their
