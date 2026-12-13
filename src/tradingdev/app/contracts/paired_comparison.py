@@ -18,7 +18,11 @@ MIN_REPS = 100
 
 
 class SeriesSelection(ContractModel, revalidate_instances="always"):
-    """Omit scope or use None to select the published default."""
+    """For runs and product benchmarks, omit scope or use None for the run's default.
+
+    A zero_cost benchmark verifies the specified run but ignores scope and uses
+    the registered price series identified by price_artifact_id.
+    """
 
     kind: Literal["run", "benchmark"]
     run_id: str = Field(min_length=1)
