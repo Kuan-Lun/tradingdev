@@ -11,6 +11,7 @@ from tests.data_cache import seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.ml_service import MLService
+from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.domain.ml.registry import LeaderboardStore
 
 if TYPE_CHECKING:
@@ -140,6 +141,42 @@ def test_saved_series_matches_the_dataset_rows_independently(
     assert [row["realized_return"] for row in rows] == pytest.approx(realized)
     assert all(row["pearson_ic"] is None for row in rows[:19])
     assert rows[19]["pearson_ic"] is not None
+
+
+def test_paired_realized_returns_ignore_opposite_signals(
+    workspace: WorkspacePaths,
+) -> None:
+    service = MLService(workspace=workspace)
+    dataset_id = _dataset(service)
+    frame = pd.read_parquet(workspace.ml_datasets / dataset_id / "dataset.parquet")
+    realized = frame["forward_return"].astype(float).tolist()
+    timestamps = [
+        timestamp.isoformat()
+        for timestamp in pd.to_datetime(frame["timestamp"], utc=True)
+    ]
+    magnitude = [(1 + i % 5) / 5 for i in range(len(frame))]
+
+    def record(signal: list[float]) -> str:
+        response = service.evaluate_signal(
+            signal, realized, dataset_id=dataset_id, window=20, record=True
+        )
+        artifact_id = str(response["series_artifact_id"])
+        rows = service.evaluation_series_export(artifact_id)["rows"]
+        assert [row["signal"] for row in rows] == pytest.approx(signal)
+        assert [row["timestamp"] for row in rows] == timestamps
+        assert [row["realized_return"] for row in rows] == pytest.approx(realized)
+        return artifact_id
+
+    a = record(magnitude)
+    b = record([-value for value in magnitude])
+    assert a != b
+    result = PairedComparisonService(workspace=workspace).compare(
+        {"kind": "signal", "artifact_id": a, "column": "realized_return"},
+        {"kind": "signal", "artifact_id": b, "column": "realized_return"},
+    )
+    assert result["status"] == "available", result
+    assert result["alignment"]["valid_observations"] == len(frame)
+    assert result["result"]["estimate"] == 0.0
 
 
 def test_recorded_constant_windows_reproduce_the_scored_ic_summaries(
