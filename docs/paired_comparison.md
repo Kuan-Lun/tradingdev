@@ -118,7 +118,7 @@ else:
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
 - 要選目前版本，請用 `signal.` 開頭的指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若預設排名因評估條件混雜而失敗，請依[排名指引](ml_research.md#fold-validation-and-signal-interpretation)用 `dataset_id`、`horizon` 等條件縮小範圍。保持查詢條件，將共用的 `next_offset` 傳給 `offset` 續查，直到找到目標或 `next_offset` 為 `null`。若仍無法排名或 ID 為空，請按下列方式查找歷史版本，或另選有保存序列的評估。
-- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，從 `items` 依產物種類和資料集查找 `artifact_id`。標準訊號評估的 `kind` 為 `signal_evaluation`，分折預測則為 `fold_validation`。標準評估可用該 ID 與 `limit=1` 查詢同一工具，成功後從 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
+- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，本例從 `items` 選取 `kind="signal_evaluation"` 且符合該側原評估紀錄的 `artifact_id`。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。請用選定的 ID 與 `limit=1` 查詢同一工具，成功後從 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
@@ -128,17 +128,13 @@ else:
 
 優先比對原評估回覆的產物 ID。若已遺失，請用當次紀錄核對 `dataset_id`、`settings`、`created_at` 與 `signal_fingerprint`。即使候選、資料集和設定都相同，也可能有多個版本。若仍無法唯一識別，請註明版本不確定，勿把目前的排名列當作當次評估。
 
-即使只要求一列，MCP 仍會驗證回傳的列。自行建立的產物若不符合 [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py) 的格式，可能查得到 ID，但讀列時回報 `series_unavailable`。已知 ID 時，可直接在工作區 Python 以 `store.load(artifact_id).manifest` 核對完整中繼資料。
+若自建產物因[列格式](ml_research.md#saved-pointwise-evaluation-series)不符而回報 `series_unavailable`，可從探索摘要取得 `row_count`，用該筆摘要的 `artifact_id` 和 `offset=row_count` 呼叫 `get_evaluation_series_page`。若摘要列數正確且產物通過核驗，末尾空頁會附上 `manifest`，可用來核對版本與設定。這一步沒有驗證 MCP 列格式，也無法修復缺檔或雜湊錯誤。要查看實際資料，請在工作區 Python 讀取 `store.load(artifact_id).frame`。
 
 每側會獨立載入整份評估產物，再用所選欄位與整條時間軸配對。即使 ID 相同，兩側也不共用一次讀取的快照。比較本身不會加上清理保護，若兩次讀取之間檔案遭清理，第二側仍會失敗。需要保留時，請在清理前依本節的 `store.protect` 說明分別保護兩份產物。
 
 探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
-
-即使自建的 `fold_validation` 產物另有數值欄，仍須符合下方的[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
-
-即使 Python 能配對，加欄後也可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。
 
 `realized_return` 在混配診斷中標為 `saved_forward_market_return`。使用標準資料集時，[訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從決策列收盤價算至前瞻終點列收盤價。UTC 時間戳是決策列標籤，未必是收盤時刻。逐點產物沒有保存標籤終點，請對照[原資料集](ml_research.md#immutable-datasets)的 `label_start`、`label_end` 與行情的標時方式。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。這一欄的 `cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
 
@@ -154,7 +150,7 @@ else:
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請在保存前轉為這種固定時間，避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。核驗不強制此格式。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
-若 `signal_evaluation` 的時間戳在 `store.load` 核驗時失敗，配對回報 `series_unavailable`。對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或解析拋出 `ValueError` 時回報 `comparison_error`。若缺值轉成 `NaT` 而兩側其餘載入及同欄檢查均成功，頻率檢查會回報 `frequency_unknown`。
+若 `signal_evaluation` 的時間戳在 `store.load` 核驗時失敗，配對回報 `series_unavailable`。
 
 服務從兩側各自解析後的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 
@@ -177,6 +173,16 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 兩側載入成功後，若某側已核驗的完整訊號來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
 要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
+
+### 分折產物的 Python 配對契約
+
+標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
+
+若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
+
+對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或解析拋出 `ValueError` 時回報 `comparison_error`。若缺值轉成 `NaT` 而兩側其餘載入及同欄檢查均成功，頻率檢查會回報 `frequency_unknown`。
+
+即使 Python 能配對，加欄後也可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
 
 ## 選擇模式與解讀結果
 
