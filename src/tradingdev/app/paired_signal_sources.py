@@ -35,7 +35,7 @@ def load_signal_source(
         bundle = EvaluationSeriesStore(workspace.ml_evaluation_series).load(
             selection.artifact_id
         )
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, RecursionError) as exc:
         raise HistoryReadError("series_unavailable", str(exc)) from exc
     manifest = bundle.manifest
     if selection.column not in manifest.columns:

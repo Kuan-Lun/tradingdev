@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import pytest
 from pydantic import ValidationError
-from tests.app.test_paired_runs import _timestamps
+from tests.app.test_paired_runs import _publish_run, _timestamps
 
+from tradingdev.adapters.storage import evaluation_series
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -24,6 +26,7 @@ from tradingdev.domain.ml.evaluation.series import (
     build_fold_series,
     build_signal_series,
 )
+from tradingdev.domain.performance.artifacts import BenchmarkScope
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,13 +45,14 @@ def _publish_series(
     holdout: bool = False,
     dataset_id: str = "dataset-a",
     boolean_returns: bool = False,
+    return_offset: float = 0.0,
     producer_source: str = "saved_evaluation",
     spearman: list[float | None] | None = None,
 ) -> str:
     count = len(ic)
     frame = build_signal_series(
         [float(i % 5) for i in range(count)],
-        [0.01 * (i % 3 + 1) for i in range(count)],
+        [return_offset + 0.01 * (i % 3 + 1) for i in range(count)],
         _timestamps(count) if timestamps is None else timestamps,
         window=3,
         pearson_ic=pd.Series(ic, dtype="float64"),
@@ -88,6 +92,47 @@ def service(tmp_path: Path) -> SignalContext:
     )
 
 
+@pytest.mark.parametrize(
+    ("selector", "field", "value"),
+    [
+        (_select("signal"), "run_id", "run"),
+        (_select("signal"), "scope", ""),
+        (_select("signal"), "benchmark_mode", "product"),
+        (_select("signal"), "price_artifact_id", "price"),
+        ({"kind": "run", "run_id": "run"}, "column", "pearson_ic"),
+        (
+            {"kind": "benchmark", "run_id": "run", "benchmark_mode": "product"},
+            "artifact_id",
+            "",
+        ),
+    ],
+)
+def test_foreign_selector_fields_fail_before_source_lookup(
+    service: SignalContext, selector: dict[str, str], field: str, value: str
+) -> None:
+    _, comparison = service
+    with pytest.raises(ValidationError, match=field):
+        comparison.compare(_select("missing"), {**selector, field: value})
+
+
+def test_default_selector_dumps_keep_source_specific_failure_identities(
+    service: SignalContext,
+) -> None:
+    _, comparison = service
+    signal = SeriesSelection.model_validate(_select("0" * 64))
+    run = SeriesSelection(kind="run", run_id="absent", scope="full")
+    result = comparison.compare(
+        json.loads(signal.model_dump_json()), json.loads(run.model_dump_json())
+    )
+    assert result["unavailable"]["reason"] == "series_unavailable"
+    signal_source, run_source = result["sources"]
+    assert signal_source["artifact_id"] == signal.artifact_id
+    assert signal_source["column"] == "pearson_ic"
+    assert "run_id" not in signal_source and "scope" not in signal_source
+    assert run_source["run_id"] == "absent" and run_source["scope"] == "full"
+    assert run_source["artifact_id"] is None and "column" not in run_source
+
+
 def test_candidates_can_differ_when_the_evaluation_is_the_same(
     service: SignalContext,
 ) -> None:
@@ -103,6 +148,7 @@ def test_candidates_can_differ_when_the_evaluation_is_the_same(
             str(i),
             ic=[0.1 * i] * 30,
             spearman=[0.2 * (1 - i)] * 30,
+            return_offset=0.04 * i,
             settings={**evaluation, "candidate": candidate},
             dataset_id=f"dataset-{i}",
         )
@@ -111,11 +157,17 @@ def test_candidates_can_differ_when_the_evaluation_is_the_same(
     for column, delta in (
         ("pearson_ic", -0.1),
         ("spearman_ic", 0.2),
-        ("realized_return", 0.0),
+        ("realized_return", -0.04),
     ):
         result = comparison.compare(_select(a, column), _select(b, column))
         assert result["status"] == "available", result
         assert result["result"]["estimate"] == pytest.approx(delta)
+        if column == "realized_return":
+            assert all(
+                s["cost_basis"] == "saved_forward_return_without_execution_costs"
+                for s in result["sources"]
+            )
+        assert not any("recorded costs" in text for text in result["limitations"])
         assert [s["settings"]["candidate"] for s in result["sources"]] == candidates
     for left, right in (
         ("pearson_ic", "spearman_ic"),
@@ -123,6 +175,7 @@ def test_candidates_can_differ_when_the_evaluation_is_the_same(
     ):
         mixed = comparison.compare(_select(a, left), _select(b, right))
         assert mixed["unavailable"]["reason"] == "incompatible_definitions"
+        assert "same column" in mixed["unavailable"]["next_step"]
 
 
 def test_forward_returns_are_distinct_from_saved_accounts_and_price_benchmarks(
@@ -136,7 +189,6 @@ def test_forward_returns_are_distinct_from_saved_accounts_and_price_benchmarks(
         _product,
         _register,
     )
-    from tests.app.test_paired_runs import _publish_run
 
     workspace, comparison = service
     store = SQLiteStore(workspace)
@@ -149,6 +201,33 @@ def test_forward_returns_are_distinct_from_saved_accounts_and_price_benchmarks(
         for a, b in ((signal, source), (source, signal)):
             result = comparison.compare(a, b)
             assert result["unavailable"]["reason"] == "incompatible_definitions"
+
+
+@pytest.mark.parametrize(
+    "reason", ["series_unavailable", "source_qualification_unknown"]
+)
+def test_saved_benchmark_reason_does_not_trigger_signal_guidance(
+    service: SignalContext, reason: str
+) -> None:
+    from tests.app.test_paired_benchmarks import PRODUCT
+
+    workspace, comparison = service
+    _publish_run(
+        workspace,
+        SQLiteStore(workspace),
+        PRODUCT["run_id"],
+        benchmark=BenchmarkScope(status="undefined", reason=reason),
+    )
+    signal = _select(_publish_series(workspace, "valid", ic=[0.2] * 30))
+    for a, b in ((PRODUCT, PRODUCT), (PRODUCT, signal), (signal, PRODUCT)):
+        result = comparison.compare(a, b)
+        failure = result["unavailable"]
+        assert failure["reason"] == reason
+        assert "saved product benchmark" in failure["detail"]
+        assert "evidence" in failure["next_step"]
+        assert "EvaluationSeriesStore" not in failure["next_step"]
+        assert "producer tag" not in failure["next_step"]
+        assert all(s["source_hash"] == "unavailable" for s in result["sources"])
 
 
 @pytest.mark.parametrize(
@@ -199,10 +278,9 @@ def test_matching_incomplete_or_invalid_evaluation_is_unusable(
     side = _select(
         _publish_series(workspace, "invalid", ic=[0.1] * 30, settings=settings)
     )
-    assert (
-        comparison.compare(side, side)["unavailable"]["reason"]
-        == "incompatible_definitions"
-    )
+    failure = comparison.compare(side, side)["unavailable"]
+    assert failure["reason"] == "incompatible_definitions"
+    assert "horizon" in failure["next_step"] and "window" in failure["next_step"]
 
 
 def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:
@@ -295,10 +373,9 @@ def test_unqualified_producer_allows_only_descriptive_results(
         and descriptive["sources"][1]["producer_source"] == producer
     )
     for left, right in ((a, b), (b, a)):
-        assert (
-            comparison.compare(left, right, mode="inferential")["unavailable"]["reason"]
-            == "source_qualification_unknown"
-        )
+        failure = comparison.compare(left, right, mode="inferential")["unavailable"]
+        assert failure["reason"] == "source_qualification_unknown"
+        assert "declared producer tag" in failure["next_step"]
 
 
 @pytest.mark.parametrize(
@@ -307,19 +384,23 @@ def test_unqualified_producer_allows_only_descriptive_results(
         ("missing-producer", "producer_source"),
         ("invalid-producer", "producer_source"),
         ("altered-settings", "manifest identity"),
+        ("decoder-recursion", "JSON decoder recursion"),
         ("substituted-parquet", "content hash"),
         ("missing-parquet", "incomplete"),
     ],
 )
 def test_unverifiable_bundles_are_unavailable_in_both_modes(
-    service: SignalContext, alteration: str, detail: str
+    service: SignalContext,
+    alteration: str,
+    detail: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace, comparison = service
     side = _select(_publish_series(workspace, "saved", ic=[0.1] * 30))
     store = EvaluationSeriesStore(workspace.ml_evaluation_series)
     path = store.path_for(side["artifact_id"])
+    manifest_path = path / "manifest.json"
     if alteration in {"missing-producer", "invalid-producer", "altered-settings"}:
-        manifest_path = path / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if alteration == "missing-producer":
             del manifest["producer_source"]
@@ -328,6 +409,16 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         else:
             manifest["settings"]["horizon"] = 9
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    elif alteration == "decoder-recursion":
+        saved_manifest = manifest_path.read_text(encoding="utf-8")
+        error: RuntimeError = RecursionError(detail)
+
+        def decode(text: str) -> object:
+            if text == saved_manifest:
+                raise error
+            return json.loads(text)
+
+        monkeypatch.setattr(evaluation_series, "json", SimpleNamespace(loads=decode))
     elif alteration == "substituted-parquet":
         other = _publish_series(workspace, "other", ic=[0.8] * 30)
         (path / "series.parquet").write_bytes(
@@ -342,11 +433,18 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         assert result["status"] == "unavailable" and result["result"] is None
         assert result["unavailable"]["reason"] == "series_unavailable"
         assert detail in result["unavailable"]["detail"]
+        assert "manifest" in result["unavailable"]["next_step"]
+        assert result["qualification"]["both_snapshots_verified"] is False
+        assert result["claim_scope"] == "in_sample_or_unknown"
         response = PairedComparisonResponse.model_validate(result)
         assert [(s.artifact_id, s.column, s.source_hash) for s in response.sources] == [
             (side["artifact_id"], side["column"], "unavailable"),
             (side["artifact_id"], side["column"], "unavailable"),
         ]
+    if alteration == "decoder-recursion":
+        error = RuntimeError("unexpected decoder failure")
+        with pytest.raises(RuntimeError, match="unexpected decoder failure"):
+            comparison.compare(side, side)
 
 
 def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> None:
