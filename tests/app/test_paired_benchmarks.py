@@ -5,11 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path  # noqa: TC003
+from statistics import fmean
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from tests.app.test_backtest_service import _raw_config, _service
 from tests.app.test_paired_runs import _publish_run, _settings, _timestamps
 
 from tradingdev.adapters.storage import benchmark_prices
@@ -21,6 +23,7 @@ from tradingdev.app.contracts.paired_comparison import (
     PairedComparisonResponse,
     SeriesSelection,
 )
+from tradingdev.app.job_store import JobStore
 from tradingdev.app.paired_comparison_service import PairedComparisonService
 from tradingdev.app.trade_history_service import TradeHistoryService
 from tradingdev.domain.performance.artifacts import BenchmarkScope
@@ -97,6 +100,54 @@ def _prices(**changes: Any) -> dict[str, Any]:
         "timestamps": _timestamps(30),
         "closes": [100] * 30,
     } | changes
+
+
+def test_paired_product_uses_published_walk_forward_test_fold(tmp_path: Path) -> None:
+    backtest, *_ = _service(tmp_path, rows=72)
+    config = _raw_config(
+        validation={"mode": "automatic", "n_splits": 2, "train_ratio": 0.5}
+    )
+    config["backtest"].update(end_date="2024-01-03", fees=0.001, slippage=0.002)
+    run = backtest.run_raw_config(config, walk_forward=True)
+    manifest = run.pipeline.execution_manifest
+    assert manifest is not None
+    jobs = JobStore(workspace=WorkspacePaths(tmp_path / "workspace"))
+    jobs.create_job(job_id="run", manifest=manifest)
+    jobs.save_result("run", run.metrics, pipeline=run.pipeline)
+
+    history = TradeHistoryService(workspace=jobs.workspace, store=jobs.store)
+    saved = history.load_run("run")
+    scope = "fold/1/test"
+    observed = saved.observations.scopes[scope]
+    benchmark = saved.performance.benchmarks[scope]
+    assert observed.timestamps == benchmark.timestamps
+    assert observed.returns is not None and benchmark.returns is not None
+    differences = [
+        a - b
+        for a, b in zip(observed.returns, benchmark.returns, strict=True)
+        if a is not None and b is not None
+    ]
+    expected_difference = fmean(differences)
+    assert expected_difference < 0  # Buy-and-hold outperforms alternating signals.
+
+    response = PairedComparisonService(history=history).compare(
+        {**RUN, "scope": scope}, {**PRODUCT, "scope": scope}, reps=100
+    )
+    assert response["status"] == "available", response
+    strategy, product = response["sources"]
+    assert strategy["scope"] == product["scope"] == scope
+    assert response["alignment"]["common_period"] == {
+        "start": "2024-01-03T00:00:00+00:00",
+        "end": "2024-01-03T23:00:00+00:00",
+    }
+    assert response["alignment"]["valid_observations"] == len(differences) == 24
+    assert response["result"]["estimate"] == pytest.approx(expected_difference)
+    assert product["producer_source"] == "saved_product_benchmark"
+    assert product["settings"]["frequency"] == "1h"
+    assert product["settings"]["init_cash"] == benchmark.init_cash == 10_000
+    costs = json.loads(product["benchmark_costs"])
+    assert costs["fees"] == benchmark.fees == 0.001
+    assert costs["slippage"] == benchmark.slippage == 0.002
 
 
 @pytest.mark.parametrize("benchmark_dataset", ["btc-dataset", None])
