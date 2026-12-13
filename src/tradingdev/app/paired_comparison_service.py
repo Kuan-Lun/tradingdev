@@ -346,9 +346,16 @@ class PairedComparisonService:
                     return unavailable(
                         exc.code,
                         str(exc),
-                        "Use EvaluationSeriesStore.page to find the saved evaluation. "
-                        "Check its artifact ID, manifest, Parquet file and selected "
-                        "numeric column.",
+                        "In the original workspace, set "
+                        "store = EvaluationSeriesStore(workspace.ml_evaluation_series)."
+                        " For a valid ID (64 lowercase hex digits), check read "
+                        "access to the manifest and Parquet at "
+                        "store.path_for(artifact_id). Use store.load(artifact_id) "
+                        "to verify both files and check that the selected column "
+                        "is integer or floating point. Restore the original files "
+                        "or select another saved evaluation. Only if the ID is "
+                        "missing or malformed, use "
+                        "store.page(kind='signal_evaluation').",
                     )
                 return unavailable(exc.code, str(exc))
             except (ValueError, KeyError, TypeError, OSError) as exc:

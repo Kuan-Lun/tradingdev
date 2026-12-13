@@ -436,7 +436,12 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         assert result["status"] == "unavailable" and result["result"] is None
         assert result["unavailable"]["reason"] == "series_unavailable"
         assert detail in result["unavailable"]["detail"]
-        assert "manifest" in result["unavailable"]["next_step"]
+        next_step = result["unavailable"]["next_step"]
+        assert "manifest" in next_step
+        assert "EvaluationSeriesStore(workspace.ml_evaluation_series)" in next_step
+        assert next_step.index("store.path_for(artifact_id)") < next_step.index(
+            "store.page(kind='signal_evaluation')"
+        )
         assert result["qualification"]["both_snapshots_verified"] is False
         assert result["claim_scope"] == "in_sample_or_unknown"
         response = PairedComparisonResponse.model_validate(result)
@@ -553,6 +558,12 @@ def test_large_signal_identity_at_the_utf8_boundary(
     assert left["settings"]["candidate"] == candidate
     assert right["metadata_status"] == "referenced"
     assert right["metadata_utf8_bytes"] == 4097
+    guidance = right["next_step"]
+    assert "fold" not in guidance.lower()
+    assert "EvaluationSeriesStore(workspace.ml_evaluation_series)" in guidance
+    assert "store.load(artifact_id)" in guidance
+    assert "bundle.manifest.settings" in guidance
+    assert "bundle.manifest.producer_source" in guidance
     assert "settings" not in right
     assert right["artifact_id"] == over["artifact_id"]
     assert right["producer_source"] == "saved_evaluation"

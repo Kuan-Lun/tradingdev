@@ -85,6 +85,10 @@ class SourceIdentity(ContractModel):
     label: str
     source_hash: str = Field(
         description=(
+            "If either source fails to load and an unavailable object is returned, "
+            "both hashes are 'unavailable' placeholders. The requested IDs do not "
+            "prove verification. When both sources load, each hash identifies its "
+            "source even if the comparison is later unavailable. "
             "Signal: SHA-256 of verified Parquet bytes; artifact_id binds the manifest "
             "and column identifies the selected values. For a run or product benchmark "
             "this digest excludes separately verified research evidence. "
