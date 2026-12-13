@@ -47,7 +47,11 @@ def read_benchmark_prices(
     if digest != record["sha256"]:
         raise ValueError("price artifact hash differs")
 
-    data = json.loads(raw.decode("utf-8"))
+    text = raw.decode("utf-8")
+    try:
+        data = json.loads(text)
+    except RecursionError as error:
+        raise ValueError("price JSON is nested too deeply to decode") from error
     if (
         not isinstance(data, dict)
         or not isinstance(data.get("source"), str)

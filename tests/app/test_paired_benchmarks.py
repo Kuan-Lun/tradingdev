@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path  # noqa: TC003
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 from tests.app.test_paired_runs import _publish_run, _settings, _timestamps
 
+from tradingdev.adapters.storage import benchmark_prices
 from tradingdev.adapters.storage.benchmark_prices import RAW_PRICE_ARTIFACT_TYPE
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -489,6 +491,27 @@ def test_zero_cost_requires_a_verified_workspace_price_file(
     result = comparison.compare(PRICE, RUN)
     assert result["unavailable"]["reason"] == "zero_cost_prices_unavailable"
     assert "list_artifacts_page" in result["unavailable"]["next_step"]
+
+
+def test_zero_cost_price_json_recursion_is_reported_as_unavailable(
+    context: Context, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, store, comparison = context
+    _publish_run(workspace, store, "run")
+    path, _ = _register(context, _prices())
+    registered_prices = path.read_text(encoding="utf-8")
+
+    def decode(text: str) -> object:
+        if text == registered_prices:
+            raise RecursionError("simulated JSON decoder recursion")
+        return json.loads(text)
+
+    monkeypatch.setattr(benchmark_prices, "json", SimpleNamespace(loads=decode))
+    result = comparison.compare(RUN, PRICE)
+
+    assert result["status"] == "unavailable"
+    assert result["unavailable"]["reason"] == "zero_cost_prices_unavailable"
+    assert "json" in result["unavailable"]["detail"].lower()
 
 
 def test_one_price_snapshot_per_call_preserves_bytes_and_validates_each_run(
