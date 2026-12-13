@@ -442,9 +442,11 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         next_step = result["unavailable"]["next_step"]
         assert "manifest" in next_step
         assert "EvaluationSeriesStore(workspace.ml_evaluation_series)" in next_step
-        assert next_step.index("store.path_for(artifact_id)") < next_step.index(
-            "store.page(kind='signal_evaluation')"
-        )
+        direct, page_call, lookup = next_step.partition("store.page()")
+        assert page_call
+        assert "store.path_for(artifact_id)" in direct
+        assert "store.load(artifact_id)" in direct
+        assert "next_offset" in lookup and "store.load(artifact_id)" in lookup
         assert result["qualification"]["both_snapshots_verified"] is False
         assert result["claim_scope"] == "in_sample_or_unknown"
         response = PairedComparisonResponse.model_validate(result)

@@ -359,9 +359,11 @@ class PairedComparisonService:
                         "to verify both files and check that the selected column "
                         "is integer or floating point. Restore both original files "
                         "at that path if either is missing or fails verification, "
-                        "or select another saved evaluation. Only if the ID is "
-                        "missing or malformed, use "
-                        "store.page(kind='signal_evaluation').",
+                        "or select another saved evaluation. Only if you need to "
+                        "look up the ID, use store.page() and pass each non-null "
+                        "next_offset as offset on the next page. Match the listed "
+                        "metadata to the original version, then verify it with "
+                        "store.load(artifact_id) using that version's artifact_id.",
                     )
                 return unavailable(exc.code, str(exc))
             except (ValueError, KeyError, TypeError, OSError) as exc:

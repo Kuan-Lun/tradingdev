@@ -118,11 +118,11 @@ else:
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
 - 要選目前版本，請用 `signal.` 開頭的指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若預設排名因評估條件混雜而失敗，請依[排名指引](ml_research.md#fold-validation-and-signal-interpretation)用 `dataset_id`、`horizon` 等條件縮小範圍。保持查詢條件，將共用的 `next_offset` 傳給 `offset` 續查，直到找到目標或 `next_offset` 為 `null`。若仍無法排名或 ID 為空，請按下列方式查找歷史版本，或另選有保存序列的評估。
-- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，從 `items` 選取 `kind="signal_evaluation"` 的 `artifact_id`。標準評估可用該 ID 與 `limit=1` 查詢同一工具，成功後從 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
+- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，從 `items` 依產物種類和資料集查找 `artifact_id`。標準訊號評估的 `kind` 為 `signal_evaluation`，分折預測則為 `fold_validation`。標準評估可用該 ID 與 `limit=1` 查詢同一工具，成功後從 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
-同一候選重新評估後可能有多個版本。查找歷史版本時，請在存放產物的工作區建立 [`store = EvaluationSeriesStore(workspace.ml_evaluation_series)`](../src/tradingdev/adapters/storage/evaluation_series.py)，呼叫 `store.page(kind="signal_evaluation")`。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。
+同一候選重新評估後可能有多個版本。查找歷史版本時，請在存放產物的工作區建立 [`store = EvaluationSeriesStore(workspace.ml_evaluation_series)`](../src/tradingdev/adapters/storage/evaluation_series.py)，先呼叫 `store.page()` 查閱所有種類的摘要。確知種類時才用 `kind="signal_evaluation"` 或 `kind="fold_validation"` 篩選。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。找到後以 `store.load(artifact_id)` 核驗該版本。
 
 排名和產物清單在翻頁期間可能因重新評估或清理而變動，造成遺漏或重複。清單有變動時請從頭查找，確認版本後固定使用該 `artifact_id` 讀列。
 
@@ -170,7 +170,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 兩側載入成功後，若某側已核驗的完整訊號來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
-要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。要分頁讀取逐筆資料，用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。
+要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
 ## 選擇模式與解讀結果
 

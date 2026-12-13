@@ -851,10 +851,11 @@ receives a detached copy of that snapshot; caller mutation of the returned frame
 or nested settings cannot rewrite the cached evidence. The cache is a bounded
 least-recently-used set (eight artifacts by default), so paging through many
 artifacts cannot retain every DataFrame indefinitely.
-The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
-`evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
-semantics, row semantics and partial-publication/recovery limits without
-repository access.
+For MCP discovery and retrieval, see the `get_ml_contract` guidance keys
+`evaluation_series_rows` and `evaluation_series_recovery` for row coordinates,
+source identity and partial-publication limits, along with `evaluation_series`
+for paging and export. To select a column for a workspace Python comparison,
+use the [comparison guide](paired_comparison.md#比較已保存的-ml-訊號).
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
 digest or the Parquet content. Artifact directories with no `manifest.json` are
