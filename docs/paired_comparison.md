@@ -136,9 +136,11 @@ else:
 
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
 
-若自建的 `fold_validation` 產物另有合格欄位且符合其他條件，Python 可用它配對，但加欄後可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
+即使自建的 `fold_validation` 產物另有數值欄，仍須符合下方的[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
 
-`realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準[訊號評估](ml_research.md#recorded-signal-evaluations)保存的是資料集自決策時間起算的成本前前瞻報酬。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。這一欄的 `cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
+即使 Python 能配對，加欄後也可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
+
+`realized_return` 在混配診斷中標為 `saved_forward_market_return`。使用標準資料集時，[訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從決策列收盤價算至前瞻終點列收盤價。UTC 時間戳是決策列標籤，未必是收盤時刻。逐點產物沒有保存標籤終點，請對照[原資料集](ml_research.md#immutable-datasets)的 `label_start`、`label_end` 與行情的標時方式。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。這一欄的 `cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
 
 若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
 
@@ -146,17 +148,21 @@ else:
 
 若要知道某列 IC 為何缺值，例如視窗內數值固定，請依[逐點評估的缺值原因](ml_research.md#saved-pointwise-evaluation-series)查閱該列。
 
+### 核對訊號設定與時間
+
 不同模型、方法及參數都可比較。除整個頂層 `settings.candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。請連同巢狀設定的型別一起核對，[設定比對](../src/tradingdev/app/paired_signal_sources.py)會區分 `true`、`1` 與 `1.0`。
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請在保存前轉為這種固定時間，避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。核驗不強制此格式。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
-若 `signal_evaluation` 的時間戳在 `store.load` 核驗時失敗，配對回報 `series_unavailable`。對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或在配對載入時解析失敗會回報 `comparison_error`。
+若 `signal_evaluation` 的時間戳在 `store.load` 核驗時失敗，配對回報 `series_unavailable`。對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或解析拋出 `ValueError` 時回報 `comparison_error`。若缺值轉成 `NaT` 而兩側其餘載入及同欄檢查均成功，頻率檢查會回報 `frequency_unknown`。
 
 服務從兩側各自解析後的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 
 `result.correlation` 是兩側配對值之間的 Pearson 相關係數。即使選擇 `spearman_ic`，這裡計算的仍是兩條滾動 IC 序列之間的 Pearson 相關。任一側為常數時，此值為 `None`。
 
 配對採用所有共同有效列，沒有按模擬交易的 `horizon` 間隔抽取決策列。即使 UTC 格點完整，相鄰的多棒前瞻報酬仍可能涵蓋重疊期間，滾動 IC 也可能共用輸入觀察。解讀區間與 p 值時要考慮這些相依性。
+
+### 核驗與復原訊號來源
 
 artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
 
@@ -176,7 +182,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 兩側在同一 UTC 時刻都有有限觀察值才配對，缺棒與缺值均不補。兩種模式都用相同的區塊索引重抽兩側的有效配對。`result.estimate=0.01` 對報酬表示 A 的平均報酬高一個百分點，對 IC 則是平均係數高 0.01；`lower` 與 `upper` 為該差值的區間，均未年化。最低有效配對數見 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。
 
-有效配對數只反映輸入。即使樣本足夠，極端值仍可能使平均數或平均差溢位，回報 `undefined_statistic`。若點估計有限，但沒有任何有限的重抽差值，則回報 `no_valid_resample`。請先確認 `status="available"` 再解讀區間。
+有效配對數只反映輸入。即使樣本足夠，極端值仍可能使平均數或平均差溢位，回報 `undefined_statistic`。若點估計有限，但沒有任何有限的重抽差值，則回報 `no_valid_resample`。只用有限的重抽差值計算區間與 p 值。確認 `status="available"` 後，請比較 `result.valid_reps` 與 `result.reps`。僅一次有效時區間會縮成單點。尾端插值與重抽次數的限制見 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)。
 
 - 預設 `descriptive` 的區間與 p 值供描述，抽樣可將缺口兩端視為相鄰。相同的四小時頻率可作描述比較，此時 `alignment.cadence="unsupported"` 表示略過格點稽核。
 - 要求推論時，在上述 `service.compare` 呼叫傳入 `mode="inferential"`。此模式稽核兩側共有的 UTC 時刻，日頻或小時格點須完整；額外的共有離格點也會失格。只出現在單側的時刻列入排除明細。暖機按各側完整序列判定；該側首次出現有限值後，共同時刻再出現該側缺值就無法推論。p 值從百分位區間反推，解讀依賴區塊與平穩性假設，未校正多重比較。
