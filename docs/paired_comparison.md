@@ -27,7 +27,7 @@ else:
     print(result["unavailable"])
 ```
 
-若從 JSON Schema 產生選擇器，請在送出前用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 核對來源所需的欄位。共用 schema 允許 `run_id` 省略或為 `null`，但回測及基準在驗證時都必須提供非空的 `run_id`。訊號則須提供非空的 `artifact_id` 與 `column`。回測和基準專用的欄位須省略或傳 `None`。
+回測及基準都須提供非空的 `run_id`。訊號須提供非空的 `artifact_id` 與 `column`，回測和基準專用的欄位請省略或傳 `None`。送出前可[核對選擇器](#python-選擇器與回覆的版本相容性)。
 
 欄位驗證不會查閱產物。非空的訊號產物 ID 即使格式不符也可通過這一步。載入該側時，若儲存層無法接受或找不到該 ID，比較會回覆 `status="unavailable"` 和 `series_unavailable`。
 
@@ -146,13 +146,15 @@ else:
 
 ### 核對訊號設定與時間
 
-不同模型、方法及參數都可比較。除整個頂層 `settings.candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。請連同巢狀設定的型別一起核對，[設定比對](../src/tradingdev/app/paired_signal_sources.py)會區分 `true`、`1` 與 `1.0`。
+比對兩份評估設定時，只有頂層 `settings.candidate` 內的模型、方法與參數等資料可以不同。其餘保存的評估設定都須相同，包含整數 `horizon`（至少 1）及 `window`（至少 2）。若模型種類或參數也存於 `candidate` 外，仍須比對。
+
+遇到 `incompatible_definitions` 時，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 排除整個頂層 `candidate` 後，按鍵名排序並比對 JSON 文字。巢狀值的 `true`、`1` 與 `1.0` 會分開判定，`-0.0` 與 `0.0` 也會判為不同。
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請在保存前轉為這種固定時間，避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。核驗不強制此格式。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
-若 `signal_evaluation` 的時間戳在 `store.load` 核驗時失敗，配對回報 `series_unavailable`。
+`store.load` 核驗 `signal_evaluation` 時就會拒絕重複或逆序的 UTC 時刻，配對會先回報 `series_unavailable`。
 
-服務從兩側各自解析後的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
+兩種模式都按各檔的原始列序檢查整條時間軸。解析後的 UTC 時刻必須唯一、嚴格遞增且等距。即使排序後會等距，對齊前也不會替來源重排。兩側都通過載入與同欄檢查後，任一側時間戳含缺值、重複、逆序或間距無從核實時回報 `frequency_unknown`。若能核實兩側間隔但兩者不相同，則回報 `frequency_mismatch`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 
 `result.correlation` 是兩側配對值之間的 Pearson 相關係數。即使選擇 `spearman_ic`，這裡計算的仍是兩條滾動 IC 序列之間的 Pearson 相關。任一側為常數時，此值為 `None`。
 
@@ -205,10 +207,14 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 若一側載入失敗，`compare()` 的原始回覆中兩側 `source_hash` 都是 `unavailable`。請依 [`_placeholder`](../src/tradingdev/app/paired_comparison_service.py) 保留的請求值重新查證。訊號用 `artifact_id` 和 `column` 定位，沒有 `run_id` 或 `scope`。回測和基準保留 `run_id`、`scope`，`artifact_id` 在零成本側為請求的價格 ID，其餘為 `None`。這些占位值無法證明已核驗來源，長 ID 也可能使回覆超過已核驗訊號身分的內嵌上限。
 
-交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
-
-驗證後再用模型匯出回覆，可能補上原始占位字典沒有的鍵。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
-
 若觀察檔失驗且 `detail` 提供 artifact ID 與 SHA-256，可用同一工作區的 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查閱原文以診斷問題。從第一頁起，每頁都傳入該 ID、`include_content=True`，並以診斷中的雜湊作為 `expected_sha256`。將 `content_page.next_offset` 傳給下一頁的 `offset`，直到它為 `None`。[讀取產物文字](run_artifacts.md#reading-artifact-text)
 
 若 `detail` 指出對齊前已停止，零計數與空明細都只是占位。對齊後，`overlap` 與 `common_period` 涵蓋所有共同時刻，包括缺值；`valid_observations` 是雙側皆有有限值的配對數；即使大於零，也要 `status` 為 `available` 才有估計值。`excluded_counts` 按原因及側別計數，同一時刻可能在兩側各計一次。明細限量，略過格點稽核時，零缺格數也不能證明格點完整。[PairedComparisonResponse、AlignmentRecord 與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)
+
+## Python 選擇器與回覆的版本相容性
+
+從 JSON Schema 產生選擇器時，請再用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 檢查各來源的必要欄位。共用 schema 允許省略 `run_id` 或傳 `null`，選擇回測或基準時仍須提供非空值。
+
+交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
+
+驗證後再用模型匯出回覆，可能補上原始占位字典沒有的鍵。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
