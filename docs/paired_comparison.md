@@ -22,6 +22,10 @@ else:
     print(result["unavailable"])
 ```
 
+若從 JSON Schema 產生選擇器，請在送出前用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 核對來源所需的欄位。共用 schema 允許 `run_id` 省略或為 `null`，但回測及基準在驗證時都必須提供非空的 `run_id`。訊號則須提供非空的 `artifact_id` 與 `column`。回測和基準專用的欄位須省略或傳 `None`。
+
+欄位驗證不會查閱產物。非空的訊號產物 ID 即使格式不符也可通過這一步。載入該側時，若儲存層無法接受或找不到該 ID，比較會回覆 `status="unavailable"` 和 `series_unavailable`。
+
 ## 選擇回測或基準範圍
 
 用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。`list_runs_page()` 從最新的 run 開始。從 `page.items` 讀取 `item.run_id`；若要續查，沿用篩選條件，將 `page.next_offset` 傳給下一頁的 `offset`，直到找到目標或 `next_offset` 為 `None`。[分頁契約](run_artifacts.md#discovery-pages)
@@ -45,8 +49,6 @@ else:
 若無法回推報酬，可另選範圍。若要比較兩個不同回測範圍的策略淨損益，請用 [RunService.compare_runs](performance_artifacts.md#performance-scopes-and-provenance)。若要查產品基準的貨幣損益，請先確認它採實際本金，再查[基準保存的金額](#比較基準)。
 
 ## 比較基準
-
-若從 JSON Schema 產生選擇器，請在送出前用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 核對來源所需的欄位。共用 schema 允許 `run_id` 省略或為 `null`，但回測及基準在驗證時都必須提供非空的 `run_id`。訊號則須提供非空的 `artifact_id` 與 `column`。回測和基準專用的欄位須省略或傳 `None`。
 
 回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。目前的選擇器接受這些未使用欄位的 `None`。要將回測或基準選擇器交給支援該來源的舊版，請用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 匯出。已支援基準但尚未支援訊號的版本也會拒絕預設匯出中多出的訊號欄位，即使值為 `None`。
 
@@ -82,7 +84,11 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-訊號不選 run 或 scope。用原工作區的 [EvaluationSeriesStore(workspace.ml_evaluation_series)](../src/tradingdev/adapters/storage/evaluation_series.py) 建立 `store`，呼叫 `store.page(kind="signal_evaluation")` 查找逐點評估。從回覆的 `items` 取 `artifact_id`。若 `next_offset` 不是 `None`，保持篩選條件，將它傳入 `offset` 續查。
+訊號不選 run 或 scope。要比較某次已保存的評估，請將該次評估回覆的 `series_artifact_id` 用作選擇器的 `artifact_id`。要選目前排名中的版本，請用該訊號排名列的 `series_artifact_id`。舊紀錄若未保存序列，請改選有產物的評估。
+
+同一候選重新評估後可能有多個版本。查找歷史版本時，用原工作區的 [EvaluationSeriesStore(workspace.ml_evaluation_series)](../src/tradingdev/adapters/storage/evaluation_series.py) 建立 `store`，呼叫 `store.page(kind="signal_evaluation")`。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。請核對 `dataset_id`、`settings` 和 `artifact_id`，把選定的 `artifact_id` 傳給比較服務。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。
+
+比較會讀取每側完整的評估產物，再用所選欄位與整條時間軸配對。探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。`realized_return`（混配診斷中的 `saved_forward_market_return`）直接採用標的自決策時間起算的前瞻報酬，不按訊號篩選交易或套用部位，也未扣交易成本。標準 fold 預測只保存 `forward_return` 等分折欄位，沒有上述三種可選欄位。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
 
@@ -111,7 +117,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 ## 處理不可用的結果
 
-讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕格式錯誤的選擇器。重抽參數的預設值與限制見 [PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)，無效選項會引發 `PairedComparisonError`。回測與產品基準的範圍名稱則在載入 run 後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
+讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕缺少必要欄位、無法解析的欄位值或欄位組合不合法的選擇器。重抽參數的預設值與限制見 [PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)，無效選項會引發 `PairedComparisonError`。回測與產品基準的範圍名稱則在載入 run 後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
 
 服務先按 A、B 順序載入，兩側成功後才檢查能否配對。因此訊號與基準混配時，可能先看到保存的基準失敗原因。即使代碼為 `series_unavailable` 或 `source_qualification_unknown`，也請先查看 `detail` 與 `next_step`。若指出產品基準不可用，請[核對該基準的保存紀錄](#比較基準)。
 
