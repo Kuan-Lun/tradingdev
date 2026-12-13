@@ -167,6 +167,9 @@ def test_candidates_can_differ_when_the_evaluation_is_the_same(
                 s["cost_basis"] == "saved_forward_return_without_execution_costs"
                 for s in result["sources"]
             )
+            limitations = " ".join(result["limitations"])
+            assert "expected basis" in limitations
+            assert "whether costs are already included" in limitations
         assert not any("recorded costs" in text for text in result["limitations"])
         assert [s["settings"]["candidate"] for s in result["sources"]] == candidates
     for left, right in (
@@ -479,6 +482,11 @@ def test_all_missing_pearson_does_not_block_saved_spearman(
 
 
 def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> None:
+    description = SeriesSelection.model_json_schema()["$defs"]["ComparisonColumn"][
+        "description"
+    ]
+    assert "pre-cost forward market return" in description
+    assert "without auditing" in description
     workspace, comparison = service
     artifact = _publish_series(workspace, "bool", ic=[0.1] * 30, boolean_returns=True)
     side = _select(artifact, "realized_return")

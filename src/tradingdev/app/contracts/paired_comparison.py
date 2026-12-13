@@ -21,8 +21,10 @@ type ComparisonColumn = Annotated[
     Field(
         description=(
             "Match column and evaluation settings except "
-            "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
-            "forward market return. Standard fold forward_return is not selectable. "
+            "candidate; integer horizon>=1, window>=2. Standard signal evaluation "
+            "defines realized_return as a pre-cost forward market return. Pairing uses "
+            "the saved value without auditing its basis. "
+            "Standard fold forward_return is not selectable. "
             "Signals need regular UTC spacing and string producer tags. "
             "Empty/'unknown' blocks inference; caller_array can qualify."
         )
