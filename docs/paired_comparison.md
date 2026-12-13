@@ -89,7 +89,7 @@ else:
 訊號不選 run 或 scope。將已保存評估的 `series_artifact_id` 用作選擇器的 `artifact_id`。若從 MCP 找回 ID，仍需用工作區 Python 執行比較。
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
-- 要選目前版本，請用訊號指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若 ID 為空，請另選有保存序列的評估。
+- 要選目前版本，請用 `signal.` 開頭的指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若預設排名因評估條件混雜而失敗，請依[排名指引](ml_research.md#fold-validation-and-signal-interpretation)用 `dataset_id`、`horizon` 等條件縮小範圍。保持查詢條件，將共用的 `next_offset` 傳給 `offset` 續查，直到找到目標或 `next_offset` 為 `null`。若仍無法排名或 ID 為空，請按下列方式查找歷史版本，或另選有保存序列的評估。
 - 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，從 `items` 選取 `kind="signal_evaluation"` 的 `artifact_id`，再用該 ID 與 `limit=1` 查詢同一工具，即可從回覆的 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
@@ -112,7 +112,9 @@ else:
 
 可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 按鍵名排序後比較 JSON 表示，巢狀值的 `true`、`1` 與 `1.0` 也會分開判定。
 
-服務從兩側各自保存的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
+標準訊號評估保存 UTC ISO 時間戳。若自行建立產物，請先核對時間格式、時區與單位。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
+
+服務從兩側各自解析後的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 
 `result.correlation` 是兩側配對值之間的 Pearson 相關係數。即使選擇 `spearman_ic`，這裡計算的仍是兩條滾動 IC 序列之間的 Pearson 相關。任一側為常數時，此值為 `None`。
 
@@ -123,6 +125,8 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 遇到缺檔、雜湊不符或 `producer_source` 缺失等預期讀取錯誤，兩種模式都回報 `series_unavailable`。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
 
 若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。MCP 分頁與匯出提供的是 JSON 資料，無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。請用該工作區的 `store.load` 分別核驗。這項比較不查詢原工作區的排名或 run 登錄。
+
+單獨複製產物目錄不會帶入原工作區的排名引用與保護標記，復原的副本仍可能被清理。若要長期保留，請在目的工作區對兩個 ID 分別呼叫 `store.protect(artifact_id)`。這項標記會永久保留，現有 API 無法移除。
 
 若其他條件均符合，任一側的 `producer_source` 為空字串或 `unknown` 時仍可描述比較，推論則回報 `source_qualification_unknown`。請改選有明確來源標記的訊號。這項檢查只比對已保存的字串，其他字串（含 `caller_array`）都可通過。通過不代表來源已獨立查證，訓練狀態和資料集關係也無法證明樣本外資格。成功的訊號比較一律為 `in_sample_or_unknown`。
 
