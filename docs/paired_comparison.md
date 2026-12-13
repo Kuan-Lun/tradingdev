@@ -86,7 +86,11 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-訊號不選 run 或 scope。要比較某次已保存的評估，請將該次評估回覆的 `series_artifact_id` 用作選擇器的 `artifact_id`。要選目前排名中的版本，請用該訊號排名列的 `series_artifact_id`。舊紀錄若未保存序列，請改選有產物的評估。
+訊號不選 run 或 scope。將已保存評估的 `series_artifact_id` 用作選擇器的 `artifact_id`。若從 MCP 找回 ID，仍需在原工作區用 Python 執行比較。
+
+- 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
+- 要選目前版本，請用訊號指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若 ID 為空，請另選有保存序列的評估。
+- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，從 `items` 選取 `kind="signal_evaluation"` 的 `artifact_id`，再用該 ID 與 `limit=1` 查詢同一工具，即可從回覆的 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
@@ -99,6 +103,8 @@ else:
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。`realized_return`（混配診斷中的 `saved_forward_market_return`）直接採用標的自決策時間起算的前瞻報酬，不按訊號篩選交易或套用部位，也未扣交易成本。標準 fold 預測只保存 `forward_return` 等分折欄位，沒有上述三種可選欄位。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
 
 若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
+
+配對回覆依各側所選欄位在完整序列中的有限值位置，分類共同時刻的缺值。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。若要知道某列 IC 為何缺值，例如視窗內數值固定，請回查[逐點評估原始列](ml_research.md#saved-pointwise-evaluation-series)中的 `pearson_availability_reason` 或 `spearman_availability_reason`。
 
 可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 按鍵名排序後比較 JSON 表示，巢狀值的 `true`、`1` 與 `1.0` 也會分開判定。
 
@@ -135,7 +141,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 因一側載入失敗而回傳 `status="unavailable"` 時，`compare()` 的原始字典以占位身分回覆兩側，`source_hash` 均為 `unavailable`，省略 `manifest_hash`、`settings` 等欄位。回測與基準保留請求的 `run_id`、`scope`，不含 `column`；`artifact_id` 在零成本側是請求的價格 ID，在回測與產品基準側是 `None`。訊號側只保留請求的 `artifact_id` 與 `column` 作定位，不含 `run_id` 或 `scope`。這些選擇值不能證明檔案已通過核驗。占位身分可能原樣帶回很長的請求 ID。已核驗訊號的內嵌上限不限制失敗回覆或整份回覆的大小。
 
-交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。只支援回測的舊版連回測載入失敗時多出的 `artifact_id` 也會拒絕。
+交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
 
 請區分 `compare()` 的原始字典與模型匯出。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
 
