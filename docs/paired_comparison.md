@@ -136,7 +136,7 @@ else:
 
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
 
-若自建的 `fold_validation` 產物另有合格欄位且符合其他條件，Python 可用它配對，但 MCP 讀列和匯出仍受[列格式](../src/tradingdev/app/contracts/ml.py)限制。請用 `store.load(artifact_id)` 核驗原件及復原的副本。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
+若自建的 `fold_validation` 產物另有合格欄位且符合其他條件，Python 可用它配對，但加欄後可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
 
 `realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準[訊號評估](ml_research.md#recorded-signal-evaluations)保存的是資料集自決策時間起算的成本前前瞻報酬。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。這一欄的 `cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
 
@@ -146,7 +146,7 @@ else:
 
 若要知道某列 IC 為何缺值，例如視窗內數值固定，請依[逐點評估的缺值原因](ml_research.md#saved-pointwise-evaluation-series)查閱該列。
 
-可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。請連同巢狀設定的型別一起核對，[設定比對](../src/tradingdev/app/paired_signal_sources.py)會區分 `true`、`1` 與 `1.0`。
+不同模型、方法及參數都可比較。除整個頂層 `settings.candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。請連同巢狀設定的型別一起核對，[設定比對](../src/tradingdev/app/paired_signal_sources.py)會區分 `true`、`1` 與 `1.0`。
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請在保存前轉為這種固定時間，避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。核驗不強制此格式。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
@@ -191,11 +191,11 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 若發生未預期的例外，例如解碼器拋出一般的 `RuntimeError`，例外可能直接傳給 Python 呼叫端，沒有結果字典可讀。訊號讀取及回覆的例外處理見 [load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 與 [PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py)。
 
-若一側載入失敗，`compare()` 在不可用回覆中將兩側的 `source_hash` 都標為 `unavailable`。此時請用請求中的識別碼重新查證，勿將[占位身分](../src/tradingdev/app/paired_comparison_service.py)當成已核驗的來源。占位身分可能帶回很長的請求 ID。已核驗訊號的內嵌上限不限制失敗回覆或整份回覆的大小。
+若一側載入失敗，`compare()` 的原始回覆中兩側 `source_hash` 都是 `unavailable`。請依 [`_placeholder`](../src/tradingdev/app/paired_comparison_service.py) 保留的請求值重新查證。訊號用 `artifact_id` 和 `column` 定位，沒有 `run_id` 或 `scope`。回測和基準保留 `run_id`、`scope`，`artifact_id` 在零成本側為請求的價格 ID，其餘為 `None`。這些占位值無法證明已核驗來源，長 ID 也可能使回覆超過已核驗訊號身分的內嵌上限。
 
 交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
 
-請區分 `compare()` 的原始字典與模型匯出。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
+驗證後再用模型匯出回覆，可能補上原始占位字典沒有的鍵。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
 
 若觀察檔失驗且 `detail` 提供 artifact ID 與 SHA-256，可用同一工作區的 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查閱原文以診斷問題。從第一頁起，每頁都傳入該 ID、`include_content=True`，並以診斷中的雜湊作為 `expected_sha256`。將 `content_page.next_offset` 傳給下一頁的 `offset`，直到它為 `None`。[讀取產物文字](run_artifacts.md#reading-artifact-text)
 

@@ -822,6 +822,16 @@ In workspace Python, use the `artifact_id` of each saved signal series to
 [compare rolling IC or forward market returns](paired_comparison.md#比較已保存的-ml-訊號).
 The comparison guide covers source eligibility and recovery of referenced metadata.
 
+MCP row access requires each returned row to match
+[EvaluationSeriesSignalRow or EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py).
+For example, a custom fold series with an extra IC column can appear in
+discovery but fail row validation. In the [ML tool handlers](../src/tradingdev/mcp/tools/ml.py),
+`get_evaluation_series_page` maps that validation failure to `series_unavailable`.
+For `export_evaluation_series`, response validation happens outside the error
+handler, so callers cannot rely on that code. To inspect a custom series,
+use [EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py)
+in the workspace and check the returned bundle's `frame` and `manifest`.
+
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
 response carry `series_artifact_id`. `MLService.evaluation_series_page`
