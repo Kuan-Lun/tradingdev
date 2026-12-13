@@ -104,7 +104,9 @@ else:
 
 若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
 
-配對回覆依各側所選欄位在完整序列中的有限值位置，分類共同時刻的缺值。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。若要知道某列 IC 為何缺值，例如視窗內數值固定，請回查[逐點評估原始列](ml_research.md#saved-pointwise-evaluation-series)中的 `pearson_availability_reason` 或 `spearman_availability_reason`。
+在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
+
+若要知道某列 IC 為何缺值，例如視窗內數值固定，請回查[逐點評估原始列](ml_research.md#saved-pointwise-evaluation-series)中的 `pearson_availability_reason` 或 `spearman_availability_reason`。若產物只保存合併原因，Python 原始列可能沒有這兩欄，MCP 分頁與匯出則預設為空字串。此時請查閱 `availability_reason`。合併原因無法還原兩種 IC 各自的原因。
 
 可比較不同候選。除頂層 `candidate` 外，兩側保存的整份評估設定須相同，包括整數 `horizon`（至少 1）及 `window`（至少 2）。若回報 `incompatible_definitions`，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 按鍵名排序後比較 JSON 表示，巢狀值的 `true`、`1` 與 `1.0` 也會分開判定。
 
