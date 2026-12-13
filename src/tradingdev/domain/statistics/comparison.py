@@ -1,4 +1,4 @@
-"""Paired bootstrap comparison of strategies evaluated on the same data.
+"""Compare two series using paired bootstrap intervals.
 
 Callers supply the series; this module never reads runs, artifacts, or caches.
 Return comparisons use series such as daily returns from
@@ -22,12 +22,18 @@ Reading the results:
   coverage. The overlap or separation of those intervals does not settle
   whether the statistics differ. Use :func:`difference_interval` for
   inference on their paired difference.
-* Compare out-of-sample returns only, such as walk-forward test folds.
-  In-sample returns of tuned parameters measure which strategy overfits
-  more thoroughly, not which one is better.
-* Strategies run over different periods, instruments, or cost assumptions
-  are not comparable. That is an experimental design problem that no
-  statistic can repair; this module only guarantees the common period.
+* Base strategy performance claims on out-of-sample returns, such as
+  walk-forward test folds. In-sample returns of tuned parameters are not
+  evidence that one strategy generalizes better than another.
+* Alignment over the common period uses only shared index labels and does
+  not require matching dataset IDs. A shared label does not prove that
+  the instruments match or that the two forward returns start and end at
+  the same times. Callers must check that the experimental design and
+  cost assumptions are comparable; no statistic can repair an unsuitable
+  comparison.
+* For saved signals, see ``docs/paired_comparison.md`` for the same-column
+  requirement, source qualifications, and how to interpret descriptive
+  comparisons.
 * Statistical significance is not economic significance. A tiny but
   precisely estimated edge may not survive costs or capacity, so the
   difference itself is always reported together with its interval.
