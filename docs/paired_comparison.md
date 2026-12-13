@@ -4,7 +4,7 @@
 
 同一服務也可[比較兩個已保存的 ML 訊號](#比較已保存的-ml-訊號)，取得平均 IC 差或成本前前瞻報酬差與區間。不重算評估、不重訓模型，也不能將訊號與回測或基準混配。
 
-請在原工作區操作。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。首次初始化需要建立缺少的目錄與初始化資料庫的權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
+比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。首次初始化需要建立缺少的目錄與初始化資料庫的權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
 ```python
 from pathlib import Path
@@ -86,7 +86,7 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-訊號不選 run 或 scope。將已保存評估的 `series_artifact_id` 用作選擇器的 `artifact_id`。若從 MCP 找回 ID，仍需在原工作區用 Python 執行比較。
+訊號不選 run 或 scope。將已保存評估的 `series_artifact_id` 用作選擇器的 `artifact_id`。若從 MCP 找回 ID，仍需用工作區 Python 執行比較。
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
 - 要選目前版本，請用訊號指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若 ID 為空，請另選有保存序列的評估。
@@ -94,7 +94,7 @@ else:
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
-同一候選重新評估後可能有多個版本。查找歷史版本時，用原工作區的 [EvaluationSeriesStore(workspace.ml_evaluation_series)](../src/tradingdev/adapters/storage/evaluation_series.py) 建立 `store`，呼叫 `store.page(kind="signal_evaluation")`。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。
+同一候選重新評估後可能有多個版本。查找歷史版本時，請在存放產物的工作區建立 [`store = EvaluationSeriesStore(workspace.ml_evaluation_series)`](../src/tradingdev/adapters/storage/evaluation_series.py)，呼叫 `store.page(kind="signal_evaluation")`。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。
 
 優先比對原評估回覆的產物 ID。若已遺失，請用當次紀錄核對 `dataset_id`、`settings`、`created_at` 與 `signal_fingerprint`。即使候選、資料集和設定都相同，也可能有多個版本。若仍無法唯一識別，請註明版本不確定，勿把目前的排名列當作當次評估。
 
@@ -112,11 +112,15 @@ else:
 
 服務從兩側各自保存的全部 UTC 時間戳判斷取樣間隔。間隔不同回報 `frequency_mismatch`，不規則或無從核實則回報 `frequency_unknown`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 
+`result.correlation` 是兩側配對值之間的 Pearson 相關係數。即使選擇 `spearman_ic`，這裡計算的仍是兩條滾動 IC 序列之間的 Pearson 相關。任一側為常數時，此值為 `None`。
+
 配對採用所有共同有效列，沒有按模擬交易的 `horizon` 間隔抽取決策列。即使 UTC 格點完整，相鄰的多棒前瞻報酬仍可能涵蓋重疊期間，滾動 IC 也可能共用輸入觀察。解讀區間與 p 值時要考慮這些相依性。
 
 artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
 
-遇到缺檔、雜湊不符或 `producer_source` 缺失等預期讀取錯誤，兩種模式都回報 `series_unavailable`。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回原工作區中的完整版本或改選另一份已保存的評估。
+遇到缺檔、雜湊不符或 `producer_source` 缺失等預期讀取錯誤，兩種模式都回報 `series_unavailable`。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
+
+若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、`manifest.json` 與 `series.parquet`。用該工作區的 `store.load` 分別核驗。這項比較不查詢原工作區的排名或 run 登錄。
 
 若其他條件均符合，任一側的 `producer_source` 為空字串或 `unknown` 時仍可描述比較，推論則回報 `source_qualification_unknown`。請改選有明確來源標記的訊號。這項檢查只比對已保存的字串，其他字串（含 `caller_array`）都可通過。通過不代表來源已獨立查證，訓練狀態和資料集關係也無法證明樣本外資格。成功的訊號比較一律為 `in_sample_or_unknown`。
 
@@ -137,7 +141,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕缺少必要欄位、無法解析的欄位值或欄位組合不合法的選擇器。重抽參數的預設值與限制見 [PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)，無效選項會引發 `PairedComparisonError`。回測與產品基準的範圍名稱則在載入 run 後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
 
-服務先按 A、B 順序載入，兩側成功後才檢查能否配對。因此訊號與基準混配時，可能先看到保存的基準失敗原因。即使代碼為 `series_unavailable` 或 `source_qualification_unknown`，也請先查看 `detail` 與 `next_step`。若指出產品基準不可用，請[核對該基準的保存紀錄](#比較基準)。
+服務先按 A、B 順序載入，兩側成功後才檢查能否配對。因此訊號與基準混配時，可能先看到保存的基準失敗原因。即使代碼為 `series_unavailable` 或 `source_qualification_unknown`，也請先查看 `detail` 與 `next_step`。若指出產品基準不可用，請[核對該基準的保存紀錄](#比較基準)。兩側都載入成功後，若訊號搭配回測或基準，或兩份訊號選了不同欄位，會在比對頻率與設定前回報 `incompatible_definitions`。請改選兩份訊號的相同欄位。
 
 若發生未預期的例外，例如解碼器拋出一般的 `RuntimeError`，例外可能直接傳給 Python 呼叫端，沒有結果字典可讀。訊號讀取及回覆的例外處理見 [load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 與 [PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py)。
 
