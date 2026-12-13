@@ -385,7 +385,11 @@ after acquisition completes.
 
 Incomplete coverage retains the observed baseline values but prevents report
 differences and excess returns against the full strategy period. The overview
-also reports aligned/total bar counts. To compare per-period returns only on
+also reports aligned/total bar counts. The [report's comparison table](reports.md#composable-offline-reports)
+shows differences only for finite values with comparable units. With unit-normalized
+capital the table withholds the baseline's amounts and their differences even
+when coverage is complete. The saved metrics remain available in the benchmark
+section's details. To compare per-period returns only on
 shared valid timestamps, see the [paired comparison contract](paired_comparison.md#比較基準).
 
 The walk-forward `test_summary` has no baseline because it has no single equity
