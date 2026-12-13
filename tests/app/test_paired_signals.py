@@ -525,6 +525,48 @@ def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> N
             SeriesSelection.model_validate({"kind": "signal", **missing})
 
 
+@pytest.mark.parametrize(
+    "missing_parquet", [False, True], ids=["complete", "incomplete"]
+)
+def test_signal_guidance_in_restored_workspace(
+    tmp_path: Path, missing_parquet: bool
+) -> None:
+    original = WorkspacePaths(tmp_path / "original")
+    restored = WorkspacePaths(tmp_path / "restored")
+    source = EvaluationSeriesStore(original.ml_evaluation_series)
+    store = EvaluationSeriesStore(restored.ml_evaluation_series)
+    settings = {"horizon": 1, "window": 3, "candidate": "x" * 5000}
+    a = _publish_series(original, "large", ic=[0.3] * 30, settings=settings)
+    b = _publish_series(
+        original, "small", ic=[0.1] * 30, settings={**settings, "candidate": "small"}
+    )
+    for artifact_id in (a, b):
+        source.path_for(artifact_id).rename(store.path_for(artifact_id))
+    comparison = PairedComparisonService(
+        workspace=restored, store=SQLiteStore(restored)
+    )
+    if missing_parquet:
+        (store.path_for(a) / "series.parquet").unlink()
+    result = comparison.compare(_select(a), _select(b))
+    if missing_parquet:
+        failure = result["unavailable"]
+        assert failure["reason"] == "series_unavailable"
+        assert "incomplete" in failure["detail"]
+        guidance = failure["next_step"]
+        assert "restore" in guidance.lower()
+        assert "store.path_for(artifact_id)" in guidance
+    else:
+        assert result["status"] == "available"
+        assert result["result"]["estimate"] == pytest.approx(0.2)
+        assert result["claim_scope"] == "in_sample_or_unknown"
+        reference = result["sources"][0]
+        assert reference["metadata_status"] == "referenced"
+        assert reference["artifact_id"] == a
+        assert store.load(reference["artifact_id"]).manifest.settings == settings
+        guidance = reference["next_step"]
+    assert "workspace used for this comparison" in guidance
+
+
 def test_large_signal_identity_at_the_utf8_boundary(
     service: SignalContext,
 ) -> None:

@@ -144,7 +144,7 @@ def _signal_reference(
         producer_tag_allows_inference=producer_tag_allows_inference(producer),
         manifest_row_count=manifest.row_count,
         next_step=(
-            "In the original workspace, set "
+            "In the workspace used for this comparison, set "
             "store = EvaluationSeriesStore(workspace.ml_evaluation_series), then read "
             "bundle = store.load(artifact_id). Inspect bundle.manifest.settings and "
             "bundle.manifest.producer_source for the full settings and producer tag."
