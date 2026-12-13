@@ -105,6 +105,14 @@ class TradeHistoryService:
         self._performance = PerformanceStore(self._workspace, self._store)
         self._manifests = ExecutionManifestStore(self._workspace)
 
+    @property
+    def workspace(self) -> WorkspacePaths:
+        return self._workspace
+
+    @property
+    def store(self) -> SQLiteStore:
+        return self._store
+
     def load_run(self, run_id: str) -> LoadedHistoryRun:
         """Load a validated run snapshot shared by every selected scope."""
         run = self._store.get_run(run_id)

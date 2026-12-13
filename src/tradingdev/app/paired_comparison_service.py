@@ -1,4 +1,4 @@
-"""Compare two saved run scopes using the same UTC observations and bootstrap draws."""
+"""Compare saved runs and benchmarks on their shared UTC observations."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from tradingdev.app.contracts.paired_comparison import (
     ComparisonMode,
     SeriesSelection,
 )
+from tradingdev.app.paired_benchmarks import load_benchmark_source
 from tradingdev.app.paired_sources import LoadedSource, load_run_source
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.statistics.alignment import (
@@ -40,16 +41,26 @@ _LIMITATIONS = (
     "Descriptive resampling treats rows across gaps as adjacent; p is descriptive.",
     "Returns reflect each source's recorded costs, valuation and treatment of "
     "positions at period end. Check instruments, periods and costs.",
+    "A zero-cost price omits fees and slippage.",
 )
 _NEXT = {
-    "no_common_timestamps": "Choose runs with overlapping UTC timestamps.",
-    "no_valid_observations": "Choose runs with finite returns at shared timestamps.",
+    "zero_cost_prices_unavailable": (
+        'Use ArtifactService.list_artifacts_page(artifact_type="raw_price_series") '
+        "to find a workspace price file. Verify its bytes, provenance and dates."
+    ),
+    "benchmark_unavailable": (
+        "Choose a saved product benchmark with returns or a capital basis."
+    ),
+    "no_common_timestamps": "Choose sources with overlapping UTC timestamps.",
+    "no_valid_observations": "Choose sources with finite returns at shared timestamps.",
     "insufficient_observations": (
         f"Select at least {MIN_BOOTSTRAP_OBSERVATIONS} jointly valid observations."
     ),
     "nonpositive_capital": (
         'Use RunService.compare_runs with metric_ids=["total_pnl"] for two distinct '
-        "scopes. Check metric_compatibility, periods, currencies and costs."
+        "scopes. Check metric_compatibility, periods, currencies, capital and costs. "
+        "For product benchmarks inspect their own values.total_pnl. Unit-normalized "
+        "values do not represent a monetary loss."
     ),
     "not_applicable": "Select a signal-mode run with returns or usable equity.",
     "frequency_unknown": "Select scopes with verifiable frozen sampling frequencies.",
@@ -113,16 +124,28 @@ def _validate_options(
         )
 
 
-def _incompatible(a: LoadedSource, b: LoadedSource) -> tuple[str, str] | None:
+def _incompatible(
+    a: LoadedSource, b: LoadedSource
+) -> tuple[str, str] | tuple[str, str, str] | None:
+    definitions = {a.definition, b.definition}
+    if definitions == {"zero_cost_price_return", "cost_bearing_benchmark_return"}:
+        return (
+            "incompatible_definitions",
+            "A zero-cost price cannot be paired with a product benchmark",
+            "Replace one benchmark with a compatible saved run, or select two "
+            "benchmarks with the same benchmark_mode.",
+        )
     if "unsupported" in (a.cadence, b.cadence):
         return "frequency_unknown", "A saved scope has no verifiable sampling frequency"
     if a.cadence != b.cadence:
         return "frequency_mismatch", f"{a.cadence} versus {b.cadence}"
+    if "zero_cost_price_return" in definitions:
+        return None
     for key in ("init_cash", "periods_per_year", "risk_free_rate"):
         if a.settings.get(key) != b.settings.get(key):
             return (
                 "incompatible_definitions",
-                f"Frozen {key} differs between saved runs",
+                f"Frozen {key} differs between saved sources",
             )
     return None
 
@@ -131,7 +154,7 @@ def _ineligible(
     aligned: MaskedPairAlignment, mode: ComparisonMode
 ) -> tuple[str, str] | None:
     if not aligned.overlap:
-        return "no_common_timestamps", "The runs share no UTC timestamp"
+        return "no_common_timestamps", "The sources share no UTC timestamp"
     if not aligned.valid_count:
         return "no_valid_observations", "No shared timestamp has two finite values"
     if aligned.valid_count < MIN_BOOTSTRAP_OBSERVATIONS:
@@ -214,19 +237,30 @@ class PairedComparisonService:
             "difference_direction": "a_minus_b",
             "limitations": list(_LIMITATIONS),
             "sources": [
-                dict(
-                    side.model_dump(),
-                    label="run:unavailable",
-                    source_hash="unavailable",
-                )
+                {
+                    "kind": side.kind,
+                    "label": f"{side.kind}:unavailable",
+                    "source_hash": "unavailable",
+                    "run_id": side.run_id,
+                    "scope": side.scope,
+                    "artifact_id": side.price_artifact_id
+                    if side.kind == "benchmark" and side.benchmark_mode == "zero_cost"
+                    else None,
+                }
                 for side in choices
             ],
         }
         aligned = None
 
-        def unavailable(reason: str, detail: str) -> dict[str, Any]:
+        def unavailable(
+            reason: str, detail: str, next_step: str | None = None
+        ) -> dict[str, Any]:
             if aligned is None:
                 detail += " (before alignment; counts are placeholders)"
+            if next_step is None:
+                next_step = _NEXT.get(
+                    reason, "Inspect the saved run, evidence and scope."
+                )
             return {
                 **reply,
                 "status": "unavailable",
@@ -238,17 +272,18 @@ class PairedComparisonService:
                     "reason": reason,
                     "source": "saved_sources",
                     "detail": detail,
-                    "next_step": _NEXT.get(
-                        reason,
-                        "Inspect the saved run, evidence and scope.",
-                    ),
+                    "next_step": next_step,
                 },
             }
 
         snapshots: dict[str, LoadedHistoryRun] = {}
+        prices: dict[str, LoadedSource] = {}
         try:
             left, right = [
-                load_run_source(side, self._history, snapshots) for side in choices
+                load_benchmark_source(side, self._history, snapshots, prices)
+                if side.kind == "benchmark"
+                else load_run_source(side, self._history, snapshots)
+                for side in choices
             ]
         except HistoryReadError as exc:
             return unavailable(exc.code, str(exc))

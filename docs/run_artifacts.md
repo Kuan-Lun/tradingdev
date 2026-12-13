@@ -19,6 +19,7 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
 | Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
+| Finding registered prices for a zero-cost benchmark | Use [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) with `artifact_type="raw_price_series"`. See [registered benchmark prices](#performance-scopes-and-provenance) for the file and its identity. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
 
@@ -620,6 +621,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Parameter stability across saved optimization trials or signal candidates | `analyze_parameter_plateau` creates the analysis and `get_parameter_plateau` reads further grid pages. See [source selection and delivery](parameter_plateau.md). |
 | Selected saved observations | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history` |
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
+| Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). Use workspace Python to [register prices](#performance-scopes-and-provenance) and [compare paired returns](paired_comparison.md#比較基準). |
 
 ### Discovery Pages
 
@@ -842,9 +844,50 @@ See [Performance Artifacts](performance_artifacts.md) for scope identities, save
 metric definitions and units, observations, unavailable values and publication
 integrity. Historical reads use saved evidence rather than rerunning strategies.
 
+**Registered benchmark prices.**
+
+For a [zero-cost comparison](paired_comparison.md#比較基準), use
+[SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py)
+to register an independent price file with a distinct artifact ID, `run_id=None`,
+`artifact_type="raw_price_series"` and the SHA-256 hex digest of its exact bytes.
+Pass an absolute path such as `workspace.root / "prices.json"` with a
+`WorkspacePaths` instance. SQLite stores the path as supplied. Relative paths
+resolve from the reader's working directory.
+
+The UTF-8 JSON object needs a nonempty `source` string and two nonempty arrays
+of equal length. Use JSON numbers for `closes`. Prices must remain finite
+and positive after conversion to float64. In `timestamps`, use strings that
+specify fixed dates or periods with four-digit years. For example,
+`"2024-01-30"` specifies a date and `"2024Q2"`
+resolves to the start of the quarter, April 1. Include time zones on all
+entries or omit them throughout for UTC. Times must increase strictly in UTC
+and fit the nanosecond index used by
+[periods.to_utc_index](../src/tradingdev/domain/statistics/periods.py).
+
+[read_benchmark_prices](../src/tradingdev/adapters/storage/benchmark_prices.py)
+checks the registration type and resolved location inside the workspace.
+It reads the whole file into memory, checks the bytes against the trusted
+registered digest and parses those same bytes before alignment. A short
+comparison period does not limit file size. A failed price check yields
+`zero_cost_prices_unavailable` through the comparison service.
+
+Registering an existing ID replaces its metadata. Each comparison resolves
+a price ID on first use. If both sides select that ID, they share the same
+verified version. A new comparison reads the registration afresh.
+The selector cannot request an earlier version by hash.
+
+For replay, keep the original workspace at the same absolute path, including
+its SQLite registrations, verified run evidence and price files. Copying files
+to a new root can invalidate registered paths before prices are read. Check
+the returned price `source_hash` against the original digest. To reproduce
+the interval and p-value, also retain the calculation environment, both
+selectors in order and the effective options passed to
+[PairedComparisonService.compare](../src/tradingdev/app/paired_comparison_service.py).
+
 ## Historical Observation Queries
 
-To compare returns from two published signal scopes in Python, see
+To compare per-period returns from published signal scopes, saved product
+benchmarks or registered zero-cost price series in Python, see
 [scope selection and interval interpretation with PairedComparisonService.compare](paired_comparison.md).
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and

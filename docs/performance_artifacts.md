@@ -385,7 +385,11 @@ after acquisition completes.
 
 Incomplete coverage retains the observed baseline values but prevents report
 differences and excess returns against the full strategy period. The overview
-also reports aligned/total bar counts.
+also reports aligned/total bar counts. For unit-normalized baselines, saved
+amounts refer to one unit of capital. See the `benchmark` section of
+[Reports](reports.md#composable-offline-reports) for how the table handles
+these amounts and differences. To compare per-period returns only on
+shared valid timestamps, see the [paired comparison contract](paired_comparison.md#比較基準).
 
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization
