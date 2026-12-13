@@ -854,10 +854,14 @@ Pass an absolute path such as `workspace.root / "prices.json"` with a
 resolve from the reader's working directory.
 
 The UTF-8 JSON object needs a nonempty `source` string and two nonempty arrays
-of equal length. Use finite positive prices in `closes` and fixed date or period
-strings with four-digit years in `timestamps`, for example `"2024-01-30"`.
-Times must increase strictly in UTC. Include time zones on every entry or omit
-them throughout for UTC.
+of equal length. Use JSON numbers for `closes`. Prices must remain finite
+and positive after conversion to float64. In `timestamps`, use strings that
+specify fixed dates or periods with four-digit years. For example,
+`"2024-01-30"` specifies a date and `"2024Q2"`
+resolves to the start of the quarter, April 1. Include time zones on all
+entries or omit them throughout for UTC. Times must increase strictly in UTC
+and fit the nanosecond index used by
+[periods.to_utc_index](../src/tradingdev/domain/statistics/periods.py).
 
 [read_benchmark_prices](../src/tradingdev/adapters/storage/benchmark_prices.py)
 checks the registration type and resolved location inside the workspace.

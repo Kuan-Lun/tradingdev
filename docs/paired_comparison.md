@@ -34,11 +34,13 @@ else:
 
 成功比較時，只有兩側都選回測且都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`，與所選統計模式無關。同一範圍與自身比較也可取得此標記，差值為零，樣本獨立性與資料洩漏仍須另行判斷。選用任一基準、直接執行或歷史 run 從未提供核准研究證據時，可在其餘條件成立時比較，資格為 `in_sample_or_unknown`。已宣告的研究證據若缺少 run 副本或登錄，或未通過核驗，會回報 `research_evidence_invalid`。[source_hash](../src/tradingdev/app/paired_sources.py) 識別所選回測範圍的快照，研究證據另行核驗。
 
-兩種統計模式都在載入時核對各來源。兩側載入成功後，若一側為產品基準、另一側為零成本基準，會先回報 `incompatible_definitions`。請改用同類基準，或將一側換成相容的回測。其餘組合比對頻率，兩側均非零成本基準時另比對本金數值、年化期數及無風險利率。頻率缺少或無法辨識時回報 `frequency_unknown`。若回報 `frequency_mismatch`，請先檢查同一範圍內的頻率宣告是否衝突，再確認兩側頻率是否一致。兩種情況都在對齊前停止。[固定頻率](../src/tradingdev/domain/statistics/alignment.py)按時長比對（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
+兩種統計模式都在載入時核對各來源。兩側載入成功後，若一側為產品基準、另一側為零成本基準，會先回報 `incompatible_definitions`。請改用同類基準，或將一側換成相容的回測。其餘組合比對頻率，兩側均非零成本基準時另比對本金數值、年化期數及無風險利率。頻率缺少或無法辨識時回報 `frequency_unknown`。若回報 `frequency_mismatch`，請先檢查同一範圍內的頻率宣告是否衝突，再確認兩側頻率是否一致。兩種情況都在對齊前停止。[declared_cadence](../src/tradingdev/domain/statistics/alignment.py) 按時長比對固定頻率（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
 
-歷史設定不套用現行預設。同側省略年化期數時可採該來源的其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；比較兩側的年化期數時，省略與 `null` 同為未設定。比對利率時可兩側同缺；若只有一側缺少已知利率，即使另一側為零也不相容。明示 `null` 無效。回測以觀察檔、產品基準以自身的 `init_cash` 決定本金；其他已知的保存本金必須一致，不能用來補值。比對本金時僅一側缺值不相容，兩側有保存報酬時可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同或另一側是零成本基準。[來源設定核驗](../src/tradingdev/app/paired_sources.py)
+歷史設定不套用現行預設。同側省略年化期數時可採該來源的其他保存紀錄，明示 `null` 卻與已知值並存時會失敗；比較兩側的年化期數時，省略與 `null` 同為未設定。比對利率時可兩側同缺；若只有一側缺少已知利率，即使另一側為零也不相容。明示 `null` 無效。回測以觀察檔、產品基準以自身的 `init_cash` 決定本金；其他已知的保存本金必須一致，不能用來補值。比對本金時僅一側缺值不相容，兩側有保存報酬時可同缺。保存的年化期數與利率須各自符合 [BacktestConfig](../src/tradingdev/domain/backtest/schemas.py) 的數值限制，即使兩側的值相同或另一側是零成本基準。[回測 source_settings 與產品基準 benchmark_settings](../src/tradingdev/app/paired_sources.py)
 
-有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金與前一筆權益回推。回推在對齊前涵蓋整個所選範圍，須有正本金。末筆權益從正值降至零，可計入 −100% 的報酬。若零權益後還有下一筆，或範圍內任何一筆權益為負，即使在共同期間之外也會拒絕該來源。此時可另選範圍，或用 [RunService.compare_runs 比較完整範圍的淨損益](performance_artifacts.md#performance-scopes-and-provenance)。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
+有保存報酬時直接採用並保留空值。整條報酬未保存時，才以初始本金與前一筆權益回推。回推在對齊前涵蓋整個所選範圍，須有正本金。末筆權益從正值降至零，可計入 −100% 的報酬。若零權益後還有下一筆，或範圍內任何一筆權益為負，即使在共同期間之外也會拒絕該來源。明示的權益空值會使當期與下一期缺報酬。若整根棒缺失，下一筆可能跨越多期，因此兩側 UTC 終點相同，報酬起點仍可能不同。
+
+若無法回推報酬，可另選範圍。若要比較兩個不同回測範圍的策略淨損益，請用 [RunService.compare_runs](performance_artifacts.md#performance-scopes-and-provenance)。若要查產品基準的貨幣損益，請先確認它採實際本金，再查[基準保存的金額](#比較基準)。
 
 ## 比較基準
 
@@ -46,11 +48,13 @@ else:
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`，已記為不可用或未定義則回傳保存的原因。
 
-[run_identity](../src/tradingdev/app/paired_sources.py) 將所選 run 快照及基準一起納入來源雜湊。`run_id`、`scope` 與 `mode` 指向所屬回測，`dataset_id` 只取自基準，可能為 `None`。費率、本金、頻率及年化設定也取自基準自身的紀錄，不從回測補值。
+[run_identity](../src/tradingdev/app/paired_sources.py) 以 run 身分、所選範圍的績效、觀察、參數與該基準等資料計算來源雜湊。其他範圍與整份檔案的完整性須另行核驗。`run_id`、`scope` 與 `mode` 指向所屬回測，`dataset_id` 只取自基準，可能為 `None`。費率、本金、頻率及年化設定也取自基準自身的紀錄，不從回測補值。
 
 解讀金額前，請另核對兩側的 `capital_basis`、幣別、期間和成本。服務比對本金數值，相同的 `1.0` 可能分別代表規範化單位本金與帳戶本金。volume run 的規範化基準可用來比較逐期報酬，無法代表貨幣損失。若基準採實際本金且有保存金額，可查 `TradeHistoryService.load_run(run_id).performance.benchmarks[scope].values` 的 `total_pnl`。
 
-產品基準的逐期報酬適用上面的保存／回推規則。回推時先按 UTC 時序排列基準權益，首期用基準初始本金；缺本金回報 `benchmark_unavailable`。重複的 UTC 座標無法對齊。部分覆蓋的基準仍可和回測或產品基準比較共同有效的逐期值。績效報告的全期指標差另要求完整覆蓋及該指標雙側數值可用。[績效報告的基準覆蓋](performance_artifacts.md#benchmarks)
+產品基準的逐期報酬適用上面的保存／回推規則。回推時先按 UTC 時序排列基準權益，首期用基準初始本金；缺本金回報 `benchmark_unavailable`。部分覆蓋的基準仍可和回測或產品基準比較共同有效的逐期值。績效報告的全期指標差另要求完整覆蓋及該指標雙側數值可用。[績效報告的基準覆蓋](performance_artifacts.md#benchmarks)
+
+若產品基準的時間戳無法解析，載入時會回報 `timestamps_unavailable`。若兩側都已載入且通過相容性檢查，重複的 UTC 時刻會在對齊時導致 `comparison_error`。請檢查 `performance.json` 中所選基準的時間戳，或改選其他基準。
 
 **另選零成本價格。** 傳入 `{"kind": "benchmark", "benchmark_mode": "zero_cost", "run_id": "run-a", "price_artifact_id": "prices"}`。服務核驗指定 run 後，用整份價格檔計算日報酬，費率與滑價皆為零。run 或分折的起訖日不會裁切價格，首筆配對報酬可能用到配對期間之前的價格。
 
@@ -58,9 +62,11 @@ else:
 
 [buy_and_hold_returns](../src/tradingdev/domain/statistics/benchmark.py) 以每個 UTC 日的最後一筆價格計算報酬，首日從第一筆價格起算。缺日不補價，下一筆報酬的分母是前一個有觀察日的收盤價。即使兩側日期相同，持有期間仍可能不同。
 
-零成本基準以當日 UTC 午夜標記報酬，可與另一零成本基準或日頻回測配對。回測保留原時間戳，若每天只在 UTC 09:30 有觀察，即使頻率相同也會回報 `no_common_timestamps`。
+零成本基準以當日 UTC 午夜標記報酬，可與另一零成本基準或日頻回測配對。回測保留原時間戳，若日頻回測每天只在 UTC 09:30 有觀察，配對會回報 `no_common_timestamps`。即使兩側都標為午夜，基準採用的當日最後一筆價格也可能在數小時後才出現。配對成功無法證明兩側同時估值，或回測當時已能取得該價格。
 
-同次比較中相同價格 ID 共用已核驗的版本。兩側載入成功後，零成本來源以 `artifact_id` 和原檔位元組的 SHA-256（`source_hash`）識別。請連同回覆保留原選擇器，以便查核當時指定的 run。行情來源、標的、日期及其與 run 的關係須用相符版本的檔案與行情證據查核。
+同次比較中相同價格 ID 共用已核驗的版本。兩側載入成功後，即使後續無法配對，零成本來源仍以 `artifact_id` 和原檔位元組的 SHA-256（`source_hash`）識別。原始回覆省略這一側的 `run_id` 與 `scope`，用回覆模型解析時兩者預設為 `None`。請保留選擇器以追查核驗過的 run。價格雜湊只識別檔案，行情來源、標的、日期及其與 run 的關係須另查行情證據。
+
+產品基準的 `benchmark_costs` 是含費率與滑價的 JSON 字串，零成本基準則用純文字 `fees=0,slippage=0`。兩者的身分與成本編碼見 [load_benchmark_source 與 _zero_cost_source](../src/tradingdev/app/paired_benchmarks.py)。
 
 ## 選擇模式與解讀結果
 
@@ -75,7 +81,7 @@ else:
 
 讀取前，[SeriesSelection](../src/tradingdev/app/contracts/paired_comparison.py) 會以 `ValidationError` 拒絕格式錯誤的選擇器。重抽參數的預設值與限制見 [PairedComparisonService.compare 與 _validate_options](../src/tradingdev/app/paired_comparison_service.py)，無效選項會引發 `PairedComparisonError`。回測與產品基準的範圍名稱則在載入 run 後查詢，找不到時回報 `unknown_history_scope`。預期的資料問題仍回傳 `success=true`。以 `status` 判斷是否有估計值；若為 `unavailable`，`qualification.both_snapshots_verified` 一律為假，來源也可能已通過核驗。請依 `unavailable.reason`、`detail` 與 `next_step` 判斷原因。
 
-`compare()` 回傳字典。任一側載入失敗時，兩個 `source_hash` 都是 `unavailable`，來源項目會省略 `manifest_hash`、`settings` 等欄位。需要型別與欄位預設值時，以 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析回覆。
+`compare()` 回傳字典。任一側載入失敗時，兩個 `source_hash` 都是 `unavailable`，來源項目保留請求中的 `run_id` 與 `scope`，省略 `manifest_hash`、`settings` 等欄位。需要型別與欄位預設值時，以 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析回覆。
 
 若觀察檔失驗且 `detail` 提供 artifact ID 與 SHA-256，可用同一工作區的 [ArtifactService.get_artifact](../src/tradingdev/app/artifact_service.py) 查閱原文以診斷問題。從第一頁起，每頁都傳入該 ID、`include_content=True`，並以診斷中的雜湊作為 `expected_sha256`。將 `content_page.next_offset` 傳給下一頁的 `offset`，直到它為 `None`。[讀取產物文字](run_artifacts.md#reading-artifact-text)
 
