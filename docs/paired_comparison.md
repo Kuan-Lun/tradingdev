@@ -128,7 +128,7 @@ else:
 
 優先比對原評估回覆的產物 ID。若已遺失，請用當次紀錄核對 `dataset_id`、`settings`、`created_at` 與 `signal_fingerprint`。即使候選、資料集和設定都相同，也可能有多個版本。若仍無法唯一識別，請註明版本不確定，勿把目前的排名列當作當次評估。
 
-若自建產物因[列格式](ml_research.md#saved-pointwise-evaluation-series)不符而回報 `series_unavailable`，可從探索摘要取得 `row_count`，用該筆摘要的 `artifact_id` 和 `offset=row_count` 呼叫 `get_evaluation_series_page`。若摘要列數正確且產物通過核驗，末尾空頁會附上 `manifest`，可用來核對版本與設定。這一步沒有驗證 MCP 列格式，也無法修復缺檔或雜湊錯誤。要查看實際資料，請在工作區 Python 讀取 `store.load(artifact_id).frame`。
+若自建產物因列格式不符而回報 `series_unavailable`，可依[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)讀取末尾空頁的 `manifest` 核對版本與設定。要查看實際資料，請用工作區 Python 讀取 `store.load(artifact_id).frame`。
 
 每側會獨立載入整份評估產物，再用所選欄位與整條時間軸配對。即使 ID 相同，兩側也不共用一次讀取的快照。比較本身不會加上清理保護，若兩次讀取之間檔案遭清理，第二側仍會失敗。需要保留時，請在清理前依本節的 `store.protect` 說明分別保護兩份產物。
 
@@ -152,7 +152,7 @@ else:
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請在保存前轉為這種固定時間，避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。核驗不強制此格式。載入時用 `pandas.to_datetime(..., utc=True)` 解析，整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
-`store.load` 核驗 `signal_evaluation` 時就會拒絕重複或逆序的 UTC 時刻，配對會先回報 `series_unavailable`。
+`store.load` 核驗 `signal_evaluation` 時，若時間戳無法解析、重複或逆序，配對會先回報 `series_unavailable`。此時兩側身分都是占位值，請[核驗或復原原始訊號產物](#核驗與復原訊號來源)。
 
 兩種模式都按各檔的原始列序檢查整條時間軸。解析後的 UTC 時刻必須唯一、嚴格遞增且等距。即使排序後會等距，對齊前也不會替來源重排。兩側都通過載入與同欄檢查後，任一側時間戳含缺值、重複、逆序或間距無從核實時回報 `frequency_unknown`。若能核實兩側間隔但兩者不相同，則回報 `frequency_mismatch`。間隔相同只代表觀察到的間距一致。若固定每隔一棒缺一棒，仍可能呈現等距。解讀差異前，請核對預期的 K 棒頻率、標的、標籤期間、[資料集版本與原始行情](ml_research.md#immutable-datasets)。不同資料集或行情來源仍可能配對。
 
@@ -182,9 +182,11 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
 
+兩側都用 `kind="signal"` 選取時，只要符合配對條件，自建的分折產物也能與一般訊號評估配對。內嵌身分的 `kind` 只代表選擇器種類。解讀差值前，請從兩側的 `store.load(artifact_id).manifest.kind` 確認產物種類，另核對所選欄位的計算口徑。
+
 對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或解析拋出 `ValueError` 時回報 `comparison_error`。若缺值轉成 `NaT` 而兩側其餘載入及同欄檢查均成功，頻率檢查會回報 `frequency_unknown`。
 
-即使 Python 能配對，加欄後也可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。解讀內嵌身分時，[`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
+即使 Python 能配對，加欄後也可能無法用 [MCP 讀列或匯出](ml_research.md#saved-pointwise-evaluation-series)。請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。內嵌身分中的 `fold_range` 由 [`_fold_range`](../src/tradingdev/app/paired_signal_sources.py) 取得，只反映首列的訓練與評估界線，缺少界線欄時為 `None`。請查閱完整資料列來確認各折期間。
 
 ## 選擇模式與解讀結果
 
