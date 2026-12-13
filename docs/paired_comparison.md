@@ -32,7 +32,7 @@ else:
 
 先核驗績效檔與觀察檔。任一範圍違反[觀察檔的日期契約](performance_artifacts.md#performance-scopes-and-provenance)都會使整份檔案失驗。若舊觀察檔的 `timestamps=null`，選用該範圍的回測報酬且其餘條件成立時會回報 `timestamps_unavailable`。產品基準與零成本基準各用自身的時間戳。歷史 run 從未宣告 manifest 時，只要可核驗的產物與保存設定足以完成比較，仍可使用。已宣告的 manifest 若在核驗時遺失或失驗，會回報 `execution_manifest_invalid`。
 
-成功比較時，只有兩側都選回測且都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`，與所選統計模式無關。同一範圍與自身比較也可取得此標記，差值為零，樣本獨立性與資料洩漏仍須另行判斷。選用任一基準、直接執行或歷史 run 從未提供核准研究證據時，可在其餘條件成立時比較，資格為 `in_sample_or_unknown`。已宣告的研究證據若缺少 run 副本或登錄，或未通過核驗，會回報 `research_evidence_invalid`。[source_hash](../src/tradingdev/app/paired_sources.py) 識別所選回測範圍的快照，研究證據另行核驗。
+成功比較時，只有兩側都選回測且都是經[核准研究證據](run_artifacts.md#research-evidence-records)核驗的測試範圍，`claim_scope` 才是 `verified_out_of_sample`，與所選統計模式無關。同一範圍與自身比較也可取得此標記，差值為零，樣本獨立性與資料洩漏仍須另行判斷。選用任一基準、直接執行或歷史 run 從未提供核准研究證據時，可在其餘條件成立時比較，資格為 `in_sample_or_unknown`。已宣告的研究證據若缺少 run 副本或登錄，或未通過核驗，會回報 `research_evidence_invalid`。[run_identity](../src/tradingdev/app/paired_sources.py) 計算回測與產品基準的 `source_hash`。回測側的雜湊識別所選範圍的快照，研究證據另行核驗。
 
 兩種統計模式都在載入時核對各來源。兩側載入成功後，若一側為產品基準、另一側為零成本基準，會先回報 `incompatible_definitions`。請改用同類基準，或將一側換成相容的回測。其餘組合比對頻率，兩側均非零成本基準時另比對本金數值、年化期數及無風險利率。頻率缺少或無法辨識時回報 `frequency_unknown`。若回報 `frequency_mismatch`，請先檢查同一範圍內的頻率宣告是否衝突，再確認兩側頻率是否一致。兩種情況都在對齊前停止。[declared_cadence](../src/tradingdev/domain/statistics/alignment.py) 按時長比對固定頻率（如 `24h` 與 `1d`），月頻按月份數及宣告後綴比對。解讀差值前，請另核對兩側的標的、持有期間、費用、滑價及期末處置。
 
@@ -54,7 +54,7 @@ else:
 
 要查產品基準的淨損益，請用同一工作區的 [TradeHistoryService(workspace=workspace)](../src/tradingdev/app/trade_history_service.py) 實例呼叫 `load_run(run_id)`，將核驗成功的結果記為 `loaded`。以選擇器指定的範圍作為 `scope_id`，省略或傳 `None` 時改用 `loaded.performance.default_scope`。從 `loaded.performance.benchmarks` 查找該鍵。只有該基準可用且 `capital_basis` 為 `run_init_cash` 時，才將其 `values` 中保存的 `total_pnl` 解讀為貨幣損益。缺項或空值都不能當作零。
 
-產品基準的逐期報酬適用上面的保存／回推規則。回推時先按 UTC 時序排列基準權益，首期用基準初始本金；缺本金回報 `benchmark_unavailable`。部分覆蓋的基準仍可和回測或產品基準比較共同有效的逐期值。績效報告另依[基準覆蓋與金額顯示規則](performance_artifacts.md#benchmarks)決定是否列出全期差值。
+產品基準的逐期報酬適用上面的保存／回推規則。回推時先按 UTC 時序排列基準權益，首期用基準初始本金；缺本金回報 `benchmark_unavailable`。部分覆蓋的基準仍可和回測或產品基準比較共同有效的逐期值。若要查全期差值，請另核對[保存的基準覆蓋與本金口徑](performance_artifacts.md#benchmarks)，以及[績效報告中 `benchmark` 對照表的金額與差值顯示條件](reports.md#composable-offline-reports)。
 
 核驗整份 `observations.json` 後，載入產品基準時另查 `performance.json` 中所選基準自己的時間戳。這些時間戳須為[固定 ISO 日期或時間](../src/tradingdev/domain/performance/artifacts.py)（`observation_time_index`），不能使用 `today` 等相對日期。無法依此規則解析時回報 `timestamps_unavailable`。若兩側都已載入且通過相容性檢查，重複的 UTC 時刻會在對齊時導致 `comparison_error`。請檢查所選基準的時間戳，或改選其他基準。零成本基準另依[登錄價格的日期規則](run_artifacts.md#performance-scopes-and-provenance)處理。
 
