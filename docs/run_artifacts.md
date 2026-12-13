@@ -19,7 +19,7 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
 | Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
-| Finding registered prices for a zero-cost benchmark | Use [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) with `artifact_type="raw_price_series"`. See [registered benchmark prices](#registered-benchmark-prices) for the file and its identity. |
+| Finding registered prices for a zero-cost benchmark | Use [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) with `artifact_type="raw_price_series"`. See [registered benchmark prices](#performance-scopes-and-provenance) for the file and its identity. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
 
@@ -843,7 +843,7 @@ See [Performance Artifacts](performance_artifacts.md) for scope identities, save
 metric definitions and units, observations, unavailable values and publication
 integrity. Historical reads use saved evidence rather than rerunning strategies.
 
-## Registered Benchmark Prices
+**Registered benchmark prices.**
 
 For a [zero-cost comparison](paired_comparison.md#比較基準), use
 [SQLiteStore.create_artifact](../src/tradingdev/adapters/storage/sqlite.py)

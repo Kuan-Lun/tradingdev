@@ -54,7 +54,7 @@ else:
 
 **另選零成本價格。** 傳入 `{"kind": "benchmark", "benchmark_mode": "zero_cost", "run_id": "run-a", "price_artifact_id": "prices"}`。服務核驗指定 run 後，用整份價格檔計算日報酬，費率與滑價皆為零。run 或分折的起訖日不會裁切價格，首筆配對報酬可能用到配對期間之前的價格。
 
-用 [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) 依 `artifact_type="raw_price_series"` 找價格。若回報 `zero_cost_prices_unavailable`，請核對[登錄、檔案格式與版本](run_artifacts.md#registered-benchmark-prices)。
+用 [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) 依 `artifact_type="raw_price_series"` 找價格。若回報 `zero_cost_prices_unavailable`，請核對[登錄、檔案格式與版本](run_artifacts.md#performance-scopes-and-provenance)。
 
 [buy_and_hold_returns](../src/tradingdev/domain/statistics/benchmark.py) 以每個 UTC 日的最後一筆價格計算報酬，首日從第一筆價格起算。缺日不補價，下一筆報酬的分母是前一個有觀察日的收盤價。即使兩側日期相同，持有期間仍可能不同。
 
