@@ -118,7 +118,7 @@ else:
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
 - 要選目前版本，請用 `signal.` 開頭的指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若預設排名因評估條件混雜而失敗，請依[排名指引](ml_research.md#fold-validation-and-signal-interpretation)用 `dataset_id`、`horizon` 等條件縮小範圍。保持查詢條件，將共用的 `next_offset` 傳給 `offset` 續查，直到找到目標或 `next_offset` 為 `null`。若仍無法排名或 ID 為空，請按下列方式查找歷史版本，或另選有保存序列的評估。
-- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，本例從 `items` 選取 `kind="signal_evaluation"` 且符合該側原評估紀錄的 `artifact_id`。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。只核對版本時，請用選定摘要的 `artifact_id` 和 `offset=row_count` 查詢同一工具。原檔通過核驗後，從末尾空頁的 `manifest` 核對設定、訊號指紋與來源標記。空頁不驗證回覆列的格式。要預覽首列才用 `offset=0` 和 `limit=1`。`limit` 只限制列數。
+- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，本例從 `items` 選取 `kind="signal_evaluation"` 且符合該側原評估紀錄的 `artifact_id`。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。請依[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)讀取選定產物的 `manifest`，核對設定、訊號指紋與來源標記。
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
@@ -174,7 +174,9 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 兩側載入成功後，若某側已核驗的完整訊號來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
-要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。檔案位置與保留方式見[逐點評估的保存及清理規則](ml_research.md#saved-pointwise-evaluation-series)。在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
+要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。若以 MCP 查詢同一工作區，請依[逐點評估的保存與查詢契約](ml_research.md#saved-pointwise-evaluation-series)，將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`，直接讀取 `manifest`。即使其他產物的 manifest 損壞使探索失敗，也不必重查清單。
+
+在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
 ### 分折產物的 Python 配對契約
 

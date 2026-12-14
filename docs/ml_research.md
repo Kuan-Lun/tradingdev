@@ -834,11 +834,14 @@ checks can return the same code. For `export_evaluation_series`, response
 validation runs outside the error handler and can raise a tool error without
 that code. If the cause is unclear, page the rows to inspect the response.
 
-To inspect only the manifest, including after either tool rejects the row
-format, use the discovery summary's
-`artifact_id` and `row_count` to call `get_evaluation_series_page` with
-that ID and `offset=row_count`. With an accurate count and a verified
-artifact, the empty final page returns the manifest without any rows.
+To preview the first row, call `get_evaluation_series_page` with the
+`artifact_id`, `offset=0` and `limit=1`. The limit bounds the row count only.
+To inspect just the manifest, including after either tool rejects the row
+format, use the same tool with `artifact_id` and `offset=row_count`.
+Use the ID and row count from the same discovery summary. If you already
+have both for the selected artifact, you can bypass discovery. With an
+accurate count and a verified artifact, the final page returns the
+manifest without any rows.
 It does not establish that the rows match the MCP schema or recover the
 original files. To inspect the saved frame in workspace Python,
 use [EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py)
