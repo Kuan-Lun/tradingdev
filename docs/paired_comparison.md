@@ -123,7 +123,7 @@ else:
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
-- 若缺少 ID，先查當次紀錄。若有收錄該候選的[研究報告](reports.md#composable-offline-reports)，請在報告 manifest 或 HTML 內嵌的 `report-data` JSON 中查 `ml.scopes`，即使報告未顯示 ML 章節也可查閱。若報告顯示 ML 章節且瀏覽器已啟用 JavaScript，也可選「下載完整 ML 證據 JSON」，直接查該檔的 `scopes`。找到對應候選後，核對 `metadata.series_artifact_id` 非空且指向所需版本。報告不含逐點序列，配對仍需原始產物。
+- 若缺少 ID，先查當次紀錄。若有收錄當次評估的[研究報告](reports.md#composable-offline-reports)，請在報告 manifest 或 HTML 內嵌的 `report-data` JSON 中查 `ml.scopes`，即使報告未顯示 ML 章節也可查閱。若報告顯示 ML 章節且瀏覽器已啟用 JavaScript，也可選「下載完整 ML 證據 JSON」，直接查該檔的 `scopes`。兩種清單都請用候選的 `entry_id` 比對 `scope_id`，再核對該列的 `metadata.series_artifact_id` 非空且指向所需版本。報告不含逐點序列，配對仍需原始產物。
 - 若只能透過 MCP 查報告，請將當次 `generate_report` 回覆的 `manifest_artifact_id` 作為 `artifact_id` 呼叫 `get_artifact`，取得 manifest 的 `artifact.sha256`。報告回覆的 `sha256` 屬於 HTML。依[讀取產物文字](run_artifacts.md#reading-artifact-text)從 `offset=0` 開始，每頁都傳入該 manifest ID、`include_content=true` 和以 manifest 雜湊設定的 `expected_sha256`。沿 `content_page.next_offset` 續讀，串接全部 `content` 後再解析 `ml.scopes`。若檔案遺失或雜湊不符，請另查當次保存的副本。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，先呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。在摘要清單中比對 `entry_id`、`dataset_id`、`evaluation_id` 和 `created_at`。工具不接受 `entry_id` 篩選。

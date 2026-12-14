@@ -259,11 +259,8 @@ does not prove the process stopped; resolve it before deleting its workspace.
 Dataset, feature-cache, model and leaderboard identities and retention are defined
 in [ML Research](ml_research.md#ml-research-artifacts). They use separate stores,
 not backtest run IDs or the SQLite artifact index.
-To [compare two saved ML signals](paired_comparison.md#比較已保存的-ml-訊號)
-in workspace Python, call
-[`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py).
-Use each recorded evaluation's `series_artifact_id` as `artifact_id` and select
-the same saved column on both sides.
+Use the recorded evaluation's `series_artifact_id` for
+[version lookup and workspace Python comparison with `PairedComparisonService.compare`](paired_comparison.md#比較已保存的-ml-訊號).
 
 ## Research Settings and Provenance
 
