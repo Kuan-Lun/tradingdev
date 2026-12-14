@@ -318,11 +318,20 @@ def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:
         comparison.compare(a, signal("30min", 30))["unavailable"]["reason"]
         == "frequency_mismatch"
     )
-    irregular = signal("irregular", 15, gap=True)
+    irregular = signal("irregular", 30, gap=True)
     assert (
         comparison.compare(irregular, irregular)["unavailable"]["reason"]
         == "frequency_unknown"
     )
+    hourly = signal("hourly", 60)
+    # The missing 03:30 UTC leaves all 30 whole hours in the intersection.
+    for first, second in ((hourly, irregular), (irregular, hourly)):
+        for result in (
+            comparison.compare(first, second, mode="descriptive"),
+            comparison.compare(first, second, mode="inferential"),
+        ):
+            assert result["status"] == "unavailable"
+            assert result["unavailable"]["reason"] == "frequency_unknown"
 
     left = signal("4h-a", 240)
     right = signal("4h-b", 240)
