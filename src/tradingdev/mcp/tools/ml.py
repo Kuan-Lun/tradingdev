@@ -330,10 +330,41 @@ def register(mcp: MCPServer, service: MLService) -> None:
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Page saved pointwise-series artifacts, or their rows by artifact_id.
+        """Omit artifact_id to discover summaries; pass it to read rows.
 
-        For candidate IDs use rank_candidates with a signal metric, even without
-        saved series. Analyze selected IDs with analyze_parameter_plateau.
+        Follow next_offset in either mode. For candidate IDs use rank_candidates
+        with a signal metric, even without saved series. Analyze selected IDs
+        with analyze_parameter_plateau.
+
+        Discovery skips directories without manifest.json. An unreadable or
+        schema-invalid manifest or a directory ID mismatch fails the whole page.
+        Discovery checks neither the manifest identity digest nor the data file.
+        On a row page, series_unavailable can mean a bad offset, row conversion
+        or validation failure, missing files or failed verification. Read error.
+
+        To inspect the manifest without rows, use offset=row_count. Take artifact_id
+        and row_count from one discovery item, or series_artifact_id and n_observations
+        from one successful evaluate_signal(record=True) response or one ranked signal
+        row. Confirm the version before using the count. A skipped row may give only
+        the ID: page its rows for total. On a verified artifact, an offset above the
+        count reports the count in error before row conversion; retry at that exact
+        offset. If still unavailable, consult a retained reference for the same
+        version or inspect the original files in the workspace.
+
+        All row pages (including the empty end page) and export_evaluation_series
+        verify the manifest identity digest and exact Parquet bytes on first read
+        or when either file's (mtime_ns, size, inode) signature changes. Unchanged
+        hits in the bounded LRU cache return detached copies without rereading;
+        a rewrite preserving the signatures can go undetected. The end page cannot
+        bypass missing files or failed verification. It has no rows to convert or
+        validate, so success does not establish row compatibility. Page and export
+        JSON cannot restore the original files.
+
+        Publication, protection and pruning share a lock (30-second default timeout);
+        recording holds it through the leaderboard write. Cleanup is not transactional:
+        after a failure, rediscover what remains. Protection requires an existing
+        verified artifact; there is no unmark API. Reports protect cited series one
+        at a time before publication; later failures do not roll back earlier markers.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,

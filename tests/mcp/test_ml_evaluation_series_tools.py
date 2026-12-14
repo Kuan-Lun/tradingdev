@@ -170,6 +170,16 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
             assert definitions[row_type]["additionalProperties"] is False
 
     guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
+    rows = guidance["evaluation_series_rows"]
+    for concept in (
+        "realized_return",
+        "pre-cost market return",
+        "without applying a position",
+        "last decision row",
+        "forward return",
+        "when the IC was knowable",
+    ):
+        assert concept in rows
     recovery = guidance["evaluation_series_recovery"]
     for entry in (
         "tools/list",
@@ -183,6 +193,14 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
     ):
         assert entry in recovery
     assert "error" in recovery.replace("tool error", "")
+    description = tools["get_evaluation_series_page"].description or ""
+    for entry in (
+        "next_offset",
+        "offset=row_count",
+        "series_artifact_id",
+        "n_observations",
+    ):
+        assert entry in description
 
     stamp = "2024-01-02T00:00:00Z"
     train = "2024-01-01T00:00:00Z"
