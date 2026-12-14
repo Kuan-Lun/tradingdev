@@ -115,7 +115,8 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
 
     discovered = _dispatch(server, "get_evaluation_series_page", {})
     assert discovered["mode"] == "discovery"
-    assert artifact_id in {item["artifact_id"] for item in discovered["items"]}
+    (item,) = discovered["items"]
+    assert (item["artifact_id"], item["row_count"]) == (artifact_id, count)
 
     pages = [
         _dispatch(
@@ -134,6 +135,8 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     )
     assert assembled == exported["rows"]
     assert len(exported["rows"]) == len(frame) == count
+    assert {"raw_row", "label_start", "label_end"}.issubset(frame.columns)
+    assert {"raw_row", "label_start", "label_end"}.isdisjoint(assembled[0])
     assert all(row["pearson_ic"] is None for row in exported["rows"][:19])
     assert exported["rows"][19]["pearson_ic"] is not None
 
@@ -142,14 +145,7 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     assert "unavailable" in missing["error"]
 
 
-@pytest.mark.parametrize(
-    ("extra_column", "extra_value"),
-    [("pearson_ic", 0.5), ("custom_scores", [0.2, 0.4])],
-    ids=["extra-scalar", "non-scalar-conversion"],
-)
-def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
-    tmp_path: Path, extra_column: str, extra_value: float | list[float]
-) -> None:
+def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
     service = MLService(workspace=WorkspacePaths(tmp_path))
     server = StrictMCPServer("ml-series-recovery")
     ml.register(server, service)
@@ -169,43 +165,57 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
         for row_type in row_types:
             assert definitions[row_type]["additionalProperties"] is False
 
-    guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
-    rows = guidance["evaluation_series_rows"]
-    for concept in (
-        "realized_return",
-        "pre-cost market return",
-        "without applying a position",
-        "label_start",
-        "label_end",
-        "last decision row",
-        "forward return",
-        "when the IC was knowable",
+    contract = _dispatch(server, "get_ml_contract", {})
+    guidance = contract["guidance"]
+    page_description = tools["get_evaluation_series_page"].description or ""
+    for topic in (
+        "evaluation_series",
+        "evaluation_series_rows",
+        "evaluation_series_recovery",
     ):
-        assert concept in rows
-    recovery = guidance["evaluation_series_recovery"]
+        assert re.search(rf"\b{topic}\b", page_description)
+        assert topic in guidance
     for entry in (
-        "tools/list",
-        "outputSchema",
-        "series_unavailable",
-        "tool error",
-        "get_evaluation_series_page",
-        "export_evaluation_series",
-        "artifact_id",
-        "offset=row_count",
-    ):
-        assert entry in recovery
-    assert "error" in recovery.replace("tool error", "")
-    description = tools["get_evaluation_series_page"].description or ""
-    for entry in (
+        "get_ml_contract",
+        "rank_candidates",
+        "analyze_parameter_plateau",
         "next_offset",
-        "offset=row_count",
         "series_artifact_id",
         "n_observations",
-        "limit=1",
-        "memory",
+        "offset=row_count",
     ):
-        assert entry in description
+        assert entry in page_description
+    series = guidance["evaluation_series"]
+    for entry in ("get_evaluation_series_page", "export_evaluation_series"):
+        assert entry in series
+    assert "evaluation_series_limits" in series
+    assert "row paging and export verify" in series
+    assert "discovery" in series.lower() and "only manifests" in series
+    assert "evaluation_series_limits" in contract
+    assert "outputSchema" in series and "memory" in series
+    rows = guidance["evaluation_series_rows"]
+    assert "realized_return" in rows and "pre-cost" in rows
+    assert "decision" in rows and "knowable" in rows
+    recovery = guidance["evaluation_series_recovery"]
+    assert "signal_evaluation" in recovery and "default prune" in recovery
+    assert "fold_validation" in recovery and "unfiltered" in recovery
+    assert "series_unavailable" in recovery and "get_evaluation_series_page" in recovery
+    export_description = tools["export_evaluation_series"].description or ""
+    assert "tool error" in export_description
+    assert "get_evaluation_series_page" in export_description
 
+
+@pytest.mark.parametrize(
+    ("extra_column", "extra_value"),
+    [("pearson_ic", 0.5), ("custom_scores", [0.2, 0.4])],
+    ids=["extra-scalar", "non-scalar-conversion"],
+)
+def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
+    tmp_path: Path, extra_column: str, extra_value: float | list[float]
+) -> None:
+    service = MLService(workspace=WorkspacePaths(tmp_path))
+    server = StrictMCPServer("ml-series-recovery")
+    ml.register(server, service)
     stamp = "2024-01-02T00:00:00Z"
     train = "2024-01-01T00:00:00Z"
     frame = pd.DataFrame(

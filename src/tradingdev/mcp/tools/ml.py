@@ -332,42 +332,23 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to discover summaries; pass it to read rows.
 
-        Follow next_offset in either mode. For candidate IDs use rank_candidates
-        with a signal metric, even without saved series. Use
+        Follow next_offset without changing ID. For candidate IDs even without
+        saved series, use rank_candidates with a signal metric; use
         analyze_parameter_plateau for selected IDs.
+        Discovery skips missing manifests; bad manifests or directory ID mismatches
+        block discovery. Summaries do not verify content.
 
-        Discovery skips directories without manifest.json. An unreadable or
-        invalid manifest or a directory ID mismatch fails the whole page.
-        Discovery checks neither the identity digest nor the data file.
+        For the manifest alone, pair artifact_id/row_count from one summary or
+        series_artifact_id/n_observations from one successful
+        evaluate_signal(record=True) response or ranked signal row.
+        For a skipped ID alone, page it for total.
+        If discovery or row formatting fails, try the known ID with a large offset
+        and limit=1. Use total on success; increase offset only on another row-format
+        error. An offset above the count reports it before row conversion. Read at
+        offset=row_count. No offset bypasses missing files or failed verification.
 
-        For the manifest alone, use offset=row_count. Take artifact_id and
-        row_count from one discovery item, or series_artifact_id and
-        n_observations from one successful evaluate_signal(record=True) response
-        or ranked signal row. If a skipped row gives only the ID, page that ID
-        for total. If discovery fails and you know the version's ID, or a page
-        fails row conversion or response validation, try that ID with a large
-        offset and limit=1. Use total on success. For a verified file, an offset
-        above the count reports it in error before row conversion. Retry at
-        that count. Increase the offset only for another row-format error.
-
-        For series_unavailable, inspect error: it can indicate a missing file,
-        failed file verification, an invalid offset or an unreadable response row.
-        No offset fixes a missing or unverifiable file. A tool error can instead
-        indicate a storage problem (e.g. permission denied) on page or export,
-        or failed export response validation. Consult a retained reference for
-        that version or ask the workspace administrator to inspect the originals.
-
-        On a cache miss or file signature change, this tool (in rows mode) and
-        export_evaluation_series read and decode the whole Parquet file and
-        verify its exact bytes and the manifest identity digest, even for empty
-        or one-row pages. limit bounds returned rows only; export limits do not
-        bound reads or memory. Bounded LRU hits return detached copies without
-        rereading while both files' (mtime_ns, size, inode) signatures match.
-        Changes preserving them can go undetected. An empty end page neither
-        converts nor validates response rows and cannot show they are readable.
-        Neither page nor export JSON can restore the original files.
-        Generating a report protects cited series from cleanup. If it fails, some
-        may remain protected; no API removes that protection.
+        See get_ml_contract guidance: evaluation_series for read limits,
+        evaluation_series_rows for timing, evaluation_series_recovery for failures.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -401,7 +382,12 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series, or report it unavailable."""
+        """Read one verified series within the export limits.
+
+        If response validation raises a tool error, get_evaluation_series_page
+        can locate incompatible rows, not return them. See that tool for a
+        manifest-only read, or ask a workspace operator to inspect the originals.
+        """
         try:
             result = service.evaluation_series_export(artifact_id)
         except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:

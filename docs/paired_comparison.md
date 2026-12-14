@@ -180,7 +180,9 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 兩側載入成功後，若某側已核驗的完整訊號來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
-要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。若以 MCP 查詢同一工作區，請依[逐點評估的保存與查詢契約](ml_research.md#saved-pointwise-evaluation-series)，將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`，直接查回 `manifest` 內的設定與來源標記。即使其他產物的 manifest 損壞使探索失敗，也不必重查清單。
+要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。
+
+若以 MCP 查詢同一工作區，請將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`。即使其他產物損壞使探索失敗，也不必重查清單。[末尾空頁](ml_research.md#saved-pointwise-evaluation-series)會一次傳回完整 `manifest`，包含先前省略的設定與來源標記。`limit` 只限制資料列數，匯出位元組上限也不適用於這個回覆。若客戶端無法接收，請改用下列工作區 Python 方式核對。
 
 在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 

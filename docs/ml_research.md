@@ -842,40 +842,26 @@ Check `error` for the cause. A row offset greater than `row_count`, a row
 conversion error, a missing file or a failed integrity check can return
 the same code. For `export_evaluation_series`, response validation runs
 outside the error handler and can raise a tool error without that code.
-For a response validation error, paging can expose the diagnostic in
-`error`. If both tools raise a tool error, ask the workspace operator to
-check access to the original files. For example, permission to read the
-Parquet file is required on a cache miss, even for the empty end page.
+Paging can isolate a row error. Any page containing that row still has
+to pass the same schema checks. For storage errors, check workspace
+permissions to create the series directories on first use and to read
+both original files.
 
-To preview the first row, call `get_evaluation_series_page` with the
-`artifact_id`, `offset=0` and `limit=1`. The limit bounds returned rows only.
-On a cache miss, the reader loads, decodes and verifies the entire Parquet
-file before checking the offset. Allow memory for the full frame even for
-a one-row or empty page. Export ceilings do not bound this read.
-To inspect just the manifest, including after either tool rejects the row
-format, use the same tool with `artifact_id` and `offset=row_count`.
-Use both values from the same discovery summary. To bypass discovery,
-use `series_artifact_id` and `n_observations` from one successful
-`evaluate_signal(record=True)` response or one ranked signal row with a
-saved series. Check the version before using the count.
+For manifest-only access, including when only the artifact ID is known,
+read `get_ml_contract.guidance.evaluation_series_recovery` and the
+[`get_evaluation_series_page` instructions](../src/tradingdev/mcp/tools/ml.py)
+in `tools/list`. The empty end page uses the same verification and cache
+as other row reads. It skips row conversion and validation, so it cannot
+establish row compatibility or bypass missing files or a failed integrity check.
 
-A skipped signal row can give the ID without the count. Try paging that
-ID and use the returned `total`. If discovery fails and the rows cannot
-be converted or validated, try a large `offset` with `limit=1` for that ID.
-Increase the offset if you still get a row format error. When the offset
-exceeds the count, the [row reader](../src/tradingdev/adapters/storage/evaluation_series.py)
-reports the count in `error` before converting rows. Retry at that exact
-count. For file or integrity errors, stop and check the original
-artifact. If the count is still unknown, use a retained reference for the
-same version or inspect the original artifact in the workspace.
-
-The final page uses the same file verification and cache as other row
-reads. It cannot bypass missing files or a failed integrity check.
-With an accurate count and a verified artifact, it returns the
-manifest with no rows to convert to JSON or validate against the MCP
-row schema. This read cannot establish row compatibility or restore the
-original files. To inspect the saved frame in workspace Python,
-use [EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py)
+On a cache miss the reader loads, decodes and verifies the entire Parquet
+file before checking the offset. Allow memory for the full frame. Each
+row page includes the full manifest, even when empty. The page limit
+bounds returned rows only. Export ceilings do not bound the read or the
+page size in bytes. To inspect the original rows or a manifest too large
+for the client, call
+[EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py)
+in workspace Python
 and check the returned bundle's `frame` and `manifest`.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
