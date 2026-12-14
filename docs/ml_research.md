@@ -812,6 +812,16 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
+When reading a saved `signal_evaluation`, check `manifest.columns` to see
+which IC reasons were recorded. The MCP row model supplies an empty string
+for an absent family-specific reason. For the on-disk compatibility rules,
+see [`verify_series`](../src/tradingdev/domain/ml/evaluation/series.py).
+With a Pearson reason column, it requires a Spearman reason column too and
+checks each IC against its own reason. Otherwise it checks both ICs against
+`availability_reason`, ignoring any separate Spearman reason. In either
+case, `ok` requires all values governed by that reason to be finite and
+any other reason requires all of them to be unavailable (non-finite or missing).
+
 To compare two saved signal evaluations in workspace Python, use the
 [paired comparison guide](paired_comparison.md#比較已保存的-ml-訊號).
 It covers version selection, observation timing, missing IC values and
