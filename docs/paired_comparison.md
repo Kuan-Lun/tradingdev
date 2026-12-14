@@ -124,7 +124,8 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 若缺少 ID，先查當次紀錄。若有收錄當次評估的[研究報告](reports.md#composable-offline-reports)，請在報告 manifest 或 HTML 內嵌的 `report-data` JSON 中查 `ml.scopes`，即使報告未顯示 ML 章節也可查閱。若報告顯示 ML 章節且瀏覽器已啟用 JavaScript，也可選「下載完整 ML 證據 JSON」，直接查該檔的 `scopes`。兩種清單都請用候選的 `entry_id` 比對 `scope_id`，再核對該列的 `metadata.series_artifact_id` 非空且指向所需版本。報告不含逐點序列，配對仍需原始產物。
-- 若只能透過 MCP 查報告，請將當次 `generate_report` 回覆的 `manifest_artifact_id` 作為 `artifact_id` 呼叫 `get_artifact`，取得 manifest 的 `artifact.sha256`。報告回覆的 `sha256` 屬於 HTML。依[讀取產物文字](run_artifacts.md#reading-artifact-text)從 `offset=0` 開始，每頁都傳入該 manifest ID、`include_content=true` 和以 manifest 雜湊設定的 `expected_sha256`。沿 `content_page.next_offset` 續讀，串接全部 `content` 後再解析 `ml.scopes`。若檔案遺失或雜湊不符，請另查當次保存的副本。
+- 透過 MCP 查報告時，請用當次 `generate_report` 回覆的 `manifest_artifact_id`。若已遺失回覆，請用 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id`，以免漏掉純 ML 報告。若多份報告收錄同一候選，請先按當次紀錄確認報告版本。
+- 將報告 manifest 的 ID 作為 `artifact_id` 呼叫 `get_artifact`，取得 `artifact.sha256`。`generate_report` 回覆的 `sha256` 屬於 HTML。依[讀取產物文字](run_artifacts.md#reading-artifact-text)從 `offset=0` 開始，每頁都傳入該 manifest ID、`include_content=true` 和以 manifest 雜湊設定的 `expected_sha256`。沿 `content_page.next_offset` 續讀，串接全部 `content` 後再解析 `ml.scopes`。若檔案遺失或雜湊不符，請另查當次保存的副本。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，先呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。在摘要清單中比對 `entry_id`、`dataset_id`、`evaluation_id` 和 `created_at`。工具不接受 `entry_id` 篩選。
 - 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
@@ -152,7 +153,7 @@ else:
 
 在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
 
-上述分類只反映所選欄位的有限值及位置。若要查 IC 在評估時缺值的原因，請查看 `store.load(artifact_id).manifest.columns` 與對應資料列。舊產物若只保存合併的 `availability_reason`，就無法還原兩種 IC 各自的原因。[verify_series](../src/tradingdev/domain/ml/evaluation/series.py) 依實際保存的欄位組合核驗兩種 IC，另見[逐點序列](ml_research.md#saved-pointwise-evaluation-series)。
+上述分類只反映所選欄位的有限值及位置。要查 IC 缺值原因，請對照 `store.load(artifact_id).manifest.columns` 與[原始資料列](ml_research.md#saved-pointwise-evaluation-series)。舊產物若只保存合併的 `availability_reason`，就無法還原兩種 IC 各自的原因。這類產物每列標為 `ok` 時，兩種 IC 都須為有限值，其他列則兩者都不能有有限值。若某列只有一種 IC 有限，整份產物就無法通過 [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)，即使只選 `realized_return` 也會回報 `series_unavailable`。
 
 自建 `signal_evaluation` 時，請讓 IC 缺值讀回為 `None` 或浮點 `NaN`。讀成 `pd.NA` 時無法轉成浮點數，即使只選另一欄，也可能因整份產物失驗而回報 `series_unavailable`。
 
@@ -180,7 +181,7 @@ else:
 
 artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
 
-遇到缺檔、雜湊不符或 `producer_source` 缺失等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
+遇到缺檔、雜湊不符或 `producer_source` 缺失、型別不是字串等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
 
 若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。匯出的 JSON 資料無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。復原後請在目的工作區重新建立 `EvaluationSeriesStore`，再用新實例的 `load` 分別核驗，避免檔案簽章未變時沿用[先前的快照](ml_research.md#saved-pointwise-evaluation-series)。這項比較不查詢原工作區的排名或 run 登錄。
 
