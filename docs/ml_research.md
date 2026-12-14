@@ -846,15 +846,21 @@ To preview the first row, call `get_evaluation_series_page` with the
 `artifact_id`, `offset=0` and `limit=1`. The limit bounds the row count only.
 To inspect just the manifest, including after either tool rejects the row
 format, use the same tool with `artifact_id` and `offset=row_count`.
-Use both values from the same discovery summary, or bypass discovery
-with the `series_artifact_id` and `n_observations` from the same successful
-`evaluate_signal(record=True)` response. A skipped ranking row can give
-you the ID without the count. With just the ID, try paging rows and use
-the returned `total`. If neither discovery nor row reads work, MCP alone
-may not provide the count. Use a retained reference for that version or
-load the original artifact in the workspace.
+Use both values from the same discovery summary. To bypass discovery,
+use `series_artifact_id` and `n_observations` from one successful
+`evaluate_signal(record=True)` response or one ranked signal row with a
+saved series. Check the version before using the count.
 
-With an accurate count and a verified artifact, the final page returns the
+A skipped signal row can give the ID without the count. Try paging that
+ID and use the returned `total`. If the offset exceeds the row count,
+the [row reader](../src/tradingdev/adapters/storage/evaluation_series.py)
+reports the count in the error before converting any rows. Retry with
+that exact offset. If no count is available, use a retained reference
+for the same version or load the original artifact in the workspace.
+
+The final page uses the same file verification and cache as other row
+reads. It cannot bypass missing files or a failed integrity check.
+With an accurate count and a verified artifact, it returns the
 manifest with no rows to convert to JSON or validate against the MCP
 row schema. This read cannot establish row compatibility or restore the
 original files. To inspect the saved frame in workspace Python,
@@ -958,6 +964,11 @@ atomic replacement leaves the previous row intact, still carrying its earlier
 references, so the new orphan is eligible for removal; protect its artifact ID
 first if it is still needed. A failed recording therefore does not prove that no
 new series was published, nor that an existing candidate lost its old evidence.
+To look for the new version before cleanup, page unfiltered
+`get_evaluation_series_page` summaries. Match `signal_evaluation` and
+the `dataset_id`, then check the manifest against the original evaluation
+settings and signal fingerprint when available. If several versions
+still match, leave the version unresolved.
 
 #### Fold prediction series
 

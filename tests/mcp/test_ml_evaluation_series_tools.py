@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -102,6 +103,16 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     artifact_id = str(recorded["series_artifact_id"])
     assert recorded["producer_source"] == "backend_rule"
 
+    count = recorded["n_observations"]
+    end = _dispatch(
+        server,
+        "get_evaluation_series_page",
+        {"artifact_id": artifact_id, "offset": count},
+    )
+    assert end["mode"] == "rows" and end["manifest"]["artifact_id"] == artifact_id
+    assert end["offset"] == end["total"] == end["manifest"]["row_count"] == count
+    assert end["rows"] == [] and end["next_offset"] is None
+
     discovered = _dispatch(server, "get_evaluation_series_page", {})
     assert discovered["mode"] == "discovery"
     assert artifact_id in {item["artifact_id"] for item in discovered["items"]}
@@ -122,7 +133,7 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
         server, "export_evaluation_series", {"artifact_id": artifact_id}
     )
     assert assembled == exported["rows"]
-    assert len(exported["rows"]) == len(frame)
+    assert len(exported["rows"]) == len(frame) == count
     assert all(row["pearson_ic"] is None for row in exported["rows"][:19])
     assert exported["rows"][19]["pearson_ic"] is not None
 
@@ -131,10 +142,33 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     assert "unavailable" in missing["error"]
 
 
-def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("extra_column", "extra_value"),
+    [("pearson_ic", 0.5), ("custom_scores", [0.2, 0.4])],
+    ids=["extra-scalar", "non-scalar-conversion"],
+)
+def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
+    tmp_path: Path, extra_column: str, extra_value: float | list[float]
+) -> None:
     service = MLService(workspace=WorkspacePaths(tmp_path))
     server = StrictMCPServer("ml-series-recovery")
     ml.register(server, service)
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+    row_types = ("EvaluationSeriesSignalRow", "EvaluationSeriesFoldRow")
+    for name, response in (
+        ("get_evaluation_series_page", "EvaluationSeriesReadResponse"),
+        ("export_evaluation_series", "EvaluationSeriesExportResponse"),
+    ):
+        schema = tools[name].output_schema
+        assert schema is not None
+        definitions = schema["$defs"]
+        items = definitions[response]["properties"]["rows"]["items"]
+        assert {branch["$ref"] for branch in items["anyOf"]} == {
+            f"#/$defs/{row_type}" for row_type in row_types
+        }
+        for row_type in row_types:
+            assert definitions[row_type]["additionalProperties"] is False
+
     guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
     recovery = guidance["evaluation_series_recovery"]
     for entry in (
@@ -170,7 +204,7 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> No
                 "train_end": train,
                 "eval_start": stamp,
                 "eval_end": stamp,
-                "pearson_ic": 0.5,
+                extra_column: extra_value,
             }
         ]
     )
@@ -197,20 +231,31 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> No
     tool = "get_evaluation_series_page"
     (summary,) = _dispatch(server, tool, {})["items"]
     artifact_id = summary["artifact_id"]
-    with pytest.raises(UnexpectedToolError) as caught:
-        asyncio.run(
-            server.call_tool("export_evaluation_series", {"artifact_id": artifact_id})
-        )
-    cause = caught.value.__cause__
-    assert isinstance(cause, ValidationError)
-    assert any(
-        issue["type"] == "extra_forbidden" and issue["loc"][-1] == "pearson_ic"
-        for issue in cause.errors()
-    )
     rejected = _dispatch(server, tool, {"artifact_id": artifact_id})
     assert rejected["code"] == "series_unavailable"
-    assert "EvaluationSeriesFoldRow.pearson_ic" in rejected["error"]
-    assert "extra_forbidden" in rejected["error"]
+    if extra_column == "pearson_ic":
+        assert "EvaluationSeriesFoldRow.pearson_ic" in rejected["error"]
+        assert "extra_forbidden" in rejected["error"]
+        with pytest.raises(UnexpectedToolError) as caught:
+            asyncio.run(
+                server.call_tool(
+                    "export_evaluation_series", {"artifact_id": artifact_id}
+                )
+            )
+        cause = caught.value.__cause__
+        assert isinstance(cause, ValidationError)
+        assert any(
+            issue["type"] == "extra_forbidden" and issue["loc"][-1] == "pearson_ic"
+            for issue in cause.errors()
+        )
+    else:
+        assert "truth value of an array" in rejected["error"]
+
+    beyond = _dispatch(
+        server, tool, {"artifact_id": artifact_id, "offset": len(frame) + 1}
+    )
+    assert beyond["code"] == "series_unavailable"
+    assert re.search(rf"row count\D*\b{len(frame)}\b", beyond["error"])
 
     end = {"artifact_id": artifact_id, "offset": summary["row_count"]}
     page = _dispatch(server, tool, end)
@@ -218,7 +263,7 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> No
     assert page["manifest"] == manifest.model_dump(mode="json")
 
     replacement = tmp_path / "replacement.parquet"
-    replacement.write_bytes(frame_bytes(frame.drop(columns=["pearson_ic"])))
+    replacement.write_bytes(frame_bytes(frame.drop(columns=[extra_column])))
     replacement.replace(store.path_for(artifact_id) / "series.parquet")
     damaged = _dispatch(server, tool, end)
     assert damaged["code"] == "series_unavailable"
