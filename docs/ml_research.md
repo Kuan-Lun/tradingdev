@@ -823,8 +823,10 @@ ahead in the saved series can give the wrong close. The timestamp identifies
 the decision row for alignment. It does not tell you when the coefficient
 could first have been known.
 
-For a saved `signal_evaluation`, check `manifest.columns` before interpreting
-a missing IC. When both family-specific reason columns are present,
+In workspace Python, load the saved `signal_evaluation` with
+[`EvaluationSeriesStore.load`](../src/tradingdev/adapters/storage/evaluation_series.py)
+and check the returned bundle's `manifest.columns` before interpreting a
+missing IC. When both family-specific reason columns are present,
 [`verify_series`](../src/tradingdev/domain/ml/evaluation/series.py) checks each
 coefficient against its own reason. A finite value requires `ok` and vice
 versa. The combined `availability_reason` does not enter that check.

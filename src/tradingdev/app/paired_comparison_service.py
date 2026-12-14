@@ -287,13 +287,13 @@ class PairedComparisonService:
         }
         if has_signal:
             reply["limitations"].append(
-                "IC is a coefficient. Standard signal evaluation defines "
-                "realized_return as a pre-cost forward market return. "
+                "IC is a coefficient. Standard signal evaluation on a standard dataset "
+                "records realized_return as a pre-cost forward market return. "
                 "Pairing uses saved values without "
                 "applying positions or deducting costs. cost_basis states the expected "
-                "basis, not an audit of the source returns. Verify the instrument, "
-                "actual start and end times, and whether costs are already included, "
-                "especially for custom artifacts. "
+                "basis, not an audit of the source returns. Verify the instrument "
+                "and actual start and end times. For custom datasets or artifacts, "
+                "check with the producer whether costs are already included. "
                 "A recorded producer or different dataset IDs do not prove a holdout."
             )
         else:

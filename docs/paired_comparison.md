@@ -114,7 +114,7 @@ else:
     print(problem["reason"], problem["detail"], problem["next_step"])
 ```
 
-訊號不選 run 或 scope。要重查某次評估，請將當時 `evaluate_signal(record=True)` 回覆中的 `series_artifact_id` 用作選擇器的 `artifact_id`。同一候選重新評估後，排名列上的 ID 可能已換成新版本。若只有候選的 `entry_id`，請先找出對應的評估產物。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
+訊號不選 run 或 scope。要重查某次評估，請將 [`MLService.evaluate_signal`](../src/tradingdev/app/ml_service.py) 當時以 `record=True` 回傳的 `series_artifact_id` 用作選擇器的 `artifact_id`。同一候選重新評估後，排名列上的 ID 可能已換成新版本。若只有候選的 `entry_id`，請先找出對應的評估產物。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
 
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。
 
@@ -133,7 +133,9 @@ else:
 
 `realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準資料集上的[標準訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從決策列收盤價算至前瞻終點列收盤價。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。`cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。
 
-解讀報酬前，請核對標的、起訖時間與成本口徑。UTC 時間戳是決策列標籤，未必是收盤時刻。逐點產物沒有保存原始標籤區間。請依 `source_row` 查閱[原資料集](ml_research.md#immutable-datasets)的對應列，對照 `label_start`、`label_end` 與行情的標時方式。舊版資料集可能缺少起點。若欄位或原資料集已無法取得，請查核產生端留下的證據，無法確認的時間保留為未核驗。這項判讀限制不影響逐點產物本身的配對資格。
+解讀報酬或 IC 前，請核對標的、報酬的起訖時間與成本口徑。標準資料集上的標準訊號錄製以 UTC 時間戳標示決策列，未必是收盤時刻。這類逐點產物不另存原始標籤區間。請依 `source_row` 查閱[原資料集](ml_research.md#immutable-datasets)的對應列，對照 `label_start`、`label_end` 與行情的標時方式。舊版資料集可能缺少起點。
+
+配對使用保存的 `timestamp`，不核驗資料列與原資料集的對應。若使用自建資料集或自建產物（含分折），請先依產生端的紀錄核對列號對應、時間戳含義與標籤區間，再判讀報酬或 IC 的可取得時點。缺少原資料集或必要紀錄時，無法確認的時間與列號對應應註明未核驗。
 
 若某一種 IC 全部缺值，儲存後可能讀成非數值欄。即使整份產物核驗成功，選擇該欄也會在對齊前回報 `series_unavailable`，重新載入相同產物無法補回數值。請改選兩側都有的另一個合格欄位，或改用其他評估。若兩欄皆為數值型別且已對齊，雖有共同時刻卻沒有任何一對有限值，才會回報 `no_valid_observations`。
 

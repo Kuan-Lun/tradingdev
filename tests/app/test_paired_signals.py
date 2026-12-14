@@ -168,7 +168,10 @@ def test_candidates_can_differ_when_the_evaluation_is_the_same(
                 for s in result["sources"]
             )
             limitations = " ".join(result["limitations"])
+            assert "Standard signal evaluation on a standard dataset" in limitations
             assert "expected basis" in limitations
+            assert "custom datasets or artifacts" in limitations
+            assert "check with the producer" in limitations
             assert "whether costs are already included" in limitations
         assert not any("recorded costs" in text for text in result["limitations"])
         assert [s["settings"]["candidate"] for s in result["sources"]] == candidates
@@ -487,8 +490,11 @@ def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> N
     description = SeriesSelection.model_json_schema()["$defs"]["ComparisonColumn"][
         "description"
     ]
+    assert "Standard signal evaluation on a standard dataset" in description
     assert "pre-cost forward market return" in description
     assert "without auditing" in description
+    assert "custom datasets or artifacts" in description
+    assert "check the producer's cost basis" in description
     workspace, comparison = service
     artifact = _publish_series(workspace, "bool", ic=[0.1] * 30, boolean_returns=True)
     side = _select(artifact, "realized_return")
