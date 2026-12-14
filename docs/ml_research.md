@@ -823,11 +823,14 @@ ahead in the saved series can give the wrong close. The timestamp identifies
 the decision row for alignment. It does not tell you when the coefficient
 could first have been known.
 
-To diagnose a missing rolling IC, check the reason for that IC family. Some
-older series have only `availability_reason`. In that case the Python rows
-may omit the separate reason fields and MCP paging and export default them
-to empty strings. Use the combined reason for those rows. It cannot recover
-separate explanations for Pearson and Spearman IC.
+To diagnose a missing rolling IC, check the reason for that IC family.
+[`verify_series`](../src/tradingdev/domain/ml/evaluation/series.py) checks
+each coefficient's finiteness against its own reason when the separate
+reasons are present. It does not cross-check the combined reason in that case.
+For older series with only `availability_reason`, verification checks both
+coefficients against that one reason. MCP paging and export return empty
+strings for the absent fields. The combined reason cannot recover separate
+explanations for Pearson and Spearman IC.
 
 In workspace Python, use the `artifact_id` of each saved signal series to
 [compare rolling IC or forward market returns](paired_comparison.md#比較已保存的-ml-訊號).
@@ -846,9 +849,16 @@ conversion error, a missing file or a failed integrity check can return
 the same code. For `export_evaluation_series`, response validation runs
 outside the error handler and can raise a tool error without that code.
 Paging can isolate a row error. Any page containing that row still has
-to pass the same schema checks. For storage errors, check workspace
-permissions to create the series directories on first use and to read
-both original files.
+to pass the same schema checks.
+
+Both tools can also raise a tool error if a file access error escapes
+the store or a deeply nested manifest exceeds the JSON decoder's recursion
+limit. Changing the offset cannot repair either failure. Check permissions
+to create the series directories on first use and to inspect and read both
+original files. For a decoding error, check the original manifest.
+In workspace Python, the comparison service reports `series_unavailable`
+when [`load_signal_source`](../src/tradingdev/app/paired_signal_sources.py)
+catches `OSError` or `RecursionError` while loading the artifact.
 
 For a manifest-only read with `get_evaluation_series_page`, follow
 `guidance.evaluation_series_recovery` in the `get_ml_contract` response,
@@ -871,12 +881,21 @@ for the client, call
 in workspace Python
 and check the returned bundle's `frame` and `manifest`.
 
-A re-evaluation writes a new content-bound artifact instead of overwriting the
-old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
-response carry `series_artifact_id`. `MLService.evaluation_series_page`
-discovers artifacts with `kind`, `dataset_id` and `entry_id` filters. MCP
-`get_evaluation_series_page` pages artifact summaries; passing `artifact_id`
-instead pages that artifact's rows with bounded `offset`/`limit` (default 50,
+Keep the `series_artifact_id` from the successful recording response.
+Re-recording can replace that reference on the same leaderboard entry
+without overwriting the previous artifact. Ranked and skipped items expose
+the current reference, which can be empty for older entries.
+
+In Python, [`EvaluationSeriesStore.page`](../src/tradingdev/adapters/storage/evaluation_series.py)
+scans the manifests before filtering and paging. Each selected item is a
+full manifest, including potentially large settings.
+[`MLService.evaluation_series_page`](../src/tradingdev/app/ml_service.py)
+returns summaries. Both accept `kind`, `dataset_id` and `entry_id` filters.
+MCP `get_evaluation_series_page` without an ID returns unfiltered summaries.
+Each discovery request scans the current inventory. Restart from the first
+page if the inventory changes. A known ID can be read directly even if
+another artifact blocks discovery. Passing `artifact_id` pages that
+artifact's rows with bounded `offset`/`limit` (default 50,
 maximum 200). MCP clients can read the read/export ceilings from
 `get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
 echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
@@ -967,11 +986,15 @@ atomic replacement leaves the previous row intact, still carrying its earlier
 references, so the new orphan is eligible for removal; protect its artifact ID
 first if it is still needed. A failed recording therefore does not prove that no
 new series was published, nor that an existing candidate lost its old evidence.
-To look for the new version before cleanup, page unfiltered
-`get_evaluation_series_page` summaries. Match `signal_evaluation` and
-the `dataset_id`, then check the manifest against the original evaluation
-settings and signal fingerprint when available. If several versions
-still match, leave the version unresolved.
+
+If the original artifact ID is unavailable, look for the version before
+cleanup. Page through unfiltered `get_evaluation_series_page` summaries
+by following `next_offset`. Select the expected `kind` (`signal_evaluation`
+for a recorded signal) and `dataset_id`. Compare the manifest's candidate,
+producer, settings, `created_at` and any signal fingerprint with your
+record of the attempt. Even a single match may be an older version if the
+attempt published nothing. Leave the version unresolved unless the evidence
+ties it to that attempt.
 
 #### Fold prediction series
 
@@ -996,11 +1019,10 @@ fold sequence; it is unavailable, not an empty set of predictions.
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
 artifact was published, so the caller receives no model ID or validation summary
-with its `fold_series_artifact_id`. Publication is not rolled back. MCP clients can recover the evidence by paging
-unfiltered summaries with `get_evaluation_series_page` and matching `kind` and
-`dataset_id` in each returned item, then passing that `artifact_id` to row paging
-or export; only the Python `MLService.evaluation_series_page` accepts those
-fields as query filters. The manifest records
+with its `fold_series_artifact_id`. Publication is not rolled back. Use the
+[version checks for saved series](#saved-pointwise-evaluation-series)
+with `kind="fold_validation"` and the training dataset ID. Check the fold
+settings and creation time against the training attempt. The manifest records
 `evaluation_id="fold_<dataset_id>"` and `training_status="fitted"`. Successful
 fold publication marks its series protected, so default cleanup keeps it even
 though no leaderboard row references it. A failed `train_model` call therefore

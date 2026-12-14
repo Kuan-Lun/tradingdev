@@ -705,10 +705,12 @@ class EvaluationSeriesSignalRow(ContractModel):
 
     Standard rolling IC is labeled at the last decision row in the window.
     It is not knowable until that row's forward return is known. A missing
-    IC is null, not zero. For Pearson and Spearman, read the reason beside
-    each value. Older rows may lack these separate reasons: MCP returns
-    empty strings for them. Check availability_reason for the combined
-    result; it cannot diagnose the two families separately.
+    IC is null, not zero. When separate reasons are saved, each Pearson or
+    Spearman IC must be finite exactly when its own reason is ok. The combined
+    availability_reason is not checked. For older rows without separate reasons,
+    MCP returns empty strings for those fields. The combined reason then requires
+    both ICs finite for ok and neither finite otherwise; it cannot diagnose them
+    separately.
     """
 
     source_row: int
@@ -725,12 +727,12 @@ class EvaluationSeriesSignalRow(ContractModel):
 class EvaluationSeriesFoldRow(ContractModel):
     """Standard folds save each fold model's predictions for that fold's test rows.
 
-    It does not replay the final model. fold identifies the split.
-    source_row indexes the evaluated dataset row;
+    The final model is not replayed. in_sample describes only the shared parent
+    dataset. fold identifies the split; source_row indexes the original dataset.
     timestamp, target and forward_return come from that row. symbol is empty
-    if the dataset had no symbol column. Train and eval row and time bounds
-    include both endpoints. They describe ranges, not membership: purged or
-    embargoed rows may lie between the endpoints.
+    if the dataset had no symbol column. Train and eval endpoints give the first
+    and last selected rows and their timestamps, both inclusive. They do not
+    establish membership: purged or embargoed rows may lie between them.
     """
 
     fold: int
@@ -775,15 +777,13 @@ class EvaluationSeriesReadResponse(ContractModel):
     record no_fitting. For standard folds, fitted refers to the models trained
     on fold subsets, not to a saved final model. In standard recordings,
     holdout_relationship is not_applicable for no_fitting. When fitted and both
-    dataset IDs are present, equal IDs mean in_sample; unequal IDs mean
-    different_dataset, not proof of a holdout. Otherwise it is unknown.
+    dataset IDs are present, equal IDs mean in_sample at the dataset level.
+    Each standard fold model predicts its own test rows; the shared dataset ID
+    does not mean it trained on those rows. Unequal IDs mean different_dataset,
+    not proof of a holdout. Otherwise the relationship is unknown.
 
-    A failed leaderboard write may leave the old ranking and a discoverable
-    signal_evaluation orphan that default prune can delete. After successful
-    standard fold_validation the series is protected even if final model fitting
-    or saving fails. When generate_report publishes successfully, each cited
-    series is permanently protected. Failure can leave some protection markers
-    in place; there is no removal API.
+    See get_ml_contract guidance.evaluation_series_recovery for failed reads,
+    publication and retention.
     """
 
     success: Literal[True]

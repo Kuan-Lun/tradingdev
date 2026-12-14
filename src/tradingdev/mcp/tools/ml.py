@@ -332,23 +332,29 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to discover summaries; pass it to read rows.
 
-        total counts artifacts in discovery or rows for one ID. Follow next_offset
-        without changing ID. Use series_artifact_id from a successful
-        evaluate_signal(record=True), or a nonempty one from ranked or skipped in
-        rank_candidates(metric='signal.<name>'). Pass it as artifact_id. A candidate
-        can have an entry_id with or without a saved series. It is not an
-        artifact_id. A separately requested analyze_parameter_plateau can use
-        entry_ids to select candidates. For folds, use
+        total counts artifacts or rows respectively. Follow next_offset in the same
+        mode with the same ID. Discovery rebuilds its unfiltered list each page;
+        restart at offset 0 after changes. Missing manifests are skipped. Unreadable
+        or schema-invalid manifests and directory ID mismatches block discovery;
+        a bad digest can still appear. Summaries omit settings and fingerprints.
+
+        To revisit an attempt, read its original evaluate_signal(record=True)
+        series_artifact_id directly, even if the ranking looks unchanged. To find
+        the current series_artifact_id and producer_source with the same filters,
+        use one valid signal.<name> metric in rank_candidates. Check ranked and
+        skipped, following next_offset; switching metrics cannot supply missing
+        source evidence. Pass a nonempty series_artifact_id as artifact_id.
+        It is the current reference;
+        re-recording can replace it. entry_id identifies the candidate, not the
+        series; use entry_ids for analyze_parameter_plateau. For folds use
         model.validation.fold_series_artifact_id if returned by train_model.
 
-        If the version's ID is unknown, check unfiltered summaries. Use a version
-        only if its manifest uniquely matches your record; there may be no match.
-        Discovery skips missing manifests. An unreadable or schema-invalid manifest
-        or a directory ID mismatch blocks discovery. A manifest with a bad digest
-        can still appear.
-        See get_ml_contract guidance: evaluation_series for limits and verification,
-        evaluation_series_rows for interpretation, and evaluation_series_recovery
-        for manifest-only reads and failures.
+        Offset, file, integrity or row errors can return series_unavailable; read
+        error. Permissions or deeply nested JSON can raise a tool error instead.
+        Check access to create directories and read both files.
+        See get_ml_contract guidance: evaluation_series for verification and limits,
+        evaluation_series_rows for interpretation, evaluation_series_recovery for
+        manifest-only reads and matching evidence when lookup fails.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -384,9 +390,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
         """Read a full series within the export limits; JSON cannot restore originals.
 
-        If row validation raises a tool error, get_evaluation_series_page can
-        locate incompatible rows, not bypass validation. For a manifest-only
-        read see get_ml_contract guidance.evaluation_series_recovery.
+        Missing files, failed integrity checks or export bounds can return
+        series_unavailable; check error. Response row validation, permissions or
+        deeply nested JSON can instead raise a tool error. get_evaluation_series_page
+        can isolate incompatible rows, not bypass validation. For manifest-only
+        reads see get_ml_contract guidance.evaluation_series_recovery.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

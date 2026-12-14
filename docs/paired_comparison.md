@@ -6,7 +6,7 @@
 
 ## 工作區與服務初始化
 
-比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。首次初始化需要建立缺少的目錄與初始化資料庫的權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
+比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。初始化時需要有權限建立缺少的目錄與資料庫。開啟舊版工作區時，初始化也可能遷移 `jobs` 資料表或補上缺少的欄位，因此需要資料庫寫入權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
 ```python
 from pathlib import Path
@@ -122,11 +122,11 @@ else:
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
-同一候選重新評估後可能有多個版本。查找歷史版本時，請在存放產物的工作區建立 [`store = EvaluationSeriesStore(workspace.ml_evaluation_series)`](../src/tradingdev/adapters/storage/evaluation_series.py)，先呼叫 `store.page()` 查閱所有種類的摘要。確知種類時才用 `kind="signal_evaluation"` 或 `kind="fold_validation"` 篩選。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。找到後以 `store.load(artifact_id)` 核驗該版本。
+同一候選重新評估後可能有多個版本。查找歷史版本時，請在存放產物的工作區建立 [`store = EvaluationSeriesStore(workspace.ml_evaluation_series)`](../src/tradingdev/adapters/storage/evaluation_series.py)，先呼叫 `store.page()` 分頁查閱各種產物的完整 `manifest`。查閱範圍與 MCP 摘要的差異見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。確知種類時才用 `kind="signal_evaluation"` 或 `kind="fold_validation"` 篩選。已知排名列的 `entry_id` 時可加上同名篩選條件。`items` 按 `created_at`、`artifact_id` 升冪排列，第一筆未必是目標版本。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。找到後以 `store.load(artifact_id)` 核驗該版本。
 
 排名和產物清單在翻頁期間可能因重新評估或清理而變動，造成遺漏或重複。清單有變動時請從頭查找，確認版本後固定使用該 `artifact_id` 讀列。
 
-優先比對原評估回覆的產物 ID。若已遺失，請用當次紀錄核對 `dataset_id`、`settings`、`created_at` 與 `signal_fingerprint`。即使候選、資料集和設定都相同，也可能有多個版本。若仍無法唯一識別，請註明版本不確定，勿把目前的排名列當作當次評估。
+優先比對原評估回覆的產物 ID。若已遺失，請依[逐點評估的版本查證方式](ml_research.md#saved-pointwise-evaluation-series)核對當次紀錄。即使清單只剩一筆符合，也可能是較早的版本。無法確認時，請註明版本不確定，勿以目前的排名列代替。
 
 若 MCP 分頁或匯出拒絕自建產物的列格式，請依[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)核對錯誤與末尾空頁。原檔通過核驗時，可用工作區 Python 從 `store.load(artifact_id).frame` 查看資料列。若 Python 比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。原檔失驗時需復原完整版本或改選產物。
 
@@ -182,7 +182,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。
 
-若以 MCP 查詢同一工作區，請將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`。即使其他產物損壞使探索失敗，也不必重查清單。[末尾空頁](ml_research.md#saved-pointwise-evaluation-series)會一次傳回完整 `manifest`，包含先前省略的設定與來源標記。`limit` 只限制資料列數，匯出位元組上限也不適用於這個回覆。若客戶端無法接收，請改用下列工作區 Python 方式核對。
+若以 MCP 查詢同一工作區，請將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`。從回傳的 `manifest` 核對省略的設定與來源標記。探索失敗、末頁核驗與回覆大小限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。若客戶端無法接收，請改用下列工作區 Python 方式核對。
 
 在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
