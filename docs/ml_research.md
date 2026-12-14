@@ -812,10 +812,11 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-To compare two saved signal evaluations in workspace Python, use the
-[paired comparison guide](paired_comparison.md#比較已保存的-ml-訊號).
-It covers version selection, observation timing and recovery of referenced
-metadata.
+In workspace Python, call
+[`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py)
+with each evaluation's `series_artifact_id` as `artifact_id` and the same saved
+column on both sides. See the [paired comparison guide](paired_comparison.md#比較已保存的-ml-訊號)
+for version selection, observation timing and recovery of referenced metadata.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
