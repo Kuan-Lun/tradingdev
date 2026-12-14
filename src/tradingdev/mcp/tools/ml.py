@@ -351,7 +351,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         Offset, file, integrity or row errors can return series_unavailable; read
         error. Permissions or deeply nested JSON can raise a tool error instead.
-        Check access to create directories and read both files.
+        With MCP access only, keep the requested ID and error diagnostics for the
+        workspace operator. Ask them to check the original files and permissions
+        to create directories and read both files.
         See get_ml_contract guidance: evaluation_series for verification and limits,
         evaluation_series_rows for interpretation, evaluation_series_recovery for
         manifest-only reads and matching evidence when lookup fails.

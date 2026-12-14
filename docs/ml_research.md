@@ -823,14 +823,17 @@ ahead in the saved series can give the wrong close. The timestamp identifies
 the decision row for alignment. It does not tell you when the coefficient
 could first have been known.
 
-To diagnose a missing rolling IC, check the reason for that IC family.
-[`verify_series`](../src/tradingdev/domain/ml/evaluation/series.py) checks
-each coefficient's finiteness against its own reason when the separate
-reasons are present. It does not cross-check the combined reason in that case.
-For older series with only `availability_reason`, verification checks both
-coefficients against that one reason. MCP paging and export return empty
-strings for the absent fields. The combined reason cannot recover separate
-explanations for Pearson and Spearman IC.
+To diagnose a missing rolling IC, check `manifest.columns` for the saved
+reason fields. With both present, [`verify_series`](../src/tradingdev/domain/ml/evaluation/series.py)
+checks each coefficient's finiteness against its own reason and does not
+cross-check the combined reason. Older series with neither field use
+`availability_reason` for both. It cannot explain the two ICs separately.
+MCP paging and export fill missing reason fields with empty strings.
+
+For a custom signal series with only one of the two fields, the verifier
+branches on `pearson_availability_reason`. A Pearson reason without a
+Spearman reason fails verification, even on the empty end page. A Spearman
+reason alone can be returned, but only the combined reason is checked.
 
 In workspace Python, use the `artifact_id` of each saved signal series to
 [compare rolling IC or forward market returns](paired_comparison.md#比較已保存的-ml-訊號).
@@ -868,8 +871,10 @@ as other row reads. It skips JSON conversion and MCP schema validation of
 individual rows. An empty page cannot establish row compatibility or
 bypass missing files or a failed integrity check.
 
-[EvaluationSeriesStore.rows_page](../src/tradingdev/adapters/storage/evaluation_series.py)
-rejects an invalid `limit` or a negative `offset` before loading the artifact.
+In Python, pass integers for `limit` and `offset` to
+[`EvaluationSeriesStore.rows_page`](../src/tradingdev/adapters/storage/evaluation_series.py).
+Before loading, it checks that `limit` is within `1..MAX_PAGE_SIZE` and
+`offset` is nonnegative. These range checks do not enforce integer types.
 After those checks, a cache miss requires loading, decoding and verifying
 the entire Parquet file even to report an offset beyond the end. Allow
 memory for the full frame. Each row page includes the full manifest,

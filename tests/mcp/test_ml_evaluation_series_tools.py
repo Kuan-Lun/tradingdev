@@ -184,7 +184,10 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
             read = definitions[response]["description"]
             assert "dataset level" in read and "test rows" in read
 
-    page = tools["get_evaluation_series_page"].description or ""
+    page_tool = tools["get_evaluation_series_page"]
+    inputs = page_tool.input_schema["properties"]
+    assert {"artifact_id", "offset", "limit"} <= inputs.keys()
+    page = " ".join((page_tool.description or "").split())
     export = tools["export_evaluation_series"].description or ""
     for description in (page, export):
         assert "series_unavailable" in description and "tool error" in description
@@ -200,6 +203,12 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
         "series_artifact_id",
         "entry_id",
         "model.validation.fold_series_artifact_id",
+        "requested ID",
+        "error diagnostics",
+        "workspace operator",
+        "original files",
+        "permissions to create directories",
+        "read both files",
         "get_ml_contract",
     ):
         assert entry in page
@@ -213,35 +222,63 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
             "signal_evaluation",
             "fold_validation",
             "manifest.columns",
-            "both reasons",
-            "its reason is ok",
+            "pearson_availability_reason",
+            "spearman_availability_reason",
+            "Pearson alone fails",
+            "the end page",
+            "reason is ok",
             "combined reason is unchecked",
-            "missing reasons",
+            "use only availability_reason",
+            "Spearman-only",
+            "returned unchecked",
             "empty strings",
-            "availability_reason: ok",
             "both ICs finite",
             "neither is finite",
         ),
         "evaluation_series_rows": (
             "outputSchema",
+            "standard recordings",
+            "settings.candidate",
+            "effective parameters",
+            "IDs may be blank",
             "realized_return",
+            "standard datasets",
+            "pre-cost market return",
+            "last decision row",
             "training_dataset_id",
+            "unknown training_status",
             "no_fitting",
+            "test rows",
             "in_sample",
             "source_row",
             "original dataset",
+            "empty symbol",
             "Inclusive",
             "membership",
+            "producer claims",
+            "relationships or costs",
         ),
         "evaluation_series_recovery": (
             "get_evaluation_series_page",
             "n_observations",
             "offset == total",
+            "only on a confirmed",
+            "row JSON conversion",
+            "MCP row validation",
+            "Stop on file or integrity",
             "series_unavailable",
             "tool error",
             "unfiltered summaries",
             "created_at",
-            "standard fold validation",
+            "partial cleanup",
+            "series first",
+            "leaderboard write",
+            "unreferenced",
+            "unprotected",
+            "default cleanup",
+            "read-only",
+            "fold validation",
+            "saving fails",
             "generate_report",
             "permanently protects",
             "block reports",
