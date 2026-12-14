@@ -332,20 +332,29 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to discover summaries; pass it to read rows.
 
-        Follow next_offset without changing ID. For candidate IDs even without
-        saved series, use rank_candidates with a signal metric; use
-        analyze_parameter_plateau for selected IDs.
-        Discovery skips missing manifests; bad manifests or directory ID mismatches
-        block discovery. Summaries do not verify content.
+        Discovery total counts artifacts; row-page total counts rows.
+        With signal.<name>, rank_candidates can return a candidate's entry_id even
+        without a matching series. That ID belongs in analyze_parameter_plateau's
+        entry_ids if analysis is requested separately, not in a row request.
+        For current rows, use the matching ledger, ranked or skipped item's nonempty
+        series_artifact_id as artifact_id.
+        For an older version or an empty ID, use historical summaries only if the
+        manifest uniquely matches your record. Never substitute another version for
+        a stale ID. Follow next_offset without changing ID. Discovery skips missing
+        manifests; invalid manifests or directory ID mismatches block it. Summaries
+        do not verify content.
 
-        For the manifest alone, pair artifact_id/row_count from one summary or
-        series_artifact_id/n_observations from one successful
-        evaluate_signal(record=True) response or ranked signal row.
-        For a skipped ID alone, page it for total.
-        If discovery or row formatting fails, try the known ID with a large offset
-        and limit=1. Use total on success; increase offset only on another row-format
-        error. An offset above the count reports it before row conversion. Read at
-        offset=row_count. No offset bypasses missing files or failed verification.
+        For the manifest alone, take artifact_id and row_count from one summary, or
+        series_artifact_id and n_observations from one successful
+        evaluate_signal(record=True). A ranked n_observations is only a hint.
+        With just an artifact_id (including a skipped item's ID), read a row page
+        for total. If row formatting fails, try the same ID with a large offset and
+        limit=1; increase the offset only on another row-format error. Request
+        offset=row_count. Confirm the same artifact_id, offset == total and empty
+        rows. If too low, retry at total; if too high, use the count in the offset
+        error or that artifact's summary. The end page uses the usual cache and
+        whole-file verification; it skips only per-row JSON conversion and MCP row
+        schema validation. No offset bypasses missing files or failed verification.
 
         See get_ml_contract guidance: evaluation_series for read limits,
         evaluation_series_rows for timing, evaluation_series_recovery for failures.

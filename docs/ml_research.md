@@ -851,8 +851,9 @@ For manifest-only access, including when only the artifact ID is known,
 read `get_ml_contract.guidance.evaluation_series_recovery` and the
 [`get_evaluation_series_page` instructions](../src/tradingdev/mcp/tools/ml.py)
 in `tools/list`. The empty end page uses the same verification and cache
-as other row reads. It skips row conversion and validation, so it cannot
-establish row compatibility or bypass missing files or a failed integrity check.
+as other row reads. It skips JSON conversion and MCP schema validation of
+individual rows. An empty page cannot establish row compatibility or
+bypass missing files or a failed integrity check.
 
 On a cache miss the reader loads, decodes and verifies the entire Parquet
 file before checking the offset. Allow memory for the full frame. Each

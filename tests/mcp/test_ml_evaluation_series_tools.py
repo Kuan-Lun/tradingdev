@@ -185,17 +185,22 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
         "offset=row_count",
     ):
         assert entry in page_description
+    assert re.search(r"\bentry_id\b", page_description)
+    assert re.search(r"\boffset\s*==\s*total\b", page_description)
     series = guidance["evaluation_series"]
     for entry in ("get_evaluation_series_page", "export_evaluation_series"):
         assert entry in series
     assert "evaluation_series_limits" in series
     assert "row paging and export verify" in series
+    assert "Parquet" in series and "signature" in series
     assert "discovery" in series.lower() and "only manifests" in series
     assert "evaluation_series_limits" in contract
     assert "outputSchema" in series and "memory" in series
     rows = guidance["evaluation_series_rows"]
     assert "realized_return" in rows and "pre-cost" in rows
     assert "decision" in rows and "knowable" in rows
+    assert "standard datasets" in rows and "custom" in rows.lower()
+    assert "producer evidence" in rows and "availability_reason" in rows
     recovery = guidance["evaluation_series_recovery"]
     assert "signal_evaluation" in recovery and "default prune" in recovery
     assert "fold_validation" in recovery and "unfiltered" in recovery
