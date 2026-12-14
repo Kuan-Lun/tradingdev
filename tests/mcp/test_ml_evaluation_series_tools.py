@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -15,6 +16,12 @@ from tests.data_cache import seed_market_cache
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.app.ml_service import MLService
+from tradingdev.domain.ml.evaluation.series import (
+    EvaluationSeriesBundle,
+    EvaluationSeriesManifest,
+    compute_artifact_id,
+    frame_bytes,
+)
 from tradingdev.mcp.tools import ml
 
 if TYPE_CHECKING:
@@ -119,3 +126,85 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     missing = _dispatch(server, "export_evaluation_series", {"artifact_id": "0" * 64})
     assert missing["success"] is False
     assert "unavailable" in missing["error"]
+
+
+def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> None:
+    service = MLService(workspace=WorkspacePaths(tmp_path))
+    server = MCPServer("ml-series-recovery")
+    ml.register(server, service)
+    guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
+    recovery = guidance["evaluation_series_recovery"]
+    for entry in (
+        "tools/list",
+        "outputSchema",
+        "series_unavailable",
+        "get_evaluation_series_page",
+        "export_evaluation_series",
+        "artifact_id",
+        "offset=row_count",
+    ):
+        assert entry in recovery
+
+    stamp = "2024-01-02T00:00:00Z"
+    train = "2024-01-01T00:00:00Z"
+    frame = pd.DataFrame(
+        [
+            {
+                "fold": 0,
+                "source_row": 1,
+                "symbol": "BTC/USDT",
+                "timestamp": stamp,
+                "prediction": 0.2,
+                "target": 0.1,
+                "forward_return": 0.1,
+                "train_start_row": 0,
+                "train_end_row": 0,
+                "eval_start_row": 1,
+                "eval_end_row": 1,
+                "train_start": train,
+                "train_end": train,
+                "eval_start": stamp,
+                "eval_end": stamp,
+                "pearson_ic": 0.5,
+            }
+        ]
+    )
+    fields = {
+        "kind": "fold_validation",
+        "evaluation_id": "custom-fold",
+        "dataset_id": "saved-data",
+        "dataset_hash": "a" * 64,
+        "settings": {},
+        "method_family": "custom",
+        "producer_source": "custom",
+        "columns": tuple(frame.columns),
+        "row_count": len(frame),
+        "content_hash": hashlib.sha256(frame_bytes(frame)).hexdigest(),
+        "created_at": stamp,
+    }
+    manifest = EvaluationSeriesManifest.from_record({**fields, "artifact_id": "0" * 64})
+    manifest = manifest.model_copy(
+        update={"artifact_id": compute_artifact_id(manifest.model_dump())}
+    )
+    store = service.series_store
+    store.save(EvaluationSeriesBundle(manifest, frame))
+
+    tool = "get_evaluation_series_page"
+    (summary,) = _dispatch(server, tool, {})["items"]
+    artifact_id = summary["artifact_id"]
+    rejected = _dispatch(server, tool, {"artifact_id": artifact_id})
+    assert rejected["code"] == "series_unavailable"
+    assert "EvaluationSeriesFoldRow.pearson_ic" in rejected["error"]
+    assert "extra_forbidden" in rejected["error"]
+
+    end = {"artifact_id": artifact_id, "offset": summary["row_count"]}
+    page = _dispatch(server, tool, end)
+    assert page["rows"] == [] and page["next_offset"] is None
+    assert page["manifest"] == manifest.model_dump(mode="json")
+
+    replacement = tmp_path / "replacement.parquet"
+    replacement.write_bytes(frame_bytes(frame.drop(columns=["pearson_ic"])))
+    replacement.replace(store.path_for(artifact_id) / "series.parquet")
+    damaged = _dispatch(server, tool, end)
+    assert damaged["code"] == "series_unavailable"
+    assert "content hash" in damaged["error"]
