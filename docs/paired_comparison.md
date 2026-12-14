@@ -121,9 +121,10 @@ else:
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
-- 若缺少 ID，請先查當次紀錄。若保有[研究報告保存的 ML 證據](reports.md#composable-offline-reports)，也可在報告 manifest 的 `ml.scopes` 查該候選的 `metadata.series_artifact_id`，確認引用非空且屬於當次評估。報告無法代替配對需要的原始產物。
+- 若缺少 ID，先查當次紀錄。若有收錄該候選的[研究報告](reports.md#composable-offline-reports)，請在報告 manifest 或 HTML 內嵌的 `report-data` JSON 中查 `ml.scopes`，即使報告未顯示 ML 章節也可查閱。若報告顯示 ML 章節且瀏覽器已啟用 JavaScript，也可選「下載完整 ML 證據 JSON」，直接查該檔的 `scopes`。找到對應候選後，核對 `metadata.series_artifact_id` 非空且指向所需版本。報告不含逐點序列，配對仍需原始產物。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
-- 若手上只有 [MCP `get_evaluation_series_page` 的探索清單](ml_research.md#saved-pointwise-evaluation-series)，請用摘要中的 `entry_id`、`dataset_id`、`evaluation_id` 和 `created_at` 縮小範圍，再依各筆 `artifact_id` 核對原件。
+- 從 MCP 查找時，先呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。在摘要清單中比對 `entry_id`、`dataset_id`、`evaluation_id` 和 `created_at`。工具不接受 `entry_id` 篩選。
+- 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請在工作區用 `store.load(artifact_id)` 逐一核驗，對照 `manifest` 與當次紀錄中的候選、資料集、評估設定、來源標記、建立時間與訊號指紋。即使只剩一筆符合，也可能是較早的版本。無法確認時，請註明版本不確定。
 
 每側會獨立載入整份評估產物，再用所選欄位與整條時間軸配對。即使 ID 相同，兩側也不共用一次讀取的快照。比較本身不會加上清理保護，若兩次讀取之間檔案遭清理，第二側仍會失敗。需要保留時，請在清理前依本節的 `store.protect` 說明分別保護兩份產物。
@@ -132,7 +133,9 @@ else:
 
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。標準錄製保存的是 [signal_metrics_with_series](../src/tradingdev/domain/ml/evaluation/metrics.py) 彙總計分所用的滾動 IC。每個視窗以最後一筆決策的時間配對，計算卻要用到該筆的前瞻報酬。解讀時請區分決策時間與 IC 可取得的時間。
 
-自建產物請直接用工作區 Python 核驗。MCP 讀取或匯出失敗無法單獨證明原始檔案損壞。請查看 `store.load(artifact_id).frame.dtypes` 中所選欄位的原始型別。即使布林值可轉成數字，選取布林欄位仍會回報 `series_unavailable`。若自建浮點欄位含正負無窮值，且產物通過核驗並能對齊，配對會排除所選欄位的非有限值。其餘有效配對達到[樣本門檻](#選擇模式與解讀結果)時，仍可作描述比較。
+自建產物請直接用工作區 Python 核驗。即使工作區可讀，額外欄位或無窮值也可能使 MCP 列回覆無法通過驗證。若 `get_evaluation_series_page` 因此回報 `series_unavailable`，請先查原件，無法存取時請工作區管理者協助。若客戶端可查看 `tools/list` 中的 `outputSchema`，可查該工具接受的列欄位。Python 讀者可查 [EvaluationSeriesSignalRow 與 EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py)。
+
+請查看 `store.load(artifact_id).frame.dtypes` 中所選欄位的原始型別。即使布林值可轉成數字，選取布林欄位仍會回報 `series_unavailable`。若自建浮點欄位含正負無窮值，且產物通過核驗並能對齊，配對會排除所選欄位的非有限值。其餘有效配對達到[樣本門檻](#選擇模式與解讀結果)時，仍可作描述比較。
 
 `realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準資料集上的[標準訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從決策列收盤價算至前瞻終點列收盤價。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。`cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。
 
@@ -146,7 +149,9 @@ else:
 
 在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
 
-要查 IC 缺值原因，請查看 `store.load(artifact_id).manifest.columns`，依原檔實際保存的原因欄判讀。[verify_series](../src/tradingdev/domain/ml/evaluation/series.py) 依欄位組合核驗兩種 IC，另見[逐點序列](ml_research.md#saved-pointwise-evaluation-series)。自建 `signal_evaluation` 時，請讓缺值讀回為 `None` 或浮點 `NaN`。讀成 `pd.NA` 時無法轉成浮點數，即使只選另一欄，也可能因整份產物失驗而回報 `series_unavailable`。
+上述分類只反映所選欄位的有限值及位置。若要查 IC 在評估時缺值的原因，請查看 `store.load(artifact_id).manifest.columns` 與對應資料列。舊產物若只保存合併的 `availability_reason`，就無法還原兩種 IC 各自的原因。[verify_series](../src/tradingdev/domain/ml/evaluation/series.py) 依實際保存的欄位組合核驗兩種 IC，另見[逐點序列](ml_research.md#saved-pointwise-evaluation-series)。
+
+自建 `signal_evaluation` 時，請讓 IC 缺值讀回為 `None` 或浮點 `NaN`。讀成 `pd.NA` 時無法轉成浮點數，即使只選另一欄，也可能因整份產物失驗而回報 `series_unavailable`。
 
 ### 核對訊號設定與時間
 
