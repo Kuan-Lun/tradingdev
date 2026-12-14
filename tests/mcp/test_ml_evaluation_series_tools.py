@@ -164,6 +164,20 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
         }
         for row_type in row_types:
             assert definitions[row_type]["additionalProperties"] is False
+        signal = definitions[row_types[0]]["description"]
+        for term in ("realized_return", "close", "raw_row", "horizon", "original bars"):
+            assert term in signal
+        assert "pre-cost" in signal and "decision" in signal
+        assert "knowable" in signal and "availability_reason" in signal
+        assert "custom" in signal and "producer" in signal
+        assert "older" in signal.lower() or "legacy" in signal.lower()
+        fold = definitions[row_types[1]]["description"]
+        assert "fold model" in fold and "endpoints" in fold and "membership" in fold
+        if name == "get_evaluation_series_page":
+            read = definitions[response]["description"]
+            assert "manifest.kind" in read and "training_dataset_id" in read
+            assert "holdout" in read and "no_fitting" in read
+            assert "default prune" in read and "generate_report" in read
 
     contract = _dispatch(server, "get_ml_contract", {})
     guidance = contract["guidance"]
@@ -177,34 +191,39 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
         assert topic in guidance
     for entry in (
         "get_ml_contract",
+        "evaluate_signal(record=True)",
         "rank_candidates",
         "analyze_parameter_plateau",
+        "entry_ids",
         "next_offset",
         "series_artifact_id",
-        "n_observations",
-        "offset=row_count",
+        "model.validation.fold_series_artifact_id",
+        "unfiltered",
     ):
         assert entry in page_description
     assert re.search(r"\bentry_id\b", page_description)
-    assert re.search(r"\boffset\s*==\s*total\b", page_description)
     series = guidance["evaluation_series"]
-    for entry in ("get_evaluation_series_page", "export_evaluation_series"):
-        assert entry in series
-    assert "evaluation_series_limits" in series
-    assert "row paging and export verify" in series
-    assert "Parquet" in series and "signature" in series
-    assert "discovery" in series.lower() and "only manifests" in series
-    assert "evaluation_series_limits" in contract
-    assert "outputSchema" in series and "memory" in series
     rows = guidance["evaluation_series_rows"]
-    assert "realized_return" in rows and "pre-cost" in rows
-    assert "decision" in rows and "knowable" in rows
-    assert "standard datasets" in rows and "custom" in rows.lower()
-    assert "producer evidence" in rows and "availability_reason" in rows
+    for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        assert name in series and name in rows
+    assert "evaluation_series_limits" in series
+    assert "Parquet" in series and "mtime_ns" in series and "inode" in series
+    assert "digest" in series and "0..row_count-1" in series
+    assert "evaluation_series_limits" in contract
+    for entry in (*row_types, "EvaluationSeriesReadResponse"):
+        assert entry in rows
+    assert "tools/list" in rows and "outputSchema" in rows
+    assert "pre-cost" in rows and "operator" in rows
+    fold_guidance = rows.lower()
+    assert "source_row" in fold_guidance and "original dataset" in fold_guidance
+    for term in ("train/eval", "inclusive", "membership"):
+        assert term in fold_guidance
     recovery = guidance["evaluation_series_recovery"]
-    assert "signal_evaluation" in recovery and "default prune" in recovery
-    assert "fold_validation" in recovery and "unfiltered" in recovery
-    assert "series_unavailable" in recovery and "get_evaluation_series_page" in recovery
+    for entry in ("n_observations", "limit=1", "offset=row_count", "empty rows"):
+        assert entry in recovery
+    assert re.search(r"\boffset\s*==\s*total\b", recovery)
+    assert "series_unavailable" in recovery and "file verification" in recovery
+    assert "EvaluationSeriesReadResponse" in recovery
     export_description = tools["export_evaluation_series"].description or ""
     assert "tool error" in export_description
     assert "get_evaluation_series_page" in export_description

@@ -332,32 +332,23 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to discover summaries; pass it to read rows.
 
-        Discovery total counts artifacts; row-page total counts rows.
-        With signal.<name>, rank_candidates can return a candidate's entry_id even
-        without a matching series. That ID belongs in analyze_parameter_plateau's
-        entry_ids if analysis is requested separately, not in a row request.
-        For current rows, use the matching ledger, ranked or skipped item's nonempty
-        series_artifact_id as artifact_id.
-        For an older version or an empty ID, use historical summaries only if the
-        manifest uniquely matches your record. Never substitute another version for
-        a stale ID. Follow next_offset without changing ID. Discovery skips missing
-        manifests; invalid manifests or directory ID mismatches block it. Summaries
-        do not verify content.
+        total counts artifacts in discovery or rows for one ID. Follow next_offset
+        without changing ID. Use series_artifact_id from a successful
+        evaluate_signal(record=True), or a nonempty one from ranked or skipped in
+        rank_candidates(metric='signal.<name>'). Pass it as artifact_id. A candidate
+        can have an entry_id with or without a saved series. It is not an
+        artifact_id. A separately requested analyze_parameter_plateau can use
+        entry_ids to select candidates. For folds, use
+        model.validation.fold_series_artifact_id if returned by train_model.
 
-        For the manifest alone, take artifact_id and row_count from one summary, or
-        series_artifact_id and n_observations from one successful
-        evaluate_signal(record=True). A ranked n_observations is only a hint.
-        With just an artifact_id (including a skipped item's ID), read a row page
-        for total. If row formatting fails, try the same ID with a large offset and
-        limit=1; increase the offset only on another row-format error. Request
-        offset=row_count. Confirm the same artifact_id, offset == total and empty
-        rows. If too low, retry at total; if too high, use the count in the offset
-        error or that artifact's summary. The end page uses the usual cache and
-        whole-file verification; it skips only per-row JSON conversion and MCP row
-        schema validation. No offset bypasses missing files or failed verification.
-
-        See get_ml_contract guidance: evaluation_series for read limits,
-        evaluation_series_rows for timing, evaluation_series_recovery for failures.
+        If the version's ID is unknown, check unfiltered summaries. Use a version
+        only if its manifest uniquely matches your record; there may be no match.
+        Discovery skips missing manifests. An unreadable or schema-invalid manifest
+        or a directory ID mismatch blocks discovery. A manifest with a bad digest
+        can still appear.
+        See get_ml_contract guidance: evaluation_series for limits and verification,
+        evaluation_series_rows for interpretation, and evaluation_series_recovery
+        for manifest-only reads and failures.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -391,11 +382,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series within the export limits.
+        """Read a full series within the export limits; JSON cannot restore originals.
 
-        If response validation raises a tool error, get_evaluation_series_page
-        can locate incompatible rows, not return them. See that tool for a
-        manifest-only read, or ask a workspace operator to inspect the originals.
+        If row validation raises a tool error, get_evaluation_series_page can
+        locate incompatible rows, not bypass validation. For a manifest-only
+        read see get_ml_contract guidance.evaluation_series_recovery.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

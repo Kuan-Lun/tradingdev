@@ -812,8 +812,10 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-In a standard recording, each [rolling IC](../src/tradingdev/domain/ml/evaluation/metrics.py)
-is indexed by the last decision row in its window. The calculation includes
+A standard recording saves the rolling IC series that
+[`signal_metrics_with_series`](../src/tradingdev/domain/ml/evaluation/metrics.py)
+uses for the aggregate scores. Each coefficient is indexed by the last
+decision row in its window. The calculation includes
 that row's forward return. On a standard dataset, the return uses the
 closes at the start and end of the [original label interval](#immutable-datasets).
 The builder sets the endpoint before dropping incomplete rows, so counting
@@ -833,8 +835,9 @@ The comparison guide covers source eligibility and recovery of referenced metada
 
 Before paging rows or exporting a series, MCP clients can check `outputSchema`
 for `get_evaluation_series_page` and `export_evaluation_series` in `tools/list`.
-Each returned row must match
+Each returned row must match either
 [EvaluationSeriesSignalRow or EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py).
+Check `manifest.kind` separately. It does not select the row schema.
 For example, a custom fold series with an extra IC column can appear in
 discovery but fail row validation. In the [ML tool handlers](../src/tradingdev/mcp/tools/ml.py),
 `get_evaluation_series_page` maps that validation failure to `series_unavailable`.
@@ -847,17 +850,20 @@ to pass the same schema checks. For storage errors, check workspace
 permissions to create the series directories on first use and to read
 both original files.
 
-For manifest-only access, including when only the artifact ID is known,
-read `get_ml_contract.guidance.evaluation_series_recovery` and the
-[`get_evaluation_series_page` instructions](../src/tradingdev/mcp/tools/ml.py)
-in `tools/list`. The empty end page uses the same verification and cache
+For a manifest-only read with `get_evaluation_series_page`, follow
+`guidance.evaluation_series_recovery` in the `get_ml_contract` response,
+including when only the artifact ID is known.
+The empty end page uses the same verification and cache
 as other row reads. It skips JSON conversion and MCP schema validation of
 individual rows. An empty page cannot establish row compatibility or
 bypass missing files or a failed integrity check.
 
-On a cache miss the reader loads, decodes and verifies the entire Parquet
-file before checking the offset. Allow memory for the full frame. Each
-row page includes the full manifest, even when empty. The page limit
+[EvaluationSeriesStore.rows_page](../src/tradingdev/adapters/storage/evaluation_series.py)
+rejects an invalid `limit` or a negative `offset` before loading the artifact.
+After those checks, a cache miss requires loading, decoding and verifying
+the entire Parquet file even to report an offset beyond the end. Allow
+memory for the full frame. Each row page includes the full manifest,
+even when empty. The page limit
 bounds returned rows only. Export ceilings do not bound the read or the
 page size in bytes. To inspect the original rows or a manifest too large
 for the client, call
@@ -884,11 +890,10 @@ receives a detached copy of that snapshot; caller mutation of the returned frame
 or nested settings cannot rewrite the cached evidence. The cache is a bounded
 least-recently-used set (eight artifacts by default), so paging through many
 artifacts cannot retain every DataFrame indefinitely.
-For MCP discovery and retrieval, see the `get_ml_contract` guidance keys
-`evaluation_series_rows` and `evaluation_series_recovery` for row coordinates,
-source identity and partial-publication limits, along with `evaluation_series`
-for paging and export. To select a column for a workspace Python comparison,
-use the [comparison guide](paired_comparison.md#比較已保存的-ml-訊號).
+For read limits and verification, see `guidance.evaluation_series` in the
+`get_ml_contract` response. `guidance.evaluation_series_rows` points to the
+row definitions in `tools/list`. To select a column for a workspace Python
+comparison, use the [comparison guide](paired_comparison.md#比較已保存的-ml-訊號).
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
 digest or the Parquet content. Artifact directories with no `manifest.json` are
