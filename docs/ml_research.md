@@ -821,10 +821,13 @@ reason is present, verification uses the combined `availability_reason`.
 Both ICs must be finite for `ok` and neither may be finite otherwise.
 Separate reasons cannot be recovered from a combined value.
 
-Keep both per-family reason columns together or use the legacy combined
-format. A partial migration can make the whole series unavailable. For
-custom artifacts, use `None` or floating-point `NaN` for missing ICs. A cell
-read back as `pd.NA` fails the verifier's conversion to `float`.
+The combined-only format is for reading older artifacts. To create a new
+signal evaluation, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
+requires the complete `SIGNAL_COLUMNS` in order, including both per-family
+reasons and the combined reason. A partially migrated artifact can fail
+verification even if a comparison selects only `realized_return`.
+Use `None` or floating-point `NaN` for missing ICs. A cell read back as
+`pd.NA` fails conversion to `float`.
 
 To [compare saved signals in workspace Python](paired_comparison.md#比較已保存的-ml-訊號),
 pass two `kind="signal"` selectors to

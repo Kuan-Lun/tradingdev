@@ -468,6 +468,10 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         assert "store.path_for(artifact_id)" in direct
         assert "store.load(artifact_id)" in direct
         assert "next_offset" in lookup and "store.load(artifact_id)" in lookup
+        assert "original recording's series_artifact_id" in lookup
+        assert "reference for that evaluation" in lookup and "verified report" in lookup
+        assert "listing metadata match" in lookup and "unconfirmed" in lookup
+        assert "even if integrity checks pass" in lookup
         assert result["qualification"]["both_snapshots_verified"] is False
         assert result["claim_scope"] == "in_sample_or_unknown"
         response = PairedComparisonResponse.model_validate(result)

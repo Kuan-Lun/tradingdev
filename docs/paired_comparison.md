@@ -124,6 +124,7 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
+- 排名列提供目前的引用。排名和配對都不會替你核對該引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest` 核對 `manifest.entry_id` 與排名列是否一致，並將 `manifest.settings` 與排名列共有的設定逐一比對，包括 `horizon`、`window` 和 `n_quantiles`。`ranked` 列另可核對 `dataset_id` 和非空的 `signal_fingerprint`，`skipped` 列沒有這兩項。若有不符，請先釐清來源再比較。
 - 查歷史版本時，用當次評估的 `series_artifact_id`，或從可獨立辨識的[研究報告](reports.md#composable-offline-reports)查回引用。只有 `entry_id` 時，清單順序與檔案核驗都無法判定是哪一次報告。
 - 保留了 `generate_report` 的 `manifest_artifact_id` 時可直接取該 manifest。若只保留 `report_id`，請用 `report:<report_id>:manifest`。需要列出報告時，以 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id` 以涵蓋純 ML 報告。
 - 若只保留 `generate_report` 的 `sha256`，它識別的是 HTML。請改用 `list_artifacts(artifact_type="research_report_html")` 同樣分頁，比對清單中的 `sha256`，再用保留的雜湊核驗該 HTML 原檔。
@@ -212,7 +213,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 ## 選擇模式與解讀結果
 
-兩側在同一 UTC 時刻都有有限觀察值才配對，缺棒與缺值均不補。兩種模式都用相同的區塊索引重抽兩側的有效配對。若 `result.estimate=0.01`，以小數表示的簡單報酬代表 A 的平均報酬高一個百分點，IC 則代表平均係數高 0.01。配對不換算單位，自建產物請先核對兩側的單位與定義，再以原單位解讀差值。`lower` 與 `upper` 為該差值的區間，均未年化。最低有效配對數見 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。
+兩側在同一 UTC 時刻都有有限觀察值才配對，缺棒與缺值均不補。兩種模式都用相同的區塊索引重抽兩側的有效配對。當 `status="available"` 時，`result.estimate_a` 與 `result.estimate_b` 是兩側在同一批有效配對上的平均值，`result.estimate` 是 A 減 B。若 `result.estimate=0.01`，以小數表示的簡單報酬代表 A 的平均報酬高一個百分點，IC 則代表平均係數高 0.01。配對不換算單位，自建產物請先核對兩側的單位與定義，再以原單位解讀差值。`lower` 與 `upper` 為該差值的區間，均未年化。最低有效配對數見 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。
 
 有效配對數只反映輸入。即使樣本足夠，極端值仍可能使平均數或平均差溢位，回報 `undefined_statistic`。若點估計有限，但沒有任何有限的重抽差值，則回報 `no_valid_resample`。只用有限的重抽差值計算區間與 p 值。確認 `status="available"` 後，請比較 `result.valid_reps` 與 `result.reps`。僅一次有效時區間會縮成單點。尾端插值與重抽次數的限制見 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)。
 

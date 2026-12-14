@@ -361,9 +361,13 @@ class PairedComparisonService:
                         "at that path if either is missing or fails verification, "
                         "or select another saved evaluation. Only if you need to "
                         "look up the ID, use store.page() and pass each non-null "
-                        "next_offset as offset on the next page. Match the listed "
-                        "metadata to the original version, then verify it with "
-                        "store.load(artifact_id) using that version's artifact_id.",
+                        "next_offset as offset on the next page. Verify artifact "
+                        "integrity with store.load(artifact_id). To confirm a "
+                        "historical version, use the original recording's "
+                        "series_artifact_id or "
+                        "the artifact reference for that evaluation in an identified "
+                        "and verified report. With only a listing metadata match, "
+                        "the version is unconfirmed even if integrity checks pass.",
                     )
                 return unavailable(exc.code, str(exc))
             except (ValueError, KeyError, TypeError, OSError) as exc:
