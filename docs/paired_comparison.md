@@ -114,12 +114,15 @@ else:
     print(problem["reason"], problem["detail"], problem["next_step"])
 ```
 
-訊號不選 run 或 scope。要重查某次評估，請將 [`MLService.evaluate_signal`](../src/tradingdev/app/ml_service.py) 當時以 `record=True` 回傳的 `series_artifact_id` 用作選擇器的 `artifact_id`。同一候選重新評估後，排名列上的 ID 可能已換成新版本。若只有候選的 `entry_id`，請先找出對應的評估產物。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
+訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。透過 MCP 評估模型或規則時，請查 `evaluate_signal` 的原始回覆。透過 [Python 的 MLService](../src/tradingdev/app/ml_service.py) 評估時，模型查 `evaluate_prediction`，規則查 `evaluate_rule`，自行提供陣列則查 `evaluate_signal`。
+
+同一候選重新評估後，排名列上的 ID 可能已換成新版本。若只有候選的 `entry_id`，請先找出對應的評估產物。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
 
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 若已遺失 ID 或評估未回傳 ID，請先查當次留存的紀錄。若保有對應的[報告 manifest](reports.md#composable-offline-reports)，可在 `ml.scopes` 中查該候選的 `metadata.series_artifact_id`，確認引用非空且指向要比較的版本。
+- 若從 MCP 查找，請呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series)，省略 `artifact_id` 取得清單。工具不接受 `entry_id` 篩選，請在 `items` 中比對該欄，只要 `next_offset` 不為 `None`，就將它傳給下一頁的 `offset`。再用找到的 `artifact_id` 呼叫同一工具，依回覆中的 `manifest` 核對版本。若讀取失敗，請在工作區核驗原始檔案。
 - 仍需查找時，用 `store.page(kind="signal_evaluation")` 分頁取得完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 篩選，已知 `entry_id` 時也可指定該欄。若 `next_offset` 不是 `None`，保持篩選條件並將它傳入 `offset` 續查。清單有變動時請從頭查找。
 - 清單按 `created_at`、`artifact_id` 升冪排列。對照當次評估紀錄核對候選、資料集、評估設定、來源標記、建立時間與訊號指紋。即使只剩一筆符合，也可能是較早的版本。無法確認時，請註明版本不確定，勿以現在的排名列代替。確認後以 `store.load(artifact_id)` 核驗，清單本身不驗證內容。
 
@@ -145,7 +148,9 @@ else:
 
 ### 核對訊號設定與時間
 
-比對評估設定時會排除整個 `settings.candidate`，這個頂層鍵是否存在、內容與結構都不影響設定比對。其餘保存的評估設定都須相同，包含整數 `horizon`（至少 1）及 `window`（至少 2）。若模型種類或參數也存於 `candidate` 外，仍須比對。
+自建產物的來源身分必須能編碼成 UTF-8，包含 `settings.candidate` 內的文字。若產物通過核驗，但配對在編碼來源身分時回報 `comparison_error`，請向產生端取得修正後的完整產物，改用新的 ID。
+
+兩側載入成功後，比對評估設定時會排除整個 `settings.candidate`，這個頂層鍵是否存在、內容與結構都不影響設定比對。其餘保存的評估設定都須相同，包含整數 `horizon`（至少 1）及 `window`（至少 2）。若模型種類或參數也存於 `candidate` 外，仍須比對。
 
 遇到 `incompatible_definitions` 時，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 對剩下的設定按鍵名排序並比對 JSON 文字。巢狀值的 `true`、`1` 與 `1.0` 會分開判定，`-0.0` 與 `0.0` 也會判為不同。
 
