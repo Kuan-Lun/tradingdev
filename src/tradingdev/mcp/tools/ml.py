@@ -330,46 +330,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Omit artifact_id to discover summaries; pass it to read rows.
+        """Page saved pointwise-series artifacts, or their rows by artifact_id.
 
-        total counts artifacts or rows respectively. Follow next_offset in the same
-        mode with the same ID. Discovery rebuilds its unfiltered list each page;
-        restart at offset 0 after changes. Missing manifests are skipped. Unreadable
-        or schema-invalid manifests and directory ID mismatches block discovery;
-        a bad digest can still appear. Summaries omit settings and fingerprints.
-
-        To revisit an attempt, read its original evaluate_signal(record=True)
-        series_artifact_id directly, even if the ranking looks unchanged. To find
-        the current series_artifact_id and producer_source with the same filters,
-        use one valid signal.<name> metric in rank_candidates. Check ranked and
-        skipped, following next_offset; switching metrics cannot supply missing
-        source evidence. Pass a nonempty series_artifact_id as artifact_id.
-        Re-recording can replace that reference. Even if no series was saved,
-        discovery is empty or series_artifact_id is blank, ranked and skipped
-        signal rows still supply entry_id for analyze_parameter_plateau's entry_ids.
-        It identifies a candidate, not a version, and cannot be used for pairing.
-        For folds use model.validation.fold_series_artifact_id if returned by
-        train_model.
-
-        Only if the attempt's ID was lost or never returned, scan unfiltered
-        summaries for the matching kind and dataset_id. Read each plausible
-        manifest and compare candidate, producer, settings, created_at and any
-        available fingerprint with evidence from the attempt. A single surviving
-        version is not proof. Leave uncertain matches unresolved; never replace
-        a known ID. From an MCP-only client, give the workspace Python operator
-        two standard signal_evaluation artifact IDs and the same field for both
-        sides (pearson_ic, spearman_ic or realized_return). The operator builds
-        two signal selectors for PairedComparisonService.compare. A standard
-        fold_validation series cannot substitute for either signal evaluation.
-
-        Offset, file, integrity or row errors can return series_unavailable; read
-        error. Permissions or deeply nested JSON can raise a tool error instead.
-        With MCP access only, keep the requested ID and error diagnostics for the
-        workspace operator. Ask them to check the original files and permissions
-        to create directories and read both files.
-        See get_ml_contract guidance: evaluation_series for verification and limits,
-        evaluation_series_rows for return intervals and row interpretation, and
-        evaluation_series_recovery for manifest-only reads and error diagnosis.
+        For candidate IDs use rank_candidates with a signal metric, even without
+        saved series. Analyze selected IDs with analyze_parameter_plateau.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -403,19 +367,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read a full series within the export limits; JSON cannot restore originals.
-
-        Missing files, integrity failures, export bounds and row JSON conversion
-        errors can all return series_unavailable. Subsequent MCP row validation
-        can raise a tool error, as can permissions or deeply nested manifest JSON.
-        For either tool, act on the diagnostic, not the error category. For a
-        confirmed row error, get_evaluation_series_page can isolate affected rows
-        or return the manifest on an empty end page. Row pages (including empty
-        pages) and exports use the same file checks: unchanged signatures allow
-        cache reuse without rereading bytes. Both validate returned rows. See
-        get_ml_contract guidance.evaluation_series for verification and cache
-        rules, and guidance.evaluation_series_recovery for offsets and stop conditions.
-        """
+        """Read one verified series, or report it unavailable."""
         try:
             result = service.evaluation_series_export(artifact_id)
         except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:

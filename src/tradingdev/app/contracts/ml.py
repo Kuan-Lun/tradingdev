@@ -692,30 +692,7 @@ class EvaluationSeriesPageResponse(ContractModel):
 
 
 class EvaluationSeriesSignalRow(ContractModel):
-    """In a standard recording, source_row indexes the saved dataset, not raw bars.
-
-    For a standard recording on a standard dataset, the UTC timestamp labels
-    the decision bar, not necessarily its close. realized_return is the pre-cost
-    market return, close[raw_row+horizon]/close[raw_row]-1 on the original bars before
-    filtering. No signal or position is applied. Pages and exports omit
-    raw_row, label_start and label_end. Ask an operator to check the actual
-    interval in the original dataset if available. For custom artifacts,
-    verification cannot establish the formula, interval or costs. Check
-    producer evidence.
-
-    Standard rolling IC is labeled at the last decision row in the window.
-    It is not knowable until that row's forward return is known. Each missing
-    IC is null, not zero. This MCP row schema requires an availability_reason
-    string but does not check it against the ICs. Each absent separate reason
-    defaults to an empty string in the response.
-
-    Only files with manifest.kind = signal_evaluation undergo IC consistency
-    checks. With both separate reasons saved, each IC is finite exactly when
-    its own reason is ok; the combined reason is not checked. With neither,
-    read the combined reason for both ICs, not as separate diagnoses. If only
-    one separate reason column was saved, call get_ml_contract and see
-    guidance.evaluation_series for the asymmetric verification rules.
-    """
+    """One saved signal row; an absent IC is null with its reason beside it."""
 
     source_row: int
     timestamp: str
@@ -729,15 +706,7 @@ class EvaluationSeriesSignalRow(ContractModel):
 
 
 class EvaluationSeriesFoldRow(ContractModel):
-    """Standard folds save each fold model's predictions for that fold's test rows.
-
-    The final model is not replayed. in_sample describes only the shared parent
-    dataset. fold identifies the split; source_row indexes the original dataset.
-    timestamp, target and forward_return come from that row. symbol is empty
-    if the dataset had no symbol column. Train and eval endpoints give the first
-    and last selected rows and their timestamps, both inclusive. They do not
-    establish membership: purged or embargoed rows may lie between them.
-    """
+    """One fold prediction and the split that actually produced it."""
 
     fold: int
     source_row: int
@@ -766,31 +735,7 @@ class EvaluationSeriesExportResponse(ContractModel):
 
 
 class EvaluationSeriesReadResponse(ContractModel):
-    """Discovery counts artifacts; rows mode counts rows in one saved version.
-
-    A row page carries the manifest even when empty. On pages and exports each
-    row must match either row schema, independently of manifest.kind. Row shape
-    does not establish kind, producer or eligibility for a Python comparison.
-    Hashes bind content; they do not authenticate a custom producer's claims.
-
-    Standard manifest settings record calculation settings and declared or
-    effective candidate parameters. Candidate identifiers may be blank: use
-    signal_fingerprint for anonymous signals and settings.model_kind for the
-    estimator kind in standard folds. For signal evaluations, training_status is
-    unknown for caller arrays even with a model ID. A backend model is fitted
-    if it records a training_dataset_id; without one, including on legacy
-    models, its status is unknown. Only backend rules
-    record no_fitting. For standard folds, fitted refers to the models trained
-    on fold subsets, not to a saved final model. In standard recordings,
-    holdout_relationship is not_applicable for no_fitting. When fitted and both
-    dataset IDs are present, equal IDs mean in_sample at the dataset level.
-    Each standard fold model predicts its own test rows; the shared dataset ID
-    does not mean it trained on those rows. Unequal IDs mean different_dataset,
-    not proof of a holdout. Otherwise the relationship is unknown.
-
-    See get_ml_contract guidance.evaluation_series_recovery for failed reads,
-    publication and retention.
-    """
+    """One bounded read surface: artifact discovery or one artifact's rows."""
 
     success: Literal[True]
     mode: Literal["discovery", "rows"]
