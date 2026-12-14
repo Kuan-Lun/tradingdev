@@ -812,32 +812,9 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-A standard recording saves the rolling IC series that
-[`signal_metrics_with_series`](../src/tradingdev/domain/ml/evaluation/metrics.py)
-uses for the aggregate scores. Each coefficient is indexed by the last
-decision row in its window. The calculation includes
-that row's forward return. On a standard dataset, the return uses the
-closes at the start and end of the [original label interval](#immutable-datasets).
-The builder sets the endpoint before dropping incomplete rows, so counting
-ahead in the saved series can give the wrong close. The timestamp identifies
-the decision row for alignment. It does not tell you when the coefficient
-could first have been known.
-
-In workspace Python, load the saved `signal_evaluation` with
-[`EvaluationSeriesStore.load`](../src/tradingdev/adapters/storage/evaluation_series.py)
-and check the returned bundle's `manifest.columns` before interpreting a
-missing IC. When both family-specific reason columns are present,
-[`verify_series`](../src/tradingdev/domain/ml/evaluation/series.py) checks each
-coefficient against its own reason. A finite value requires `ok` and vice
-versa. The combined `availability_reason` does not enter that check.
-A Pearson reason column without its Spearman counterpart fails verification.
-If the Pearson reason column is absent, the verifier uses the combined reason for
-both ICs and ignores any separate Spearman reason. In that case, `ok` requires
-both ICs to be finite. For any other reason, neither IC may be finite.
-
-In workspace Python, use the `artifact_id` of each saved signal series to
-[compare rolling IC or forward market returns](paired_comparison.md#比較已保存的-ml-訊號).
-The comparison guide covers version selection, source eligibility and
+To compare two saved signal evaluations in workspace Python, use the
+[paired comparison guide](paired_comparison.md#比較已保存的-ml-訊號).
+It covers version selection, observation timing, missing IC values and
 recovery of referenced metadata.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
