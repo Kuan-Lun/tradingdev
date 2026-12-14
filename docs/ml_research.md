@@ -829,10 +829,11 @@ Each returned row must match
 For example, a custom fold series with an extra IC column can appear in
 discovery but fail row validation. In the [ML tool handlers](../src/tradingdev/mcp/tools/ml.py),
 `get_evaluation_series_page` maps that validation failure to `series_unavailable`.
-Check `error` for a row validation failure. Missing files and failed integrity
-checks can return the same code. For `export_evaluation_series`, response
-validation runs outside the error handler and can raise a tool error without
-that code. If the cause is unclear, page the rows to inspect the response.
+Check `error` for the cause. A row offset greater than `row_count`, a row
+conversion error, a missing file or a failed integrity check can return
+the same code. For `export_evaluation_series`, response validation runs
+outside the error handler and can raise a tool error without that code.
+If the cause is unclear, page the rows to inspect the response.
 
 To preview the first row, call `get_evaluation_series_page` with the
 `artifact_id`, `offset=0` and `limit=1`. The limit bounds the row count only.
@@ -841,8 +842,8 @@ format, use the same tool with `artifact_id` and `offset=row_count`.
 Use the ID and row count from the same discovery summary. If you already
 have both for the selected artifact, you can bypass discovery. With an
 accurate count and a verified artifact, the final page returns the
-manifest without any rows.
-It does not establish that the rows match the MCP schema or recover the
+manifest with no rows to convert to JSON or validate against the MCP
+row schema. This read cannot establish row compatibility or restore the
 original files. To inspect the saved frame in workspace Python,
 use [EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py)
 and check the returned bundle's `frame` and `manifest`.
