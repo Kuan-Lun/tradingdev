@@ -118,14 +118,14 @@ else:
 
 訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。透過 MCP 評估模型或規則時，請查 `evaluate_signal` 的原始回覆。透過 [Python 的 MLService](../src/tradingdev/app/ml_service.py) 評估時，模型查 `evaluate_prediction`，規則查 `evaluate_rule`，自行提供陣列則查 `evaluate_signal`。
 
-同一候選重新評估後，排名列上的 ID 可能已換成新版本。若只有候選的 `entry_id`，請先找出對應的評估產物。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
+同一候選重新評估後，排名可能已指向新版本。只有 `entry_id` 時，請先區分要查目前排名還是當次評估。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
 
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
-- 若缺少 ID，先查當次紀錄。若有收錄當次評估的[研究報告](reports.md#composable-offline-reports)，請在報告 manifest 或 HTML 內嵌的 `report-data` JSON 中查 `ml.scopes`，即使報告未顯示 ML 章節也可查閱。若報告顯示 ML 章節且瀏覽器已啟用 JavaScript，也可選「下載完整 ML 證據 JSON」，直接查該檔的 `scopes`。兩種清單都請用候選的 `entry_id` 比對 `scope_id`，再核對該列的 `metadata.series_artifact_id` 非空且指向所需版本。報告不含逐點序列，配對仍需原始產物。
-- 透過 MCP 查報告時，請用當次 `generate_report` 回覆的 `manifest_artifact_id`。若已遺失回覆，請用 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id`，以免漏掉純 ML 報告。若多份報告收錄同一候選，請先按當次紀錄確認報告版本。
-- 將報告 manifest 的 ID 作為 `artifact_id` 呼叫 `get_artifact`，取得 `artifact.sha256`。`generate_report` 回覆的 `sha256` 屬於 HTML。依[讀取產物文字](run_artifacts.md#reading-artifact-text)從 `offset=0` 開始，每頁都傳入該 manifest ID、`include_content=true` 和以 manifest 雜湊設定的 `expected_sha256`。沿 `content_page.next_offset` 續讀，串接全部 `content` 後再解析 `ml.scopes`。若檔案遺失或雜湊不符，請另查當次保存的副本。
+- 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。
+- 查歷史版本時，請用當次評估回覆或收錄該次評估的[研究報告](reports.md#composable-offline-reports)。先確認報告版本，用各檔登錄的 SHA-256 核驗 manifest 或 HTML，再查 manifest 或 HTML 內嵌 `report-data` 的 `ml.scopes`。以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。瀏覽器匯出的 ML 證據 JSON 可從 `scopes` 協助查找，仍須以已核驗的報告確認引用。報告不含逐點序列。
+- 透過 MCP 取報告 manifest 時，用 `generate_report` 的 `manifest_artifact_id`。遺失回覆時，用 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id` 以涵蓋純 ML 報告。依[讀取產物文字](run_artifacts.md#reading-artifact-text)核驗並重組內容，每頁的 `expected_sha256` 都用該 manifest 的 `get_artifact` 回覆中的 `artifact.sha256`。`generate_report` 的雜湊只適用於 HTML。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，先呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。在摘要清單中比對 `entry_id`、`dataset_id`、`evaluation_id` 和 `created_at`。工具不接受 `entry_id` 篩選。
 - 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
@@ -237,6 +237,8 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 ## Python 選擇器與回覆的版本相容性
 
 從 JSON Schema 產生選擇器時，請再用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 檢查各來源的必要欄位。共用 schema 允許省略 `run_id` 或傳 `null`，選擇回測或基準時仍須提供非空值。若其他欄位均有效，回測或基準的 `run_id` 缺少、為 `None` 或空字串時，本版的 `ValidationError` 會指向整個選擇器。依錯誤位置提示使用者時，請一併處理模型層級的錯誤。
+
+`SeriesSelection.run_id` 的型別從 `str` 改為 `str | None`。只檢查 `kind` 無法縮窄這個欄位的靜態型別。驗證通過後，將 ID 傳給回測或基準 API 前，請先確認 `selection.run_id is not None`。
 
 交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
 
