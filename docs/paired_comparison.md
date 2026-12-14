@@ -8,6 +8,8 @@
 
 比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。初始化時需要有權限建立缺少的目錄與資料庫。開啟舊版工作區時，初始化也可能遷移 `jobs` 資料表或補上缺少的欄位，因此需要資料庫寫入權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
+`compare()` 載入每個訊號來源時會建立新的 `EvaluationSeriesStore`。即使沒有手動建立，仍需有權建立缺少的評估序列、產物及保護標記目錄。這一步早於儲存層的 ID 格式與檔案核驗，載入失敗後目錄仍可能存在。
+
 ```python
 from pathlib import Path
 
@@ -118,14 +120,15 @@ else:
 
 同一候選重新評估後，排名列上的 ID 可能已換成新版本。若只有候選的 `entry_id`，請先找出對應的評估產物。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
 
-要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。
+要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 若缺少 ID，先查當次紀錄。若有收錄該候選的[研究報告](reports.md#composable-offline-reports)，請在報告 manifest 或 HTML 內嵌的 `report-data` JSON 中查 `ml.scopes`，即使報告未顯示 ML 章節也可查閱。若報告顯示 ML 章節且瀏覽器已啟用 JavaScript，也可選「下載完整 ML 證據 JSON」，直接查該檔的 `scopes`。找到對應候選後，核對 `metadata.series_artifact_id` 非空且指向所需版本。報告不含逐點序列，配對仍需原始產物。
+- 若只能透過 MCP 查報告，請將當次 `generate_report` 回覆的 `manifest_artifact_id` 作為 `artifact_id` 呼叫 `get_artifact`，取得 manifest 的 `artifact.sha256`。報告回覆的 `sha256` 屬於 HTML。依[讀取產物文字](run_artifacts.md#reading-artifact-text)從 `offset=0` 開始，每頁都傳入該 manifest ID、`include_content=true` 和以 manifest 雜湊設定的 `expected_sha256`。沿 `content_page.next_offset` 續讀，串接全部 `content` 後再解析 `ml.scopes`。若檔案遺失或雜湊不符，請另查當次保存的副本。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，先呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。在摘要清單中比對 `entry_id`、`dataset_id`、`evaluation_id` 和 `created_at`。工具不接受 `entry_id` 篩選。
 - 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
-- 清單只供查找。請在工作區用 `store.load(artifact_id)` 逐一核驗，對照 `manifest` 與當次紀錄中的候選、資料集、評估設定、來源標記、建立時間與訊號指紋。即使只剩一筆符合，也可能是較早的版本。無法確認時，請註明版本不確定。
+- 清單只供查找。請在工作區用 `store.load(artifact_id)` 逐一核驗，對照 `manifest` 與當次紀錄中的候選、資料集、評估設定、來源標記、建立時間與訊號指紋。即使只剩一筆，也可能是舊版，或是[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。可明確選用這種未登錄的合格產物配對。核驗成功無法證明當次排名引用了它，無法確認版本時請註明。
 
 每側會獨立載入整份評估產物，再用所選欄位與整條時間軸配對。即使 ID 相同，兩側也不共用一次讀取的快照。比較本身不會加上清理保護，若兩次讀取之間檔案遭清理，第二側仍會失敗。需要保留時，請在清理前依本節的 `store.protect` 說明分別保護兩份產物。
 
@@ -179,7 +182,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 遇到缺檔、雜湊不符或 `producer_source` 缺失等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
 
-若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。匯出的 JSON 資料無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。請用該工作區的 `store.load` 分別核驗。這項比較不查詢原工作區的排名或 run 登錄。
+若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。匯出的 JSON 資料無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。復原後請在目的工作區重新建立 `EvaluationSeriesStore`，再用新實例的 `load` 分別核驗，避免檔案簽章未變時沿用[先前的快照](ml_research.md#saved-pointwise-evaluation-series)。這項比較不查詢原工作區的排名或 run 登錄。
 
 單獨複製產物目錄不會帶入原工作區的排名引用與保護標記，復原的副本仍可能被清理。若要長期保留，請在目的工作區對兩個 ID 分別呼叫 `store.protect(artifact_id)`。這項標記會永久保留，現有 API 無法移除。
 
@@ -207,7 +210,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 ## 選擇模式與解讀結果
 
-兩側在同一 UTC 時刻都有有限觀察值才配對，缺棒與缺值均不補。兩種模式都用相同的區塊索引重抽兩側的有效配對。`result.estimate=0.01` 對報酬表示 A 的平均報酬高一個百分點，對 IC 則是平均係數高 0.01；`lower` 與 `upper` 為該差值的區間，均未年化。最低有效配對數見 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。
+兩側在同一 UTC 時刻都有有限觀察值才配對，缺棒與缺值均不補。兩種模式都用相同的區塊索引重抽兩側的有效配對。若 `result.estimate=0.01`，以小數表示的簡單報酬代表 A 的平均報酬高一個百分點，IC 則代表平均係數高 0.01。配對不換算單位，自建產物請先核對兩側的單位與定義，再以原單位解讀差值。`lower` 與 `upper` 為該差值的區間，均未年化。最低有效配對數見 [MIN_BOOTSTRAP_OBSERVATIONS](../src/tradingdev/domain/statistics/sharpe.py)。
 
 有效配對數只反映輸入。即使樣本足夠，極端值仍可能使平均數或平均差溢位，回報 `undefined_statistic`。若點估計有限，但沒有任何有限的重抽差值，則回報 `no_valid_resample`。只用有限的重抽差值計算區間與 p 值。確認 `status="available"` 後，請比較 `result.valid_reps` 與 `result.reps`。僅一次有效時區間會縮成單點。尾端插值與重抽次數的限制見 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)。
 
