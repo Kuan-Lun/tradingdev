@@ -245,9 +245,11 @@ _ML_GUIDANCE = {
     ),
     "evaluation_series_recovery": (
         "Discovery skips directories without manifest.json; unreadable/schema-invalid "
-        "manifests or directory ID mismatches fail the whole page. Published series "
-        "survive leaderboard write or final model save failure. If train_model fails, "
-        "page unfiltered summaries; match kind=fold_validation and dataset_id. "
+        "manifests or directory ID mismatches fail the whole page. A failed "
+        "leaderboard write may leave an unreferenced signal series; default cleanup "
+        "can remove it. Published fold series stay protected if final model save "
+        "fails. If train_model fails, page unfiltered summaries; match "
+        "kind=fold_validation and dataset_id. "
         "Unlike discovery, row paging and export_evaluation_series verify manifest "
         "identity digest and Parquet bytes on first read or when either file's "
         "(mtime_ns, size, inode) changes; bounded LRU snapshots avoid rereads. Reads "
@@ -260,8 +262,7 @@ _ML_GUIDANCE = {
         "rows; JSON cannot restore originals. Cleanup is nontransactional. "
         "Publish, protect and prune share a lock (30s default timeout). Protect needs "
         "an existing artifact; no marker removal API. Reports protect cited series "
-        "before publication and keep markers on failure. "
-        "Successful fold validation protects its series."
+        "before publication and keep markers on failure."
     ),
     "simulated_returns": (
         "Position thresholds use earlier signals only; positions open after "
