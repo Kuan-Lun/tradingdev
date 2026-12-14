@@ -124,8 +124,8 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
-- 排名列提供目前的引用。排名和配對都不會替你核對該引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest` 核對 `manifest.entry_id` 與排名列是否一致，並將 `manifest.settings` 與排名列共有的設定逐一比對，包括 `horizon`、`window` 和 `n_quantiles`。`ranked` 列另可核對 `dataset_id` 和非空的 `signal_fingerprint`，`skipped` 列沒有這兩項。若有不符，請先釐清來源再比較。
-- 查歷史版本時，用當次評估的 `series_artifact_id`，或從可獨立辨識的[研究報告](reports.md#composable-offline-reports)查回引用。只有 `entry_id` 時，清單順序與檔案核驗都無法判定是哪一次報告。
+- 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄或已確認收錄該次評估的報告，無法確認的項目須註明。發現不符時請先釐清來源。
+- 查歷史版本時，用當次評估的 `series_artifact_id`，或查已確認收錄該次評估的[研究報告](reports.md#composable-offline-reports)。報告產生時讀取當時的排名紀錄。重新評估後產生的報告可能引用新版。若只確認了報告身分，查回的 ID 僅代表該報告引用的版本。僅憑 `entry_id` 或清單順序無法判定是哪一次報告。
 - 保留了 `generate_report` 的 `manifest_artifact_id` 時可直接取該 manifest。若只保留 `report_id`，請用 `report:<report_id>:manifest`。需要列出報告時，以 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id` 以涵蓋純 ML 報告。
 - 若只保留 `generate_report` 的 `sha256`，它識別的是 HTML。請改用 `list_artifacts(artifact_type="research_report_html")` 同樣分頁，比對清單中的 `sha256`，再用保留的雜湊核驗該 HTML 原檔。
 - 各檔須分別核驗。透過 MCP [讀取產物文字](run_artifacts.md#reading-artifact-text)時，每頁以該檔的可信 SHA-256 作為 `expected_sha256`。已知確切產物 ID 時，可用 `get_artifact` 查該檔登錄的 `artifact.sha256`。若缺少雜湊或核驗失敗，請另查可信副本。
@@ -133,7 +133,7 @@ else:
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。工具不接受 `entry_id` 篩選。請在摘要清單中用已知的 `entry_id`、`dataset_id` 或 `evaluation_id` 縮小範圍。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
-- 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無原產物 ID 或已確認的歷史報告引用，請將版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
+- 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID，也無法確認哪份報告收錄該次評估，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
 服務先載入 A，再獨立載入 B，即使 ID 相同也會讀取兩次。若兩次讀取之間清除了 B 所需的產物，第二次載入就會失敗。若 ID 不同且只清除了 A，服務可繼續使用已載入的 A。配對成功無法保證日後仍可查回兩份產物。比較不會加上清理保護，需要保留時請在清理前依[保護方式](#核驗與復原訊號來源)分別處理。
 
