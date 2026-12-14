@@ -118,7 +118,7 @@ else:
 
 - 要重查某次評估，優先使用當時 `evaluate_signal(record=True)` 成功後回傳的 ID。
 - 要選目前版本，請用 `signal.` 開頭的指標呼叫 `rank_candidates`，在 `ranked` 和 `skipped` 中查找該候選的 `series_artifact_id`。若預設排名因評估條件混雜而失敗，請依[排名指引](ml_research.md#fold-validation-and-signal-interpretation)用 `dataset_id`、`horizon` 等條件縮小範圍。保持查詢條件，將共用的 `next_offset` 傳給 `offset` 續查，直到找到目標或 `next_offset` 為 `null`。若仍無法排名或 ID 為空，請按下列方式查找歷史版本，或另選有保存序列的評估。
-- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，本例從 `items` 選取 `kind="signal_evaluation"` 且符合該側原評估紀錄的 `artifact_id`。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。請用選定的 ID 與 `limit=1` 查詢同一工具，成功後從 `manifest` 核對設定、訊號指紋及來源標記。`limit` 只限制列數。分頁與匯出限制見[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)。
+- 查找歷史版本時，`get_evaluation_series_page` 未指定 ID 會分頁列出未篩選的摘要。沿 `next_offset` 續查，本例從 `items` 選取 `kind="signal_evaluation"` 且符合該側原評估紀錄的 `artifact_id`。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。只核對版本時，請用選定摘要的 `artifact_id` 和 `offset=row_count` 查詢同一工具。原檔通過核驗後，從末尾空頁的 `manifest` 核對設定、訊號指紋與來源標記。空頁不驗證回覆列的格式。要預覽首列才用 `offset=0` 和 `limit=1`。`limit` 只限制列數。
 
 比較訊號時，[EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py) 初始化時會建立缺少的評估序列、產物與保護標記目錄，即使稍後才發現 ID 無效。請確認能讀取產物，且有權建立缺少的目錄。若訊號載入在建立這些目錄時遇到權限錯誤，也會回報 `series_unavailable`，請先依 `detail` 確認路徑與權限。
 
@@ -128,7 +128,7 @@ else:
 
 優先比對原評估回覆的產物 ID。若已遺失，請用當次紀錄核對 `dataset_id`、`settings`、`created_at` 與 `signal_fingerprint`。即使候選、資料集和設定都相同，也可能有多個版本。若仍無法唯一識別，請註明版本不確定，勿把目前的排名列當作當次評估。
 
-若自建產物因列格式不符而回報 `series_unavailable`，可依[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)讀取末尾空頁的 `manifest` 核對版本與設定。要查看實際資料，請用工作區 Python 讀取 `store.load(artifact_id).frame`。
+若 MCP 分頁或匯出拒絕自建產物的列格式，請依[逐點評估的查詢契約](ml_research.md#saved-pointwise-evaluation-series)核對錯誤與末尾空頁。原檔通過核驗時，可用工作區 Python 從 `store.load(artifact_id).frame` 查看資料列。若 Python 比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。原檔失驗時需復原完整版本或改選產物。
 
 每側會獨立載入整份評估產物，再用所選欄位與整條時間軸配對。即使 ID 相同，兩側也不共用一次讀取的快照。比較本身不會加上清理保護，若兩次讀取之間檔案遭清理，第二側仍會失敗。需要保留時，請在清理前依本節的 `store.protect` 說明分別保護兩份產物。
 

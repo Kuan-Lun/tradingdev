@@ -829,10 +829,13 @@ Each returned row must match
 For example, a custom fold series with an extra IC column can appear in
 discovery but fail row validation. In the [ML tool handlers](../src/tradingdev/mcp/tools/ml.py),
 `get_evaluation_series_page` maps that validation failure to `series_unavailable`.
-For `export_evaluation_series`, response validation happens outside the error
-handler, so callers cannot rely on that code.
+Check `error` for a row validation failure. Missing files and failed integrity
+checks can return the same code. For `export_evaluation_series`, response
+validation runs outside the error handler and can raise a tool error without
+that code. If the cause is unclear, page the rows to inspect the response.
 
-If response validation rejects the rows, use the discovery summary's
+To inspect only the manifest, including after either tool rejects the row
+format, use the discovery summary's
 `artifact_id` and `row_count` to call `get_evaluation_series_page` with
 that ID and `offset=row_count`. With an accurate count and a verified
 artifact, the empty final page returns the manifest without any rows.

@@ -10,7 +10,9 @@ import numpy as np
 import pandas as pd
 import pytest
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import UnexpectedToolError
 from mcp_types import CallToolResult
+from pydantic import ValidationError
 from tests.data_cache import seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
@@ -22,6 +24,7 @@ from tradingdev.domain.ml.evaluation.series import (
     compute_artifact_id,
     frame_bytes,
 )
+from tradingdev.mcp.strict_server import StrictMCPServer
 from tradingdev.mcp.tools import ml
 
 if TYPE_CHECKING:
@@ -130,7 +133,7 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
 
 def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> None:
     service = MLService(workspace=WorkspacePaths(tmp_path))
-    server = MCPServer("ml-series-recovery")
+    server = StrictMCPServer("ml-series-recovery")
     ml.register(server, service)
     guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
     recovery = guidance["evaluation_series_recovery"]
@@ -138,12 +141,14 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> No
         "tools/list",
         "outputSchema",
         "series_unavailable",
+        "tool error",
         "get_evaluation_series_page",
         "export_evaluation_series",
         "artifact_id",
         "offset=row_count",
     ):
         assert entry in recovery
+    assert "error" in recovery.replace("tool error", "")
 
     stamp = "2024-01-02T00:00:00Z"
     train = "2024-01-01T00:00:00Z"
@@ -192,6 +197,16 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(tmp_path: Path) -> No
     tool = "get_evaluation_series_page"
     (summary,) = _dispatch(server, tool, {})["items"]
     artifact_id = summary["artifact_id"]
+    with pytest.raises(UnexpectedToolError) as caught:
+        asyncio.run(
+            server.call_tool("export_evaluation_series", {"artifact_id": artifact_id})
+        )
+    cause = caught.value.__cause__
+    assert isinstance(cause, ValidationError)
+    assert any(
+        issue["type"] == "extra_forbidden" and issue["loc"][-1] == "pearson_ic"
+        for issue in cause.errors()
+    )
     rejected = _dispatch(server, tool, {"artifact_id": artifact_id})
     assert rejected["code"] == "series_unavailable"
     assert "EvaluationSeriesFoldRow.pearson_ic" in rejected["error"]
