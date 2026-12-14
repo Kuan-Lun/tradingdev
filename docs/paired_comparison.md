@@ -134,7 +134,9 @@ else:
 
 探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。IC 是滾動相關係數。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。比較標準評估的 IC 時，配對使用[滾動視窗末列的時間戳](ml_research.md#saved-pointwise-evaluation-series)，解讀時請留意前瞻報酬的可取得時點。
+
+MCP 讀列時可能轉換欄位值。核對自建產物的型別時，請在工作區 Python 查看 `store.load(artifact_id).frame.dtypes` 中所選欄位的型別。即使 MCP 能以數值回傳，原欄位若為布林型別，配對仍會回報 `series_unavailable`。
 
 `realized_return` 在混配診斷中標為 `saved_forward_market_return`。使用標準資料集時，[訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從決策列收盤價算至前瞻終點列收盤價。UTC 時間戳是決策列標籤，未必是收盤時刻。逐點產物沒有保存標籤終點，請對照[原資料集](ml_research.md#immutable-datasets)的 `label_start`、`label_end` 與行情的標時方式。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。這一欄的 `cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。解讀為標的市場報酬前，請核對產生端的行情、起訖時間及成本口徑。
 
@@ -174,9 +176,9 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 兩側載入成功後，若某側已核驗的完整訊號來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
-要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。若以 MCP 查詢同一工作區，請依[逐點評估的保存與查詢契約](ml_research.md#saved-pointwise-evaluation-series)，將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`，直接讀取 `manifest`。即使其他產物的 manifest 損壞使探索失敗，也不必重查清單。
+要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。若以 MCP 查詢同一工作區，請依[逐點評估的保存與查詢契約](ml_research.md#saved-pointwise-evaluation-series)，將引用的 `artifact_id` 和 `manifest_row_count` 分別傳給 `get_evaluation_series_page` 的 `artifact_id` 和 `offset`，直接查回 `manifest` 內的設定與來源標記。即使其他產物的 manifest 損壞使探索失敗，也不必重查清單。
 
-在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
+在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
 ### 分折產物的 Python 配對契約
 

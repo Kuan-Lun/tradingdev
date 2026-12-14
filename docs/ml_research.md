@@ -812,6 +812,13 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
+In a standard recording, each [rolling IC](../src/tradingdev/domain/ml/evaluation/metrics.py)
+is indexed by the last decision row in its window. The calculation includes
+that row's forward return. On a standard dataset, the return depends on
+the close at the end of the forward horizon. The row timestamp identifies
+the observation for alignment. It does not tell you when the coefficient
+could first have been known.
+
 To diagnose a missing rolling IC, check the reason for that IC family. Some
 older series have only `availability_reason`. In that case the Python rows
 may omit the separate reason fields and MCP paging and export default them
@@ -839,9 +846,15 @@ To preview the first row, call `get_evaluation_series_page` with the
 `artifact_id`, `offset=0` and `limit=1`. The limit bounds the row count only.
 To inspect just the manifest, including after either tool rejects the row
 format, use the same tool with `artifact_id` and `offset=row_count`.
-Use the ID and row count from the same discovery summary. If you already
-have both for the selected artifact, you can bypass discovery. With an
-accurate count and a verified artifact, the final page returns the
+Use both values from the same discovery summary, or bypass discovery
+with the `series_artifact_id` and `n_observations` from the same successful
+`evaluate_signal(record=True)` response. A skipped ranking row can give
+you the ID without the count. With just the ID, try paging rows and use
+the returned `total`. If neither discovery nor row reads work, MCP alone
+may not provide the count. Use a retained reference for that version or
+load the original artifact in the workspace.
+
+With an accurate count and a verified artifact, the final page returns the
 manifest with no rows to convert to JSON or validate against the MCP
 row schema. This read cannot establish row compatibility or restore the
 original files. To inspect the saved frame in workspace Python,
