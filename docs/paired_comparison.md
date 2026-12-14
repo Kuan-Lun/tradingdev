@@ -123,7 +123,7 @@ else:
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
-- 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。
+- 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
 - 查歷史版本時，請用當次評估回覆或收錄該次評估的[研究報告](reports.md#composable-offline-reports)。先確認報告版本，用各檔登錄的 SHA-256 核驗 manifest 或 HTML，再查 manifest 或 HTML 內嵌 `report-data` 的 `ml.scopes`。以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。瀏覽器匯出的 ML 證據 JSON 可從 `scopes` 協助查找，仍須以已核驗的報告確認引用。報告不含逐點序列。
 - 透過 MCP 取報告 manifest 時，用 `generate_report` 的 `manifest_artifact_id`。遺失回覆時，用 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id` 以涵蓋純 ML 報告。依[讀取產物文字](run_artifacts.md#reading-artifact-text)核驗並重組內容，每頁的 `expected_sha256` 都用該 manifest 的 `get_artifact` 回覆中的 `artifact.sha256`。`generate_report` 的雜湊只適用於 HTML。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
@@ -153,9 +153,7 @@ else:
 
 在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
 
-上述分類只反映所選欄位的有限值及位置。要查 IC 缺值原因，請對照 `store.load(artifact_id).manifest.columns` 與[原始資料列](ml_research.md#saved-pointwise-evaluation-series)。舊產物若只保存合併的 `availability_reason`，就無法還原兩種 IC 各自的原因。這類產物每列標為 `ok` 時，兩種 IC 都須為有限值，其他列則兩者都不能有有限值。若某列只有一種 IC 有限，整份產物就無法通過 [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)，即使只選 `realized_return` 也會回報 `series_unavailable`。
-
-自建 `signal_evaluation` 時，請讓 IC 缺值讀回為 `None` 或浮點 `NaN`。讀成 `pd.NA` 時無法轉成浮點數，即使只選另一欄，也可能因整份產物失驗而回報 `series_unavailable`。
+上述分類只反映所選欄位的有限值及位置。載入成功後，可對照 `store.load(artifact_id).manifest.columns` 與原始資料列查閱已保存的 IC 缺值原因。若舊版只記錄合併原因但同一列僅一種 IC 有限，或任一 IC 儲存格無法通過[整份逐點序列的核驗](ml_research.md#saved-pointwise-evaluation-series)，即使只選 `realized_return`，也會回報 `series_unavailable`。請找回有效原件或另選評估。
 
 ### 核對訊號設定與時間
 
