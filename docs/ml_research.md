@@ -814,11 +814,12 @@ pair alone. Different IDs never assert a holdout, and a rule records
 
 Before comparing two recorded signal evaluations in workspace Python,
 [check the eligible columns and compatibility rules](paired_comparison.md#比較已保存的-ml-訊號).
-Select the same saved IC or forward return measure on both sides. The
-evaluation settings apart from the candidate must match, and the UTC
-observations must be regularly spaced at the same frequency. Pass each
-recording's `series_artifact_id` as `artifact_id` to
+The evaluation settings apart from the candidate must match, and the UTC
+observations must be regularly spaced at the same frequency. Pass two
+`kind="signal"` selectors to
 [`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py).
+Set each selector's `artifact_id` to its recording's `series_artifact_id`
+and use the same `column` for both (one IC measure or the forward return).
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation

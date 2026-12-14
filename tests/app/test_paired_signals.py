@@ -324,6 +324,15 @@ def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:
         == "frequency_unknown"
     )
 
+    left = signal("4h-a", 240)
+    right = signal("4h-b", 240)
+    assert left["artifact_id"] != right["artifact_id"]
+    descriptive = comparison.compare(left, right, mode="descriptive")
+    assert descriptive["status"] == "available"
+    inferential = comparison.compare(left, right, mode="inferential")
+    assert inferential["status"] == "unavailable"
+    assert inferential["unavailable"]["reason"] == "cadence_gap_unsupported"
+
 
 def test_warmup_and_holdout_are_read_from_the_saved_pair(
     service: SignalContext,

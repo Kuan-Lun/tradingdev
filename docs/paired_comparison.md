@@ -131,7 +131,7 @@ else:
 - 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請在工作區用 `store.load(artifact_id)` 逐一核驗，對照 `manifest` 與當次紀錄中的候選、資料集、評估設定、來源標記、建立時間與訊號指紋。即使只剩一筆，也可能是舊版，或是[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。可明確選用這種未登錄的合格產物配對。核驗成功無法證明當次排名引用了它，無法確認版本時請註明。
 
-每側會獨立載入整份評估產物，再用所選欄位與整條時間軸配對。即使 ID 相同，兩側也不共用一次讀取的快照。比較本身不會加上清理保護，若兩次讀取之間檔案遭清理，第二側仍會失敗。需要保留時，請在清理前依本節的 `store.protect` 說明分別保護兩份產物。
+服務先載入 A，再獨立載入 B，即使 ID 相同也會讀取兩次。若兩次讀取之間清除了 B 所需的產物，第二次載入就會失敗。若 ID 不同且只清除了 A，服務可繼續使用已載入的 A。配對成功無法保證日後仍可查回兩份產物。比較不會加上清理保護，需要保留時請在清理前依[保護方式](#核驗與復原訊號來源)分別處理。
 
 探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
@@ -236,8 +236,10 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 ## Python 選擇器與回覆的版本相容性
 
-從 JSON Schema 產生選擇器時，請再用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 檢查各來源的必要欄位。共用 schema 允許省略 `run_id` 或傳 `null`，選擇回測或基準時仍須提供非空值。
+從 JSON Schema 產生選擇器時，請再用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 檢查各來源的必要欄位。共用 schema 允許省略 `run_id` 或傳 `null`，選擇回測或基準時仍須提供非空值。若其他欄位均有效，回測或基準的 `run_id` 缺少、為 `None` 或空字串時，本版的 `ValidationError` 會指向整個選擇器。依錯誤位置提示使用者時，請一併處理模型層級的錯誤。
 
 交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
+
+本版回覆模型的 `sources` 元素型別為 `SourceIdentity | SignalSourceReference`。只有訊號會使用引用，但靜態型別檢查無法從請求判斷回覆是哪一種。存取 `source.settings`、`source.run_id` 或 `source.scope` 前也請先用 `isinstance(source, SourceIdentity)` 確認型別。遇到引用時，請用 `source.artifact_id` [查回完整訊號資料](#核驗與復原訊號來源)。兩種型別都定義在[配對契約](../src/tradingdev/app/contracts/paired_comparison.py)。
 
 驗證後再用模型匯出回覆，可能補上原始占位字典沒有的鍵。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
