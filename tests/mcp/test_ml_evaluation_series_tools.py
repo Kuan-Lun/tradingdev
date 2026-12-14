@@ -175,6 +175,8 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
         "realized_return",
         "pre-cost market return",
         "without applying a position",
+        "label_start",
+        "label_end",
         "last decision row",
         "forward return",
         "when the IC was knowable",
@@ -199,6 +201,8 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
         "offset=row_count",
         "series_artifact_id",
         "n_observations",
+        "limit=1",
+        "memory",
     ):
         assert entry in description
 

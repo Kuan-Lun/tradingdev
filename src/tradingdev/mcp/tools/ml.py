@@ -333,38 +333,41 @@ def register(mcp: MCPServer, service: MLService) -> None:
         """Omit artifact_id to discover summaries; pass it to read rows.
 
         Follow next_offset in either mode. For candidate IDs use rank_candidates
-        with a signal metric, even without saved series. Analyze selected IDs
-        with analyze_parameter_plateau.
+        with a signal metric, even without saved series. Use
+        analyze_parameter_plateau for selected IDs.
 
         Discovery skips directories without manifest.json. An unreadable or
-        schema-invalid manifest or a directory ID mismatch fails the whole page.
-        Discovery checks neither the manifest identity digest nor the data file.
-        On a row page, series_unavailable can mean a bad offset, row conversion
-        or validation failure, missing files or failed verification. Read error.
+        invalid manifest or a directory ID mismatch fails the whole page.
+        Discovery checks neither the identity digest nor the data file.
 
-        To inspect the manifest without rows, use offset=row_count. Take artifact_id
-        and row_count from one discovery item, or series_artifact_id and n_observations
-        from one successful evaluate_signal(record=True) response or one ranked signal
-        row. Confirm the version before using the count. A skipped row may give only
-        the ID: page its rows for total. On a verified artifact, an offset above the
-        count reports the count in error before row conversion; retry at that exact
-        offset. If still unavailable, consult a retained reference for the same
-        version or inspect the original files in the workspace.
+        For the manifest alone, use offset=row_count. Take artifact_id and
+        row_count from one discovery item, or series_artifact_id and
+        n_observations from one successful evaluate_signal(record=True) response
+        or ranked signal row. If a skipped row gives only the ID, page that ID
+        for total. If discovery fails and you know the version's ID, or a page
+        fails row conversion or response validation, try that ID with a large
+        offset and limit=1. Use total on success. For a verified file, an offset
+        above the count reports it in error before row conversion. Retry at
+        that count. Increase the offset only for another row-format error.
 
-        All row pages (including the empty end page) and export_evaluation_series
-        verify the manifest identity digest and exact Parquet bytes on first read
-        or when either file's (mtime_ns, size, inode) signature changes. Unchanged
-        hits in the bounded LRU cache return detached copies without rereading;
-        a rewrite preserving the signatures can go undetected. The end page cannot
-        bypass missing files or failed verification. It has no rows to convert or
-        validate, so success does not establish row compatibility. Page and export
-        JSON cannot restore the original files.
+        For series_unavailable, inspect error: it can indicate a missing file,
+        failed file verification, an invalid offset or an unreadable response row.
+        No offset fixes a missing or unverifiable file. A tool error can instead
+        indicate a storage problem (e.g. permission denied) on page or export,
+        or failed export response validation. Consult a retained reference for
+        that version or ask the workspace administrator to inspect the originals.
 
-        Publication, protection and pruning share a lock (30-second default timeout);
-        recording holds it through the leaderboard write. Cleanup is not transactional:
-        after a failure, rediscover what remains. Protection requires an existing
-        verified artifact; there is no unmark API. Reports protect cited series one
-        at a time before publication; later failures do not roll back earlier markers.
+        On a cache miss or file signature change, this tool (in rows mode) and
+        export_evaluation_series read and decode the whole Parquet file and
+        verify its exact bytes and the manifest identity digest, even for empty
+        or one-row pages. limit bounds returned rows only; export limits do not
+        bound reads or memory. Bounded LRU hits return detached copies without
+        rereading while both files' (mtime_ns, size, inode) signatures match.
+        Changes preserving them can go undetected. An empty end page neither
+        converts nor validates response rows and cannot show they are readable.
+        Neither page nor export JSON can restore the original files.
+        Generating a report protects cited series from cleanup. If it fails, some
+        may remain protected; no API removes that protection.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,

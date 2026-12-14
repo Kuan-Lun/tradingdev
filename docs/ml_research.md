@@ -814,9 +814,11 @@ pair alone. Different IDs never assert a holdout, and a rule records
 
 In a standard recording, each [rolling IC](../src/tradingdev/domain/ml/evaluation/metrics.py)
 is indexed by the last decision row in its window. The calculation includes
-that row's forward return. On a standard dataset, the return depends on
-the close at the end of the forward horizon. The row timestamp identifies
-the observation for alignment. It does not tell you when the coefficient
+that row's forward return. On a standard dataset, the return uses the
+closes at the start and end of the [original label interval](#immutable-datasets).
+The builder sets the endpoint before dropping incomplete rows, so counting
+ahead in the saved series can give the wrong close. The timestamp identifies
+the decision row for alignment. It does not tell you when the coefficient
 could first have been known.
 
 To diagnose a missing rolling IC, check the reason for that IC family. Some
@@ -840,10 +842,16 @@ Check `error` for the cause. A row offset greater than `row_count`, a row
 conversion error, a missing file or a failed integrity check can return
 the same code. For `export_evaluation_series`, response validation runs
 outside the error handler and can raise a tool error without that code.
-If the cause is unclear, page the rows to inspect the response.
+For a response validation error, paging can expose the diagnostic in
+`error`. If both tools raise a tool error, ask the workspace operator to
+check access to the original files. For example, permission to read the
+Parquet file is required on a cache miss, even for the empty end page.
 
 To preview the first row, call `get_evaluation_series_page` with the
-`artifact_id`, `offset=0` and `limit=1`. The limit bounds the row count only.
+`artifact_id`, `offset=0` and `limit=1`. The limit bounds returned rows only.
+On a cache miss, the reader loads, decodes and verifies the entire Parquet
+file before checking the offset. Allow memory for the full frame even for
+a one-row or empty page. Export ceilings do not bound this read.
 To inspect just the manifest, including after either tool rejects the row
 format, use the same tool with `artifact_id` and `offset=row_count`.
 Use both values from the same discovery summary. To bypass discovery,
@@ -852,11 +860,14 @@ use `series_artifact_id` and `n_observations` from one successful
 saved series. Check the version before using the count.
 
 A skipped signal row can give the ID without the count. Try paging that
-ID and use the returned `total`. If the offset exceeds the row count,
-the [row reader](../src/tradingdev/adapters/storage/evaluation_series.py)
-reports the count in the error before converting any rows. Retry with
-that exact offset. If no count is available, use a retained reference
-for the same version or load the original artifact in the workspace.
+ID and use the returned `total`. If discovery fails and the rows cannot
+be converted or validated, try a large `offset` with `limit=1` for that ID.
+Increase the offset if you still get a row format error. When the offset
+exceeds the count, the [row reader](../src/tradingdev/adapters/storage/evaluation_series.py)
+reports the count in `error` before converting rows. Retry at that exact
+count. For file or integrity errors, stop and check the original
+artifact. If the count is still unknown, use a retained reference for the
+same version or inspect the original artifact in the workspace.
 
 The final page uses the same file verification and cache as other row
 reads. It cannot bypass missing files or a failed integrity check.
