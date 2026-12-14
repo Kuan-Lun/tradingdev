@@ -172,26 +172,71 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
             "spearman_ic",
             "availability_reason",
         } <= set(signal["required"])
-        assert {"pearson_availability_reason", "spearman_availability_reason"} <= set(
-            signal["properties"]
-        )
         assert {"fold", "source_row", "train_end_row", "eval_start_row"} <= set(
             fold["required"]
         )
-        assert "raw_row" in signal["description"] and "horizon" in signal["description"]
+        signal_doc = " ".join(signal["description"].split())
+        assert "raw_row" in signal_doc and "horizon" in signal_doc
+        assert "missing IC is null, not zero" in signal_doc
+        assert signal["properties"]["availability_reason"]["type"] == "string"
+        for family in ("pearson", "spearman"):
+            reason = signal["properties"][f"{family}_availability_reason"]
+            assert reason["default"] == ""
+        for term in (
+            "does not check it against the ICs",
+            "absent separate reason defaults to an empty string",
+            "manifest.kind = signal_evaluation",
+            "both separate reasons saved",
+            "combined reason is not checked",
+            "With neither, read the combined reason",
+            "one separate reason column",
+            "get_ml_contract",
+            "guidance.evaluation_series",
+        ):
+            assert term in signal_doc
         assert "membership" in fold["description"]
         if name == "get_evaluation_series_page":
-            read = definitions[response]["description"]
+            read = " ".join(definitions[response]["description"].split())
             assert "dataset level" in read and "test rows" in read
+            assert "identifiers may be blank" in read
+            assert "signal_fingerprint for anonymous signals" in read
+            assert "settings.model_kind" in read and "estimator kind" in read
 
     page_tool = tools["get_evaluation_series_page"]
     inputs = page_tool.input_schema["properties"]
     assert {"artifact_id", "offset", "limit"} <= inputs.keys()
     page = " ".join((page_tool.description or "").split())
-    export = tools["export_evaluation_series"].description or ""
+    export = " ".join((tools["export_evaluation_series"].description or "").split())
     for description in (page, export):
         assert "series_unavailable" in description and "tool error" in description
-    assert "get_evaluation_series_page" in export
+    unavailable = ("export bounds", "row JSON conversion", "series_unavailable")
+    assert any(
+        all(term in sentence for term in unavailable) for sentence in export.split(".")
+    )
+    for term in (
+        "MCP row validation can raise a tool error",
+        "either tool",
+        "act on the diagnostic",
+        "confirmed row error",
+        "get_evaluation_series_page",
+        "isolate affected rows",
+        "manifest on an empty end page",
+        "including empty pages",
+        "same file checks",
+        "unchanged signatures",
+        "cache reuse without rereading bytes",
+        "validate returned rows",
+        "get_ml_contract",
+        "guidance.evaluation_series_recovery",
+    ):
+        assert term in export
+    assert re.search(r"\bguidance\.evaluation_series\b", export)
+    evidence = ("candidate", "producer", "settings", "created_at", "fingerprint")
+    assert any(
+        all(term in sentence for term in evidence)
+        for sentence in page.split(".")
+        if "compare" in sentence and "evidence from the attempt" in sentence
+    )
     for entry in (
         "next_offset",
         "schema-invalid",
@@ -201,8 +246,32 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
         "producer_source",
         "original",
         "series_artifact_id",
-        "entry_id",
+        "no series was saved",
+        "discovery is empty",
+        "series_artifact_id is blank",
+        "ranked and skipped signal rows",
+        "entry_id for analyze_parameter_plateau's entry_ids",
+        "not a version",
+        "cannot be used for pairing",
         "model.validation.fold_series_artifact_id",
+        "lost or never returned",
+        "unfiltered summaries",
+        "matching kind and dataset_id",
+        "plausible manifest",
+        "version is not proof",
+        "uncertain matches unresolved",
+        "never replace a known ID",
+        "workspace Python operator",
+        "two standard signal_evaluation artifact IDs",
+        "two signal selectors",
+        "same field",
+        "both sides",
+        "pearson_ic",
+        "spearman_ic",
+        "realized_return",
+        "standard fold_validation",
+        "cannot substitute",
+        "PairedComparisonService.compare",
         "requested ID",
         "error diagnostics",
         "workspace operator",
@@ -216,68 +285,81 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
     assert "evaluation_series_limits" in contract
     topics = {
         "evaluation_series": (
-            "evaluation_series_limits",
-            "Row pages carry the full manifest",
+            "exports exceed evaluation_series_limits, use row pages",
+            "page carries the full manifest",
+            "caps rows, not bytes",
+            "cache miss",
+            "signature change",
+            "row reads and exports",
+            "both files",
             "mtime_ns",
-            "signal_evaluation",
-            "fold_validation",
+            "size",
+            "inode",
+            "cached reads may be stale",
+            "even end pages",
+            "Only signal_evaluation file reads check IC consistency",
+            "regardless of MCP row shape",
+            "fold_validation needs unique source_row",
             "manifest.columns",
-            "pearson_availability_reason",
-            "spearman_availability_reason",
-            "Pearson alone fails",
+            "pearson_availability_reason without spearman_availability_reason fails",
             "the end page",
-            "reason is ok",
+            "each IC is finite exactly when its reason is ok",
             "combined reason is unchecked",
-            "use only availability_reason",
-            "Spearman-only",
-            "returned unchecked",
+            "Without Pearson use only availability_reason",
+            "return a Spearman-only reason unchecked",
             "empty strings",
             "both ICs finite",
             "neither is finite",
         ),
         "evaluation_series_rows": (
             "outputSchema",
-            "standard recordings",
+            "standard recordings on standard datasets",
             "settings.candidate",
             "effective parameters",
             "IDs may be blank",
             "realized_return",
-            "standard datasets",
-            "pre-cost market return",
+            "pre-cost market return, not position return",
+            "close[raw_row+horizon]/close[raw_row]-1 on original bars",
+            "UTC decision label need not mark the close",
+            "Pages and exports omit label_start and label_end",
+            "do not count saved rows to infer intervals",
+            "operator to check the original dataset if available",
             "last decision row",
             "training_dataset_id",
             "unknown training_status",
             "no_fitting",
-            "test rows",
-            "in_sample",
-            "source_row",
-            "original dataset",
+            "Standard fold models",
+            "predict their test rows",
+            "Standard in_sample",
+            "shared dataset",
+            "source_row indexes the original dataset",
             "empty symbol",
-            "Inclusive",
-            "membership",
-            "producer claims",
+            "Inclusive train/eval endpoints do not prove membership",
+            "same-name custom fields with the producer",
             "relationships or costs",
         ),
         "evaluation_series_recovery": (
             "get_evaluation_series_page",
+            "same artifact_id, offset=page total",
             "n_observations",
             "offset == total",
-            "only on a confirmed",
-            "row JSON conversion",
+            "Ranked counts are hints",
+            "if high use the error's count",
+            "Probe higher only on confirmed row JSON conversion",
             "MCP row validation",
-            "Stop on file or integrity",
-            "series_unavailable",
-            "tool error",
-            "unfiltered summaries",
-            "created_at",
+            "Stop on file, integrity, permission or manifest decoding",
+            "no offset helps",
+            "file checks still apply",
+            "series_unavailable or tool error, read the diagnostic",
             "partial cleanup",
+            "evaluate_signal(record=True)",
             "series first",
             "leaderboard write",
             "unreferenced",
             "unprotected",
             "default cleanup",
             "read-only",
-            "fold validation",
+            "fold validation protects its series",
             "saving fails",
             "generate_report",
             "permanently protects",
@@ -287,8 +369,9 @@ def test_mcp_series_schema_and_recovery_guidance(tmp_path: Path) -> None:
     }
     for topic, terms in topics.items():
         assert re.search(rf"\b{topic}\b", page)
+        guidance = " ".join(contract["guidance"][topic].split())
         for term in terms:
-            assert term in contract["guidance"][topic]
+            assert term in guidance
 
 
 @pytest.mark.parametrize(
@@ -368,6 +451,11 @@ def test_mcp_guides_manifest_recovery_for_nonstandard_rows(
         )
     else:
         assert "truth value of an array" in rejected["error"]
+        exported = _dispatch(
+            server, "export_evaluation_series", {"artifact_id": artifact_id}
+        )
+        assert exported["code"] == "series_unavailable"
+        assert "truth value of an array" in exported["error"]
 
     beyond = _dispatch(
         server, tool, {"artifact_id": artifact_id, "offset": len(frame) + 1}

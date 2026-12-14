@@ -849,8 +849,9 @@ discovery but fail row validation. In the [ML tool handlers](../src/tradingdev/m
 `get_evaluation_series_page` maps that validation failure to `series_unavailable`.
 Check `error` for the cause. A row offset greater than `row_count`, a row
 conversion error, a missing file or a failed integrity check can return
-the same code. For `export_evaluation_series`, response validation runs
-outside the error handler and can raise a tool error without that code.
+the same code. For `export_evaluation_series`, row conversion can also
+return `series_unavailable`. Response validation runs outside the export
+error handler and can raise a tool error without that code.
 Paging can isolate a row error. Any page containing that row still has
 to pass the same schema checks.
 
@@ -992,8 +993,12 @@ references, so the new orphan is eligible for removal; protect its artifact ID
 first if it is still needed. A failed recording therefore does not prove that no
 new series was published, nor that an existing candidate lost its old evidence.
 
-If the original artifact ID is unavailable, look for the version before
-cleanup. Page through unfiltered `get_evaluation_series_page` summaries
+If a known artifact ID fails verification, [restore and verify that exact
+version](paired_comparison.md#核驗與復原訊號來源) or explicitly select a
+different evaluation for a new comparison.
+
+If the call never returned an ID or you lost it, look for the version
+before cleanup. Page through unfiltered `get_evaluation_series_page` summaries
 by following `next_offset`. Select the expected `kind` (`signal_evaluation`
 for a recorded signal) and `dataset_id`. Compare the manifest's candidate,
 producer, settings, `created_at` and any signal fingerprint with your

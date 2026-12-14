@@ -704,13 +704,17 @@ class EvaluationSeriesSignalRow(ContractModel):
     producer evidence.
 
     Standard rolling IC is labeled at the last decision row in the window.
-    It is not knowable until that row's forward return is known. A missing
-    IC is null, not zero. When separate reasons are saved, each Pearson or
-    Spearman IC must be finite exactly when its own reason is ok. The combined
-    availability_reason is not checked. For older rows without separate reasons,
-    MCP returns empty strings for those fields. The combined reason then requires
-    both ICs finite for ok and neither finite otherwise; it cannot diagnose them
-    separately.
+    It is not knowable until that row's forward return is known. Each missing
+    IC is null, not zero. This MCP row schema requires an availability_reason
+    string but does not check it against the ICs. Each absent separate reason
+    defaults to an empty string in the response.
+
+    Only files with manifest.kind = signal_evaluation undergo IC consistency
+    checks. With both separate reasons saved, each IC is finite exactly when
+    its own reason is ok; the combined reason is not checked. With neither,
+    read the combined reason for both ICs, not as separate diagnoses. If only
+    one separate reason column was saved, call get_ml_contract and see
+    guidance.evaluation_series for the asymmetric verification rules.
     """
 
     source_row: int
@@ -769,11 +773,13 @@ class EvaluationSeriesReadResponse(ContractModel):
     does not establish kind, producer or eligibility for a Python comparison.
     Hashes bind content; they do not authenticate a custom producer's claims.
 
-    In standard recordings, manifest settings bind calculation settings and
-    candidate identity, including declared or effective parameters. For signal
-    evaluations, training_status is unknown for caller arrays even with a model
-    ID. A backend model is fitted if it records a training_dataset_id; without
-    one, including on legacy models, its status is unknown. Only backend rules
+    Standard manifest settings record calculation settings and declared or
+    effective candidate parameters. Candidate identifiers may be blank: use
+    signal_fingerprint for anonymous signals and settings.model_kind for the
+    estimator kind in standard folds. For signal evaluations, training_status is
+    unknown for caller arrays even with a model ID. A backend model is fitted
+    if it records a training_dataset_id; without one, including on legacy
+    models, its status is unknown. Only backend rules
     record no_fitting. For standard folds, fitted refers to the models trained
     on fold subsets, not to a saved final model. In standard recordings,
     holdout_relationship is not_applicable for no_fitting. When fitted and both
