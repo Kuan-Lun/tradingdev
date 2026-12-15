@@ -219,7 +219,7 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
     assert re.search(r"train_model[^.]*each fold model[^.]*scores held-out rows", rows)
-    assert "absent symbol column: ''" in rows
+    assert "no dataset symbol column: ''" in rows
     assert "build_fold_series" not in rows
     assert re.search(
         r"fold holdout_relationship=in_sample[^.]*same dataset id only", rows
@@ -328,7 +328,7 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert "normalize before cross-zone" in warning
     assert "typeerror" not in warning and "json.dumps" not in warning
     assert "extra custom columns" in warning
-    assert "fold_validation" in warning and "prediction" in warning
+    assert "fold_validation" in warning and "prediction or symbol" in warning
     assert "declared kind" in warning and "row shape" in warning
     assert "tools/list" in warning and "outputschema" in warning
     assert re.search(r"export may fail.*without.*structured error", warning)

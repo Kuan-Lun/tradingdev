@@ -236,7 +236,7 @@ _ML_GUIDANCE = {
         "from combined. Missing per-IC columns: rows unavailable. train_model: "
         "each fold model scores held-out rows. K-fold: guidance.validation. "
         "Fold holdout_relationship=in_sample: same dataset ID only. "
-        "Absent symbol column: ''. Inclusive train/eval row/time bounds, "
+        "No dataset symbol column: ''. Inclusive train/eval row/time bounds, "
         "not membership. "
         "Signal training_status: backend_rule=no_fitting; backend_model=fitted if "
         "training_dataset_id nonempty; else unknown, even named arrays."

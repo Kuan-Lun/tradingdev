@@ -405,9 +405,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         checks but paging and export may return series_unavailable.
         Storage checks by declared kind, MCP schema by row shape.
         Extra custom columns or custom fold_validation missing required MCP fields
-        (e.g. prediction) can pass storage if the manifest matches but fail MCP row
-        validation. Check both series tools' row schemas in tools/list outputSchema:
-        allowed and required fields, types and constraints. Paging returns
+        (e.g. prediction or symbol) can pass storage if the manifest matches but fail
+        MCP row validation. Check both series tools' row schemas in tools/list
+        outputSchema: allowed and required fields, types and constraints. Paging returns
         series_unavailable; export may fail response validation without a structured
         error. This alone does not indicate corruption. Paging cannot help; ask the
         workspace operator to inspect original columns with Python.
