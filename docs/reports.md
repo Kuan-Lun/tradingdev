@@ -419,16 +419,18 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-To reopen an earlier ML report, use the registered HTML and its own SHA-256
-from the publication response or `get_artifact(artifact_id)`'s `artifact.sha256`.
-Reading that HTML does not recheck its cited series. If the ID is unknown,
-[page the artifact list](run_artifacts.md#discovery-pages) for
-`research_report_html` without a run filter. Confirm which report contains
-the intended evaluation. Use the registered hash on every
+Reading registered HTML does not recheck its cited series. To identify a
+historical ML evaluation, use the HTML `artifact_id` saved with that
+evaluation or compare the report's citation with an independently retained
+`series_artifact_id`.
+Re-recording can leave the entry ID unchanged. An HTML hash verifies the
+file's bytes. If the evidence cannot distinguish versions, leave the
+historical match unconfirmed.
+
+For MCP lookup, see `get_ml_contract` → `guidance.reports` for finding
+candidate reports and reading the cited series ID. To inspect the HTML
+without direct file or HTTP access, use the registered HTML hash on every
 [text page](run_artifacts.md#reading-artifact-text), including the first.
-In the verified HTML's embedded `report-data`, match the entry ID to
-`ml.scopes[].scope_id` and read that scope's nonempty
-`metadata.series_artifact_id`. The ID identifies the cited version only.
 
 Publication prevents overwriting different content. An identical request
 can reuse an intact registered report only after source checks pass.

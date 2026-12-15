@@ -104,12 +104,12 @@ def _record(
 def test_ml_report_schema_discovers_selection_and_limits(
     context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
 ) -> None:
+    workspace, _, server, _ = context
+    ml.register(server, MLService(workspace))
+
     async def check() -> None:
-        tool = next(
-            tool
-            for tool in await context[2].list_tools()
-            if tool.name == "generate_report"
-        )
+        tools = {tool.name: tool for tool in await server.list_tools()}
+        tool = tools["generate_report"]
         Draft202012Validator.check_schema(tool.input_schema)
         properties = tool.input_schema["properties"]
         assert properties["ml_ranking_metric"]["default"] == "ic_mean"
@@ -132,26 +132,16 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "invalid reference" in description
         assert "blocks a new report" in description
         assert "repeated requests" in description and "reuse" in description
-        assert "guidance.evaluation_series_recovery" in description
-        for hint in (
-            "list_artifacts",
-            "research_report_html",
-            "without run_id",
-            "independently confirm",
-            "trusted html sha-256",
-            "publication response",
-            "artifact.sha256",
-            "expected_sha256",
-            "get_artifact_download",
-            "get_artifact",
-            "include_content",
-            "content_page.next_offset",
-            "report-data",
-            "ml.scopes",
-            "scope_id == entry_id",
-            "metadata.series_artifact_id",
-        ):
-            assert re.search(rf"\b{re.escape(hint)}\b", description), hint
+        assert "get_ml_contract" in description and "guidance.reports" in description
+        assert "series_artifact_id" in description
+        assert "no per-point rows" in description
+        contract = await _call(server, {}, "get_ml_contract")
+        recovery = contract["guidance"]["reports"]
+        assert "guidance.ranking" in recovery and "flags with ml_" in recovery
+        assert "independent" in recovery and "unconfirmed" in recovery
+        assert "expected_sha256" in recovery and "artifact.sha256" in recovery
+        assert "research_report_html" in recovery
+        assert "metadata.series_artifact_id" in recovery
         assert "final answer" in tool.description
 
     asyncio.run(check())
@@ -307,9 +297,10 @@ def test_unknown_ml_entry_does_not_publish_a_partial_report(
 def test_mcp_horizon_check_is_frozen_in_the_report(
     context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
 ) -> None:
-    workspace, _, server, _ = context
+    workspace, store, server, _ = context
     service = MLService(workspace)
     ml.register(server, service)
+    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
     close = 100 + 2 * np.sin(np.arange(90) / 4)
     seed_market_cache(
         workspace.processed_data,
@@ -326,7 +317,7 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
             }
         ),
     )
-    entries = []
+    series_ids: dict[str, str] = {}
     for horizon in (1, 3):
         summary = service.build_dataset(
             symbol="BTC/USDT",
@@ -340,7 +331,7 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         result = service.evaluate_signal(
             values, values, window=12, record=True, dataset_id=summary["dataset_id"]
         )
-        entries.append(result["recorded"]["entry_id"])
+        series_ids[result["recorded"]["entry_id"]] = result["series_artifact_id"]
 
     async def workflow() -> None:
         board = await server.call_tool(
@@ -361,7 +352,7 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         assert comparison["raw_baseline"]["status"] == "verified"
         assert comparison["evaluation_rows"]["status"] == "mismatch"
         options = {
-            "ml_entry_ids": list(reversed(entries)),
+            "ml_entry_ids": list(reversed(series_ids)),
             "ml_allow_parameter_axes": True,
             "ml_require_verified_baseline": True,
         }
@@ -382,6 +373,37 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         assert rejected["code"] == "report_ml_evidence_invalid"
         assert html_path.read_text() == original
         assert json.loads(manifest_path.read_text()) == manifest
+        listed = await _call(
+            server, {"artifact_type": "research_report_html"}, "list_artifacts"
+        )
+        candidates = {item["artifact_id"] for item in listed["items"]}
+        assert report["artifact_id"] in candidates
+        offset = 0
+        pages = []
+        while True:
+            page = await _call(
+                server,
+                {
+                    "artifact_id": report["artifact_id"],
+                    "expected_sha256": report["sha256"],
+                    "include_content": True,
+                    "offset": offset,
+                },
+                "get_artifact",
+            )
+            pages.append(page["content"])
+            next_offset = page["content_page"]["next_offset"]
+            if next_offset is None:
+                break
+            assert next_offset > offset
+            offset = next_offset
+        marker = "<script id='report-data' type='application/json'>"
+        encoded = "".join(pages).split(marker, 1)[1]
+        scopes = json.loads(encoded.split("</script>", 1)[0])["ml"]["scopes"]
+        assert {
+            scope["scope_id"]: scope["metadata"]["series_artifact_id"]
+            for scope in scopes
+        } == series_ids
 
     asyncio.run(workflow())
 

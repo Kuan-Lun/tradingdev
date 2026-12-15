@@ -370,11 +370,12 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
         """Read one verified series, or report it unavailable.
 
-        For series_unavailable inspect error. If either the row or byte limit was
-        exceeded, see get_ml_contract: evaluation_series_limits.overflow_read. Use
-        get_evaluation_series_page with the same artifact_id, passing next_offset as
-        offset until null. For incomplete or invalid evidence see
-        guidance.evaluation_series_recovery instead.
+        Exceeding either the row limit or the byte limit fails the export. Inspect
+        the series_unavailable error: for overflow, use get_evaluation_series_page
+        with the same artifact_id. Only for a full read, follow next_offset until
+        null. For a sample, read only the requested offsets and limits; report the
+        ranges actually read and that the sample is incomplete. For missing or
+        invalid evidence, use get_ml_contract: guidance.evaluation_series_recovery.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

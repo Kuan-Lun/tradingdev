@@ -236,22 +236,11 @@ def register(
         ML is cost-free signal research, not a backtest. Without a series reference,
         saved metrics can be reported; the series cannot be reconstructed. An
         invalid reference blocks a new report even if the ML section is omitted.
-        Repeated requests also verify current references: a signal_evaluation missing
-        any required IC reason column blocks reuse (report_generation_failed) even
-        if the previously published HTML is intact.
-        See get_ml_contract: guidance.evaluation_series_recovery,
-        ml_ comparison options and frozen market checks.
-        To find an existing report with ML evidence, page
-        list_artifacts(artifact_type="research_report_html") without run_id, even for
-        run or comparison reports. Listings are candidates: independently confirm
-        the report includes the requested evaluation, not just the same entry ID.
-        Reopen registered HTML by artifact_id. Use a trusted HTML SHA-256 from the
-        publication response or get_artifact(artifact_id)'s artifact.sha256. Without
-        one, do not claim verification. Pass it as expected_sha256 to
-        get_artifact_download (HTTP) or on every get_artifact text page
-        (include_content=true; follow content_page.next_offset until null). In the
-        HTML's report-data, match ml.scopes by scope_id == entry_id and read the
-        nonempty metadata.series_artifact_id.
+        Repeated requests recheck current references: missing required IC reason
+        columns block reuse (report_generation_failed) even if the saved HTML is
+        intact. Use get_ml_contract: guidance.reports to find the registered HTML
+        and its referenced series_artifact_id. The HTML contains no per-point rows;
+        the ID does not guarantee the series is readable.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

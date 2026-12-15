@@ -105,12 +105,27 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     exported = _dispatch(
         server, "export_evaluation_series", {"artifact_id": artifact_id}
     )
-    monkeypatch.setattr(EvaluationSeriesStore, "MAX_EXPORT_BYTES", 1)
+    with monkeypatch.context() as patch:
+        patch.setattr(EvaluationSeriesStore, "MAX_EXPORT_BYTES", 1)
+        overflow = _dispatch(
+            server, "export_evaluation_series", {"artifact_id": artifact_id}
+        )
+        assert overflow["success"] is False and overflow["code"] == "series_unavailable"
+        assert "byte bound" in overflow["error"]
+
+    monkeypatch.setattr(EvaluationSeriesStore, "MAX_EXPORT_ROWS", len(frame) - 1)
     overflow = _dispatch(
         server, "export_evaluation_series", {"artifact_id": artifact_id}
     )
-    assert overflow["success"] is False and overflow["code"] == "series_unavailable"
-    assert "byte bound" in overflow["error"]
+    assert overflow["success"] is False and "export bound" in overflow["error"]
+    for offset in (0, len(frame) - 2):
+        sample = _dispatch(
+            server,
+            "get_evaluation_series_page",
+            {"artifact_id": artifact_id, "offset": offset, "limit": 2},
+        )
+        assert sample["total"] == len(frame)
+        assert sample["rows"] == exported["rows"][offset : offset + 2]
 
     offset = 0
     assembled: list[dict[str, Any]] = []
@@ -161,21 +176,12 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     series = guidance["evaluation_series"]
     overflow_read = contract["evaluation_series_limits"]["overflow_read"]
     assert "get_evaluation_series_page" in overflow_read
-    for hint in (
-        "export_evaluation_series",
-        "evaluation_series_limits.overflow_read",
-        "guidance.evaluation_series_recovery",
-        "rank_candidates",
-        "ranked/skipped",
-        "current",
-        "historical",
-        "evaluate_signal(record=True)",
-        "generate_report",
-        "not proof",
-    ):
-        assert hint in series, hint
+    assert "evaluation_series_limits.overflow_read" in series
+    assert "guidance.evaluation_series_recovery" in series
+    assert "evaluate_signal(record=True)" in series and "guidance.reports" in series
     rows = guidance["evaluation_series_rows"]
-    assert "standard writer" in rows and "partial" in rows and "reasons differ" in rows
+    assert "standard writer" in rows and "availability_reason=partial" in rows
+    assert "reasons differ" in rows and "independently" in rows
     assert "each IC's reason" in rows and "custom data" in rows
     recovery = guidance["evaluation_series_recovery"].lower()
     for hint in (
@@ -204,16 +210,10 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
     server = MCPServer("ml-series-schema-test")
     ml.register(server, MLService(workspace=WorkspacePaths(tmp_path)))
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
-    export_description = tools["export_evaluation_series"].description or ""
-    for hint in (
-        "error",
-        "evaluation_series_limits.overflow_read",
-        "get_evaluation_series_page",
-        "same artifact_id",
-        "next_offset",
-        "offset until null",
-    ):
-        assert hint in export_description
+    export_description = (tools["export_evaluation_series"].description or "").lower()
+    assert "sample" in export_description and "incomplete" in export_description
+    assert "requested offsets and limits" in export_description
+    assert "next_offset" in export_description and "null" in export_description
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
         description = tools[name].description or ""
         assert "get_ml_contract" in description
