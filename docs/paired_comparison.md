@@ -241,7 +241,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 `SeriesSelection.run_id` 的型別從 `str` 改為 `str | None`。只檢查 `kind` 無法縮窄這個欄位的靜態型別。驗證通過後，將 ID 傳給回測或基準 API 前，請先確認 `selection.run_id is not None`。
 
-交換或重新讀取回覆時，請用 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`，請同步更新讀取端的來源型別。只支援回測、未宣告 `artifact_id` 的[嚴格讀取端](../src/tradingdev/app/contracts/common.py)會拒收載入失敗時帶有此欄位的原始回覆。已支援基準的版本有這個欄位，仍須更新才能讀取訊號來源。
+交換或重新讀取回覆時，請用 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的上一版模型仍可讀取只比較回測或基準的 `compare()` 原始字典，包含載入失敗時的占位資料。讀取訊號來源前須更新模型。更早只支援回測、未宣告 `artifact_id` 的[嚴格讀取端](../src/tradingdev/app/contracts/common.py)會拒收載入失敗時帶有此欄位的原始回覆。
 
 本版回覆模型的 `sources` 元素型別為 `SourceIdentity | SignalSourceReference`。只有訊號會使用引用，但靜態型別檢查無法從請求判斷回覆是哪一種。存取 `source.settings`、`source.run_id` 或 `source.scope` 前也請先用 `isinstance(source, SourceIdentity)` 確認型別。遇到引用時，請用 `source.artifact_id` [查回完整訊號資料](#核驗與復原訊號來源)。兩種型別都定義在[配對契約](../src/tradingdev/app/contracts/paired_comparison.py)。
 
