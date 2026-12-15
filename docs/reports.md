@@ -63,14 +63,28 @@ rather than being reconstructed. A report snapshot copies the reference only
 when one exists and records an empty reference otherwise. Report generation
 protects every cited series artifact before publication: the artifact must exist
 and pass the series read checks described below. Its manifest must match the
-cited scope's entry, dataset, training dataset, fingerprint, producer source,
-row count, candidate identity
+cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
+producer source, row count, candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). A missing, corrupt or
-scope-mismatched artifact blocks publication and reuse, even with the ML
-section hidden or leaderboard metrics still readable. This includes older
-`signal_evaluation` artifacts missing a required column. Protection is not
-rolled back if a later artifact check or publication fails, so a failed request
+settings (horizon, window and quantile count). A missing artifact, failed
+series check or mismatch detected by these comparisons blocks publication
+and reuse, even with the ML section hidden or leaderboard metrics still readable.
+
+The series check follows the manifest's declared `kind`. A `signal_evaluation`
+missing a required column fails, including older series without separate IC
+reasons. The [report scope check](../src/tradingdev/app/report_service.py)
+(`_validate_report_series_scope`) does not compare the kind to the intended
+use or the dataset hash to the candidate's data fingerprint. Parameters use
+Python equality, which can accept values of different types. A custom fold
+series with matching metadata can therefore pass without the signal checks.
+Before attributing rows to an evaluation, check the original citation as
+described under **Report publication and retrieval** below. Read the cited
+ID with `get_evaluation_series_page` and check that the returned manifest
+declares `signal_evaluation`. Leave the match unconfirmed if the evidence
+is insufficient.
+
+Protection is not rolled back if a later artifact check or publication fails.
+A failed request
 can leave some or all cited series protected without a published report.
 Generating a report does protect the artifacts it cites; MCP tools otherwise
 expose only discovery, row paging and export. Default cleanup protection,
@@ -80,8 +94,8 @@ explicit protected sets, partial cleanup and lock behavior are in the
 Report generation preserves the complete selected
 leaderboard evidence in the report's ML block, including each scope's series
 reference and metadata. The series rows are not embedded in the report or used to
-recompute metrics. The separate artifact lets a reader later
-inspect the exact scored rows, their original coordinates and unavailable-value
+recompute metrics. A verified reference to the original signal series lets a reader
+inspect the scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
 Report verification, row paging and export share the

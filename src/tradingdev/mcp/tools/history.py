@@ -237,16 +237,20 @@ def register(
         without training or prediction; retain skips and caveats when interpreting it.
         ML is cost-free signal research, not a backtest. Without a series reference,
         saved metrics can be reported; the series cannot be reconstructed.
-        Repeated requests recheck all current ML series references. If any referenced
-        series is missing, corrupt, lacks required columns (including either IC's
-        reason), or mismatches the candidate scope, it blocks publication and reuse
-        even if the ML section is omitted and saved HTML is intact. Missing required
-        columns return report_generation_failed.
+        Repeated requests recheck all current ML series references. A missing or
+        corrupt series, missing required columns, or a detected candidate/evaluation
+        field mismatch blocks publication and reuse even if the ML section is omitted
+        and saved HTML is intact. Only a declared signal_evaluation requires both
+        IC reason columns. Missing required columns return report_generation_failed.
+        Validation follows the declared kind. Success does not verify that kind is
+        correct or that dataset_hash matches the candidate data fingerprint.
+        Parameters use Python equality, not strict type matching.
         See guidance.evaluation_series for current references and
         guidance.evaluation_series_recovery for reads and recovery.
         On a scope mismatch, successful paging or export does not verify the
-        candidate's reference. Check it against independently retained evaluation
-        or report version evidence; if unconfirmed, stop and say so rather than rebuild.
+        candidate's reference. Whenever the version is in doubt, check independently
+        retained evaluation or report version evidence; if unconfirmed, stop and say
+        so rather than rebuild.
         A first request may have no prior HTML; older HTML may cite another version.
         To verify a historical ML citation, follow guidance.reports to read the
         complete original HTML by artifact_id and trusted SHA-256 without regeneration.

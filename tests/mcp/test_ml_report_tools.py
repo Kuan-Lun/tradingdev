@@ -132,6 +132,21 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "saved metrics" in description
         assert "repeated requests" in description and "recheck" in description
         assert "publication and reuse" in description
+        assert re.search(
+            r"only[^.]*declared signal_evaluation[^.]*both ic reason", description
+        )
+        assert re.search(
+            r"detected[^.]*candidate/evaluation field mismatch"
+            r"[^.]*publication and reuse",
+            description,
+        )
+        assert re.search(
+            r"does not verify[^.]*kind[^.]*dataset_hash[^.]*candidate data fingerprint",
+            description,
+        )
+        assert re.search(
+            r"parameters[^.]*python equality[^.]*not strict type", description
+        )
         assert "missing required columns return report_generation_failed" in description
         assert "required columns" in description and re.search(r"\bic\b", description)
         assert "get_ml_contract" in description
@@ -140,7 +155,10 @@ def test_ml_report_schema_discovers_selection_and_limits(
             r"\bhtml omits\b[^.]*\bper-point\b[^.]*\bml series\b", description
         )
         assert "scope mismatch" in description
-        assert "independent" in description and "unconfirmed" in description
+        assert re.search(
+            r"version[^.]*in doubt[^.]*independently retained[^.]*unconfirmed",
+            description,
+        )
         assert "historical ml citation" in description
         assert "complete original html" in description
         assert "final answer" in description
@@ -157,33 +175,39 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "guidance.ranking with ml_" in description
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
-        assert "rank_candidates" in recovery and "ml_entry_ids" in recovery
-        assert "get_report_sections" in recovery and "ml_ranking_metric" in recovery
+        assert re.search(r"generate_report[^.]*parameter", recovery)
+        assert "ml_entry_ids from rank_candidates" in description
+        assert "section ids with get_report_sections" in description
         text_pages, citations = recovery.split("ML citations:", 1)
         assert "never regenerate" in text_pages.lower()
         assert "report:<report_id>:html" in text_pages
         assert re.search(r"only if [^.]*unknown[^.]*list_artifacts", text_pages)
         assert "list_artifacts(artifact_type=research_report_html)" in text_pages
         assert "without run_id" in text_pages
-        assert re.search(r"get_artifact[^.]*artifact\.sha256[^.]*receipt", text_pages)
+        assert re.search(
+            r"get_artifact\(artifact_id\)[^.]*no expected_sha256[^.]*"
+            r"artifact\.sha256[^.]*receipt",
+            text_pages,
+        )
         assert re.search(r"No trusted hash.*mismatch: stop, unconfirmed", text_pages)
         assert "get_artifact(include_content=true)" in text_pages
         assert "offset 0" in text_pages
         assert "content_page.next_offset" in text_pages and "null" in text_pages
         assert "UTF-8" in text_pages and "unchanged" in text_pages
         assert re.search(
-            r"both calls pin[^.]*registered artifact_id[^.]*trusted expected_sha256",
+            r"every get_artifact\(include_content=true\) page[^.]*"
+            r"same registered artifact_id[^.]*trusted expected_sha256",
             text_pages,
             re.I,
         )
         assert re.search(
-            r"incomplete[^.]*capacity[^.]*get_artifact_download[^.]*url",
+            r"incomplete[^.]*capacity[^.]*url[^.]*get_artifact_download\("
+            r"same (?:artifact_)?id, same (?:expected_sha256|hash)\)",
             text_pages,
             re.I,
         )
         assert re.search(
-            r"hash-check[^.]*full client download[^.]*original directly on host"
-            r"[^.]*unconfirmed",
+            r"hash-check[^.]*full client download[^.]*host original[^.]*unconfirmed",
             text_pages,
             re.I,
         )
