@@ -209,21 +209,23 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         assert term in series
     assert "both files" in series
     rows = guidance["evaluation_series_rows"].lower()
-    assert re.search(r"old replies[^.]*missing per-ic keys[^.]*invalid", rows)
+    assert "tools/list" in rows and "outputschema" in rows
+    signal = next(part for part in rows.split(". ") if "old replies" in part)
+    assert "signals" in signal and "need per-ic keys" in signal
+    assert "missing per-ic columns" in signal and "block reads" in signal
     assert re.search(r"blanks[^.]*custom[^.]*old defaults", rows)
     assert "reread by id or report unknown" in rows
     assert "never infer from combined" in rows
-    assert re.search(r"missing per-ic columns[^.]*rows unavailable", rows)
     assert "standard: utc iso" in rows
     assert re.search(r"differing ic reasons[^.]*availability_reason=partial", rows)
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
-    assert re.search(r"train_model[^.]*each fold model[^.]*scores held-out rows", rows)
+    fold = next(part for part in rows.split(". ") if "train_model" in part)
+    for term in ("folds", "no ics", "each fold model", "held-out rows"):
+        assert term in fold
     assert "no dataset symbol column: ''" in rows
     assert "build_fold_series" not in rows
-    assert re.search(
-        r"fold holdout_relationship=in_sample[^.]*same dataset id only", rows
-    )
+    assert re.search(r"holdout_relationship=in_sample[^.]*same dataset id only", rows)
     assert "guidance.validation" in rows
     validation = guidance["validation"]
     assert "not out-of-sample predictions of the saved all-row artifact" in validation
@@ -347,6 +349,7 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         schema = tools[name].output_schema
         assert schema is not None
         fold = schema["$defs"]["EvaluationSeriesFoldRow"]
+        assert {"pearson_ic", "spearman_ic"}.isdisjoint(fold["properties"])
         assert {"symbol", "prediction"} <= set(fold["required"])
         assert fold["properties"]["symbol"]["type"] == "string"
         row = schema["$defs"]["EvaluationSeriesSignalRow"]
@@ -357,3 +360,4 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         ):
             assert field in row["required"]
             assert row["properties"][field]["type"] == "string"
+            assert field not in fold["properties"]

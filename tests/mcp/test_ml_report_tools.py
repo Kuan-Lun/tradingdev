@@ -154,6 +154,7 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "guidance.ranking with ml_" in description
         assert "market_comparison" in description and "skips and caveats" in description
         reports = contract["guidance"]["reports"].lower()
+        parts = reports.split(". ")
         for name in ("get_report_sections", "generate_report"):
             assert name in tools and name in reports
         for text in (description, reports):
@@ -163,8 +164,11 @@ def test_ml_report_schema_discovers_selection_and_limits(
             assert term in reports
         assert re.search(r"skip\w*.*kind.*dataset_hash.*data_fingerprint", reports)
         assert re.search(r"custom fold\w*.*may pass", reports)
-        assert re.search(
-            r"malformed.*metadata.*fold.*(?:uncoded|without.*code)", reports
+        errors = next(part for part in parts if "uncoded" in part)
+        assert (
+            ("invalid" in errors or "malformed" in errors)
+            and "metadata" in errors
+            and "fold" in errors
         )
         assert "no version proof" in reports
         assert "ml_entry_ids from rank_candidates" in description
@@ -172,30 +176,33 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "never regenerate" in reports and "report:<report_id>:html" in reports
         assert re.search(r"only if.*unknown.*list_artifacts", reports)
         assert "research_report_html" in reports and "without run_id" in reports
-        assert "no expected_sha256" in reports
-        assert re.search(r"match artifact\.sha256[^.]*receipt if any", reports)
-        assert re.search(r"no trusted hash.*mismatch.*stop", reports)
-        assert "get_artifact(include_content=true)" in reports
-        assert "offset 0" in reports and "content_page.next_offset" in reports
-        assert "null" in reports and "utf-8" in reports and "unchanged" in reports
-        assert re.search(
-            r"same artifact_id[^.]*trusted expected_sha256 (?:each|every) page", reports
-        )
-        assert re.search(
-            r"capacity.*get_artifact_download.*same id.*same hash", reports
-        )
-        assert re.search(
-            r"hash-check.*full client download.*host original.*unconfirmed", reports
-        )
+        trust = next(part for part in parts if "artifact.sha256" in part)
+        for term in (
+            "no expected_sha256",
+            "match",
+            "trusted publication receipt",
+            "independent html hash",
+        ):
+            assert term in trust
+        failure = next(part for part in parts if "mismatch" in part)
+        assert all(term in failure for term in ("missing", "stop", "unconfirmed"))
+        page = next(p for p in parts if "get_artifact(include_content=true)" in p)
+        for term in ("same artifact_id", "trusted expected_sha256", "each page"):
+            assert term in page
+        assert all(t in page for t in ("offset 0", "content_page.next_offset", "null"))
+        assert "utf-8" in reports and "unchanged" in reports
+        fallback = next(part for part in parts if "get_artifact_download" in part)
+        assert all(term in fallback for term in ("capacity", "same id", "same hash"))
+        download = next(part for part in parts if "client download" in part)
+        for term in ("verify", "full client download", "host file hash", "unconfirmed"):
+            assert term in download
         assert "ml.scopes[scope_id=entry_id].metadata.series_artifact_id" in reports
         assert "evaluate_signal(record=true).series_artifact_id" in reports
         assert "independent report/version/evaluation link" in reports
         assert "manifest.kind=signal_evaluation" in reports
-        assert re.search(
-            r"unreadable[^.]*wrong kind or id/summary/hash alone"
-            r"[^.]*attribution unconfirmed",
-            reports,
-        )
+        attribution = next(part for part in parts if "unreadable" in part)
+        for term in ("wrong kind", "id/summary/hash alone", "attribution unconfirmed"):
+            assert term in attribution
 
     asyncio.run(check())
 
