@@ -792,9 +792,10 @@ independent and sets the combined reason to `partial` when their reasons
 differ. For custom series, read each IC's own reason. Verification does not
 recompute the combined value.
 
-For custom signal series, store timestamps as ISO 8601 text with a UTC offset
-for MCP access. Verification converts timestamps to UTC to check uniqueness
-and order. Successful row pages and exports preserve the original strings,
+For MCP access to custom signal series, use ISO 8601 text with a UTC offset
+and the same layout and precision throughout the timestamp column.
+Verification infers one format for the column and checks uniqueness and
+order in UTC. Successful row pages and exports preserve the original strings,
 so normalize offsets before comparing times. A native Parquet timestamp can
 pass storage verification but fail the MCP row's string check during paging.
 During export, `json.dumps` can raise `TypeError` while encoding the rows,
