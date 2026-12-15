@@ -225,10 +225,17 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert re.search(r"differing ic reasons[^.]*availability_reason=partial", rows)
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
-    assert re.search(r"train_model: per-fold predictions[^.]*absent symbol.*''", rows)
+    assert re.search(r"train_model[^.]*each fold model[^.]*scores held-out rows", rows)
+    assert "absent symbol column: ''" in rows
     assert "build_fold_series" not in rows
-    assert re.search(r"fold holdout_relationship=in_sample[^.]*same dataset id", rows)
-    assert "not final model predictions" in rows and "ics independently" in rows
+    assert re.search(
+        r"fold holdout_relationship=in_sample[^.]*same dataset id only", rows
+    )
+    assert "guidance.validation" in rows
+    validation = guidance["validation"]
+    assert "not out-of-sample predictions of the saved all-row artifact" in validation
+    assert re.search(r"purged_kfold[^.]*later dates[^.]*retrospective", validation)
+    assert "ics independently" in rows
     assert re.search(r"custom[^.]*finite iff reason=ok[^.]*combined unchanged", rows)
     assert "inclusive train/eval row/time bounds" in rows and "not membership" in rows
     assert re.search(
@@ -236,18 +243,19 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         r"[^.;]*\bnonempty\b[^.]*else unknown",
         rows,
     )
-    assert re.search(r"leaderboard failure[^.]*may[^.]*prunable orphans", recovery)
-    assert re.search(r"published folds stay protected[^.]*final save fails", recovery)
+    assert "orphans prunable" in recovery
+    assert re.search(r"published folds protected[^.]*model save failure", recovery)
     assert re.search(r"pruning[^.]*partial", recovery)
     assert re.search(r"protect cited series[^.]*before publication", recovery)
     assert re.search(r"failure can leave[^.]*permanent markers", recovery)
     assert "no removal api" in recovery
     assert re.search(
-        r"failed train_model[^.]*get_evaluation_series_page unfiltered"
+        r"failed leaderboard write[^.]*train_model[^.]*fold_validation[^.]*"
+        r"may leave series[^.]*get_evaluation_series_page unfiltered"
         r"[^.]*then[^.]*artifact_id",
         recovery,
     )
-    assert "fold_validation/dataset_id: clues only" in recovery
+    assert "kind/dataset_id: clues only" in recovery
     assert "verify attempt independently" in recovery
 
 
