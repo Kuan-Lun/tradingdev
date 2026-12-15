@@ -300,7 +300,9 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     ):
         assert hint in cache
     assert re.search(r"skip\w*.*absent manifest\.json", cache)
-    assert "unreadable" in cache and "schema-invalid" in cache
+    assert re.search(r"inaccessible paths may[^.]*appear absent[^.]*be skipped", cache)
+    assert "once a manifest is found, a read error" in cache
+    assert "schema-invalid" in cache
     assert "directory id mismatch" in cache
     assert "fails page" in cache
     assert re.search(r"in row mode[^.]*sample[^.]*offset/limit", cache)

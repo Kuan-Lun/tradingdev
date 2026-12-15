@@ -343,8 +343,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         Standard series bind candidate/effective settings; reads need no saved model.
         Discovery: live page, no hash checks, no readability guarantee or
-        cross-page snapshot. Discovery skips absent manifest.json;
-        unreadable/schema-invalid manifest or directory ID mismatch fails page.
+        cross-page snapshot. Discovery skips absent manifest.json; inaccessible
+        paths may appear absent and be skipped. Once a manifest is found, a read
+        error, schema-invalid manifest or directory ID mismatch fails page.
         signal_evaluation missing required columns (e.g. legacy per-IC reasons)
         may still be listed; rows/export: series_unavailable.
         In row mode, sample requested offset/limit ranges only; report ranges
