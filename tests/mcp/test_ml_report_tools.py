@@ -143,44 +143,7 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "independent" in description and "unconfirmed" in description
         assert "historical ml citation" in description
         assert "complete original html" in description
-        _, delivery = description.split("final answer", 1)
-        selection, download_help = delivery.split("get_artifact_download", 1)
-        assert re.search(r"link.*original html", selection)
-        assert re.search(r"selected runs.*full ids.*scopes.*ml entries", selection)
-        assert re.search(r"copy.*navigation_instructions", selection)
-        assert re.search(
-            r"fixed comparison.*full parent comparison_job_id.*result scopes", selection
-        )
-        assert re.search(
-            r"interpret.*every candidate.*readable parameter names", selection
-        )
-        assert re.search(r"disclose.*unverified selection.*navigation", selection)
-        assert "do not regenerate" in selection
-
-        download, fallback = download_help.split("download is unavailable", 1)
-        assert re.search(
-            r"original artifact_id.*trusted html sha-256.*link.*url", download
-        )
-        assert "expiry" in download and "refresh" in download
-        probe, path_check = fallback.split("artifact.path", 1)
-        local_path, arguments = probe.rsplit("get_artifact", 1)
-        assert re.search(r"original path.*only if.*reader can open", local_path)
-        assert re.search(r"current bytes.*hash.*host.*trusted hash", local_path)
-        assert "original artifact_id" in arguments
-        assert re.search(r"\binclude_content\s*=\s*true\b", arguments)
-        assert re.search(r"\bexpected_sha256\s*=\s*trusted html hash\b", arguments)
-        one_character_limit = r"\blimit\s*=\s*1\b(?!\.\d)"
-        assert re.search(one_character_limit, arguments)
-        assert re.search(r"equals.*original path", path_check)
-        assert re.search(r"server.*verif\w*.*whole file", path_check)
-        assert re.search(r"client.*need not.*every page", path_check)
-        assert re.search(
-            r"verified copy.*reader can open.*guidance\.reports.*text pages", path_check
-        )
-        assert re.search(r"disclose.*failure", path_check)
-        assert re.search(
-            r"conflicting hashes.*content mismatch.*stop.*unconfirmed", path_check
-        )
+        assert "final answer" in description
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
         for key in (
@@ -194,22 +157,20 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "guidance.ranking with ml_" in description
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
-        assert re.search(r"\bdelivery\W+(?:see\W+)?generate_report\b", recovery, re.I)
-        assert "artifact.path" not in recovery
-        assert not re.search(one_character_limit, recovery)
         assert "rank_candidates" in recovery and "ml_entry_ids" in recovery
         assert "get_report_sections" in recovery and "ml_ranking_metric" in recovery
-        _, text_pages = recovery.split("Text pages:", 1)
-        text_pages, citations = text_pages.split("ML citations:", 1)
-        assert "No HTML artifact ID? Page list_artifacts(" in text_pages
+        text_pages, citations = recovery.split("ML citations:", 1)
+        assert "do not regenerate" in text_pages
+        assert re.search(r"Known report_id:[^.]*report:<report_id>:html", text_pages)
+        assert re.search(r"Only if unknown[^.]*list_artifacts", text_pages)
         assert "list_artifacts(artifact_type=research_report_html)" in text_pages
-        assert "omit run_id" in text_pages
+        assert "without run_id" in text_pages
+        assert re.search(r"registered artifact\.sha256[^.]*receipt", text_pages)
+        assert re.search(r"No trusted hash.*mismatch: stop, unconfirmed", text_pages)
         for term in (
-            "get_artifact: match registered artifact.sha256 to any receipt",
-            "No trusted hash or hash/content mismatch: stop, unconfirmed",
-            "artifact_id",
-            "expected_sha256",
-            "include_content=true",
+            "get_artifact(include_content=true)",
+            "pin artifact_id",
+            "trusted expected_sha256",
             "offset 0",
         ):
             assert term in text_pages
@@ -217,7 +178,12 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "UTF-8" in text_pages and "unchanged" in text_pages
         assert "capacity" in text_pages and "hash-verified" in text_pages
         assert "ml.scopes" in citations and "metadata.series_artifact_id" in citations
-        assert "evaluate_signal(record=True) series_artifact_id" in citations
+        assert "report-data JSON" in citations and "scope_id=entry_id" in citations
+        assert "nonempty" in citations
+        assert re.search(
+            r"retained evaluate_signal\(record=True\) response[^.]*series_artifact_id",
+            citations,
+        )
         assert "independent" in citations
         assert "version" in citations and "unconfirmed" in citations
         assert "readability" in citations and "page/export" in citations.lower()
@@ -411,7 +377,8 @@ def _dataset(service: MLService, horizon: int) -> dict[str, Any]:
 async def _published_series_ids(
     server: MCPServer, report: dict[str, Any]
 ) -> dict[str, str]:
-    identity = {"artifact_id": report["artifact_id"]}
+    identity = {"artifact_id": f"report:{report['report_id']}:html"}
+    assert identity["artifact_id"] == report["artifact_id"]
     metadata = await _call(server, identity, "get_artifact")
     digest = metadata["artifact"]["sha256"]
     assert digest and digest == report["sha256"]
@@ -555,18 +522,17 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         candidates = {item["artifact_id"] for item in listed["items"]}
         assert report["artifact_id"] in candidates
         assert await _published_series_ids(server, report) == series_ids
-        probe = {
-            "artifact_id": report["artifact_id"],
-            "expected_sha256": report["sha256"],
-            "include_content": True,
-            "limit": 1,
-        }
-        checked = await _call(server, probe, "get_artifact")
-        assert checked["success"] and Path(checked["artifact"]["path"]) == html_path
-        assert checked["content"] == original[:1]
         with html_path.open("ab") as file:
             file.write(b"changed after publication")
-        changed = await _call(server, probe, "get_artifact")
+        changed = await _call(
+            server,
+            {
+                "artifact_id": report["artifact_id"],
+                "expected_sha256": report["sha256"],
+                "include_content": True,
+            },
+            "get_artifact",
+        )
         assert changed["success"] is False
         assert changed["code"] == "artifact_content_changed"
 

@@ -186,8 +186,11 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "export_evaluation_series" in series
     assert "evaluation_series_limits.overflow_read" in series
     assert "guidance.evaluation_series_recovery" in series
-    assert "evaluate_signal(record=True)" in series
-    assert "guidance.reports: ML citations" in series
+    assert "series_artifact_id" in series
+    assert re.search(
+        r"Past ID.*read.*retained evaluate_signal\(record=True\) response", series
+    )
+    assert "do not rerun" in series and "guidance.reports" in series
     recovery = guidance["evaluation_series_recovery"].lower()
     for reason in reasons:
         assert re.search(rf"missing[^.;]*\b{reason}\b[^.;]*list", recovery)
@@ -201,10 +204,9 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
     assert "each ic's reason" in rows
-    assert re.search(
-        r"custom rows[^.]*each ic is finite exactly when its reason is ok", rows
-    )
-    assert "combined reason is not recomputed" in rows
+    assert re.search(r"custom rows[^.]*finite exactly when its reason is ok", rows)
+    assert "combined reason not recomputed" in rows
+    assert "inclusive train/eval row/time bounds" in rows and "not membership" in rows
     assert re.search(r"old replies[^.]*omitted[^.]*reasons[^.]*empty strings", rows)
     assert re.search(
         r"\bempty\b[^.;]*missing evidence[^.;]*check original series"

@@ -415,25 +415,21 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. If a download is
-unavailable, verify the current bytes at the exact local path against
-the trusted HTML SHA-256 before linking it. If the reader cannot open
-that path, deliver a verified copy if possible. A hash mismatch stops delivery.
+short-lived link, verification and refresh contract. `get_artifact` supports text
+retrieval for verified client copies; local paths require actual file access.
 
-For delivery options, see the `generate_report` tool description.
-Do not regenerate a report to reopen it. Disclose any selection or
-navigation details that cannot be verified.
-
-Recording an evaluation returns its `series_artifact_id`. Publishing a
-report separately returns the HTML `artifact_id` and `sha256`. To identify
-a historical evaluation, compare the report's citation with the original
+Keep the `series_artifact_id` returned when recording an evaluation.
+Publication separately returns the HTML `artifact_id` and `sha256`.
+To identify a historical evaluation, compare the report's citation with the original
 series ID or use a publication record that independently links the HTML
 artifact to that evaluation. Re-recording can leave the entry ID unchanged.
 The HTML hash verifies the file's bytes. Reading the file does not recheck
 its cited series. If the evidence cannot distinguish versions, leave the
 historical match unconfirmed.
 
-Use `get_ml_contract` → `guidance.reports` to find candidate reports and
+Read the saved HTML without regenerating it. For a known `report_id`,
+use its `report:<report_id>:html` registration. With MCP, see
+`get_ml_contract` → `guidance.reports` to find candidate reports and
 read the cited series ID from the HTML's embedded `report-data` JSON.
 Compare the registered HTML hash with the publication receipt when
 available. The manifest has a separate hash. If the HTML hashes differ,

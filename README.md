@@ -440,14 +440,10 @@ docker compose up -d --build
 
 研究期間須已結束至少 7 天；行情缺漏及指標暖機等因素也可能減少可用資料，
 請依結果確認實際資料範圍與筆數。
-若候選引用的逐點序列缺失、損毀、缺少必要欄位或與候選不符，系統會拒絕
-首次產生或重用報告，即使排行榜仍有分數或報告未顯示 ML 章節。
-若原件缺損，請先[核對保存的序列與讀取快取限制](docs/ml_research.md#saved-pointwise-evaluation-series)。
-若引用不符，請先比對候選引用與當次評估留下的序列 ID。若已有報告，
-也可用能連結該報告與當次評估的出版紀錄
-[核對歷史報告的引用](docs/reports.md#composable-offline-reports)（Report publication and retrieval）。
-同一候選可以重新評估，僅憑候選 ID 或序列可讀，無法確認原版本。
-證據不足時，請註明原版本未確認。若要產生新報告，可另選已核實的評估。
+歷史候選若沒有引用逐點序列，仍可用已保存的指標產生報告。
+若有引用，但序列缺失、損毀、缺少必要欄位或與候選不符，系統會拒絕產生或重用報告，
+即使排行榜仍有分數或報告未顯示 ML 章節。可請助手[核對保存的序列](docs/ml_research.md#saved-pointwise-evaluation-series)，
+或改選已核實的評估。若只想查看先前的結果，請[取回原報告](#交易紀錄與-html-報告)。
 
 後續可以請助手「比較剛才保存的候選，列出排名與沒有分數的原因」。
 需要檢查參數是否位於平臺時，可請助手「只分析這次已保存的完整最佳化訓練網格，
@@ -581,8 +577,10 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 原報告也會先檢查。未保存的預測或 IC 不會補算。
 
 重新評估、移除排行榜紀錄或序列失效，都不會改變已保存的 HTML。要看當時的結果，
-請直接開啟原檔。若連結過期或無法直接讀取檔案，可請助手用原報告的產物 ID 和
-SHA-256 [重新交付已登錄的 HTML](docs/reports.md#composable-offline-reports)（Report publication and retrieval）。
+可請助手依原報告的產物 ID 與可信的 SHA-256 核對並取回已登錄的 HTML，無須重新產生。
+若無法核實，請將原件標為未確認。同一候選可能經過多次評估，僅憑候選 ID 無法區分版本。
+需要辨識當次評估時，請用原序列 ID 或能連結該次評估與報告的出版紀錄
+[核對歷史引用](docs/reports.md#composable-offline-reports)（Report publication and retrieval）。
 
 標準報告的研究說明保留確認時的買賣規則、公式、參數依據與參考來源，方便核對各組設定。
 這些是助手或使用者提供的說明，仍需核實來源與程式是否一致。
@@ -845,8 +843,7 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 詳見[報告選項與比較規則](docs/reports.md#composable-offline-reports)。
 
 若引用的舊訊號序列缺少必要欄位，命令會輸出含 `report_generation_failed` 的 JSON，
-結束碼為 1。要查看先前的報告，請開啟已保存的 HTML，或請助手依原產物 ID 和
-SHA-256 [取回已登錄的報告](#交易紀錄與-html-報告)。
+結束碼為 1。要查看先前的結果，可請助手[核對並取回已登錄的報告](#交易紀錄與-html-報告)。
 
 ### 分析已保存的單一結果
 

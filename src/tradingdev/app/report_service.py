@@ -166,9 +166,12 @@ class ReportService:
     ) -> dict[str, Any]:
         """Publish runs, a finalized comparison and/or selected saved ML evidence.
 
-        Identical inputs reuse the same report, provided existing report files and
-        registrations are intact. Missing/corrupt history is an error, never a request
-        to reconstruct it from pickle, current configuration, or a fresh simulation.
+        Even an identical request rechecks current ML series references: a signal
+        series missing either IC reason column blocks reuse even if the HTML is intact.
+        Missing/corrupt history is an error, never a request to reconstruct it
+        from pickle, current configuration, or a fresh simulation. To read only
+        the published HTML, use get_report_download(report_id, expected_sha256=...);
+        it verifies the HTML without regenerating it or checking current series.
         """
         try:
             validate_ml_selection(

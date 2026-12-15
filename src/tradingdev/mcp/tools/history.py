@@ -268,28 +268,10 @@ def register(
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs.
-        In the final answer, link the original HTML, identify the selected runs
-        (full IDs), scopes and ML entries as applicable, and copy the returned
-        navigation_instructions. For a fixed comparison, identify the whole set by
-        the full parent comparison_job_id and result scopes. Interpret every candidate
-        using readable parameter names; child run IDs and internal labels stay in HTML.
-        Disclose any unverified selection or navigation rather than claim complete
-        delivery. Do not regenerate for delivery.
-        Prefer get_artifact_download with the original artifact_id and
-        trusted HTML SHA-256; link the returned URL, explain expiry, refresh as needed.
-        If download is unavailable, link the original path only if the reader
-        can open it.
-        Verify its current bytes, not just metadata: hash the file on the host against
-        the trusted hash, or call get_artifact once with the original artifact_id,
-        include_content=true, expected_sha256=trusted HTML hash and limit=1. Check
-        that the returned artifact.path equals the original path to be linked. The
-        server reads and verifies the whole file even for a one-character probe;
-        the client need not fetch every page to link it. If neither link works,
-        deliver a verified copy the reader can open (get_ml_contract,
-        guidance.reports: Text pages) or disclose failure.
-        On conflicting hashes or content mismatch, stop and report it unconfirmed.
-        Preserve reports and source evidence after server shutdown.
+        Returns an artifact and local path; no strategy or market download runs. Deliver
+        the link with selected IDs/scopes and the returned navigation_instructions
+        in the final answer, not only an intermediate message. Preserve reports and
+        source evidence after server shutdown.
         """
         result = reports.generate_report(
             run_ids,
