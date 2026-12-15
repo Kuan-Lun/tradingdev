@@ -125,6 +125,12 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "evaluate_signal" in tool.description
         assert "1..50 distinct" in tool.description
         assert "not a backtest" in tool.description
+        description = " ".join(tool.description.lower().split())
+        assert "without a series reference" in description
+        assert "saved metrics" in description
+        assert "invalid reference" in description
+        assert "blocks a new report" in description
+        assert "guidance.evaluation_series_recovery" in description
         assert "final answer" in tool.description
 
     asyncio.run(check())

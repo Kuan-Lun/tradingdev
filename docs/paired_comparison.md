@@ -130,7 +130,8 @@ else:
 - 在核驗後的 manifest 或 HTML 內嵌的 `report-data` 中查 `ml.scopes`。以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。瀏覽器匯出的 ML 證據 JSON 可從 `scopes` 協助查找，仍須以已核驗的報告確認引用。報告不含逐點序列。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。工具不接受 `entry_id` 篩選。請在摘要清單中用已知的 `entry_id`、`dataset_id` 或 `evaluation_id` 縮小範圍。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
-- 標準產物可再用每筆 `artifact_id` 呼叫同一工具，從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
+- 請用每筆 `artifact_id` 呼叫同一工具讀列。只有讀取成功時，才能從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。若回報 `series_unavailable`，請查 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。副本受損時，可請工作區管理者從完整合格的原件復原，再用同一 ID 重試。原件本身缺少必要欄位時，請另選已核驗的版本。若有輸入且獲授權，可另行錄製為新證據。
+- 查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID，也無法確認哪份報告收錄該次評估，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
 服務先載入 A，再獨立載入 B，即使 ID 相同也會讀取兩次。若兩次讀取之間清除了 B 所需的產物，第二次載入就會失敗。若 ID 不同且只清除了 A，服務可繼續使用已載入的 A。配對成功無法保證日後仍可查回兩份產物。比較不會加上清理保護，需要保留時請在清理前依[保護方式](#核驗與復原訊號來源)分別處理。

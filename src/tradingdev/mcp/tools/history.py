@@ -233,9 +233,13 @@ def register(
         with a signal.<metric> or from recorded evaluate_signal results. For the
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
         associations.
-        ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable.
-        Read get_ml_contract for ml_ comparison options and frozen market checks.
+        ML is cost-free signal research, not a backtest. Without a series reference,
+        saved metrics can be reported; the series cannot be reconstructed. An
+        invalid reference blocks a new report even if the ML section is omitted.
+        If signal_evaluation lacks either IC reason column, generate_report returns
+        report_generation_failed.
+        See get_ml_contract: guidance.evaluation_series_recovery,
+        ml_ comparison options and frozen market checks.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

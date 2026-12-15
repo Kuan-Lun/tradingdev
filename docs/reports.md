@@ -416,8 +416,13 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Publication prevents overwriting different content. Identical requests reuse an
-intact registered report; missing/modified files for a registered report are errors.
+Publication prevents overwriting different content. Reuse of an intact registered
+report requires the same output and successful source checks. Even a repeat
+request checks any ML series references before reuse. A series missing a
+[required signal column](ml_research.md#saved-pointwise-evaluation-series)
+blocks generation, including when the ML section is hidden. To read an earlier
+report, retrieve its registered HTML by artifact ID and verify it against the
+saved HTML SHA-256. Missing or modified registered files are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

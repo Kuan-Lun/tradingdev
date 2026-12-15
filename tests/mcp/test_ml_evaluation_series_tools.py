@@ -151,6 +151,8 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
         assert name in guidance["evaluation_series"]
+    rows = guidance["evaluation_series_rows"]
+    assert "partial" in rows and "reasons differ" in rows
     recovery = guidance["evaluation_series_recovery"]
     for hint in (
         "without manifest.json",
@@ -165,8 +167,10 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
         *reasons,
         "series_unavailable",
         "combined reason",
-        "complete original",
-        "verifiable version",
+        "workspace operator",
+        "complete valid original",
+        "retry the same artifact_id",
+        "verify another version",
         "inputs and authorization",
         "new evidence",
     ):

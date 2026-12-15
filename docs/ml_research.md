@@ -821,11 +821,14 @@ replace either individual reason. Both are required in the MCP
 Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 `pd.NA` fails conversion to `float`.
 
-A signal series that previously passed verification with only the combined
-reason can still appear in discovery or have a ranking entry. Manifest
-`schema_version=1` alone does not establish that both reason columns exist.
-If either is missing, the MCP tools return `series_unavailable` on row reads
-and export. Python pairing reports the same reason. Verification also blocks
+Earlier Python readers could accept incomplete signal schemas, including a
+combined IC reason alone or both individual reasons without the combined
+column. The MCP row contract already required the combined reason. Discovery
+and ranking can still list an artifact without all of `SIGNAL_COLUMNS`.
+Manifest `schema_version=1` alone does not establish column completeness.
+If any required column is missing, MCP row reads and export return
+`series_unavailable`. Python pairing reports the same reason even when only
+`realized_return` is selected. Verification also blocks
 new protection markers for that series and prevents publication of a new
 [report](reports.md#composable-offline-reports) that cites it. Existing
 reports and protection markers remain intact.
