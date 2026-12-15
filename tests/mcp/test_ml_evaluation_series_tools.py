@@ -149,8 +149,20 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
         assert all(reason in rejected["error"] for reason in reasons)
 
     guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
-    for name in ("get_evaluation_series_page", "export_evaluation_series"):
-        assert name in guidance["evaluation_series"]
+    series = guidance["evaluation_series"]
+    for hint in (
+        "get_evaluation_series_page",
+        "export_evaluation_series",
+        "rank_candidates",
+        "current",
+        "historical",
+        "evaluate_signal(record=True)",
+        "ml.scopes",
+        "scope_id",
+        "entry_id",
+        "metadata.series_artifact_id",
+    ):
+        assert hint in series, hint
     rows = guidance["evaluation_series_rows"]
     assert "partial" in rows and "reasons differ" in rows
     recovery = guidance["evaluation_series_recovery"]

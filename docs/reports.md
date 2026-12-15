@@ -418,7 +418,8 @@ retrieval for verified client copies; local paths require actual file access.
 
 Publication prevents overwriting different content. Reuse of an intact registered
 report requires the same output and successful source checks. Even a repeat
-request checks any ML series references before reuse. A series missing a
+request checks any ML series references before reuse. A cited
+`signal_evaluation` artifact missing a
 [required signal column](ml_research.md#saved-pointwise-evaluation-series)
 blocks generation, including when the ML section is hidden. To read an earlier
 report, retrieve its registered HTML by artifact ID and verify it against the

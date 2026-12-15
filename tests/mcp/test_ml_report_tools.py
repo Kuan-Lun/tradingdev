@@ -131,6 +131,15 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "invalid reference" in description
         assert "blocks a new report" in description
         assert "guidance.evaluation_series_recovery" in description
+        for hint in (
+            "html sha-256",
+            "expected_sha256",
+            "get_artifact_download",
+            "get_artifact",
+            "include_content",
+            "content_page.next_offset",
+        ):
+            assert re.search(rf"\b{re.escape(hint)}\b", description), hint
         assert "final answer" in tool.description
 
     asyncio.run(check())

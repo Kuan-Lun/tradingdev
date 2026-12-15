@@ -308,6 +308,7 @@ def test_verify_rejects_column_and_row_count_mismatches() -> None:
         ("pearson_availability_reason", "spearman_availability_reason"),
         ("pearson_availability_reason",),
         ("spearman_availability_reason",),
+        ("availability_reason",),
         ("source_row",),
         (),
     ],

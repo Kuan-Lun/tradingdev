@@ -813,23 +813,33 @@ pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
 For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
-requires exactly `SIGNAL_COLUMNS` in order. On read, `verify_series` requires
-all those columns and checks their order against the manifest. Each IC must
-be finite exactly when its own reason is `ok`. The combined reason cannot
-replace either individual reason. Both are required in the MCP
-[signal row](../src/tradingdev/app/contracts/ml.py) as well.
-Use `None` or floating-point `NaN` for missing ICs. A cell read back as
-`pd.NA` fails conversion to `float`.
+requires exactly `SIGNAL_COLUMNS` in order. In the same module, `verify_series`
+requires every one of those columns and checks the frame's column order against
+the manifest. [EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
+verifies a bundle before publishing it or reusing an existing ID. The same
+column checks apply on verified reads. Each IC must be finite exactly when
+its own reason is `ok`. Use `None` or floating-point `NaN` for missing ICs.
+A cell read back as `pd.NA` fails conversion to `float`.
 
-Earlier Python readers could accept incomplete signal schemas, including a
-combined IC reason alone or both individual reasons without the combined
-column. The MCP row contract already required the combined reason. Discovery
-and ranking can still list an artifact without all of `SIGNAL_COLUMNS`.
-Manifest `schema_version=1` alone does not establish column completeness.
-If any required column is missing, MCP row reads and export return
-`series_unavailable`. Python pairing reports the same reason even when only
-`realized_return` is selected. Verification also blocks
-new protection markers for that series and prevents publication of a new
+Previously, Python could save, reuse or read an otherwise valid bundle with
+only the combined IC reason or with both individual reasons but no combined
+column. MCP paging and export could read the combined-only form when both ICs
+were finite for `ok` or both unavailable for other reasons.
+The old [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py)
+required the combined reason but defaulted each omitted individual reason
+to an empty string. All three keys are now required. For current rows, inspect
+the `outputSchema` of `get_evaluation_series_page` and `export_evaluation_series`
+in `tools/list`. Interpret archived payloads with omitted keys using their
+original schema. The combined reason alone cannot recover the two reasons.
+
+Discovery can list a manifest even if a required column is missing.
+Neither `schema_version=1` nor a match in discovery proves the rows are
+readable. Signal ranking can return a candidate's current `series_artifact_id`
+without verifying the series. It does not inventory earlier or unreferenced
+versions. When verification detects a missing column, MCP row paging and
+export return `series_unavailable`. Python pairing reports the same reason
+even for `realized_return`. Verification also blocks new protection markers
+for that series and prevents publication or reuse of a
 [report](reports.md#composable-offline-reports) that cites it. Existing
 reports and protection markers remain intact.
 

@@ -240,6 +240,9 @@ def register(
         report_generation_failed.
         See get_ml_contract: guidance.evaluation_series_recovery,
         ml_ comparison options and frozen market checks.
+        To reopen registered HTML, pass its known artifact_id and saved HTML SHA-256
+        as expected_sha256 to get_artifact_download (HTTP) or on every get_artifact
+        text page (include_content=true; follow content_page.next_offset until null).
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.
