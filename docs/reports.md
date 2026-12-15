@@ -419,12 +419,13 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Reading registered HTML does not recheck its cited series. To identify a
-historical ML evaluation, use the HTML `artifact_id` saved with that
-evaluation or compare the report's citation with an independently retained
-`series_artifact_id`.
-Re-recording can leave the entry ID unchanged. An HTML hash verifies the
-file's bytes. If the evidence cannot distinguish versions, leave the
+Recording an evaluation returns its `series_artifact_id`. Publishing a
+report separately returns the HTML `artifact_id` and `sha256`. To identify
+a historical evaluation, compare the report's citation with the original
+series ID or use a publication record that independently links the HTML
+artifact to that evaluation. Re-recording can leave the entry ID unchanged.
+The HTML hash verifies the file's bytes. Reading the file does not recheck
+its cited series. If the evidence cannot distinguish versions, leave the
 historical match unconfirmed.
 
 For MCP lookup, see `get_ml_contract` → `guidance.reports` for finding

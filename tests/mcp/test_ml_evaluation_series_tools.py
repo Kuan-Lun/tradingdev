@@ -180,6 +180,8 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "guidance.evaluation_series_recovery" in series
     assert "evaluate_signal(record=True)" in series and "guidance.reports" in series
     rows = guidance["evaluation_series_rows"]
+    for hint in ("source_row", "original dataset", "raw market", "fold-local"):
+        assert hint in rows, hint
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
     assert "each IC's reason" in rows and "custom data" in rows
@@ -202,6 +204,9 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         "verify another version",
         "inputs and authorization",
         "new evidence",
+        "both match",
+        "without rereading",
+        "rewrite",
     ):
         assert hint in recovery, hint
 

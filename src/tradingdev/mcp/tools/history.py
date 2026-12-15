@@ -232,15 +232,19 @@ def register(
         accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
         with a signal.<metric> or from recorded evaluate_signal results. For the
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations.
+        associations. Use get_ml_contract: guidance.reports and guidance.ranking
+        to choose ml_ comparison flags and interpret the frozen market_comparison.
         ML is cost-free signal research, not a backtest. Without a series reference,
         saved metrics can be reported; the series cannot be reconstructed. An
         invalid reference blocks a new report even if the ML section is omitted.
         Repeated requests recheck current references: missing required IC reason
         columns block reuse (report_generation_failed) even if the saved HTML is
-        intact. Use get_ml_contract: guidance.reports to find the registered HTML
-        and its referenced series_artifact_id. The HTML contains no per-point rows;
-        the ID does not guarantee the series is readable.
+        intact. For either failure, see guidance.evaluation_series for current
+        references and guidance.evaluation_series_recovery for reads and recovery.
+        A first request may have no prior HTML; older HTML may cite another version.
+        Use guidance.reports to find registered HTML and its historical
+        series_artifact_id. The HTML contains no per-point rows; the ID does not
+        guarantee the series is readable.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

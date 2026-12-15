@@ -132,10 +132,20 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "invalid reference" in description
         assert "blocks a new report" in description
         assert "repeated requests" in description and "reuse" in description
-        assert "get_ml_contract" in description and "guidance.reports" in description
+        assert "get_ml_contract" in description
         assert "series_artifact_id" in description
         assert "no per-point rows" in description
         contract = await _call(server, {}, "get_ml_contract")
+        links = set(re.findall(r"\bguidance\.(\w+)", description))
+        for key in (
+            "reports",
+            "ranking",
+            "evaluation_series",
+            "evaluation_series_recovery",
+        ):
+            assert key in links
+            assert contract["guidance"][key]
+        assert "frozen market_comparison" in description
         recovery = contract["guidance"]["reports"]
         assert "guidance.ranking" in recovery and "flags with ml_" in recovery
         assert "independent" in recovery and "unconfirmed" in recovery
