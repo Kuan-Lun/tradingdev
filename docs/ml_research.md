@@ -818,9 +818,10 @@ Keep the `series_artifact_id` returned when recording an evaluation.
 Re-evaluation can publish a new version. The leaderboard and the ranked
 and skipped rows of `rank_candidates` give the current reference without
 verifying that the series is readable. For an earlier evaluation, use its
-original ID or a [verified report](reports.md#report-publication-and-retrieval)
-known to contain that evaluation. Matching discovery summaries alone cannot
-establish the version.
+original ID or a verified report known to contain that evaluation. See
+**Report publication and retrieval** in
+[Composable Offline Reports](reports.md#composable-offline-reports).
+Matching discovery summaries alone cannot establish the version.
 
 In Python, `EvaluationSeriesStore.page` lists manifests and
 `MLService.evaluation_series_page` lists summaries. Both accept `kind`,

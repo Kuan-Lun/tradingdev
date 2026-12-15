@@ -400,9 +400,8 @@ Subsequent re-recording or deletion does not change an existing report. A new
 request selects the current stored version and obtains a new report ID when its
 evidence differs. The block does not persist prediction or IC time series.
 
-### Report publication and retrieval
-
-The content digest includes source snapshots, template version, section order and
+**Report publication and retrieval.** The content digest includes source
+snapshots, template version, section order and
 commentary. `reports/<report_id>/report.html` and `manifest.json` are registered as
 `research_report_html` and `research_report_manifest` with IDs
 `report:<report_id>:html` and `report:<report_id>:manifest`. A report containing one
