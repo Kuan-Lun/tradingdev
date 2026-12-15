@@ -237,11 +237,12 @@ def register(
         without training or prediction; retain skips and caveats when interpreting it.
         ML is cost-free signal research, not a backtest. Without a series reference,
         saved metrics can be reported; the series cannot be reconstructed.
-        Repeated requests recheck all current ML series references. A missing or
-        corrupt series, missing required columns, or a detected candidate/evaluation
-        field mismatch blocks publication and reuse even if the ML section is omitted
-        and saved HTML is intact. Only a declared signal_evaluation requires both
-        IC reason columns. Missing required columns return report_generation_failed.
+        Publication and reuse recheck all current ML series references even if the
+        ML section is omitted or saved HTML already exists. Missing files, failed
+        integrity checks, or a detected candidate/evaluation field mismatch block both.
+        For a declared signal_evaluation, a missing required column (including either
+        IC reason column) returns report_generation_failed. A custom fold_validation
+        can pass without prediction; missing source_row can raise an unmapped KeyError.
         Validation follows the declared kind. Success does not verify that kind is
         correct or that dataset_hash matches the candidate data fingerprint.
         Parameters use Python equality, not strict type matching.

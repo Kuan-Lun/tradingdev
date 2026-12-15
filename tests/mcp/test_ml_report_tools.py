@@ -130,14 +130,12 @@ def test_ml_report_schema_discovers_selection_and_limits(
         description = " ".join(tool.description.lower().split())
         assert "without a series reference" in description
         assert "saved metrics" in description
-        assert "repeated requests" in description and "recheck" in description
-        assert "publication and reuse" in description
         assert re.search(
-            r"only[^.]*declared signal_evaluation[^.]*both ic reason", description
+            r"publication and reuse[^.]*recheck[^.]*current[^.]*references",
+            description,
         )
         assert re.search(
-            r"detected[^.]*candidate/evaluation field mismatch"
-            r"[^.]*publication and reuse",
+            r"detected[^.]*candidate/evaluation field mismatch[^.]*block",
             description,
         )
         assert re.search(
@@ -147,8 +145,13 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert re.search(
             r"parameters[^.]*python equality[^.]*not strict type", description
         )
-        assert "missing required columns return report_generation_failed" in description
-        assert "required columns" in description and re.search(r"\bic\b", description)
+        missing_columns = next(
+            sentence
+            for sentence in description.split(".")
+            if "report_generation_failed" in sentence
+        )
+        assert "declared signal_evaluation" in missing_columns
+        assert "required column" in missing_columns and "ic reason" in missing_columns
         assert "get_ml_contract" in description
         assert "series_artifact_id" in description
         assert re.search(
@@ -186,7 +189,7 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "without run_id" in text_pages
         assert re.search(
             r"get_artifact\(artifact_id\)[^.]*no expected_sha256[^.]*"
-            r"artifact\.sha256[^.]*receipt",
+            r"artifact\.sha256[^.]*receipt if any\b",
             text_pages,
         )
         assert re.search(r"No trusted hash.*mismatch: stop, unconfirmed", text_pages)
@@ -220,7 +223,13 @@ def test_ml_report_schema_discovers_selection_and_limits(
         )
         assert "independent" in citations
         assert "version" in citations and "unconfirmed" in citations
-        assert "readability" in citations and "page/export" in citations.lower()
+        _, _, series_check = citations.lower().partition("page/export")
+        assert "cited id" in series_check and "readability" in series_check
+        assert re.search(r"manifest\.kind\W+(?:is )?signal_evaluation", series_check)
+        assert re.search(
+            r"wrong kind[^.]*id/summary/hash alone[^.]*row attribution unconfirmed",
+            series_check,
+        )
 
     asyncio.run(check())
 
