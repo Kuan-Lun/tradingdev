@@ -160,28 +160,38 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "rank_candidates" in recovery and "ml_entry_ids" in recovery
         assert "get_report_sections" in recovery and "ml_ranking_metric" in recovery
         text_pages, citations = recovery.split("ML citations:", 1)
-        assert "do not regenerate" in text_pages
-        assert re.search(r"Known report_id:[^.]*report:<report_id>:html", text_pages)
-        assert re.search(r"Only if unknown[^.]*list_artifacts", text_pages)
+        assert "never regenerate" in text_pages.lower()
+        assert "report:<report_id>:html" in text_pages
+        assert re.search(r"only if [^.]*unknown[^.]*list_artifacts", text_pages)
         assert "list_artifacts(artifact_type=research_report_html)" in text_pages
         assert "without run_id" in text_pages
-        assert re.search(r"registered artifact\.sha256[^.]*receipt", text_pages)
+        assert re.search(r"get_artifact[^.]*artifact\.sha256[^.]*receipt", text_pages)
         assert re.search(r"No trusted hash.*mismatch: stop, unconfirmed", text_pages)
-        for term in (
-            "get_artifact(include_content=true)",
-            "pin artifact_id",
-            "trusted expected_sha256",
-            "offset 0",
-        ):
-            assert term in text_pages
+        assert "get_artifact(include_content=true)" in text_pages
+        assert "offset 0" in text_pages
         assert "content_page.next_offset" in text_pages and "null" in text_pages
         assert "UTF-8" in text_pages and "unchanged" in text_pages
-        assert "capacity" in text_pages and "hash-verified" in text_pages
+        assert re.search(
+            r"both calls pin[^.]*registered artifact_id[^.]*trusted expected_sha256",
+            text_pages,
+            re.I,
+        )
+        assert re.search(
+            r"incomplete[^.]*capacity[^.]*get_artifact_download[^.]*url",
+            text_pages,
+            re.I,
+        )
+        assert re.search(
+            r"hash-check[^.]*full client download[^.]*original directly on host"
+            r"[^.]*unconfirmed",
+            text_pages,
+            re.I,
+        )
         assert "ml.scopes" in citations and "metadata.series_artifact_id" in citations
         assert "report-data JSON" in citations and "scope_id=entry_id" in citations
         assert "nonempty" in citations
         assert re.search(
-            r"retained evaluate_signal\(record=True\) response[^.]*series_artifact_id",
+            r"saved evaluate_signal\(record=True\)\.series_artifact_id",
             citations,
         )
         assert "independent" in citations

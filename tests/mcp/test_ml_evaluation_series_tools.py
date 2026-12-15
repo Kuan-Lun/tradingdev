@@ -183,19 +183,26 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     series = guidance["evaluation_series"]
     overflow_read = contract["evaluation_series_limits"]["overflow_read"]
     assert "get_evaluation_series_page" in overflow_read
+    assert re.search(
+        r"get_evaluation_series_page[^.]*omit artifact_id[^.]*signal/fold"
+        r"[^.]*pass (?:it|ID|artifact_id)[^.]*rows",
+        series,
+    )
     assert "export_evaluation_series" in series
     assert "evaluation_series_limits.overflow_read" in series
     assert "guidance.evaluation_series_recovery" in series
     assert "series_artifact_id" in series
-    assert re.search(
-        r"Past ID.*read.*retained evaluate_signal\(record=True\) response", series
-    )
-    assert "do not rerun" in series and "guidance.reports" in series
+    assert re.search(r"Past ID[^.]*saved evaluate_signal\(record=True\) reply", series)
+    assert "never rerun" in series and "guidance.reports" in series
     recovery = guidance["evaluation_series_recovery"].lower()
     for reason in reasons:
         assert re.search(rf"missing[^.;]*\b{reason}\b[^.;]*list", recovery)
     assert re.search(r"row reads[^.]*export[^.]*series_unavailable", recovery)
     rows = guidance["evaluation_series_rows"].lower()
+    assert re.search(r"standard writer[^.]*utc iso", rows)
+    assert re.search(r"custom timestamps[^.]*utc[^.]*order only", rows)
+    assert re.search(r"pages/export[^.]*original strings", rows)
+    assert re.search(r"normalize[^.]*before[^.]*cross-zone", rows)
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
     assert re.search(
@@ -204,13 +211,12 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
     assert "each ic's reason" in rows
-    assert re.search(r"custom rows[^.]*finite exactly when its reason is ok", rows)
-    assert "combined reason not recomputed" in rows
+    assert re.search(r"custom ic[^.]*finite iff reason=ok", rows)
+    assert "combined reason unchanged" in rows
     assert "inclusive train/eval row/time bounds" in rows and "not membership" in rows
     assert re.search(r"old replies[^.]*omitted[^.]*reasons[^.]*empty strings", rows)
     assert re.search(
-        r"\bempty\b[^.;]*missing evidence[^.;]*check original series"
-        r"[^.;]*leave unknown",
+        r"\bempty\b[^.]*missing evidence[^.]*check original series[^.]*leave unknown",
         rows,
     )
     assert "never infer from combined reason" in rows
@@ -219,10 +225,10 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "first read" in recovery and "signature change" in recovery
     assert "manifest/parquet" in recovery and "detached copies" in recovery
     assert "workspace operator: restore" in recovery
-    assert "complete valid original" in recovery and "same artifact_id" in recovery
+    assert "complete valid original" in recovery and "retry same id" in recovery
     assert "another version" in recovery and "authorization" in recovery
-    assert (
-        "published series can outlive failed leaderboard/final model writes" in recovery
+    assert re.search(
+        r"series[^.]*outlive failed leaderboard/final model writes", recovery
     )
     assert "pruning" in recovery
     assert "fold_validation" in recovery and "dataset_id" in recovery

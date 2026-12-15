@@ -783,14 +783,17 @@ substitute the evaluation dataset for a missing training one.
 #### Saved pointwise evaluation series
 
 A recorded evaluation also publishes a separate versioned artifact under
-`ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. `series.parquet`
-holds one row per scored dataset row with its zero-based `source_row`, UTC
+`ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. The standard writer
+saves one row per scored dataset row in `series.parquet` with its zero-based `source_row`, UTC
 `timestamp`, signal, realised return, rolling Pearson and Spearman IC, each
 family's own `pearson_availability_reason` / `spearman_availability_reason`,
 and a combined `availability_reason`. The standard writer keeps the two ICs
 independent and sets the combined reason to `partial` when their reasons
 differ. For custom series, read each IC's own reason. Verification does not
-recompute the combined value. IC warm-up and constant windows keep their
+recompute the combined value. For custom signal series, verification converts
+timestamps to UTC to check uniqueness and order. Row pages and exports retain
+the saved strings, so normalize offsets before comparing times.
+IC warm-up and constant windows keep their
 original coordinates and reasons. Their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
@@ -847,10 +850,12 @@ receives a detached copy of that snapshot; caller mutation of the returned frame
 or nested settings cannot rewrite the cached evidence. The cache is a bounded
 least-recently-used set (eight artifacts by default), so paging through many
 artifacts cannot retain every DataFrame indefinitely.
-The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
-`evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
-semantics, row semantics and partial-publication/recovery limits without
-repository access.
+MCP clients can start with `get_ml_contract` → `guidance.evaluation_series`.
+For discovery, sampling and full reads, see the `get_evaluation_series_page`
+description in `tools/list`. In the contract, `evaluation_series_limits` gives
+the bounds and the paging fallback for export overflow. Use
+`guidance.evaluation_series_rows` to interpret rows and
+`guidance.evaluation_series_recovery` for invalid or partially published evidence.
 
 For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
 requires exactly `SIGNAL_COLUMNS` in order. In the same module, `verify_series`
