@@ -157,7 +157,7 @@ else:
 
 在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
 
-上述分類只反映所選欄位的有限值及位置。載入成功後，可查閱 `store.load(artifact_id).frame` 中各項 IC 的缺值原因。`signal_evaluation` 須通過[整份逐點序列的核驗](ml_research.md#saved-pointwise-evaluation-series)。若缺少任一項 IC 的原因欄，即使只選 `realized_return`，也會回報 `series_unavailable`。請找回完整原件或另選評估。
+上述分類只反映所選欄位的有限值及位置。載入成功後，可查閱 `store.load(artifact_id).frame` 中各項 IC 的缺值原因。`signal_evaluation` 須通過[整份逐點序列的核驗](ml_research.md#saved-pointwise-evaluation-series)。若缺少任一項 IC 的原因欄，即使只選 `realized_return`，也會回報 `series_unavailable`。若原件就缺欄，請改選另一份已核驗的評估。
 
 ### 核對訊號設定與時間
 
@@ -183,7 +183,7 @@ else:
 
 artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
 
-遇到缺檔、雜湊不符或 `producer_source` 缺失、型別不是字串等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。檔案失驗時，請找回完整版本或改選另一份已保存的評估。
+遇到缺檔、雜湊不符或 `producer_source` 缺失、型別不是字串等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。若副本缺檔或受損，可從完整且通過核驗的原件復原。找不到合格原件時，請另選評估。
 
 若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。匯出的 JSON 資料無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。復原後請在目的工作區重新建立 `EvaluationSeriesStore`，再用新實例的 `load` 分別核驗，避免檔案簽章未變時沿用[先前的快照](ml_research.md#saved-pointwise-evaluation-series)。這項比較不查詢原工作區的排名或 run 登錄。
 

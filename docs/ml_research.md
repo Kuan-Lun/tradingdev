@@ -816,13 +816,25 @@ For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/s
 requires exactly `SIGNAL_COLUMNS` in order. On read, `verify_series` requires
 all those columns and checks their order against the manifest. Each IC must
 be finite exactly when its own reason is `ok`. The combined reason cannot
-replace either individual reason. A series missing one or both reason columns
-can appear in discovery, but row paging, export and comparison reject it.
-Recover the complete original or select another verified evaluation.
-Both individual reasons are required in the MCP
+replace either individual reason. Both are required in the MCP
 [signal row](../src/tradingdev/app/contracts/ml.py) as well.
 Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 `pd.NA` fails conversion to `float`.
+
+A signal series that previously passed verification with only the combined
+reason can still appear in discovery or have a ranking entry. Manifest
+`schema_version=1` alone does not establish that both reason columns exist.
+If either is missing, the MCP tools return `series_unavailable` on row reads
+and export. Python pairing reports the same reason. Verification also blocks
+new protection markers for that series and prevents publication of a new
+[report](reports.md#composable-offline-reports) that cites it. Existing
+reports and protection markers remain intact.
+
+Restore the original files if a copy of a valid artifact is missing or damaged.
+If the original itself lacks a required column, restoring it cannot help.
+Select another verified evaluation or, with the necessary inputs and
+authorization, record a new evaluation. Its new artifact ID identifies new
+evidence. Keep the original ID when describing the earlier result.
 
 To [compare saved signals in workspace Python](paired_comparison.md#比較已保存的-ml-訊號),
 pass two `kind="signal"` selectors to

@@ -484,6 +484,9 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         assert page_call
         assert "store.path_for(artifact_id)" in direct
         assert "store.load(artifact_id)" in direct
+        if alteration == "missing-ic-reason":
+            assert "lacks either IC reason column" in direct
+            assert "select another verified evaluation" in direct
         assert "next_offset" in lookup and "store.load(artifact_id)" in lookup
         assert "original recording's series_artifact_id" in lookup
         assert "reference for that evaluation" in lookup and "verified report" in lookup

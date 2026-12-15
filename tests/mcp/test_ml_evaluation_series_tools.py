@@ -148,6 +148,30 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
         assert rejected["code"] == "series_unavailable"
         assert all(reason in rejected["error"] for reason in reasons)
 
+    guidance = _dispatch(server, "get_ml_contract", {})["guidance"]
+    for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        assert name in guidance["evaluation_series"]
+    recovery = guidance["evaluation_series_recovery"]
+    for hint in (
+        "without manifest.json",
+        "unreadable",
+        "schema-invalid",
+        "directory ID mismatch",
+        "whole page",
+        "does not verify hashes",
+        "manifest identity",
+        "Parquet",
+        "signal_evaluation",
+        *reasons,
+        "series_unavailable",
+        "combined reason",
+        "complete original",
+        "verifiable version",
+        "inputs and authorization",
+        "new evidence",
+    ):
+        assert hint in recovery, hint
+
 
 def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
     server = MCPServer("ml-series-schema-test")
