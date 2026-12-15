@@ -205,16 +205,21 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     )
     assert re.search(r"standard writer[^.]*utc iso", rows)
     assert re.search(r"custom timestamps[^.]*utc[^.]*order only", rows)
-    assert re.search(r"pages/export[^.]*original strings", rows)
+    assert re.search(
+        r"mcp[^.]*(?:text|string)[^.]*(?:zoned|offset|timezone)[^.]*iso", rows
+    )
+    assert re.search(r"readable[^.]*pages/export[^.]*(?:verbatim|original)", rows)
     assert re.search(r"normalize[^.]*before[^.]*cross-zone", rows)
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
+    assert re.search(r"absent symbol[^.]*train_model[^.;]*''", rows)
     assert re.search(
-        r"\bfolds\b[^.]*\bsymbol\b[^.]*\babsent\b[^.]*(?:empty string|'')", rows
+        r"""absent symbol[^.]*build_fold_series[^.;]*['"]None['"]""",
+        guidance["evaluation_series_rows"],
     )
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
-    assert "each ic's reason" in rows
+    assert "ic reasons" in rows
     assert re.search(r"custom ic[^.]*finite iff reason=ok", rows)
     assert "combined reason unchanged" in rows
     assert "inclusive train/eval row/time bounds" in rows and "not membership" in rows
@@ -224,15 +229,13 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         rows,
     )
     assert re.search(
-        r"empty reasons[^.]*explicit[^.]*custom signals[^.]*fill[^.]*old replies"
-        r"[^.]*omissions",
+        r"empty reasons[^.]*explicit[^.]*custom signals[^.]*old replies"
+        r"[^.]*fill[^.]*omissions",
         rows,
     )
     assert "never infer from combined reason" in rows
     assert "signal_evaluation" in recovery
-    assert all(key in recovery for key in ("mtime_ns", "size", "inode", "bounded lru"))
-    assert "first read" in recovery and "signature change" in recovery
-    assert "manifest/parquet" in recovery and "detached copies" in recovery
+    assert "get_evaluation_series_page" in recovery
     assert "workspace operator: restore" in recovery
     assert "complete valid original" in recovery and "retry same id" in recovery
     assert "another version" in recovery and "authorization" in recovery
@@ -253,9 +256,17 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(
     paging = " ".join((tools["get_evaluation_series_page"].description or "").split())
     assert "without manifest.json" in paging and "fail the whole page" in paging
     assert "neither manifest identity nor Parquet hash" in paging
-    assert "discovery only" in paging and "Row reads and export verify" in paging
+    assert "discovery only" in paging
+    assert (
+        "Row reads and export verify manifest identity and Parquet bytes "
+        "on cache miss or signature change" in paging
+    )
     assert "reuse" in paging and "both file signatures match" in paging
     assert "rewrite" in paging
+    cache = paging.lower()
+    assert all(key in cache for key in ("mtime_ns", "size", "inode", "bounded lru"))
+    assert re.search(r"load[^.]*detached copy", cache)
+    assert re.search(r"pages/export[^.]*independent projections", cache)
     export_description = (tools["export_evaluation_series"].description or "").lower()
     for term in ("sample", "requested", "offset", "limit", "ranges", "incomplete"):
         assert term in paging
@@ -264,8 +275,15 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(
     for term in ("complete", "row", "byte", "series_unavailable", "artifact_id"):
         assert term in export_description
     assert "get_evaluation_series_page" in export_description
-    assert "custom columns" in paging and "export_evaluation_series" in paging
+    assert re.search(
+        r"custom columns[^.]*timestamps[^.]*export_evaluation_series", paging
+    )
     warning = " ".join(export_description.split())
+    assert re.search(
+        r"parquet[^.]*timestamps[^.]*pass storage[^.]*series_unavailable", warning
+    )
+    assert re.search(r"paging[^.]*text[^.]*row validation", warning)
+    assert re.search(r"export[^.]*typeerror[^.]*json\.dumps", warning)
     assert re.search(r"custom columns.*manifest.*pass storage.*fail mcp row", warning)
     assert re.search(r"paging returns series_unavailable.*export may fail", warning)
     assert "does not indicate corruption" in warning and "paging cannot help" in warning

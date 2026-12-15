@@ -340,11 +340,13 @@ def register(mcp: MCPServer, service: MLService) -> None:
         In row mode, sample only the requested offset/limit ranges; report the
         ranges actually read and mark partial results incomplete. Only for a full
         read, start at offset 0 and follow next_offset until null.
-        Row reads and export verify bytes but may reuse a previously verified
-        snapshot if both file signatures match, even after a rewrite.
-        Cache and recovery: get_ml_contract, guidance.evaluation_series_recovery.
+        Row reads and export verify manifest identity and Parquet bytes on cache
+        miss or signature change. The bounded LRU may reuse a verified snapshot if both
+        file signatures match (mtime_ns, size, inode), even after a rewrite.
+        Store load returns a detached copy; pages/export return independent
+        projections. Recovery: get_ml_contract, guidance.evaluation_series_recovery.
         For row coordinates, IC reasons and fold bounds, see get_ml_contract
-        guidance.evaluation_series_rows. For custom columns, see
+        guidance.evaluation_series_rows. For custom columns or timestamps, see
         export_evaluation_series.
         """
         limits = {
@@ -385,7 +387,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
         artifact_id with get_evaluation_series_page. For missing or invalid
         evidence, use get_ml_contract: guidance.evaluation_series_recovery.
         For row coordinates, IC reasons and fold bounds, see get_ml_contract
-        guidance.evaluation_series_rows. Extra custom columns matching the manifest
+        guidance.evaluation_series_rows. Native Parquet signal timestamps can pass
+        storage checks but give series_unavailable: paging needs text at row
+        validation; export may hit TypeError in json.dumps first.
+        Extra custom columns matching the manifest
         can pass storage validation but fail MCP row validation: paging returns
         series_unavailable and export may fail response validation. This alone
         does not indicate corruption. Paging cannot help; ask the workspace

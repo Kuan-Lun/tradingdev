@@ -790,9 +790,16 @@ family's own `pearson_availability_reason` / `spearman_availability_reason`,
 and a combined `availability_reason`. The standard writer keeps the two ICs
 independent and sets the combined reason to `partial` when their reasons
 differ. For custom series, read each IC's own reason. Verification does not
-recompute the combined value. For custom signal series, verification converts
-timestamps to UTC to check uniqueness and order. Row pages and exports retain
-the saved strings, so normalize offsets before comparing times.
+recompute the combined value.
+
+For custom signal series, store timestamps as ISO 8601 text with a UTC offset
+for MCP access. Verification converts timestamps to UTC to check uniqueness
+and order. Successful row pages and exports preserve the original strings,
+so normalize offsets before comparing times. A native Parquet timestamp can
+pass storage verification but fail the MCP row's string check during paging.
+Export can fail earlier when encoding the rows as JSON. Both operations can
+return `series_unavailable` in this case.
+
 IC warm-up and constant windows keep their
 original coordinates and reasons. Their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
@@ -843,13 +850,7 @@ up to `max_export_rows` (100,000) and `max_export_bytes` (8 MiB). An artifact
 above either bound fails the export. If `series_unavailable` identifies an
 export limit, use `evaluation_series_limits.overflow_read` to page the same ID.
 Concatenating all contiguous row pages from zero in order reproduces the
-exported rows for the same snapshot. While the saved file signature is
-unchanged, pages can reuse the verified snapshot without re-encoding the
-whole artifact on every request. Each read
-receives a detached copy of that snapshot; caller mutation of the returned frame
-or nested settings cannot rewrite the cached evidence. The cache is a bounded
-least-recently-used set (eight artifacts by default), so paging through many
-artifacts cannot retain every DataFrame indefinitely.
+exported rows for the same snapshot.
 MCP clients can start with `get_ml_contract` → `guidance.evaluation_series`.
 For discovery, sampling and full reads, see the `get_evaluation_series_page`
 description in `tools/list`. In the contract, `evaluation_series_limits` gives
@@ -901,12 +902,13 @@ from the complete original and retry the same ID. If the original lacks a
 column, choose another verified evaluation or, with inputs and authorization,
 record new evidence. Retain the original ID when describing the earlier result.
 
-Row paging and export verify a
-manifest/Parquet pair on first read or when its file signature changes; a
-verified bundle is cached by `(mtime_ns, size, inode)` for both files, with an
-LRU eviction bound, and detached copies are returned while the signature is
-unchanged. A rewrite that preserves that signature can therefore return the
-previously verified snapshot without rereading the bytes.
+Row paging and export verify the manifest and Parquet file on a cache miss
+or when either file's `(mtime_ns, size, inode)` changes. The store keeps
+the most recently used verified bundles (eight by default). A rewrite that
+preserves both signatures can return the previous snapshot without rereading
+the bytes. `EvaluationSeriesStore.load` returns a deep copy. Paging and export
+build separate results from the cached bundle, so reading a page does not
+require a copy of the whole frame.
 Both row paging and export are read-only and never load a model: a missing
 artifact is reported unavailable, and on a signature change a changed value,
 setting, dataset/candidate identity or content hash fails verification.
@@ -971,9 +973,13 @@ new series was published, nor that an existing candidate lost its old evidence.
 When `train_model` runs `validation`, the typed MCP `ValidationSummary` exposes
 `fold_predictions_available` and nullable `fold_series_artifact_id`. That
 artifact saves the predictions produced by each fold model before aggregation,
-with the real `source_row`, dataset `symbol` when one was saved, timestamp,
-target and forward return, and that fold's train/eval row and time ranges. Each
-range records the first and last
+with the real `source_row`, `symbol`, timestamp, target and forward return,
+and that fold's train/eval row and time ranges. `train_model` writes an empty
+string when the dataset has no `symbol` column. When constructing custom
+records for `build_fold_series`, supply `symbol` explicitly. Omitting the key
+produces the literal string `"None"`.
+
+Each range records the first and last
 included row/time with inclusive endpoints, not a boundary just outside the
 split; it is a bound, not a complete membership list. In particular,
 `purged_kfold` can train on data on both sides of the test window while purging
