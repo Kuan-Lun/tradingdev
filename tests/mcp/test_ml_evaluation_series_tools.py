@@ -249,10 +249,19 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(
     for term in ("complete", "row", "byte", "series_unavailable", "artifact_id"):
         assert term in export_description
     assert "get_evaluation_series_page" in export_description
+    assert "custom columns" in paging and "export_evaluation_series" in paging
+    warning = " ".join(export_description.split())
+    assert re.search(r"custom columns.*manifest.*pass storage.*fail mcp row", warning)
+    assert re.search(r"paging returns series_unavailable.*export may fail", warning)
+    assert "does not indicate corruption" in warning and "paging cannot help" in warning
+    assert "workspace operator" in warning and "python" in warning
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
         description = tools[name].description or ""
         assert "get_ml_contract" in description
         assert "guidance.evaluation_series_recovery" in description
+        assert "guidance.evaluation_series_rows" in description
+        for term in ("coordinates", "IC reasons", "fold bounds"):
+            assert term in description
         schema = tools[name].output_schema
         assert schema is not None
         fold = schema["$defs"]["EvaluationSeriesFoldRow"]

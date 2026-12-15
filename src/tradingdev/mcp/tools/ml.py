@@ -343,6 +343,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         Row reads and export verify bytes but may reuse a previously verified
         snapshot if both file signatures match, even after a rewrite.
         Cache and recovery: get_ml_contract, guidance.evaluation_series_recovery.
+        For row coordinates, IC reasons and fold bounds, see get_ml_contract
+        guidance.evaluation_series_rows. For custom columns, see
+        export_evaluation_series.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -376,11 +379,17 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Export one complete verified series within both row and byte limits.
+        """Export a complete series with MCP-compatible rows within row and byte limits.
 
         Inspect series_unavailable: if either limit is exceeded, page the same
         artifact_id with get_evaluation_series_page. For missing or invalid
         evidence, use get_ml_contract: guidance.evaluation_series_recovery.
+        For row coordinates, IC reasons and fold bounds, see get_ml_contract
+        guidance.evaluation_series_rows. Extra custom columns matching the manifest
+        can pass storage validation but fail MCP row validation: paging returns
+        series_unavailable and export may fail response validation. This alone
+        does not indicate corruption. Paging cannot help; ask the workspace
+        operator to inspect the original columns with Python.
         """
         try:
             result = service.evaluation_series_export(artifact_id)
