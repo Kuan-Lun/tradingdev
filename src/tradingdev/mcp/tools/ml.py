@@ -337,6 +337,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         Listing is for discovery only: it skips directories without manifest.json.
         Unreadable or schema-invalid manifests and directory ID mismatches fail
         the whole page. Listing verifies neither manifest identity nor Parquet hash.
+        In row mode, sample only the requested offset/limit ranges; report the
+        ranges actually read and mark partial results incomplete. Only for a full
+        read, start at offset 0 and follow next_offset until null.
         Row reads and export verify bytes but may reuse a previously verified
         snapshot if both file signatures match, even after a rewrite.
         Cache and recovery: get_ml_contract, guidance.evaluation_series_recovery.
@@ -373,14 +376,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series, or report it unavailable.
+        """Export one complete verified series within both row and byte limits.
 
-        Exceeding either the row limit or the byte limit fails the export. Inspect
-        the series_unavailable error: for overflow, use get_evaluation_series_page
-        with the same artifact_id. Only for a full read, follow next_offset until
-        null. For a sample, read only the requested offsets and limits; report the
-        ranges actually read and that the sample is incomplete. For missing or
-        invalid evidence, use get_ml_contract: guidance.evaluation_series_recovery.
+        Inspect series_unavailable: if either limit is exceeded, page the same
+        artifact_id with get_evaluation_series_page. For missing or invalid
+        evidence, use get_ml_contract: guidance.evaluation_series_recovery.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

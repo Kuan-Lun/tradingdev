@@ -20,6 +20,7 @@ from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.app.ml_service import MLService
 from tradingdev.domain.ml.evaluation.series import compute_artifact_id, frame_bytes
+from tradingdev.mcp.strict_server import StrictMCPServer
 from tradingdev.mcp.tools import ml
 
 if TYPE_CHECKING:
@@ -67,11 +68,16 @@ def workspace(tmp_path: Path) -> WorkspacePaths:
     return paths
 
 
+@pytest.fixture(params=[MCPServer, StrictMCPServer], ids=["sdk", "strict"])
+def server(request: pytest.FixtureRequest) -> MCPServer:
+    instance: MCPServer = request.param("ml-series-tool-test")
+    return instance
+
+
 def test_mcp_pages_rows_and_reports_missing_evidence(
-    workspace: WorkspacePaths, monkeypatch: pytest.MonkeyPatch
+    workspace: WorkspacePaths, monkeypatch: pytest.MonkeyPatch, server: MCPServer
 ) -> None:
     service = MLService(workspace=workspace)
-    server = MCPServer("ml-series-tool-test")
     ml.register(server, service)
     built = service.build_dataset(
         symbol="BTC/USDT",
@@ -222,8 +228,9 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "attempt's version" in recovery
 
 
-def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
-    server = MCPServer("ml-series-schema-test")
+def test_mcp_signal_row_schemas_require_both_ic_reasons(
+    tmp_path: Path, server: MCPServer
+) -> None:
     ml.register(server, MLService(workspace=WorkspacePaths(tmp_path)))
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     paging = " ".join((tools["get_evaluation_series_page"].description or "").split())
@@ -233,9 +240,13 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
     assert "reuse" in paging and "both file signatures match" in paging
     assert "rewrite" in paging
     export_description = (tools["export_evaluation_series"].description or "").lower()
-    assert "sample" in export_description and "incomplete" in export_description
-    assert "requested offsets and limits" in export_description
-    assert "next_offset" in export_description and "null" in export_description
+    for term in ("sample", "requested", "offset", "limit", "ranges", "incomplete"):
+        assert term in paging
+    assert "actually read" in paging and "full read" in paging
+    assert "next_offset" in paging and "null" in paging
+    for term in ("complete", "row", "byte", "series_unavailable", "artifact_id"):
+        assert term in export_description
+    assert "get_evaluation_series_page" in export_description
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
         description = tools[name].description or ""
         assert "get_ml_contract" in description
