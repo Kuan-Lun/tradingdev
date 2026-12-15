@@ -812,20 +812,15 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
-checks both ICs on every row. Inspect the manifest's `columns`.
-If `pearson_availability_reason` is present, the verifier also requires
-`spearman_availability_reason`. Each IC must be finite exactly when its
-own reason is `ok`. Without the Pearson reason column, even when a Spearman
-reason is present, verification uses the combined `availability_reason`.
-Both ICs must be finite for `ok` and neither may be finite otherwise.
-Separate reasons cannot be recovered from a combined value.
-
-The combined-only format is for reading older artifacts. To create a new
-signal evaluation, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
-requires the complete `SIGNAL_COLUMNS` in order, including both per-family
-reasons and the combined reason. A partially migrated artifact can fail
-verification even if a comparison selects only `realized_return`.
+For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
+requires exactly `SIGNAL_COLUMNS` in order. On read, `verify_series` requires
+all those columns and checks their order against the manifest. Each IC must
+be finite exactly when its own reason is `ok`. The combined reason cannot
+replace either individual reason. A series missing one or both reason columns
+can appear in discovery, but row paging, export and comparison reject it.
+Recover the complete original or select another verified evaluation.
+Both individual reasons are required in the MCP
+[signal row](../src/tradingdev/app/contracts/ml.py) as well.
 Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 `pd.NA` fails conversion to `float`.
 

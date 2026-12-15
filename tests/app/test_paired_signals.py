@@ -25,6 +25,8 @@ from tradingdev.domain.ml.evaluation.series import (
     build_bundle,
     build_fold_series,
     build_signal_series,
+    compute_artifact_id,
+    frame_bytes,
 )
 from tradingdev.domain.performance.artifacts import BenchmarkScope
 
@@ -413,6 +415,7 @@ def test_unqualified_producer_allows_only_descriptive_results(
         ("altered-settings", "manifest identity"),
         ("decoder-recursion", "JSON decoder recursion"),
         ("substituted-parquet", "content hash"),
+        ("missing-ic-reason", "pearson_availability_reason"),
         ("missing-parquet", "incomplete"),
     ],
 )
@@ -451,6 +454,20 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         (path / "series.parquet").write_bytes(
             (store.path_for(other) / "series.parquet").read_bytes()
         )
+    elif alteration == "missing-ic-reason":
+        saved = store.load(side["artifact_id"])
+        frame = saved.frame.drop(columns=["pearson_availability_reason"])
+        raw = frame_bytes(frame)
+        manifest = saved.manifest.model_dump()
+        manifest.update(
+            columns=tuple(frame.columns), content_hash=hashlib.sha256(raw).hexdigest()
+        )
+        manifest["artifact_id"] = compute_artifact_id(manifest)
+        path = store.path_for(manifest["artifact_id"])
+        path.mkdir()
+        (path / "series.parquet").write_bytes(raw)
+        (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        side = _select(manifest["artifact_id"], "realized_return")
     else:
         (path / "series.parquet").unlink()
     for result in (

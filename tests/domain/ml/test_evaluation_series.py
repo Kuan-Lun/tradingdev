@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,7 @@ from tradingdev.domain.ml.evaluation.series import (
     build_fold_series,
     build_signal_series,
     compute_artifact_id,
+    frame_bytes,
     to_json_records,
     verify_series,
 )
@@ -99,6 +101,8 @@ def test_pearson_underflow_preserves_the_scored_spearman_values() -> None:
     ]
     assert frame["spearman_ic"].iloc[2:].tolist() == pytest.approx([0.5, 0.5])
     assert frame["spearman_availability_reason"].iloc[2:].tolist() == ["ok", "ok"]
+    assert frame["availability_reason"].iloc[2:].tolist() == ["partial", "partial"]
+    verify_series(build_bundle(frame, **_manifest_fields()))
 
 
 def test_changed_values_are_rejected_against_the_saved_content_hash() -> None:
@@ -298,14 +302,45 @@ def test_verify_rejects_column_and_row_count_mismatches() -> None:
         )
 
 
-def test_verify_rejects_wrong_ic_availability_claims() -> None:
+@pytest.mark.parametrize(
+    "missing",
+    [
+        ("pearson_availability_reason", "spearman_availability_reason"),
+        ("pearson_availability_reason",),
+        ("spearman_availability_reason",),
+        ("source_row",),
+        (),
+    ],
+)
+def test_verify_requires_signal_columns_but_allows_extra_columns(
+    missing: tuple[str, ...],
+) -> None:
+    bundle = build_bundle(_series_frame(), **_manifest_fields())
+    frame = bundle.frame.drop(columns=list(missing)).assign(custom=1)
+    manifest = _rebound(
+        bundle.manifest,
+        columns=tuple(frame.columns),
+        content_hash=hashlib.sha256(frame_bytes(frame)).hexdigest(),
+    )
+    custom = EvaluationSeriesBundle(manifest, frame)
+    if not missing:
+        verify_series(custom)
+        return
+    with pytest.raises(ValueError, match="missing columns") as exc:
+        verify_series(custom)
+    for name in missing:
+        assert name in str(exc.value)
+
+
+@pytest.mark.parametrize("column", ["pearson_ic", "spearman_ic"])
+def test_verify_rejects_wrong_ic_availability_claims(column: str) -> None:
     frame = _series_frame()
-    frame.loc[2, "pearson_ic"] = np.nan
+    frame.loc[2, column] = np.nan
     with pytest.raises(ValueError, match="available IC cell is missing"):
         verify_series(build_bundle(frame, **_manifest_fields()))
 
     frame = _series_frame()
-    frame.loc[0, "pearson_ic"] = 0.1
+    frame.loc[0, column] = 0.1
     with pytest.raises(ValueError, match="unavailable IC cell carries a value"):
         verify_series(build_bundle(frame, **_manifest_fields()))
 

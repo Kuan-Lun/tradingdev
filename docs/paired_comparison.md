@@ -157,7 +157,7 @@ else:
 
 在共同時刻遇到缺值時，配對回覆依各側所選欄位在完整序列中的位置分類。首筆有限值之前的缺值列為暖機，之後的缺值列為缺口。整側沒有有限值時列為 `empty_series`。
 
-上述分類只反映所選欄位的有限值及位置。載入成功後，可對照 `store.load(artifact_id).manifest.columns` 與原始資料列查閱已保存的 IC 缺值原因。若舊版只記錄合併原因但同一列僅一種 IC 有限，或任一 IC 儲存格無法通過[整份逐點序列的核驗](ml_research.md#saved-pointwise-evaluation-series)，即使只選 `realized_return`，也會回報 `series_unavailable`。請找回有效原件或另選評估。
+上述分類只反映所選欄位的有限值及位置。載入成功後，可查閱 `store.load(artifact_id).frame` 中各項 IC 的缺值原因。`signal_evaluation` 須通過[整份逐點序列的核驗](ml_research.md#saved-pointwise-evaluation-series)。若缺少任一項 IC 的原因欄，即使只選 `realized_return`，也會回報 `series_unavailable`。請找回完整原件或另選評估。
 
 ### 核對訊號設定與時間
 

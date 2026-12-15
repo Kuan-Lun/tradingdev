@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -12,9 +14,11 @@ from mcp.server import MCPServer
 from mcp_types import CallToolResult
 from tests.data_cache import seed_market_cache
 
+from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.app.ml_service import MLService
+from tradingdev.domain.ml.evaluation.series import compute_artifact_id, frame_bytes
 from tradingdev.mcp.tools import ml
 
 if TYPE_CHECKING:
@@ -119,3 +123,40 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     missing = _dispatch(server, "export_evaluation_series", {"artifact_id": "0" * 64})
     assert missing["success"] is False
     assert "unavailable" in missing["error"]
+
+    store = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    saved = store.load(artifact_id)
+    reasons = ["pearson_availability_reason", "spearman_availability_reason"]
+    old_frame = saved.frame.drop(columns=reasons)
+    raw = frame_bytes(old_frame)
+    old_manifest = saved.manifest.model_dump()
+    old_manifest.update(
+        columns=tuple(old_frame.columns), content_hash=hashlib.sha256(raw).hexdigest()
+    )
+    old_id = compute_artifact_id(old_manifest)
+    path = store.path_for(old_id)
+    path.mkdir()
+    (path / "series.parquet").write_bytes(raw)
+    (path / "manifest.json").write_text(
+        json.dumps({**old_manifest, "artifact_id": old_id}), encoding="utf-8"
+    )
+    discovery = _dispatch(server, "get_evaluation_series_page", {})
+    assert old_id in {item["artifact_id"] for item in discovery["items"]}
+    for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        rejected = _dispatch(server, name, {"artifact_id": old_id})
+        assert rejected["success"] is False
+        assert rejected["code"] == "series_unavailable"
+        assert all(reason in rejected["error"] for reason in reasons)
+
+
+def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
+    server = MCPServer("ml-series-schema-test")
+    ml.register(server, MLService(workspace=WorkspacePaths(tmp_path)))
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+    for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        schema = tools[name].output_schema
+        assert schema is not None
+        row = schema["$defs"]["EvaluationSeriesSignalRow"]
+        for field in ("pearson_availability_reason", "spearman_availability_reason"):
+            assert field in row["required"]
+            assert row["properties"][field]["type"] == "string"
