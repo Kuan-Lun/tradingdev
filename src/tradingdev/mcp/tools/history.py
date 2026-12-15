@@ -235,12 +235,14 @@ def register(
         associations. Use get_ml_contract: guidance.reports and guidance.ranking
         to choose ml_ comparison flags and interpret the frozen market_comparison.
         ML is cost-free signal research, not a backtest. Without a series reference,
-        saved metrics can be reported; the series cannot be reconstructed. An
-        invalid reference blocks a new report even if the ML section is omitted.
-        Repeated requests recheck current references: missing required IC reason
-        columns block reuse (report_generation_failed) even if the saved HTML is
-        intact. For either failure, see guidance.evaluation_series for current
-        references and guidance.evaluation_series_recovery for reads and recovery.
+        saved metrics can be reported; the series cannot be reconstructed.
+        Repeated requests recheck all current ML series references. If any referenced
+        series is missing, corrupt, lacks required columns (including either IC's
+        reason), or mismatches the candidate scope, it blocks publication and reuse
+        even if the ML section is omitted and saved HTML is intact. Missing required
+        columns return report_generation_failed.
+        See guidance.evaluation_series for current references and
+        guidance.evaluation_series_recovery for reads and recovery.
         On a scope mismatch, successful paging or export does not verify the
         candidate's reference. Check it against independently retained evaluation
         or report version evidence; if unconfirmed, stop and say so rather than rebuild.

@@ -827,7 +827,10 @@ In Python, `EvaluationSeriesStore.page` lists manifests and
 `dataset_id` and `entry_id` filters. MCP `get_evaluation_series_page` lists
 unfiltered summaries. Pass `artifact_id` to read that series' rows and
 manifest instead. Pages use `offset` and `limit` (default 50, maximum 200).
-Continue with the same selection and each non-null `next_offset` as `offset`.
+For a full read, start at `offset=0`, keep the same selection and pass each
+non-null `next_offset` as the next `offset`. For a sample, read only the
+requested ranges and report which rows were retrieved and that the result
+is partial. This also applies when paging after an export exceeds a limit.
 Restart discovery if the inventory changes. MCP clients can read the limits from
 `get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
 echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
@@ -835,9 +838,10 @@ echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
 up to `max_export_rows` (100,000) and `max_export_bytes` (8 MiB). An artifact
 above either bound fails the export. If `series_unavailable` identifies an
 export limit, use `evaluation_series_limits.overflow_read` to page the same ID.
-Concatenating row pages in offset order reproduces the export exactly. Continued
-pages reuse one verified snapshot while the saved file signature is unchanged,
-so paging does not re-encode the whole artifact on every request. Each read
+Concatenating all contiguous row pages from zero in order reproduces the
+exported rows for the same snapshot. While the saved file signature is
+unchanged, pages can reuse the verified snapshot without re-encoding the
+whole artifact on every request. Each read
 receives a detached copy of that snapshot; caller mutation of the returned frame
 or nested settings cannot rewrite the cached evidence. The cache is a bounded
 least-recently-used set (eight artifacts by default), so paging through many

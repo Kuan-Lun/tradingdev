@@ -129,14 +129,14 @@ def test_ml_report_schema_discovers_selection_and_limits(
         description = " ".join(tool.description.lower().split())
         assert "without a series reference" in description
         assert "saved metrics" in description
-        assert "invalid reference" in description
-        assert "blocks a new report" in description
-        assert "repeated requests" in description and "reuse" in description
+        assert "repeated requests" in description and "recheck" in description
+        assert "publication and reuse" in description
+        assert "missing required columns return report_generation_failed" in description
+        assert "required columns" in description and re.search(r"\bic\b", description)
         assert "get_ml_contract" in description
         assert "series_artifact_id" in description
-        assert any(
-            all(term in sentence for term in ("html", "omit", "per-point", "ml series"))
-            for sentence in description.split(".")
+        assert re.search(
+            r"\bhtml omits\b[^.]*\bper-point\b[^.]*\bml series\b", description
         )
         assert "scope mismatch" in description
         assert "independent" in description and "unconfirmed" in description
@@ -153,10 +153,13 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "frozen market_comparison" in description
         recovery = contract["guidance"]["reports"]
         assert "guidance.ranking" in recovery and "flags with ml_" in recovery
-        assert "independent" in recovery and "unconfirmed" in recovery
         assert "expected_sha256" in recovery and "artifact.sha256" in recovery
         assert "research_report_html" in recovery
-        assert "metadata.series_artifact_id" in recovery
+        citation = "metadata.series_artifact_id"
+        assert citation in recovery
+        assert "series_artifact_id" in recovery.replace(citation, "")
+        assert "evaluate_signal(record=True)" in recovery
+        assert "independent" in recovery and "unconfirmed" in recovery
         assert "final answer" in tool.description
 
     asyncio.run(check())
@@ -309,13 +312,11 @@ def test_unknown_ml_entry_does_not_publish_a_partial_report(
     assert not list((workspace.root / "reports").glob("**/*.html"))
 
 
-def test_mcp_horizon_check_is_frozen_in_the_report(
+@pytest.fixture
+def market_service(
     context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
-) -> None:
-    workspace, store, server, _ = context
-    service = MLService(workspace)
-    ml.register(server, service)
-    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
+) -> MLService:
+    workspace = context[0]
     close = 100 + 2 * np.sin(np.arange(90) / 4)
     seed_market_cache(
         workspace.processed_data,
@@ -332,18 +333,100 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
             }
         ),
     )
+    return MLService(workspace)
+
+
+def _dataset(service: MLService, horizon: int) -> dict[str, Any]:
+    summary: dict[str, Any] = service.build_dataset(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        start_date="2024-01-01",
+        end_date="2024-01-04",
+        feature_set="returns",
+        horizon=horizon,
+    )["dataset"]
+    return summary
+
+
+async def _published_series_ids(
+    server: MCPServer, report: dict[str, Any]
+) -> dict[str, str]:
+    identity = {"artifact_id": report["artifact_id"]}
+    metadata = await _call(server, identity, "get_artifact")
+    digest = metadata["artifact"]["sha256"]
+    assert digest and digest == report["sha256"]
+    offset = 0
+    pages = []
+    while True:
+        page = await _call(
+            server,
+            {
+                **identity,
+                "expected_sha256": digest,
+                "include_content": True,
+                "offset": offset,
+            },
+            "get_artifact",
+        )
+        pages.append(page["content"])
+        next_offset = page["content_page"]["next_offset"]
+        if next_offset is None:
+            break
+        assert next_offset > offset
+        offset = next_offset
+    marker = "<script id='report-data' type='application/json'>"
+    encoded = "".join(pages).split(marker, 1)[1]
+    scopes = json.loads(encoded.split("</script>", 1)[0])["ml"]["scopes"]
+    return {
+        scope["scope_id"]: scope["metadata"]["series_artifact_id"] for scope in scopes
+    }
+
+
+def test_reports_cite_the_series_recorded_at_each_publication(
+    context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
+    market_service: MLService,
+) -> None:
+    workspace, store, server, _ = context
+    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
+    dataset = _dataset(market_service, horizon=1)
+    returns = pd.read_parquet(dataset["path"])["forward_return"].tolist()
+
+    def publish(signal: list[float]) -> tuple[str, str, dict[str, Any]]:
+        recorded = market_service.evaluate_signal(
+            signal,
+            returns,
+            dataset_id=dataset["dataset_id"],
+            window=12,
+            method_name="candidate",
+            record=True,
+        )
+        entry_id = recorded["recorded"]["entry_id"]
+        report = asyncio.run(_call(server, {"ml_entry_ids": [entry_id]}))
+        assert report["success"], report
+        return entry_id, recorded["series_artifact_id"], report
+
+    signal = [float(index) for index in range(len(returns))]
+    entry_id, first_id, first_report = publish(signal)
+    same_entry, second_id, second_report = publish([-value for value in signal])
+    assert entry_id == same_entry
+    assert first_id and second_id and first_id != second_id
+    for expected, report in ((first_id, first_report), (second_id, second_report)):
+        citations = asyncio.run(_published_series_ids(server, report))
+        assert citations == {entry_id: expected}
+
+
+def test_mcp_horizon_check_is_frozen_in_the_report(
+    context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
+    market_service: MLService,
+) -> None:
+    workspace, store, server, _ = context
+    ml.register(server, market_service)
+    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
     series_ids: dict[str, str] = {}
     for horizon in (1, 3):
-        summary = service.build_dataset(
-            symbol="BTC/USDT",
-            timeframe="1h",
-            start_date="2024-01-01",
-            end_date="2024-01-04",
-            feature_set="returns",
-            horizon=horizon,
-        )["dataset"]
+        summary = _dataset(market_service, horizon)
         values = pd.read_parquet(summary["path"])["forward_return"].tolist()
-        result = service.evaluate_signal(
+        result = market_service.evaluate_signal(
             values, values, window=12, record=True, dataset_id=summary["dataset_id"]
         )
         series_ids[result["recorded"]["entry_id"]] = result["series_artifact_id"]
@@ -393,32 +476,7 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         )
         candidates = {item["artifact_id"] for item in listed["items"]}
         assert report["artifact_id"] in candidates
-        offset = 0
-        pages = []
-        while True:
-            page = await _call(
-                server,
-                {
-                    "artifact_id": report["artifact_id"],
-                    "expected_sha256": report["sha256"],
-                    "include_content": True,
-                    "offset": offset,
-                },
-                "get_artifact",
-            )
-            pages.append(page["content"])
-            next_offset = page["content_page"]["next_offset"]
-            if next_offset is None:
-                break
-            assert next_offset > offset
-            offset = next_offset
-        marker = "<script id='report-data' type='application/json'>"
-        encoded = "".join(pages).split(marker, 1)[1]
-        scopes = json.loads(encoded.split("</script>", 1)[0])["ml"]["scopes"]
-        assert {
-            scope["scope_id"]: scope["metadata"]["series_artifact_id"]
-            for scope in scopes
-        } == series_ids
+        assert await _published_series_ids(server, report) == series_ids
 
     asyncio.run(workflow())
 

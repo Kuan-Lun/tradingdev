@@ -182,6 +182,7 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     rows = guidance["evaluation_series_rows"]
     for hint in ("source_row", "original dataset", "raw market", "fold-local"):
         assert hint in rows, hint
+    assert "symbol" in rows and "empty" in rows
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
     assert "each IC's reason" in rows and "custom data" in rows
@@ -225,6 +226,9 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
         assert "guidance.evaluation_series_recovery" in description
         schema = tools[name].output_schema
         assert schema is not None
+        fold = schema["$defs"]["EvaluationSeriesFoldRow"]
+        assert "symbol" in fold["required"]
+        assert fold["properties"]["symbol"]["type"] == "string"
         row = schema["$defs"]["EvaluationSeriesSignalRow"]
         for field in ("pearson_availability_reason", "spearman_availability_reason"):
             assert field in row["required"]
