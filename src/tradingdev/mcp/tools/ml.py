@@ -336,25 +336,24 @@ def register(mcp: MCPServer, service: MLService) -> None:
         current series_artifact_id, readability unchecked. For signal history, use
         the saved evaluate_signal(record=True) reply's series_artifact_id
         or independently verified report citation (get_ml_contract guidance.reports).
+        Folds: use train_model's model.validation.fold_series_artifact_id if set.
         Pass a nonempty series ID as artifact_id to read rows. Never rebuild
-        missing references.
-
-        Only for parameter stability or numeric grid analysis, pass selected entry_ids
-        to analyze_parameter_plateau.
+        missing references. Only for parameter stability or numeric grid analysis,
+        pass selected entry_ids to analyze_parameter_plateau.
 
         Standard series bind candidate/effective settings; reads need no saved model.
-        Discovery only: live page, not a snapshot across pages.
-        Skips directories without manifest.json. Unreadable/invalid
-        manifests or directory ID mismatches fail the whole page; listing verifies
-        neither manifest identity nor Parquet hash. In row mode, sample requested
-        offset/limit ranges only; report ranges actually read and mark partial
-        results incomplete.
+        Discovery: live page, no hash checks, no readability guarantee or
+        cross-page snapshot.
+        signal_evaluation missing required columns (e.g. legacy per-IC reasons)
+        may still be listed; rows/export: series_unavailable.
+        In row mode, sample requested offset/limit ranges only; report ranges
+        actually read and mark partial results incomplete.
         Full read of all rows: keep artifact_id fixed; start at 0 and follow
         next_offset until null.
-        Paging limits rows returned. On cache miss or either file signature change,
-        even a small sample or export can read/decode the entire Parquet and verify
-        its bytes and manifest identity. A rewrite may leave a cached snapshot in use.
-        get_ml_contract: guidance.evaluation_series_recovery for failures;
+        Paging limits rows returned. Even a small page or export may read/decode
+        the entire Parquet or reuse cached rows after a rewrite.
+        get_ml_contract: guidance.evaluation_series for discovery/cache rules;
+        guidance.evaluation_series_recovery for failures;
         guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
         partial and blank reasons. Custom columns or timestamps:
         see export_evaluation_series.

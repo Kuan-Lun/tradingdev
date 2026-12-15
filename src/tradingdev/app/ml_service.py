@@ -222,11 +222,11 @@ _ML_GUIDANCE = {
         "single-symbol dataset; panel datasets themselves are refused."
     ),
     "evaluation_series": (
-        "get_evaluation_series_page help: current references/rows/cache; "
-        "export_evaluation_series: custom rows/timestamps. "
-        "evaluation_series_limits.overflow_read; errors: "
-        "guidance.evaluation_series_recovery. Past series_artifact_id: "
-        "guidance.reports; never rerun."
+        "Current IDs: get_evaluation_series_page help. Custom rows: "
+        "export_evaluation_series. Discovery skips absent manifest.json; "
+        "unreadable/schema-invalid manifest or directory ID mismatch fails page. "
+        "Rows/export verify manifest ID and Parquet hash unless cached with "
+        "unchanged mtime_ns/size/inode on both files."
     ),
     "evaluation_series_rows": (
         "source_row: original dataset, not raw market/fold-local; signal "
@@ -242,8 +242,6 @@ _ML_GUIDANCE = {
         "training_dataset_id nonempty; else unknown, even named arrays."
     ),
     "evaluation_series_recovery": (
-        "Series missing required signal_evaluation columns (legacy per-IC reasons) "
-        "may still be listed; rows/export: series_unavailable. "
         "Retry same ID: fix invalid offset/limit; "
         "missing/damaged files: operator restores complete valid originals first. "
         "Originally incomplete: keep ID, rows unavailable. Other verified version "
@@ -252,7 +250,8 @@ _ML_GUIDANCE = {
         "stay protected on final model save failure. "
         "Failed train_model: list unfiltered; fold_validation/dataset_id: clues only. "
         "Read by ID; independently verify attempt. Pruning may be partial. "
-        "Protection survives report failure; no removal API."
+        "Protection survives report failure; no removal API. "
+        "Shared publish/protect/prune lock (30s default timeout): retry after release."
     ),
     "simulated_returns": (
         "Position thresholds use earlier signals only; positions open after "

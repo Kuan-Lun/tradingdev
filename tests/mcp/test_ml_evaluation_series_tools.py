@@ -187,6 +187,8 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     contract = _dispatch(server, "get_ml_contract", {})
     guidance = contract["guidance"]
     recovery = guidance["evaluation_series_recovery"].lower()
+    assert "shared publish/protect/prune lock" in recovery
+    assert "30s default timeout" in recovery and "retry after release" in recovery
     retry = next(part for part in recovery.split(".") if "retry same id" in part)
     bounds, _, files = retry.partition(";")
     assert "fix invalid offset/limit" in bounds and "restor" not in bounds
@@ -202,23 +204,19 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     series = guidance["evaluation_series"]
     overflow_read = contract["evaluation_series_limits"]["overflow_read"]
     assert "get_evaluation_series_page" in overflow_read
-    assert re.search(r"get_evaluation_series_page[^;]*cache", series)
-    assert re.search(r"get_evaluation_series_page help:[^;]*current references", series)
-    assert re.search(r"export_evaluation_series[^.]*custom rows/timestamps", series)
-    assert "evaluation_series_limits.overflow_read" in series
-    assert "guidance.evaluation_series_recovery" in series
-    assert "series_artifact_id" in series
-    assert "never rerun" in series and "guidance.reports" in series
+    for hint in (
+        "Current IDs: get_evaluation_series_page help",
+        "Custom rows: export_evaluation_series",
+        "skips absent manifest.json",
+        "unreadable/schema-invalid manifest",
+        "directory ID mismatch fails page",
+        "Rows/export verify manifest ID and Parquet hash",
+        "unless cached with unchanged mtime_ns/size/inode on both files",
+    ):
+        assert hint in series
     reports = guidance["reports"]
     assert "saved evaluate_signal(record=True).series_artifact_id" in reports
     assert "independent report/version/evaluation link" in reports
-    assert re.search(
-        r"series missing required signal_evaluation columns "
-        r"\(legacy per-ic reasons\) may still be listed",
-        recovery,
-    )
-    assert "legacy" in recovery and "ic reasons" in recovery
-    assert re.search(r"rows[^.]*export[^.]*series_unavailable", recovery)
     rows = guidance["evaluation_series_rows"].lower()
     assert re.search(r"check original[^.]*unknown", rows)
     assert re.search(r"standard writer[^.]*utc iso", rows)
@@ -280,6 +278,7 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert re.search(r"ranked/skipped[^;]*\bentry_id\b[^;]*without series", ranking[1])
     assert all(term in ranking[1] for term in ("current", "series_artifact_id"))
     assert re.search(r"nonempty series ID[^.]*\bartifact_id\b[^.]*read rows", paging)
+    assert "train_model's model.validation.fold_series_artifact_id" in paging
     assert "never rebuild missing references" in paging.lower()
     assert re.search(r"custom fold_validation[^.]*missing required mcp fields", warning)
     assert re.search(r"prediction.*pass storage.*manifest.*fail mcp row", warning)
@@ -288,17 +287,21 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert re.search(
         r"omit artifact_id[^.]*signal/fold[^.]*pass it for rows", paging, re.I
     )
-    assert "series_artifact_id" in paging and "readability unchecked" in paging
-    assert "without manifest.json" in paging and "fail the whole page" in paging
-    assert "neither manifest identity nor Parquet hash" in paging
+    assert "readability unchecked" in ranking[1]
     cache = paging.lower()
-    assert "discovery only" in cache
-    assert re.search(r"discovery[^.]*live[^.]*not[^.]*snapshot[^.]*pages", cache)
-    assert "limits rows returned" in cache and "small sample" in cache
-    assert "small sample or export can read/decode the entire parquet" in cache
-    assert "verify its bytes and manifest identity" in cache
-    assert "cache miss" in cache and "either file signature change" in cache
-    assert re.search(r"rewrite[^.]*may[^.]*cached snapshot in use", cache)
+    for hint in (
+        "guidance.evaluation_series for discovery/cache",
+        "live page",
+        "no hash checks",
+        "no readability guarantee or cross-page snapshot",
+        "signal_evaluation missing required columns",
+        "legacy per-ic reasons",
+        "may still be listed; rows/export: series_unavailable",
+        "limits rows returned",
+        "small page or export may read/decode the entire parquet",
+        "reuse cached rows after a rewrite",
+    ):
+        assert hint in cache
     assert re.search(r"in row mode[^.]*sample[^.]*offset/limit", cache)
     for term in ("sample", "requested", "offset", "limit", "ranges", "incomplete"):
         assert term in paging
