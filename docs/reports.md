@@ -108,7 +108,8 @@ reasons without the model file. Missing artifacts or failed integrity checks mak
 row paging and export report unavailability or fail; they never reconstruct series.
 Report verification, row paging and export share the
 [series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
-each report generation request opens a fresh series store. Within a store,
+each report generation request with selected ML evidence opens a fresh
+series store, even when the ML section is hidden. Within a store,
 content checks run on first read or when the saved file signature changes.
 A rewrite that preserves the signature can leave a cached snapshot in use.
 The selected candidates must satisfy the

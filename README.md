@@ -848,12 +848,9 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 要求原始行情基線通過驗證，混合展示時也適用。評估列一致性可另看報告的核對結果。
 詳見[報告選項與比較規則](docs/reports.md#composable-offline-reports)。
 
-若引用的序列標為 `signal_evaluation` 卻缺少必要欄位，命令會以結束碼 1
-輸出含 `report_generation_failed` 的 JSON。異常的自訂引用可能使命令失敗且沒有
-JSON，此時請先核對原始引用，見上方「報告選項與比較規則」中的
-**ML series evidence**。
-
-重跑 `tradingdev-report` 會再次核對目前選取的候選與引用。
+重跑 `tradingdev-report` 會再次核對目前選取的候選與引用。保存的訊號證據未通過
+檢查時，無法產生或重用報告。自訂資料異常時，命令可能沒有輸出 JSON。
+請先核對原始引用再重試，診斷方式見上方報告契約的 **ML series evidence**。
 要看先前的結果，可依原命令成功時輸出的 `path` 找到 HTML，核對檔案的 SHA-256
 與當時留存的可信 `sha256` 一致後，直接離線開啟。
 也可請助手[核對並取回已登錄的報告](#交易紀錄與-html-報告)。

@@ -139,8 +139,7 @@ def test_ml_report_schema_discovers_selection_and_limits(
             description,
         )
         assert re.search(
-            r"success[^.]*not prove attribution[^.]*get_ml_contract\s+"
-            r"guidance\.reports[^.]*scope checks",
+            r"neither success[^.]*readability[^.]*proves attribution",
             description,
         )
         missing_columns = next(
@@ -161,18 +160,25 @@ def test_ml_report_schema_discovers_selection_and_limits(
             description,
         )
         assert "source_row" not in description and "keyerror" not in description
-        assert "get_ml_contract" in description
-        assert "series_artifact_id" in description
         assert re.search(
-            r"\bhtml omits\b[^.]*\bper-point\b[^.]*\bml series\b", description
+            r"scope mismatch[^.]*readable[^.]*cannot verify[^.]*reference", description
         )
-        assert "scope mismatch" in description
         assert re.search(
-            r"version[^.]*in doubt[^.]*independently retained[^.]*unconfirmed",
+            r"row attribution[^.]*unconfirmed[^.]*stop attributing rows and say so",
             description,
         )
-        assert "historical ml citation" in description
-        assert "complete original html" in description
+        assert re.search(
+            r"even if a current reference fails[^.]*intact registered original html"
+            r" can be retrieved independently\. do not regenerate",
+            description,
+        )
+        assert "may cite another version" in description
+        assert "omits per-point ml series rows" in description
+        assert re.search(
+            r"scope checks[^.]*historical html retrieval[^.]*row attribution"
+            r"[^.]*get_ml_contract guidance\.reports\b",
+            description,
+        )
         assert "final answer" in description
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
@@ -238,8 +244,8 @@ def test_ml_report_schema_discovers_selection_and_limits(
             r"saved evaluate_signal\(record=True\)\.series_artifact_id",
             citations,
         )
-        assert "independent" in citations
-        assert "version" in citations and "unconfirmed" in citations
+        assert re.search(r"independent[^.]*version", citations)
+        assert "unconfirmed" in citations
         _, _, series_check = citations.lower().partition("page/export")
         assert "cited id" in series_check and "readability" in series_check
         assert re.search(r"manifest\.kind\W+(?:is )?signal_evaluation", series_check)

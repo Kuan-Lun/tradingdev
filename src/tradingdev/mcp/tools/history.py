@@ -246,19 +246,15 @@ def register(
         tool error without a structured error code.
         On anomalies, ask the workspace operator to check the original reference;
         do not treat the evidence as confirmed or rebuild it.
-        Success does not prove attribution; see get_ml_contract guidance.reports
-        for scope checks.
-        See guidance.evaluation_series for current references and
-        guidance.evaluation_series_recovery for reads and recovery.
-        On a scope mismatch, successful paging or export does not verify the
-        candidate's reference. Whenever the version is in doubt, check independently
-        retained evaluation or report version evidence; if unconfirmed, stop and say
-        so rather than rebuild.
-        A first request may have no prior HTML; older HTML may cite another version.
-        To verify a historical ML citation, follow guidance.reports to read the
-        complete original HTML by artifact_id and trusted SHA-256 without regeneration.
-        Its historical series_artifact_id does not guarantee readability. The HTML
-        omits the per-point rows of the separately saved ML series.
+        Neither success nor readability proves attribution.
+        See guidance.evaluation_series for current references
+        and guidance.evaluation_series_recovery for recovery.
+        On a scope mismatch, even readable rows cannot verify the candidate's reference.
+        Even if a current reference fails, intact registered original HTML can be
+        retrieved independently. Do not regenerate it. It may cite another version and
+        omits per-point ML series rows. If row attribution remains unconfirmed, stop
+        attributing rows and say so. For scope checks, historical HTML retrieval and
+        row attribution, see get_ml_contract guidance.reports.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.
