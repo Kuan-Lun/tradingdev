@@ -934,9 +934,11 @@ signal-evaluation series, verification additionally requires `source_row` to be
 the original `0..row_count-1` sequence and UTC timestamps to be unique and
 increasing. Fold-validation series instead require unique `source_row`
 coordinates; chronological ordering is not imposed on fold rows. A failed
-publication leaves the previous artifact readable and attempts to remove its
-staging directory in `finally`; if that removal fails, the staging directory can
-remain for operator cleanup and never becomes a published artifact.
+publication preserves the previous artifact's files. Reading them still requires
+the current checks, including both per-IC reason columns for signal series.
+The store attempts to remove the staging directory in `finally`. If removal
+fails, that directory can remain for operator cleanup and never becomes a
+published artifact.
 `protect_evaluation_series` marks artifacts cited by saved reports; that marker
 is permanent through the documented API: neither the store nor `MLService`
 provides a removal operation, and pruning skips an artifact once the marker is
