@@ -192,15 +192,13 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     retry = next(part for part in recovery.split(".") if "retry same id" in part)
     bounds, _, files = retry.partition(";")
     assert "fix invalid offset/limit" in bounds and "restor" not in bounds
-    assert all(
-        term in files
-        for term in ("missing/damaged files", "operator", "complete valid originals")
-    )
-    assert "restores" in files and "first" in files
+    assert "missing/damaged files" in files
+    assert re.search(r"operator restores.*valid originals.*first", files)
+    assert re.search(r"incomplete original[^.]*keep id", recovery)
     assert re.search(
-        r"originally incomplete[^.]*keep id[^.]*rows unavailable", recovery
+        r"verified alternative.*authorized re-recording with inputs.*separate evidence",
+        recovery,
     )
-    assert "separate evidence, never replace" in recovery
     series = guidance["evaluation_series"]
     overflow_read = contract["evaluation_series_limits"]["overflow_read"]
     assert "get_evaluation_series_page" in overflow_read
@@ -218,17 +216,19 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "saved evaluate_signal(record=True).series_artifact_id" in reports
     assert "independent report/version/evaluation link" in reports
     rows = guidance["evaluation_series_rows"].lower()
-    assert re.search(r"check original[^.]*unknown", rows)
-    assert re.search(r"standard writer[^.]*utc iso", rows)
+    assert re.search(r"old replies[^.]*missing per-ic keys[^.]*invalid", rows)
+    assert re.search(r"blanks[^.]*custom[^.]*old defaults", rows)
+    assert "reread by id or report unknown" in rows
+    assert "never infer from combined" in rows
+    assert re.search(r"missing per-ic columns[^.]*rows unavailable", rows)
+    assert "standard: utc iso" in rows
+    assert re.search(r"differing ic reasons[^.]*availability_reason=partial", rows)
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
-    assert re.search(r"train_model[^.]*absent symbol[^.]*''", rows)
-    assert "each fold's model" in rows and "predicts" in rows
+    assert re.search(r"train_model: per-fold predictions[^.]*absent symbol.*''", rows)
     assert "build_fold_series" not in rows
     assert re.search(r"fold holdout_relationship=in_sample[^.]*same dataset id", rows)
-    assert re.search(r"not[^.]*final full-data model predictions", rows)
-    assert "standard writer" in rows and "availability_reason=partial" in rows
-    assert "differing ic reasons" in rows and "independently" in rows
+    assert "not final model predictions" in rows and "ics independently" in rows
     assert re.search(r"custom[^.]*finite iff reason=ok[^.]*combined unchanged", rows)
     assert "inclusive train/eval row/time bounds" in rows and "not membership" in rows
     assert re.search(
@@ -236,20 +236,18 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         r"[^.;]*\bnonempty\b[^.]*else unknown",
         rows,
     )
-    assert re.search(r"blank per-ic[^.]*explicit custom[^.]*old reply defaults", rows)
-    assert "never infer from combined" in rows
-    assert re.search(r"verified version.*authorized re-recording with inputs", recovery)
-    assert re.search(r"failed leaderboard[^.]*may[^.]*prunable orphans", recovery)
-    assert re.search(
-        r"published folds[^.]*stay protected[^.]*final model save failure", recovery
-    )
+    assert re.search(r"leaderboard failure[^.]*may[^.]*prunable orphans", recovery)
+    assert re.search(r"published folds stay protected[^.]*final save fails", recovery)
     assert re.search(r"pruning[^.]*partial", recovery)
     assert "protection survives report failure" in recovery
     assert "no removal api" in recovery
-    assert "failed train_model: list unfiltered" in recovery
-    assert "fold_validation" in recovery and "dataset_id" in recovery
-    assert "clues only" in recovery and "read by id" in recovery
-    assert "independently verify attempt" in recovery
+    assert re.search(
+        r"failed train_model[^.]*get_evaluation_series_page unfiltered"
+        r"[^.]*then[^.]*artifact_id",
+        recovery,
+    )
+    assert "fold_validation/dataset_id: clues only" in recovery
+    assert "verify attempt independently" in recovery
 
 
 def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
@@ -310,9 +308,11 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         r"full read[^.]*rows[^.]*artifact_id[^.]*fixed[^.]*0[^.]*next_offset[^.]*null",
         cache,
     )
-    for term in ("complete", "row", "byte", "series_unavailable", "artifact_id"):
-        assert term in export_description
-    assert "get_evaluation_series_page" in export_description
+    assert "complete series" in warning
+    assert re.search(
+        r"row/byte overflow.*page the same artifact_id[^.]*get_evaluation_series_page",
+        warning,
+    )
     assert re.search(r"custom columns.*timestamps[^.]*export_evaluation_series", cache)
     assert re.search(
         r"native parquet[^.]*timestamps[^.]*pass storage[^.]*paging and export"
@@ -326,7 +326,11 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert "normalize before cross-zone" in warning
     assert "typeerror" not in warning and "json.dumps" not in warning
     assert "extra custom columns" in warning
-    assert re.search(r"tools/list[^.]*required[^.]*both[^.]*outputschema", warning)
+    assert re.search(
+        r"both series tools[^.]*row schemas[^.]*tools/list outputschema"
+        r"[^.]*allowed and required fields[^.]*types and constraints",
+        warning,
+    )
     assert re.search(
         r"paging returns series_unavailable.*export may fail response validation"
         r"[^.]*without a structured error",

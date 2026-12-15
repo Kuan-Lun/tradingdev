@@ -390,23 +390,23 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Export a complete series with MCP-compatible rows within row and byte limits.
+        """Export a complete series within row and byte limits.
 
-        On overflow, page the same artifact_id with get_evaluation_series_page.
+        On row/byte overflow, page the same artifact_id with get_evaluation_series_page.
         get_ml_contract: guidance.evaluation_series_recovery for failures;
         guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
-        partial and blank reasons. Custom signal timestamps: UTC is used
-        only to check strict order. For MCP use ISO text with an offset and the same
-        layout and precision across rows. Pages and exports preserve original text.
-        Normalize before cross-zone comparisons. Native Parquet timestamps can pass
-        storage checks but both paging and export may return series_unavailable.
+        partial and blank reasons. Custom signal timestamps: UTC only for strict
+        order checks. For MCP use ISO text with an offset and the same layout and
+        precision across rows. Pages and exports preserve original text. Normalize
+        before cross-zone comparisons. Native Parquet timestamps can pass storage
+        checks but paging and export may return series_unavailable.
         Extra custom columns or custom fold_validation missing required MCP fields
         (e.g. prediction) can pass storage if the manifest matches but fail MCP row
-        validation. In tools/list, check the row type's required fields in both
-        series tools' outputSchema. Paging returns series_unavailable; export may
-        fail response validation without a structured error. This alone does not
-        indicate corruption. Paging cannot help; ask the workspace operator to
-        inspect original columns with Python.
+        validation. Check both series tools' row schemas in tools/list outputSchema:
+        allowed and required fields, types and constraints. Paging returns
+        series_unavailable; export may fail response validation without a structured
+        error. This alone does not indicate corruption. Paging cannot help; ask the
+        workspace operator to inspect original columns with Python.
         """
         try:
             result = service.evaluation_series_export(artifact_id)
