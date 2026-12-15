@@ -57,7 +57,7 @@ else:
 
 ## 比較基準
 
-回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。未使用的欄位也可傳入 `None`。
+回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。這些未使用欄位可傳 `None`。交換選擇器時，只傳接收端支援的來源與所需欄位，例如 `{"kind": "run", "run_id": "run-a"}`。預設 `model_dump()` 會保留空值鍵，尚未宣告訊號欄位的嚴格讀取端會拒收。
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
 
@@ -124,11 +124,9 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
-- 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄或已確認收錄該次評估的報告，無法確認的項目須註明。發現不符時請先釐清來源。
+- 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄或已確認收錄該次評估的報告，無法確認的項目須註明。發現不符時請先釐清來源。
 - 查歷史版本時，用當次評估的 `series_artifact_id`，或查已確認收錄該次評估的[研究報告](reports.md#composable-offline-reports)。報告產生時讀取當時的排名紀錄。重新評估後產生的報告可能引用新版。若只確認了報告身分，查回的 ID 僅代表該報告引用的版本。僅憑 `entry_id` 或清單順序無法判定是哪一次報告。
-- 保留了 `generate_report` 的 `manifest_artifact_id` 時可直接取該 manifest。若只保留 `report_id`，請用 `report:<report_id>:manifest`。需要列出報告時，以 `list_artifacts(artifact_type="research_report_manifest")` [分頁查找](run_artifacts.md#discovery-pages)，省略 `run_id` 以涵蓋純 ML 報告。
-- 若只保留 `generate_report` 的 `sha256`，它識別的是 HTML。請改用 `list_artifacts(artifact_type="research_report_html")` 同樣分頁，比對清單中的 `sha256`，再用保留的雜湊核驗該 HTML 原檔。
-- 各檔須分別核驗。透過 MCP [讀取產物文字](run_artifacts.md#reading-artifact-text)時，每頁以該檔的可信 SHA-256 作為 `expected_sha256`。已知確切產物 ID 時，可用 `get_artifact` 查該檔登錄的 `artifact.sha256`。若缺少雜湊或核驗失敗，請另查可信副本。
+- 依[報告登錄的產物類型與 ID](reports.md#composable-offline-reports)取得 manifest 或 HTML。用 `list_artifacts` [分頁查找](run_artifacts.md#discovery-pages)純 ML 報告時，請省略 `run_id`。`generate_report` 的 `sha256` 只能核對 HTML。請用所選檔案自己的可信雜湊[讀取並核驗原文](run_artifacts.md#reading-artifact-text)。
 - 在核驗後的 manifest 或 HTML 內嵌的 `report-data` 中查 `ml.scopes`。以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。瀏覽器匯出的 ML 證據 JSON 可從 `scopes` 協助查找，仍須以已核驗的報告確認引用。報告不含逐點序列。
 - 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
 - 從 MCP 查找時，呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。工具不接受 `entry_id` 篩選。請在摘要清單中用已知的 `entry_id`、`dataset_id` 或 `evaluation_id` 縮小範圍。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
@@ -242,8 +240,8 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 `SeriesSelection.run_id` 的型別從 `str` 改為 `str | None`。只檢查 `kind` 無法縮窄這個欄位的靜態型別。驗證通過後，將 ID 傳給回測或基準 API 前，請先確認 `selection.run_id is not None`。
 
-交換或重新讀取回覆時，請用 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`，請同步更新讀取端的來源型別。採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)時，若未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
+交換或重新讀取回覆時，請用 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`，請同步更新讀取端的來源型別。只支援回測、未宣告 `artifact_id` 的[嚴格讀取端](../src/tradingdev/app/contracts/common.py)會拒收載入失敗時帶有此欄位的原始回覆。已支援基準的版本有這個欄位，仍須更新才能讀取訊號來源。
 
 本版回覆模型的 `sources` 元素型別為 `SourceIdentity | SignalSourceReference`。只有訊號會使用引用，但靜態型別檢查無法從請求判斷回覆是哪一種。存取 `source.settings`、`source.run_id` 或 `source.scope` 前也請先用 `isinstance(source, SourceIdentity)` 確認型別。遇到引用時，請用 `source.artifact_id` [查回完整訊號資料](#核驗與復原訊號來源)。兩種型別都定義在[配對契約](../src/tradingdev/app/contracts/paired_comparison.py)。
 
-驗證後使用 `model_dump()` 匯出時，即使只比較回測或基準，預設也會補上來源模型的訊號欄位。核對原始回覆有哪些鍵時，請直接查看 `compare()` 回傳的字典。
+驗證後使用 `model_dump()` 匯出時，即使只比較回測或基準，預設也會補上 `column` 等訊號欄位。已支援基準但未宣告這些欄位的嚴格讀取端會拒收。要核對原始回覆有哪些鍵，請直接查看 `compare()` 回傳的字典。
