@@ -199,6 +199,10 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         assert re.search(rf"missing[^.;]*\b{reason}\b[^.;]*list", recovery)
     assert re.search(r"row reads[^.]*export[^.]*series_unavailable", recovery)
     rows = guidance["evaluation_series_rows"].lower()
+    assert re.search(
+        r"any version[^.]*empty[^.]*lacks evidence[^.]*original series[^.]*unknown",
+        rows,
+    )
     assert re.search(r"standard writer[^.]*utc iso", rows)
     assert re.search(r"custom timestamps[^.]*utc[^.]*order only", rows)
     assert re.search(r"pages/export[^.]*original strings", rows)
@@ -206,7 +210,7 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
     assert re.search(
-        r"\bfolds\b[^.]*\bsymbol\b[^.]*\babsent\b[^.]*\bempty string\b", rows
+        r"\bfolds\b[^.]*\bsymbol\b[^.]*\babsent\b[^.]*(?:empty string|'')", rows
     )
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
@@ -214,9 +218,14 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert re.search(r"custom ic[^.]*finite iff reason=ok", rows)
     assert "combined reason unchanged" in rows
     assert "inclusive train/eval row/time bounds" in rows and "not membership" in rows
-    assert re.search(r"old replies[^.]*omitted[^.]*reasons[^.]*empty strings", rows)
     assert re.search(
-        r"\bempty\b[^.]*missing evidence[^.]*check original series[^.]*leave unknown",
+        r"backend_model=fitted[^.;]*training_dataset_id[^.;]*\bnonempty\b"
+        r"[^.]*else unknown",
+        rows,
+    )
+    assert re.search(
+        r"empty reasons[^.]*explicit[^.]*custom signals[^.]*fill[^.]*old replies"
+        r"[^.]*omissions",
         rows,
     )
     assert "never infer from combined reason" in rows
