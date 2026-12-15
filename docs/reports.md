@@ -70,9 +70,18 @@ settings (horizon, window and quantile count). A missing artifact, failed
 series check or mismatch detected by these comparisons blocks publication
 and reuse, even with the ML section hidden or leaderboard metrics still readable.
 
-The series check follows the manifest's declared `kind`. A `signal_evaluation`
-missing a required column fails, including older series without separate IC
-reasons. The [report scope check](../src/tradingdev/app/report_service.py)
+The series check follows the manifest's declared `kind`. For a
+`signal_evaluation`, a missing required column causes `report_generation_failed`.
+This includes older series without separate IC reasons. A custom
+`fold_validation` can pass verification without `prediction`. If both the
+manifest and Parquet file omit `source_row` and the common integrity checks
+pass, the [fold check](../src/tradingdev/domain/ml/evaluation/series.py)
+in `verify_series` raises `KeyError`. The report service leaves that exception
+unhandled. MCP clients can receive a tool error (see `generate_report` in
+`tools/list`), and the [report CLI](../src/tradingdev/adapters/cli/reports.py)
+can exit without a JSON result.
+
+The [report scope check](../src/tradingdev/app/report_service.py)
 (`_validate_report_series_scope`) does not compare the kind to the intended
 use or the dataset hash to the candidate's data fingerprint. Parameters use
 Python equality, which can accept values of different types. A custom fold

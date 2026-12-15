@@ -241,8 +241,10 @@ def register(
         ML section is omitted or saved HTML already exists. Missing files, failed
         integrity checks, or a detected candidate/evaluation field mismatch block both.
         For a declared signal_evaluation, a missing required column (including either
-        IC reason column) returns report_generation_failed. A custom fold_validation
-        can pass without prediction; missing source_row can raise an unmapped KeyError.
+        IC reason column) returns report_generation_failed. Custom fold_validation
+        evidence may pass or cause a tool error without a structured error code.
+        On anomalies, ask the workspace operator to check the original reference;
+        do not treat the evidence as confirmed or rebuild it.
         Validation follows the declared kind. Success does not verify that kind is
         correct or that dataset_hash matches the candidate data fingerprint.
         Parameters use Python equality, not strict type matching.

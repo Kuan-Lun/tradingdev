@@ -152,6 +152,17 @@ def test_ml_report_schema_discovers_selection_and_limits(
         )
         assert "declared signal_evaluation" in missing_columns
         assert "required column" in missing_columns and "ic reason" in missing_columns
+        assert re.search(
+            r"custom fold_validation[^.]*may pass[^.]*tool error[^.]*without "
+            r"(?:a )?structured error code",
+            description,
+        )
+        assert re.search(
+            r"on anomalies[^.]*workspace operator[^.]*check the original reference"
+            r"[^.]*do not[^.]*confirmed or rebuild",
+            description,
+        )
+        assert "source_row" not in description and "keyerror" not in description
         assert "get_ml_contract" in description
         assert "series_artifact_id" in description
         assert re.search(
