@@ -871,18 +871,22 @@ Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 All three reason keys are required in
 [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
 For MCP, see the `outputSchema` of `get_evaluation_series_page` and
-`export_evaluation_series` in `tools/list`. An older MCP reply may contain
-empty strings supplied by default for omitted per-IC reasons. The current
-schema still accepts empty strings. Treat them as missing evidence even
-when both keys are present. Check the original series to establish what
-was saved. The combined reason cannot recover both individual reasons.
+`export_evaluation_series` in `tools/list`. When parsing an archived MCP
+reply, the current model rejects a row missing either per-IC key. An older
+model could have filled an omitted key with an empty string. That string
+still passes validation but provides no evidence of the original reason.
+Check the saved series. The combined reason cannot recover both individual
+reasons. A missing column in the series itself prevents row reads and
+export as described below.
 
 For an otherwise valid custom artifact, `verify_series` permits extra
 columns matching the manifest. To inspect them in Python, use
 `service.series_store.load(artifact_id).frame` on the workspace's
 [`MLService`](../src/tradingdev/app/ml_service.py) instance. MCP row
-models reject undeclared fields. For such rows, paging can return
-`series_unavailable` and export can fail response validation.
+models reject undeclared fields. A custom `fold_validation` series can
+also pass storage checks without a field required by the MCP row model,
+such as `prediction`. In both cases paging can return `series_unavailable`
+and export can fail response validation.
 
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
@@ -902,7 +906,9 @@ only the combined reason. Neither a matching
 ID nor `schema_version=1` guarantees complete columns. Restore a damaged copy
 from the complete original and retry the same ID. If the original lacks a
 column, choose another verified evaluation or, with inputs and authorization,
-record new evidence. Retain the original ID when describing the earlier result.
+record new evidence. Keep the original ID and report its rows as unavailable.
+Identify any alternative evidence separately. It cannot restore the earlier
+evaluation.
 
 Paging limits the rows returned to the caller. On a cache miss or a change
 to either file's `(mtime_ns, size, inode)`, even a one-row request reads,

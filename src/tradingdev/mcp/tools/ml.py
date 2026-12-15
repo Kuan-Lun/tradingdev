@@ -330,25 +330,26 @@ def register(mcp: MCPServer, service: MLService) -> None:
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Page saved pointwise-series artifacts, or their rows by artifact_id.
+        """Omit artifact_id to list signal/fold series; pass it for rows.
 
-        For candidate IDs use rank_candidates with a signal metric, even without
-        saved series. Analyze selected IDs with analyze_parameter_plateau.
-        Listing is for discovery only: it skips directories without manifest.json.
-        Unreadable or schema-invalid manifests and directory ID mismatches fail
-        the whole page. Listing verifies neither manifest identity nor Parquet hash.
-        In row mode, sample only the requested offset/limit ranges; report the
-        ranges actually read and mark partial results incomplete. Only for a full
-        read, start at offset 0 and follow next_offset until null.
-        Paging limits rows returned. On a cache miss or change to either file
-        signature, row reads (even a small sample) and export read and decode the
-        entire Parquet file and verify its bytes and manifest identity. The bounded
-        LRU may reuse the old snapshot after a rewrite if both file signatures
-        match (mtime_ns, size, inode).
-        Recovery: get_ml_contract, guidance.evaluation_series_recovery.
-        For row coordinates, IC reasons and fold bounds, see get_ml_contract
-        guidance.evaluation_series_rows. For custom columns or timestamps, see
-        export_evaluation_series.
+        rank_candidates signal.<metric>: ranked/skipped IDs even without series;
+        current series_artifact_id, readability unchecked. For selected entry_ids use
+        analyze_parameter_plateau. Standard series bind candidate/effective settings;
+        reads need no saved model.
+        Discovery only: skips directories without manifest.json. Unreadable/invalid
+        manifests or directory ID mismatches fail the whole page; listing verifies
+        neither manifest identity nor Parquet hash. In row mode, sample requested
+        offset/limit ranges only; report ranges actually read and mark partial
+        results incomplete.
+        For a full read, start at 0 and follow next_offset until null.
+        Paging limits rows returned. On cache miss or change to either file signature,
+        even a small sample and export read and decode the entire Parquet and verify
+        its bytes and manifest identity. A bounded LRU may reuse an old snapshot
+        after rewrite if both file signatures match (mtime_ns, size, inode).
+        get_ml_contract: guidance.evaluation_series_recovery for failures;
+        guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
+        partial and blank reasons. Custom columns or timestamps:
+        see export_evaluation_series.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -384,20 +385,22 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
         """Export a complete series with MCP-compatible rows within row and byte limits.
 
-        Inspect series_unavailable: if either limit is exceeded, page the same
-        artifact_id with get_evaluation_series_page. For missing or invalid
-        evidence, use get_ml_contract: guidance.evaluation_series_recovery.
-        For row coordinates, IC reasons and fold bounds, see get_ml_contract
-        guidance.evaluation_series_rows. Custom signal timestamps: UTC is used
+        On row/byte overflow, page the same artifact_id with get_evaluation_series_page.
+        get_ml_contract:
+        guidance.evaluation_series_recovery for missing/invalid evidence;
+        guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
+        partial and blank reasons. Custom signal timestamps: UTC is used
         only to check strict order. Use ISO text with an offset for MCP; pages
         and exports preserve the original text. Normalize before cross-zone
         comparisons. Native Parquet timestamps can pass storage checks but both
         paging and export may return series_unavailable.
-        Extra custom columns matching the manifest
-        can pass storage validation but fail MCP row validation: paging returns
-        series_unavailable and export may fail response validation. This alone
-        does not indicate corruption. Paging cannot help; ask the workspace
-        operator to inspect the original columns with Python.
+        Extra custom columns or custom fold_validation missing required MCP fields
+        (e.g. prediction) can pass storage if the manifest matches but fail MCP row
+        validation. In tools/list, check the row type's required fields in both
+        series tools' outputSchema. Paging returns series_unavailable; export may
+        fail response validation without a structured error. This alone does not
+        indicate corruption. Paging cannot help; ask the workspace operator to
+        inspect original columns with Python.
         """
         try:
             result = service.evaluation_series_export(artifact_id)
