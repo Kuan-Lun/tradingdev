@@ -797,8 +797,9 @@ for MCP access. Verification converts timestamps to UTC to check uniqueness
 and order. Successful row pages and exports preserve the original strings,
 so normalize offsets before comparing times. A native Parquet timestamp can
 pass storage verification but fail the MCP row's string check during paging.
-Export can fail earlier when encoding the rows as JSON. Both operations can
-return `series_unavailable` in this case.
+During export, `json.dumps` can raise `TypeError` while encoding the rows,
+before MCP row validation. Both operations can return `series_unavailable`
+in this case.
 
 IC warm-up and constant windows keep their
 original coordinates and reasons. Their values are
@@ -894,16 +895,19 @@ from returning. That failure is distinct from a skipped directory without a
 manifest and from full content verification. Reading a known `artifact_id` still
 reports the artifact unavailable or invalid.
 
-If any required reason column is missing, discovery may still list the
-artifact, but MCP row paging and export return `series_unavailable` even
-for a series that an earlier reader accepted. Neither a matching
+If a `signal_evaluation` lacks any required column, discovery may still list
+the artifact, but MCP row paging and export return `series_unavailable`.
+This includes older series missing a per-IC reason and custom series missing
+only the combined reason. Neither a matching
 ID nor `schema_version=1` guarantees complete columns. Restore a damaged copy
 from the complete original and retry the same ID. If the original lacks a
 column, choose another verified evaluation or, with inputs and authorization,
 record new evidence. Retain the original ID when describing the earlier result.
 
-Row paging and export verify the manifest and Parquet file on a cache miss
-or when either file's `(mtime_ns, size, inode)` changes. The store keeps
+Paging limits the rows returned to the caller. On a cache miss or a change
+to either file's `(mtime_ns, size, inode)`, even a one-row request reads,
+decodes and verifies the entire Parquet file before slicing the page.
+Export uses the same verified snapshot. The store keeps
 the most recently used verified bundles (eight by default). A rewrite that
 preserves both signatures can return the previous snapshot without rereading
 the bytes. `EvaluationSeriesStore.load` returns a deep copy. Paging and export
