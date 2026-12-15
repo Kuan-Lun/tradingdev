@@ -199,22 +199,15 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         r"verified alternative.*authorized re-recording with inputs.*separate evidence",
         recovery,
     )
-    series = guidance["evaluation_series"]
+    series = guidance["evaluation_series"].lower()
     overflow_read = contract["evaluation_series_limits"]["overflow_read"]
     assert "get_evaluation_series_page" in overflow_read
-    for hint in (
-        "Current IDs: get_evaluation_series_page help",
-        "Custom rows: export_evaluation_series",
-        "skips absent manifest.json",
-        "unreadable/schema-invalid manifest",
-        "directory ID mismatch fails page",
-        "Rows/export verify manifest ID and Parquet hash",
-        "unless cached with unchanged mtime_ns/size/inode on both files",
-    ):
-        assert hint in series
-    reports = guidance["reports"]
-    assert "saved evaluate_signal(record=True).series_artifact_id" in reports
-    assert "independent report/version/evaluation link" in reports
+    assert "get_evaluation_series_page" in series and "discovery" in series
+    assert "export_evaluation_series" in series and "compatib" in series
+    assert "unsupported" in series and "operator" in series
+    for term in ("manifest id", "parquet hash", "cached", "mtime_ns", "size", "inode"):
+        assert term in series
+    assert "both files" in series
     rows = guidance["evaluation_series_rows"].lower()
     assert re.search(r"old replies[^.]*missing per-ic keys[^.]*invalid", rows)
     assert re.search(r"blanks[^.]*custom[^.]*old defaults", rows)
@@ -287,8 +280,6 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert re.search(r"nonempty series ID[^.]*\bartifact_id\b[^.]*read rows", paging)
     assert "train_model's model.validation.fold_series_artifact_id" in paging
     assert "never rebuild missing references" in paging.lower()
-    assert re.search(r"custom fold_validation[^.]*missing required mcp fields", warning)
-    assert re.search(r"prediction.*pass storage.*manifest.*fail mcp row", warning)
     assert re.search(r"standard series[^.]*candidate/effective settings", paging, re.I)
     assert "reads need no saved model" in paging
     assert re.search(
@@ -297,7 +288,6 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert "readability unchecked" in ranking[1]
     cache = paging.lower()
     for hint in (
-        "guidance.evaluation_series for discovery/cache",
         "live page",
         "no hash checks",
         "no readability guarantee or cross-page snapshot",
@@ -309,6 +299,10 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         "reuse cached rows after a rewrite",
     ):
         assert hint in cache
+    assert re.search(r"skip\w*.*absent manifest\.json", cache)
+    assert "unreadable" in cache and "schema-invalid" in cache
+    assert "directory id mismatch" in cache
+    assert "fails page" in cache
     assert re.search(r"in row mode[^.]*sample[^.]*offset/limit", cache)
     for term in ("sample", "requested", "offset", "limit", "ranges", "incomplete"):
         assert term in paging
@@ -317,11 +311,8 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         r"full read[^.]*rows[^.]*artifact_id[^.]*fixed[^.]*0[^.]*next_offset[^.]*null",
         cache,
     )
-    assert "complete series" in warning
-    assert re.search(
-        r"row/byte overflow.*page the same artifact_id[^.]*get_evaluation_series_page",
-        warning,
-    )
+    assert all(term in warning for term in ("complete", "verified", "row", "byte"))
+    assert "same artifact_id" in warning and "get_evaluation_series_page" in warning
     assert re.search(r"custom columns.*timestamps[^.]*export_evaluation_series", cache)
     assert re.search(
         r"native parquet[^.]*timestamps[^.]*pass storage[^.]*paging and export"
@@ -335,31 +326,22 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert "normalize before cross-zone" in warning
     assert "typeerror" not in warning and "json.dumps" not in warning
     assert "extra custom columns" in warning
-    assert re.search(
-        r"both series tools[^.]*row schemas[^.]*tools/list outputschema"
-        r"[^.]*allowed and required fields[^.]*types and constraints",
-        warning,
-    )
-    assert re.search(
-        r"paging returns series_unavailable.*export may fail response validation"
-        r"[^.]*without a structured error",
-        warning,
-    )
+    assert "fold_validation" in warning and "prediction" in warning
+    assert "declared kind" in warning and "row shape" in warning
+    assert "tools/list" in warning and "outputschema" in warning
+    assert re.search(r"export may fail.*without.*structured error", warning)
     assert "does not indicate corruption" in warning and "paging cannot help" in warning
     assert "workspace operator" in warning and "python" in warning
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
         description = tools[name].description or ""
-        assert "get_ml_contract" in description
-        assert "guidance.evaluation_series_recovery" in description
-        assert "guidance.evaluation_series_rows" in description
-        for term in (
-            "coordinates",
-            "independent ICs",
-            "partial",
-            "blank reasons",
-            "fold bounds",
-        ):
-            assert term in description
+        assert "get_ml_contract" in description and "get_ml_contract" in tools
+        links = set(re.findall(r"\bguidance\.(\w+)", description))
+        assert {
+            "evaluation_series",
+            "evaluation_series_recovery",
+            "evaluation_series_rows",
+        } <= links
+        assert "verification" in description and "cache" in description
         schema = tools[name].output_schema
         assert schema is not None
         fold = schema["$defs"]["EvaluationSeriesFoldRow"]

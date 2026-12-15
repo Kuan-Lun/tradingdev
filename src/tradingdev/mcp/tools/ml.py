@@ -343,7 +343,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         Standard series bind candidate/effective settings; reads need no saved model.
         Discovery: live page, no hash checks, no readability guarantee or
-        cross-page snapshot.
+        cross-page snapshot. Discovery skips absent manifest.json;
+        unreadable/schema-invalid manifest or directory ID mismatch fails page.
         signal_evaluation missing required columns (e.g. legacy per-IC reasons)
         may still be listed; rows/export: series_unavailable.
         In row mode, sample requested offset/limit ranges only; report ranges
@@ -352,7 +353,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
         next_offset until null.
         Paging limits rows returned. Even a small page or export may read/decode
         the entire Parquet or reuse cached rows after a rewrite.
-        get_ml_contract: guidance.evaluation_series for discovery/cache rules;
+        get_ml_contract: guidance.evaluation_series for verification/cache;
         guidance.evaluation_series_recovery for failures;
         guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
         partial and blank reasons. Custom columns or timestamps:
@@ -390,16 +391,18 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Export a complete series within row and byte limits.
+        """Export a complete verified series within row and byte limits.
 
         On row/byte overflow, page the same artifact_id with get_evaluation_series_page.
-        get_ml_contract: guidance.evaluation_series_recovery for failures;
+        get_ml_contract: guidance.evaluation_series for verification/cache;
+        guidance.evaluation_series_recovery for failures;
         guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
         partial and blank reasons. Custom signal timestamps: UTC only for strict
         order checks. For MCP use ISO text with an offset and the same layout and
         precision across rows. Pages and exports preserve original text. Normalize
         before cross-zone comparisons. Native Parquet timestamps can pass storage
         checks but paging and export may return series_unavailable.
+        Storage checks by declared kind, MCP schema by row shape.
         Extra custom columns or custom fold_validation missing required MCP fields
         (e.g. prediction) can pass storage if the manifest matches but fail MCP row
         validation. Check both series tools' row schemas in tools/list outputSchema:

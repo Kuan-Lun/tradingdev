@@ -222,9 +222,8 @@ _ML_GUIDANCE = {
         "single-symbol dataset; panel datasets themselves are refused."
     ),
     "evaluation_series": (
-        "Current IDs: get_evaluation_series_page help. Custom rows: "
-        "export_evaluation_series. Discovery skips absent manifest.json; "
-        "unreadable/schema-invalid manifest or directory ID mismatch fails page. "
+        "Current IDs/discovery: get_evaluation_series_page help. Custom compatibility: "
+        "export_evaluation_series help. Ask operator about unsupported rows. "
         "Rows/export verify manifest ID and Parquet hash unless cached with "
         "unchanged mtime_ns/size/inode on both files."
     ),
@@ -333,15 +332,15 @@ _ML_GUIDANCE = {
         "draft cleanup protects generated revisions referenced by every version."
     ),
     "reports": (
-        "get_report_sections: views. generate_report help: selection, comparison "
-        "flags, frozen checks. ml_ranking_metric "
+        "get_report_sections; generate_report help: selection, flags, frozen checks. "
+        "ml_ranking_metric "
         "(signal.rank_ic_mean becomes rank_ic_mean). Never regenerate past HTML. "
         "report:<report_id>:html; only if unknown page "
         "list_artifacts(artifact_type=research_report_html) without run_id. "
         "get_artifact(artifact_id), no expected_sha256: match artifact.sha256 to "
-        "receipt if any. No trusted hash or mismatch: stop, unconfirmed. Every "
-        "get_artifact(include_content=true) page: same registered artifact_id, trusted "
-        "expected_sha256; offset 0 via content_page.next_offset to null. Join "
+        "receipt if any. No trusted hash or mismatch: stop, unconfirmed. "
+        "get_artifact(include_content=true): same artifact_id, trusted expected_sha256 "
+        "each page; offset 0 via content_page.next_offset to null. Join "
         "unchanged in order; verify UTF-8 hash. Incomplete/over capacity? URL: "
         "get_artifact_download(same ID, same hash). Hash-check full client download "
         "or host original; else unconfirmed. ML citations: match "
@@ -350,10 +349,10 @@ _ML_GUIDANCE = {
         "to saved evaluate_signal(record=True).series_artifact_id or independent "
         "report/version/evaluation link. Page/export cited ID: check readability, "
         "manifest.kind=signal_evaluation. Unreadable, wrong kind or ID/summary/hash "
-        "alone: row attribution unconfirmed. Storage checks by declared kind, "
-        "MCP schema by row shape. Scope skips kind and dataset_hash vs "
-        "data_fingerprint. Parameters: Python equality, not strict types. "
-        "No evaluation version proof. "
+        "alone: row attribution unconfirmed. Scope checks IDs, provenance, row count, "
+        "method, parameters (Python equality, not strict types), scoring settings. "
+        "Skips kind and dataset_hash vs data_fingerprint. Custom folds may pass; "
+        "malformed metadata or folds may raise uncoded tool errors. No version proof. "
         f"{ML_SAMPLE_PROVENANCE_NOTE}"
     ),
 }

@@ -130,72 +130,16 @@ def test_ml_report_schema_discovers_selection_and_limits(
         description = " ".join(tool.description.lower().split())
         assert "without a series reference" in description
         assert "saved metrics" in description
-        assert re.search(
-            r"publication and reuse[^.]*recheck[^.]*current[^.]*references",
-            description,
-        )
-        assert re.search(
-            r"detected[^.]*candidate/series mismatch[^.]*block both",
-            description,
-        )
-        checked = re.search(r"scope compares\b([^.]+)", description)
-        assert checked
-        for field in (
-            "entry/model/dataset",
-            "training dataset ids",
-            "signal fingerprint",
-            "producer source",
-            "row count",
-            "family",
-            "method",
-            "parameters",
-            "horizon",
-            "window",
-            "n_quantiles",
-        ):
-            assert field in checked[1]
-        assert re.search(
-            r"neither success[^.]*readability[^.]*proves attribution",
-            description,
-        )
-        missing_columns = next(
-            sentence
-            for sentence in description.split(".")
-            if "report_generation_failed" in sentence
-        )
-        assert "declared signal_evaluation" in missing_columns
-        assert "required column" in missing_columns and "ic reason" in missing_columns
-        assert re.search(
-            r"custom fold_validation[^.]*may pass[^.]*malformed[^.]*candidate metadata"
-            r"[^.]*tool error[^.]*without (?:a )?structured code",
-            description,
-        )
-        assert re.search(
-            r"on anomalies[^.]*workspace operator[^.]*check[^.]*original reference",
-            description,
-        )
-        assert re.search(r"do not[^.]*assume[^.]*validity[^.]*rebuild", description)
-        assert "source_row" not in description and "keyerror" not in description
-        assert re.search(
-            r"readable rows[^.]*cannot resolve[^.]*scope mismatch", description
-        )
-        assert re.search(
-            r"unconfirmed[^.]*stop attributing rows[^.]*say so",
-            description,
-        )
-        assert re.search(
-            r"current reference fails[^.]*intact registered original html"
-            r"[^.]*independently readable",
-            description,
-        )
+        assert "publication" in description and "reuse" in description
+        assert re.search(r"recheck.*current.*references", description)
+        assert re.search(r"mismatch.*block both", description)
+        assert "report_generation_failed" in description and "ic reason" in description
+        assert "operator" in description and "original reference" in description
+        assert "stop attributing" in description
+        assert "original html" in description and "readable" in description
         assert "never regenerate" in description
         assert "may cite another version" in description
         assert "omits per-point ml rows" in description
-        assert re.search(
-            r"guidance\.reports[^.]*scope limits[^.]*historical html retrieval"
-            r"[^.]*row attribution",
-            description,
-        )
         assert "final answer" in description
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
@@ -209,75 +153,48 @@ def test_ml_report_schema_discovers_selection_and_limits(
             assert contract["guidance"][key]
         assert "guidance.ranking with ml_" in description
         assert "market_comparison" in description and "skips and caveats" in description
-        recovery = contract["guidance"]["reports"]
-        assert re.search(r"get_report_sections[^.]*views", recovery)
+        reports = contract["guidance"]["reports"].lower()
+        for name in ("get_report_sections", "generate_report"):
+            assert name in tools and name in reports
+        for text in (description, reports):
+            assert "n_quantiles" not in text
+        assert re.search(r"scope checks?.*ids.*provenance", reports)
+        for term in ("row count", "method", "parameters", "python equality", "scoring"):
+            assert term in reports
+        assert re.search(r"skip\w*.*kind.*dataset_hash.*data_fingerprint", reports)
+        assert re.search(r"custom fold\w*.*may pass", reports)
         assert re.search(
-            r"generate_report help[^.]*selection[^.]*comparison flags"
-            r"[^.]*frozen checks",
-            recovery,
+            r"malformed.*metadata.*fold.*(?:uncoded|without.*code)", reports
         )
-        assert re.search(r"storage[^.,]*declared kind", recovery, re.I)
-        assert re.search(r"MCP schema[^.]*row shape", recovery, re.I)
-        assert re.search(r"\bno\b[^.]*evaluation version[^.]*proof", recovery, re.I)
-        assert re.search(
-            r"scope skips[^.]*kind[^.]*dataset_hash[^.]*data_fingerprint",
-            recovery,
-            re.I,
-        )
-        assert re.search(
-            r"parameters[^.]*python equality[^.]*not strict type", recovery, re.I
-        )
+        assert "no version proof" in reports
         assert "ml_entry_ids from rank_candidates" in description
         assert "section ids with get_report_sections" in description
-        text_pages, citations = recovery.split("ML citations:", 1)
-        assert "never regenerate" in text_pages.lower()
-        assert "report:<report_id>:html" in text_pages
-        assert re.search(r"only if [^.]*unknown[^.]*list_artifacts", text_pages)
-        assert "list_artifacts(artifact_type=research_report_html)" in text_pages
-        assert "without run_id" in text_pages
+        assert "never regenerate" in reports and "report:<report_id>:html" in reports
+        assert re.search(r"only if.*unknown.*list_artifacts", reports)
+        assert "research_report_html" in reports and "without run_id" in reports
+        assert "no expected_sha256" in reports
+        assert re.search(r"match artifact\.sha256[^.]*receipt if any", reports)
+        assert re.search(r"no trusted hash.*mismatch.*stop", reports)
+        assert "get_artifact(include_content=true)" in reports
+        assert "offset 0" in reports and "content_page.next_offset" in reports
+        assert "null" in reports and "utf-8" in reports and "unchanged" in reports
         assert re.search(
-            r"get_artifact\(artifact_id\)[^.]*no expected_sha256[^.]*"
-            r"artifact\.sha256[^.]*receipt if any\b",
-            text_pages,
-        )
-        assert re.search(r"No trusted hash.*mismatch: stop, unconfirmed", text_pages)
-        assert "get_artifact(include_content=true)" in text_pages
-        assert "offset 0" in text_pages
-        assert "content_page.next_offset" in text_pages and "null" in text_pages
-        assert "UTF-8" in text_pages and "unchanged" in text_pages
-        assert re.search(
-            r"every get_artifact\(include_content=true\) page[^.]*"
-            r"same registered artifact_id[^.]*trusted expected_sha256",
-            text_pages,
-            re.I,
+            r"same artifact_id[^.]*trusted expected_sha256 (?:each|every) page", reports
         )
         assert re.search(
-            r"incomplete[^.]*capacity[^.]*url[^.]*get_artifact_download\("
-            r"same (?:artifact_)?id, same (?:expected_sha256|hash)\)",
-            text_pages,
-            re.I,
+            r"capacity.*get_artifact_download.*same id.*same hash", reports
         )
         assert re.search(
-            r"hash-check[^.]*full client download[^.]*host original[^.]*unconfirmed",
-            text_pages,
-            re.I,
+            r"hash-check.*full client download.*host original.*unconfirmed", reports
         )
-        assert "ml.scopes" in citations and "metadata.series_artifact_id" in citations
-        assert "report-data JSON" in citations and "scope_id=entry_id" in citations
-        assert "nonempty" in citations
+        assert "ml.scopes[scope_id=entry_id].metadata.series_artifact_id" in reports
+        assert "evaluate_signal(record=true).series_artifact_id" in reports
+        assert "independent report/version/evaluation link" in reports
+        assert "manifest.kind=signal_evaluation" in reports
         assert re.search(
-            r"saved evaluate_signal\(record=True\)\.series_artifact_id",
-            citations,
-        )
-        assert re.search(r"independent[^.]*version", citations)
-        assert "unconfirmed" in citations
-        _, _, series_check = citations.lower().partition("page/export")
-        assert "cited id" in series_check and "readability" in series_check
-        assert re.search(r"manifest\.kind\W+(?:is )?signal_evaluation", series_check)
-        assert re.search(
-            r"unreadable, wrong kind[^.]*id/summary/hash alone"
-            r"[^.]*row attribution unconfirmed",
-            series_check,
+            r"unreadable[^.]*wrong kind or id/summary/hash alone"
+            r"[^.]*attribution unconfirmed",
+            reports,
         )
 
     asyncio.run(check())

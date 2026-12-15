@@ -239,12 +239,9 @@ def register(
         remain reportable; never reconstruct rows.
         Publication and reuse recheck all current ML series references even with hidden
         ML or existing HTML. Missing files, failed integrity checks or detected
-        candidate/series mismatches block both. Scope compares
-        entry/model/dataset/training dataset IDs, signal fingerprint, producer source,
-        row count, family/method, parameters and horizon/window/n_quantiles. A declared
-        signal_evaluation missing any required column (including either IC reason)
-        returns report_generation_failed. Custom fold_validation may pass; it or
-        malformed candidate metadata may cause a tool error without a structured code.
+        candidate/series mismatches block both. A declared signal_evaluation missing
+        any required column (including either IC reason) returns
+        report_generation_failed.
         On anomalies ask the workspace operator to check the original reference. Do not
         assume its validity or rebuild it. Readable rows cannot resolve a scope
         mismatch. Neither success nor readability proves attribution.
