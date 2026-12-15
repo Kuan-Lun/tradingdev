@@ -440,8 +440,9 @@ docker compose up -d --build
 
 研究期間須已結束至少 7 天；行情缺漏及指標暖機等因素也可能減少可用資料，
 請依結果確認實際資料範圍與筆數。
-排行榜仍有分數，不代表可以重新產生報告。若候選引用的逐點序列缺失、損毀、
-缺少必要欄位或與候選不符，請先[核對原件或另選評估](docs/ml_research.md#saved-pointwise-evaluation-series)。
+若候選引用的逐點序列缺失、損毀、缺少必要欄位或與候選不符，系統會拒絕
+首次產生或重用報告，即使排行榜仍有分數或報告未顯示 ML 章節。
+請先[核對原件或另選評估](docs/ml_research.md#saved-pointwise-evaluation-series)。
 [報告引用與快取限制](docs/reports.md#composable-offline-reports)說明會檢查哪些證據。
 
 後續可以請助手「比較剛才保存的候選，列出排名與沒有分數的原因」。

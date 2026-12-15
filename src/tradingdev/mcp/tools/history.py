@@ -241,10 +241,14 @@ def register(
         columns block reuse (report_generation_failed) even if the saved HTML is
         intact. For either failure, see guidance.evaluation_series for current
         references and guidance.evaluation_series_recovery for reads and recovery.
+        On a scope mismatch, successful paging or export does not verify the
+        candidate's reference. Check it against independently retained evaluation
+        or report version evidence; if unconfirmed, stop and say so rather than rebuild.
         A first request may have no prior HTML; older HTML may cite another version.
-        Use guidance.reports to find registered HTML and its historical
-        series_artifact_id. The HTML contains no per-point rows; the ID does not
-        guarantee the series is readable.
+        Use guidance.reports to retrieve the complete registered HTML without
+        regeneration using its original artifact_id and trusted SHA-256. Its historical
+        series_artifact_id does not guarantee readability. The HTML omits the
+        per-point rows of the separately saved ML series.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

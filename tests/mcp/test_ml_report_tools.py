@@ -134,7 +134,12 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "repeated requests" in description and "reuse" in description
         assert "get_ml_contract" in description
         assert "series_artifact_id" in description
-        assert "no per-point rows" in description
+        assert any(
+            all(term in sentence for term in ("html", "omit", "per-point", "ml series"))
+            for sentence in description.split(".")
+        )
+        assert "scope mismatch" in description
+        assert "independent" in description and "unconfirmed" in description
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
         for key in (
