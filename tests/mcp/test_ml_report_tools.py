@@ -177,13 +177,10 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert re.search(r"only if.*unknown.*list_artifacts", reports)
         assert "research_report_html" in reports and "without run_id" in reports
         trust = next(part for part in parts if "artifact.sha256" in part)
-        for term in (
-            "no expected_sha256",
-            "match",
-            "trusted publication receipt",
-            "independent html hash",
-        ):
-            assert term in trust
+        assert "no expected_sha256" in trust
+        assert (
+            "match artifact.sha256 to trusted original html publication hash" in trust
+        )
         failure = next(part for part in parts if "mismatch" in part)
         assert all(term in failure for term in ("missing", "stop", "unconfirmed"))
         page = next(p for p in parts if "get_artifact(include_content=true)" in p)
@@ -192,10 +189,11 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert all(t in page for t in ("offset 0", "content_page.next_offset", "null"))
         assert "utf-8" in reports and "unchanged" in reports
         fallback = next(part for part in parts if "get_artifact_download" in part)
-        assert all(term in fallback for term in ("capacity", "same id", "same hash"))
-        download = next(part for part in parts if "client download" in part)
-        for term in ("verify", "full client download", "host file hash", "unconfirmed"):
-            assert term in download
+        assert re.search(r"capacity.*http only.*get_artifact_download", fallback)
+        assert all(term in fallback for term in ("same id/hash", "help", "limits"))
+        download = next(part for part in parts if "full download" in part)
+        assert re.search(r"verify.*download.*host file hash.*unconfirmed", download)
+        assert re.search(r"link only if[^.]*reader can open", reports)
         assert "ml.scopes[scope_id=entry_id].metadata.series_artifact_id" in reports
         assert "evaluate_signal(record=true).series_artifact_id" in reports
         assert "independent report/version/evaluation link" in reports
