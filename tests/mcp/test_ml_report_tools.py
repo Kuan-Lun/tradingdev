@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -140,49 +141,27 @@ def test_ml_report_schema_discovers_selection_and_limits(
         )
         assert "scope mismatch" in description
         assert "independent" in description and "unconfirmed" in description
-        assert re.search(
-            r"\. to verify a historical ml citation, [^.]*guidance\.reports"
-            r"[^.]*complete original html",
-            description,
-        )
-        assert "guidance.reports: text pages" in description
-        assert "new and existing reports" in description
-        assert re.search(
-            r"for http[^.]*get_artifact_download[^.]*original artifact_id", description
-        )
-        assert "trusted sha-256" in description and "obtain or refresh" in description
-        assert re.search(
-            r"without http[^.]*exact returned path[^.]*user can open", description
-        )
-        assert re.search(r"neither link needs paging[^.]*regeneration", description)
-        assert "local path needs no download" in description
-        assert re.search(
-            r"local report[^.]*current bytes[^.]*trusted original", description
-        )
-        assert re.search(
-            r"get_artifact\b[^.]*original artifact_id[^.]*include_content=true"
-            r"[^.]*expected_sha256[^.]*limit=1",
-            description,
-        )
-        assert re.search(
-            r"if neither works[^.]*get_artifact\b[^.]*same id and hash", description
-        )
+        assert "historical ml citation" in description
+        assert "complete original html" in description
+        assert "get_artifact_download" in description and "expiry" in description
+        assert "refresh" in description and "download is unavailable" in description
+        assert "current bytes" in description and "path check" in description
+        assert "server reads and verifies the whole file" in description
+        assert "one-character probe" in description
+        assert "client need not fetch every page to link it" in description
+        assert "only if the reader can open it" in description
         assert "verified copy" in description
-        assert "delivery is impossible" in description
-        assert re.search(
-            r"without the original response[^.]*:manifest[^.]*own registered sha-256"
-            r"[^.]*text pages[^.]*verified host copy[^.]*no get_artifact_download"
-            r"[^.]*or html artifact discovery",
-            description,
-        )
-        assert re.search(
-            r"match report_id and html_sha256[^.]*navigation_instructions"
-            r"[^.]*available_scopes[^.]*ml_entry_ids",
-            description,
-        )
-        assert re.search(
-            r"fixed comparisons[^.]*original comparison_job_id", description
-        )
+        assert "final answer" in description and "selected ids/scopes" in description
+        assert "do not regenerate" in description and "unconfirmed" in description
+        assert "guidance.reports: text pages" in description
+        assert "report-data" in description and "navigation_instructions" in description
+        for field in (
+            "runs[].identity.run_id",
+            "scopes[].scope_id",
+            "fixed_comparison.comparison_job_id",
+            "ml.entry_ids",
+        ):
+            assert field in description
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
         for key in (
@@ -197,42 +176,32 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
         assert "generate_report" in recovery
-        assert re.search(r"rank_candidates\b[^;.]*\bml_entry_ids\b", recovery)
-        assert re.search(r"get_report_sections\b[^;.]*\bsections\b", recovery)
-        assert re.search(
-            r"ml_ranking_metric[^;]*signal\.rank_ic_mean[^;]*\brank_ic_mean\b", recovery
-        )
+        assert "rank_candidates" in recovery and "ml_entry_ids" in recovery
+        assert "get_report_sections" in recovery and "ml_ranking_metric" in recovery
         _, text_pages = recovery.split("Text pages:", 1)
         text_pages, citations = text_pages.split("ML citations:", 1)
-        assert "expected_sha256" in text_pages and "artifact.sha256" in text_pages
-        assert re.search(r"receipt[^.]*conflict[^.]*stop[^.]*unconfirmed", text_pages)
-        assert re.search(
-            r"HTML artifact_id unknown[^.]*"
-            r"list_artifacts\(artifact_type=research_report_html\)",
-            text_pages,
-        )
+        assert "No HTML artifact ID? Page list_artifacts(" in text_pages
+        assert "list_artifacts(artifact_type=research_report_html)" in text_pages
         assert "omit run_id" in text_pages
-        assert re.search(
-            r"every get_artifact\(include_content=true\)[^.]*artifact_id"
-            r"[^.]*expected_sha256[^.]*offset 0",
-            text_pages.lower(),
-        )
-        assert "content_page.next_offset to null" in text_pages
-        assert "verify UTF-8 bytes" in text_pages
-        assert "unchanged in order" in text_pages
-        assert "capacity" in text_pages and "hash-verified HTTP/host copy" in text_pages
-        assert "report-data" not in text_pages and "ml.scopes" not in text_pages
-        assert re.search(r"report-data JSON[^.]*embedded[^.]*HTML", citations)
+        for term in (
+            "get_artifact: match registered artifact.sha256 to any receipt",
+            "No trusted hash or hash/content mismatch: stop, unconfirmed",
+            "artifact_id",
+            "expected_sha256",
+            "include_content=true",
+            "offset 0",
+            "limit=1",
+            "link only artifact.path",
+        ):
+            assert term in text_pages
+        assert "content_page.next_offset" in text_pages and "null" in text_pages
+        assert "UTF-8" in text_pages and "unchanged" in text_pages
+        assert "capacity" in text_pages and "hash-verified" in text_pages
         assert "ml.scopes" in citations and "metadata.series_artifact_id" in citations
-        assert re.search(
-            r"evaluate_signal\(record=True\)[^.;]*(?<![\w.])series_artifact_id\b",
-            citations,
-        )
-        assert re.search(
-            r"independent[^.]*version[^.]*report[^.]*evaluation", citations
-        )
-        assert "unconfirmed" in citations and "readability" in citations
-        assert "final answer" in tool.description
+        assert "evaluate_signal(record=True) series_artifact_id" in citations
+        assert "independent" in citations
+        assert "version" in citations and "unconfirmed" in citations
+        assert "readability" in citations and "page/export" in citations.lower()
 
     asyncio.run(check())
 
@@ -447,8 +416,13 @@ async def _published_series_ids(
         assert next_offset > offset
         offset = next_offset
     marker = "<script id='report-data' type='application/json'>"
-    encoded = "".join(pages).split(marker, 1)[1]
-    scopes = json.loads(encoded.split("</script>", 1)[0])["ml"]["scopes"]
+    html = "".join(pages)
+    assert hashlib.sha256(html.encode("utf-8")).hexdigest() == digest
+    encoded = html.split(marker, 1)[1]
+    data = json.loads(encoded.split("</script>", 1)[0])
+    assert data["navigation_instructions"] == report["navigation_instructions"]
+    assert data["ml"]["entry_ids"] == report["ml_entry_ids"]
+    scopes = data["ml"]["scopes"]
     return {
         scope["scope_id"]: scope["metadata"]["series_artifact_id"] for scope in scopes
     }
@@ -562,6 +536,20 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         candidates = {item["artifact_id"] for item in listed["items"]}
         assert report["artifact_id"] in candidates
         assert await _published_series_ids(server, report) == series_ids
+        probe = {
+            "artifact_id": report["artifact_id"],
+            "expected_sha256": report["sha256"],
+            "include_content": True,
+            "limit": 1,
+        }
+        checked = await _call(server, probe, "get_artifact")
+        assert checked["success"] and Path(checked["artifact"]["path"]) == html_path
+        assert checked["content"] == original[:1]
+        with html_path.open("ab") as file:
+            file.write(b"changed after publication")
+        changed = await _call(server, probe, "get_artifact")
+        assert changed["success"] is False
+        assert changed["code"] == "artifact_content_changed"
 
     asyncio.run(workflow())
 

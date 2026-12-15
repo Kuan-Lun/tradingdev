@@ -415,8 +415,17 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. `get_artifact` supports text
-retrieval for verified client copies; local paths require actual file access.
+short-lived link, verification and refresh contract. If a download is
+unavailable, verify the current bytes at the exact local path against
+the trusted HTML SHA-256 before linking it. If the reader cannot open
+that path, deliver a verified copy if possible. A hash mismatch stops delivery.
+
+To reopen a saved report without regenerating it, see the delivery
+instructions in the `generate_report` tool description and the HTML
+retrieval guide in `get_ml_contract` → `guidance.reports`. If the publication
+response is missing, recover the original navigation and selections from
+the verified HTML's embedded `report-data`. Report any gaps. The manifest
+has its own registered hash, separate from the HTML hash.
 
 Recording an evaluation returns its `series_artifact_id`. Publishing a
 report separately returns the HTML `artifact_id` and `sha256`. To identify
@@ -427,8 +436,8 @@ The HTML hash verifies the file's bytes. Reading the file does not recheck
 its cited series. If the evidence cannot distinguish versions, leave the
 historical match unconfirmed.
 
-For MCP lookup, see `get_ml_contract` → `guidance.reports` for finding
-candidate reports and reading the cited series ID. Compare the registered
+See the same `guidance.reports` for finding candidate reports and reading
+the cited series ID. Compare the registered
 HTML hash with the publication receipt when available. If they differ,
 stop and leave the historical match unconfirmed. When reading
 [text pages](run_artifacts.md#reading-artifact-text), pin the trusted hash

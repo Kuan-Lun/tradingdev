@@ -442,11 +442,12 @@ docker compose up -d --build
 請依結果確認實際資料範圍與筆數。
 若候選引用的逐點序列缺失、損毀、缺少必要欄位或與候選不符，系統會拒絕
 首次產生或重用報告，即使排行榜仍有分數或報告未顯示 ML 章節。
-若原件缺損，請先[核對保存的序列](docs/ml_research.md#saved-pointwise-evaluation-series)。
-若引用不符，即使序列可讀，也請比對當次評估紀錄，或查閱
-[確定收錄該次評估的報告](#交易紀錄與-html-報告)。
+若原件缺損，請先[核對保存的序列與讀取快取限制](docs/ml_research.md#saved-pointwise-evaluation-series)。
+若引用不符，請先比對候選引用與當次評估留下的序列 ID。若已有報告，
+也可用能連結該報告與當次評估的出版紀錄
+[核對歷史報告的引用](docs/reports.md#composable-offline-reports)（Report publication and retrieval）。
+同一候選可以重新評估，僅憑候選 ID 或序列可讀，無法確認原版本。
 證據不足時，請註明原版本未確認。若要產生新報告，可另選已核實的評估。
-[報告引用與快取限制](docs/reports.md#composable-offline-reports)說明會檢查哪些證據。
 
 後續可以請助手「比較剛才保存的候選，列出排名與沒有分數的原因」。
 需要檢查參數是否位於平臺時，可請助手「只分析這次已保存的完整最佳化訓練網格，
@@ -581,7 +582,7 @@ K 棒是否共用、實際評估列是否一致。舊結果可能缺乏核對證
 
 重新評估、移除排行榜紀錄或序列失效，都不會改變已保存的 HTML。要看當時的結果，
 請直接開啟原檔。若連結過期或無法直接讀取檔案，可請助手用原報告的產物 ID 和
-SHA-256 [重新交付已登錄的 HTML](docs/reports.md#composable-offline-reports)。
+SHA-256 [重新交付已登錄的 HTML](docs/reports.md#composable-offline-reports)（Report publication and retrieval）。
 
 標準報告的研究說明保留確認時的買賣規則、公式、參數依據與參考來源，方便核對各組設定。
 這些是助手或使用者提供的說明，仍需核實來源與程式是否一致。
