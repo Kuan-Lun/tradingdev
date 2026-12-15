@@ -143,25 +143,44 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "independent" in description and "unconfirmed" in description
         assert "historical ml citation" in description
         assert "complete original html" in description
-        assert "get_artifact_download" in description and "expiry" in description
-        assert "refresh" in description and "download is unavailable" in description
-        assert "current bytes" in description and "path check" in description
-        assert "server reads and verifies the whole file" in description
-        assert "one-character probe" in description
-        assert "client need not fetch every page to link it" in description
-        assert "only if the reader can open it" in description
-        assert "verified copy" in description
-        assert "final answer" in description and "selected ids/scopes" in description
-        assert "do not regenerate" in description and "unconfirmed" in description
-        assert "guidance.reports: text pages" in description
-        assert "report-data" in description and "navigation_instructions" in description
-        for field in (
-            "runs[].identity.run_id",
-            "scopes[].scope_id",
-            "fixed_comparison.comparison_job_id",
-            "ml.entry_ids",
-        ):
-            assert field in description
+        _, delivery = description.split("final answer", 1)
+        selection, download_help = delivery.split("get_artifact_download", 1)
+        assert re.search(r"link.*original html", selection)
+        assert re.search(r"selected runs.*full ids.*scopes.*ml entries", selection)
+        assert re.search(r"copy.*navigation_instructions", selection)
+        assert re.search(
+            r"fixed comparison.*full parent comparison_job_id.*result scopes", selection
+        )
+        assert re.search(
+            r"interpret.*every candidate.*readable parameter names", selection
+        )
+        assert re.search(r"disclose.*unverified selection.*navigation", selection)
+        assert "do not regenerate" in selection
+
+        download, fallback = download_help.split("download is unavailable", 1)
+        assert re.search(
+            r"original artifact_id.*trusted html sha-256.*link.*url", download
+        )
+        assert "expiry" in download and "refresh" in download
+        probe, path_check = fallback.split("artifact.path", 1)
+        local_path, arguments = probe.rsplit("get_artifact", 1)
+        assert re.search(r"original path.*only if.*reader can open", local_path)
+        assert re.search(r"current bytes.*hash.*host.*trusted hash", local_path)
+        assert "original artifact_id" in arguments
+        assert re.search(r"\binclude_content\s*=\s*true\b", arguments)
+        assert re.search(r"\bexpected_sha256\s*=\s*trusted html hash\b", arguments)
+        one_character_limit = r"\blimit\s*=\s*1\b(?!\.\d)"
+        assert re.search(one_character_limit, arguments)
+        assert re.search(r"equals.*original path", path_check)
+        assert re.search(r"server.*verif\w*.*whole file", path_check)
+        assert re.search(r"client.*need not.*every page", path_check)
+        assert re.search(
+            r"verified copy.*reader can open.*guidance\.reports.*text pages", path_check
+        )
+        assert re.search(r"disclose.*failure", path_check)
+        assert re.search(
+            r"conflicting hashes.*content mismatch.*stop.*unconfirmed", path_check
+        )
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
         for key in (
@@ -175,7 +194,9 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "guidance.ranking with ml_" in description
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
-        assert "generate_report" in recovery
+        assert re.search(r"\bdelivery\W+(?:see\W+)?generate_report\b", recovery, re.I)
+        assert "artifact.path" not in recovery
+        assert not re.search(one_character_limit, recovery)
         assert "rank_candidates" in recovery and "ml_entry_ids" in recovery
         assert "get_report_sections" in recovery and "ml_ranking_metric" in recovery
         _, text_pages = recovery.split("Text pages:", 1)
@@ -190,8 +211,6 @@ def test_ml_report_schema_discovers_selection_and_limits(
             "expected_sha256",
             "include_content=true",
             "offset 0",
-            "limit=1",
-            "link only artifact.path",
         ):
             assert term in text_pages
         assert "content_page.next_offset" in text_pages and "null" in text_pages

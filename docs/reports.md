@@ -420,12 +420,9 @@ unavailable, verify the current bytes at the exact local path against
 the trusted HTML SHA-256 before linking it. If the reader cannot open
 that path, deliver a verified copy if possible. A hash mismatch stops delivery.
 
-To reopen a saved report without regenerating it, see the delivery
-instructions in the `generate_report` tool description and the HTML
-retrieval guide in `get_ml_contract` → `guidance.reports`. If the publication
-response is missing, recover the original navigation and selections from
-the verified HTML's embedded `report-data`. Report any gaps. The manifest
-has its own registered hash, separate from the HTML hash.
+For delivery options, see the `generate_report` tool description.
+Do not regenerate a report to reopen it. Disclose any selection or
+navigation details that cannot be verified.
 
 Recording an evaluation returns its `series_artifact_id`. Publishing a
 report separately returns the HTML `artifact_id` and `sha256`. To identify
@@ -436,9 +433,10 @@ The HTML hash verifies the file's bytes. Reading the file does not recheck
 its cited series. If the evidence cannot distinguish versions, leave the
 historical match unconfirmed.
 
-See the same `guidance.reports` for finding candidate reports and reading
-the cited series ID. Compare the registered
-HTML hash with the publication receipt when available. If they differ,
+Use `get_ml_contract` → `guidance.reports` to find candidate reports and
+read the cited series ID from the HTML's embedded `report-data` JSON.
+Compare the registered HTML hash with the publication receipt when
+available. The manifest has a separate hash. If the HTML hashes differ,
 stop and leave the historical match unconfirmed. When reading
 [text pages](run_artifacts.md#reading-artifact-text), pin the trusted hash
 with `expected_sha256` from the first page through the last.

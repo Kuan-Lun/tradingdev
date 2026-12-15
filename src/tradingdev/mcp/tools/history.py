@@ -269,23 +269,26 @@ def register(
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
         Returns an artifact and local path; no strategy or market download runs.
-        For new or existing reports, link the original HTML in the final answer with
-        all selected IDs/scopes and original navigation_instructions. Do not regenerate
-        for delivery. Prefer get_artifact_download with the original artifact_id and
+        In the final answer, link the original HTML, identify the selected runs
+        (full IDs), scopes and ML entries as applicable, and copy the returned
+        navigation_instructions. For a fixed comparison, identify the whole set by
+        the full parent comparison_job_id and result scopes. Interpret every candidate
+        using readable parameter names; child run IDs and internal labels stay in HTML.
+        Disclose any unverified selection or navigation rather than claim complete
+        delivery. Do not regenerate for delivery.
+        Prefer get_artifact_download with the original artifact_id and
         trusted HTML SHA-256; link the returned URL, explain expiry, refresh as needed.
-        If download is unavailable (e.g. HTTP size/config limits), link the original
-        path only if the reader can open it. Verify that file's current bytes against
-        the trusted hash, not just metadata. Hash it on the host or use the get_artifact
-        path check in get_ml_contract, guidance.reports: Text pages. The server reads
-        and verifies the whole file even for a one-character probe; the client need
-        not fetch every page to link it. Only if neither link works, use Text pages
-        to deliver a verified copy or disclose failure.
+        If download is unavailable, link the original path only if the reader
+        can open it.
+        Verify its current bytes, not just metadata: hash the file on the host against
+        the trusted hash, or call get_artifact once with the original artifact_id,
+        include_content=true, expected_sha256=trusted HTML hash and limit=1. Check
+        that the returned artifact.path equals the original path to be linked. The
+        server reads and verifies the whole file even for a one-character probe;
+        the client need not fetch every page to link it. If neither link works,
+        deliver a verified copy the reader can open (get_ml_contract,
+        guidance.reports: Text pages) or disclose failure.
         On conflicting hashes or content mismatch, stop and report it unconfirmed.
-        Lost response? Inspect the complete verified HTML (Text pages if needed).
-        Its report-data JSON holds navigation_instructions and, as applicable,
-        runs[].identity.run_id with its scopes[].scope_id,
-        fixed_comparison.comparison_job_id and ml.entry_ids. Disclose missing evidence
-        rather than claim a complete selection.
         Preserve reports and source evidence after server shutdown.
         """
         result = reports.generate_report(
