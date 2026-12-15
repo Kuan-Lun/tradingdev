@@ -250,7 +250,8 @@ _ML_GUIDANCE = {
         "train_model: get_evaluation_series_page unfiltered, then with artifact_id. "
         "fold_validation/dataset_id: clues only. Verify attempt independently. "
         "Pruning may be partial. "
-        "Protection survives report failure; no removal API. "
+        "Reports protect cited series before publication. Failure can leave "
+        "permanent markers; no removal API. "
         "Shared publish/protect/prune lock (30s default timeout): retry after release."
     ),
     "simulated_returns": (
@@ -331,7 +332,8 @@ _ML_GUIDANCE = {
         "draft cleanup protects generated revisions referenced by every version."
     ),
     "reports": (
-        "generate_report parameters: ml_ranking_metric "
+        "get_report_sections: views. generate_report help: selection, comparison "
+        "flags, frozen checks. ml_ranking_metric "
         "(signal.rank_ic_mean becomes rank_ic_mean). Never regenerate past HTML. "
         "report:<report_id>:html; only if unknown page "
         "list_artifacts(artifact_type=research_report_html) without run_id. "
@@ -348,11 +350,9 @@ _ML_GUIDANCE = {
         "report/version/evaluation link. Page/export cited ID: check readability, "
         "manifest.kind=signal_evaluation. Unreadable, wrong kind or ID/summary/hash "
         "alone: row attribution unconfirmed. Storage checks by declared kind, "
-        "MCP schema by row shape. Scope checks entry/model/dataset/training dataset "
-        "IDs, signal fingerprint, producer source, row count, family/method, "
-        "horizon/window/n_quantiles. No evaluation version proof. Scope skips kind "
-        "and dataset_hash vs data_fingerprint. "
-        "Parameters: Python equality, not strict types. "
+        "MCP schema by row shape. Scope skips kind and dataset_hash vs "
+        "data_fingerprint. Parameters: Python equality, not strict types. "
+        "No evaluation version proof. "
         f"{ML_SAMPLE_PROVENANCE_NOTE}"
     ),
 }

@@ -135,9 +135,25 @@ def test_ml_report_schema_discovers_selection_and_limits(
             description,
         )
         assert re.search(
-            r"detected[^.]*candidate/evaluation field mismatch[^.]*block",
+            r"detected[^.]*candidate/series mismatch[^.]*block both",
             description,
         )
+        checked = re.search(r"scope compares\b([^.]+)", description)
+        assert checked
+        for field in (
+            "entry/model/dataset",
+            "training dataset ids",
+            "signal fingerprint",
+            "producer source",
+            "row count",
+            "family",
+            "method",
+            "parameters",
+            "horizon",
+            "window",
+            "n_quantiles",
+        ):
+            assert field in checked[1]
         assert re.search(
             r"neither success[^.]*readability[^.]*proves attribution",
             description,
@@ -151,32 +167,33 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "required column" in missing_columns and "ic reason" in missing_columns
         assert re.search(
             r"custom fold_validation[^.]*may pass[^.]*malformed[^.]*candidate metadata"
-            r"[^.]*tool error[^.]*without (?:a )?structured error code",
+            r"[^.]*tool error[^.]*without (?:a )?structured code",
             description,
         )
         assert re.search(
-            r"on anomalies[^.]*workspace operator[^.]*check the original reference"
-            r"[^.]*do not[^.]*confirmed or rebuild",
+            r"on anomalies[^.]*workspace operator[^.]*check[^.]*original reference",
             description,
         )
+        assert re.search(r"do not[^.]*assume[^.]*validity[^.]*rebuild", description)
         assert "source_row" not in description and "keyerror" not in description
         assert re.search(
-            r"scope mismatch[^.]*readable[^.]*cannot verify[^.]*reference", description
+            r"readable rows[^.]*cannot resolve[^.]*scope mismatch", description
         )
         assert re.search(
-            r"row attribution[^.]*unconfirmed[^.]*stop attributing rows and say so",
+            r"unconfirmed[^.]*stop attributing rows[^.]*say so",
             description,
         )
         assert re.search(
-            r"even if a current reference fails[^.]*intact registered original html"
-            r" can be retrieved independently\. do not regenerate",
+            r"current reference fails[^.]*intact registered original html"
+            r"[^.]*independently readable",
             description,
         )
+        assert "never regenerate" in description
         assert "may cite another version" in description
-        assert "omits per-point ml series rows" in description
+        assert "omits per-point ml rows" in description
         assert re.search(
-            r"scope checks[^.]*historical html retrieval[^.]*row attribution"
-            r"[^.]*get_ml_contract guidance\.reports\b",
+            r"guidance\.reports[^.]*scope limits[^.]*historical html retrieval"
+            r"[^.]*row attribution",
             description,
         )
         assert "final answer" in description
@@ -193,24 +210,14 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "guidance.ranking with ml_" in description
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
-        assert re.search(r"generate_report[^.]*parameter", recovery)
+        assert re.search(r"get_report_sections[^.]*views", recovery)
+        assert re.search(
+            r"generate_report help[^.]*selection[^.]*comparison flags"
+            r"[^.]*frozen checks",
+            recovery,
+        )
         assert re.search(r"storage[^.,]*declared kind", recovery, re.I)
         assert re.search(r"MCP schema[^.]*row shape", recovery, re.I)
-        checked = re.search(r"scope checks\b([^.]+)", recovery, re.I)
-        assert checked
-        for field in (
-            "entry/model/dataset",
-            "training dataset IDs",
-            "signal fingerprint",
-            "producer source",
-            "row count",
-            "family",
-            "method",
-            "horizon",
-            "window",
-            "n_quantiles",
-        ):
-            assert field in checked[1]
         assert re.search(r"\bno\b[^.]*evaluation version[^.]*proof", recovery, re.I)
         assert re.search(
             r"scope skips[^.]*kind[^.]*dataset_hash[^.]*data_fingerprint",

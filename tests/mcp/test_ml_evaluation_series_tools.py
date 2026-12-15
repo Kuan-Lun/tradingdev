@@ -239,7 +239,8 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     assert re.search(r"leaderboard failure[^.]*may[^.]*prunable orphans", recovery)
     assert re.search(r"published folds stay protected[^.]*final save fails", recovery)
     assert re.search(r"pruning[^.]*partial", recovery)
-    assert "protection survives report failure" in recovery
+    assert re.search(r"protect cited series[^.]*before publication", recovery)
+    assert re.search(r"failure can leave[^.]*permanent markers", recovery)
     assert "no removal api" in recovery
     assert re.search(
         r"failed train_model[^.]*get_evaluation_series_page unfiltered"

@@ -233,28 +233,28 @@ def register(
         with a signal.<metric> or from recorded evaluate_signal results. For the
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
         associations. Prefix the three comparison flags in get_ml_contract's
-        guidance.ranking with ml_. Reports freeze saved evidence and market_comparison
-        without training or prediction; retain skips and caveats when interpreting it.
-        ML is cost-free signal research, not a backtest. Without a series reference,
-        saved metrics can be reported; the series cannot be reconstructed.
-        Publication and reuse recheck all current ML series references even if the
-        ML section is omitted or saved HTML already exists. Missing files, failed
-        integrity checks, or a detected candidate/evaluation field mismatch block both.
-        For a declared signal_evaluation, a missing required column (including either
-        IC reason column) returns report_generation_failed. Custom fold_validation
-        evidence may pass; it or malformed custom candidate metadata can cause a
-        tool error without a structured error code.
-        On anomalies, ask the workspace operator to check the original reference;
-        do not treat the evidence as confirmed or rebuild it.
-        Neither success nor readability proves attribution.
-        See guidance.evaluation_series for current references
-        and guidance.evaluation_series_recovery for recovery.
-        On a scope mismatch, even readable rows cannot verify the candidate's reference.
-        Even if a current reference fails, intact registered original HTML can be
-        retrieved independently. Do not regenerate it. It may cite another version and
-        omits per-point ML series rows. If row attribution remains unconfirmed, stop
-        attributing rows and say so. For scope checks, historical HTML retrieval and
-        row attribution, see get_ml_contract guidance.reports.
+        guidance.ranking with ml_. Reports freeze market_comparison and evidence
+        without training or prediction; keep skips and caveats. ML: cost-free signal
+        research, not a backtest. Without a series reference, saved metrics
+        remain reportable; never reconstruct rows.
+        Publication and reuse recheck all current ML series references even with hidden
+        ML or existing HTML. Missing files, failed integrity checks or detected
+        candidate/series mismatches block both. Scope compares
+        entry/model/dataset/training dataset IDs, signal fingerprint, producer source,
+        row count, family/method, parameters and horizon/window/n_quantiles. A declared
+        signal_evaluation missing any required column (including either IC reason)
+        returns report_generation_failed. Custom fold_validation may pass; it or
+        malformed candidate metadata may cause a tool error without a structured code.
+        On anomalies ask the workspace operator to check the original reference. Do not
+        assume its validity or rebuild it. Readable rows cannot resolve a scope
+        mismatch. Neither success nor readability proves attribution.
+        If unconfirmed, stop attributing rows and say so.
+        Even if a current reference fails, intact registered original HTML remains
+        independently readable.
+        Never regenerate it: it may cite another version and omits per-point ML rows.
+        get_ml_contract: guidance.evaluation_series for current references,
+        guidance.evaluation_series_recovery for failures, guidance.reports for scope
+        limits, historical HTML retrieval and row attribution.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.
