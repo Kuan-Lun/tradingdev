@@ -790,8 +790,8 @@ family's own `pearson_availability_reason` / `spearman_availability_reason`,
 and a combined `availability_reason`. The standard writer keeps the two ICs
 independent and sets the combined reason to `partial` when their reasons
 differ. For custom series, read each IC's own reason. Verification does not
-recompute the combined value. IC warm-up and
-constant windows keep their original coordinates and reasons; their values are
+recompute the combined value. IC warm-up and constant windows keep their
+original coordinates and reasons. Their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
 ID and hash, calculation settings, candidate identity and declared or effective
@@ -863,9 +863,18 @@ Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 All three reason keys are required in
 [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
 For MCP, see the `outputSchema` of `get_evaluation_series_page` and
-`export_evaluation_series` in `tools/list`. Interpret archived payloads using
-their original schema. A combined reason cannot recover both individual
-reasons.
+`export_evaluation_series` in `tools/list`. An older MCP reply may contain
+empty strings supplied by default for omitted per-IC reasons. The current
+schema still accepts empty strings. Treat them as missing evidence even
+when both keys are present. Check the original series to establish what
+was saved. The combined reason cannot recover both individual reasons.
+
+For an otherwise valid custom artifact, `verify_series` permits extra
+columns matching the manifest. To inspect them in Python, use
+`service.series_store.load(artifact_id).frame` on the workspace's
+[`MLService`](../src/tradingdev/app/ml_service.py) instance. MCP row
+models reject undeclared fields. For such rows, paging can return
+`series_unavailable` and export can fail response validation.
 
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
