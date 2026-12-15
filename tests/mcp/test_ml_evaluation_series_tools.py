@@ -336,7 +336,9 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert re.search(r"get_ml_contract[^;]*\bevaluation_series_limits\b", warning)
     assert re.search(r"tools/list outputschema[^.]*\.[^.]*hidden[^.]*operator", warning)
     assert re.search(r"export may fail.*without.*structured error", warning)
-    assert "does not indicate corruption" in warning and "paging cannot help" in warning
+    assert re.search(r"page with an incompatible row[^.]*series_unavailable", warning)
+    assert re.search(r"cannot fix that row[^.]*other pages may[^.]*incomplete", warning)
+    assert "not proof of corruption" in warning
     assert "workspace operator" in warning and "python" in warning
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
         description = tools[name].description or ""

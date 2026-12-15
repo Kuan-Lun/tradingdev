@@ -404,13 +404,13 @@ def register(mcp: MCPServer, service: MLService) -> None:
         before cross-zone comparisons. Native Parquet timestamps can pass storage
         checks but paging and export may return series_unavailable.
         Storage checks by declared kind, MCP schema by row shape.
-        Extra custom columns or custom fold_validation missing required MCP fields
-        (e.g. prediction or symbol) can pass storage if the manifest matches but fail
-        MCP row validation. Both tools' tools/list outputSchema: allowed/required
-        fields, types, constraints. If hidden, ask the operator. Paging returns
-        series_unavailable; export may fail response validation without a structured
-        error. This alone does not indicate corruption. Paging cannot help; ask the
-        workspace operator to inspect original columns with Python.
+        Extra custom columns or fold_validation missing prediction or symbol may pass
+        storage with a matching manifest. Both tools' tools/list outputSchema:
+        allowed/required fields, types, constraints. If hidden, ask the operator.
+        A page with an incompatible row returns series_unavailable. Paging cannot fix
+        that row; other pages may yield only an incomplete sample. Export may fail
+        without a structured error, not proof of corruption. Ask the workspace operator
+        to check original columns with Python.
         """
         try:
             result = service.evaluation_series_export(artifact_id)
