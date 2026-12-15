@@ -334,13 +334,12 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         For candidate IDs use rank_candidates with a signal metric, even without
         saved series. Analyze selected IDs with analyze_parameter_plateau.
-        Listing skips directories without manifest.json; unreadable or schema-invalid
-        manifests and directory ID mismatches fail the whole page. A listing verifies
-        neither manifest identity nor Parquet hash. Row reads and export verify bytes
-        on first read or signature change (mtime_ns, size, inode for each file).
-        If both signatures match, the bounded LRU may return detached copies of a
-        verified snapshot without rereading bytes, even after a rewrite.
-        Listed but unreadable? See get_ml_contract: guidance.evaluation_series_recovery.
+        Listing is for discovery only: it skips directories without manifest.json.
+        Unreadable or schema-invalid manifests and directory ID mismatches fail
+        the whole page. Listing verifies neither manifest identity nor Parquet hash.
+        Row reads and export verify bytes but may reuse a previously verified
+        snapshot if both file signatures match, even after a rewrite.
+        Cache and recovery: get_ml_contract, guidance.evaluation_series_recovery.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,

@@ -177,9 +177,15 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     series = guidance["evaluation_series"]
     overflow_read = contract["evaluation_series_limits"]["overflow_read"]
     assert "get_evaluation_series_page" in overflow_read
+    assert "export_evaluation_series" in series
     assert "evaluation_series_limits.overflow_read" in series
     assert "guidance.evaluation_series_recovery" in series
-    assert "evaluate_signal(record=True)" in series and "guidance.reports" in series
+    assert "evaluate_signal(record=True)" in series
+    assert "guidance.reports: ML citations" in series
+    recovery = guidance["evaluation_series_recovery"].lower()
+    for reason in reasons:
+        assert re.search(rf"missing[^.;]*\b{reason}\b[^.;]*list", recovery)
+    assert re.search(r"row reads[^.]*export[^.]*series_unavailable", recovery)
     rows = guidance["evaluation_series_rows"].lower()
     assert "source_row" in rows and "original dataset" in rows
     assert "raw market" in rows and "fold-local" in rows
@@ -188,23 +194,32 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
     )
     assert "standard writer" in rows and "availability_reason=partial" in rows
     assert "reasons differ" in rows and "independently" in rows
-    assert "each ic's reason" in rows and "custom data" in rows
-    assert re.search(r"old replies[^.]*omitted reasons[^.]*empty strings", rows)
+    assert "each ic's reason" in rows
+    assert re.search(
+        r"custom rows[^.]*each ic is finite exactly when its reason is ok", rows
+    )
+    assert "combined reason is not recomputed" in rows
+    assert re.search(r"old replies[^.]*omitted[^.]*reasons[^.]*empty strings", rows)
     assert re.search(
         r"\bempty\b[^.;]*missing evidence[^.;]*check original series"
         r"[^.;]*leave unknown",
         rows,
     )
-    assert re.search(r"combined value[^.;]*cannot recover[^.;]*per-ic reasons", rows)
-    recovery = guidance["evaluation_series_recovery"].lower()
-    assert "get_evaluation_series_page" in recovery
-    assert "signal_evaluation" in recovery and "series_unavailable" in recovery
-    assert all(reason in recovery for reason in reasons)
-    assert "valid original" in recovery and "same artifact_id" in recovery
+    assert "never infer from combined reason" in rows
+    assert "signal_evaluation" in recovery
+    assert all(key in recovery for key in ("mtime_ns", "size", "inode", "bounded lru"))
+    assert "first read" in recovery and "signature change" in recovery
+    assert "manifest/parquet" in recovery and "detached copies" in recovery
+    assert "workspace operator: restore" in recovery
+    assert "complete valid original" in recovery and "same artifact_id" in recovery
     assert "another version" in recovery and "authorization" in recovery
-    assert "published" in recovery and "pruned" in recovery
+    assert (
+        "published series can outlive failed leaderboard/final model writes" in recovery
+    )
+    assert "pruning" in recovery
     assert "fold_validation" in recovery and "dataset_id" in recovery
-    assert "only candidates" in recovery and "verify the version" in recovery
+    assert "clues only" in recovery and "independently verify" in recovery
+    assert "attempt's version" in recovery
 
 
 def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
@@ -214,7 +229,8 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
     paging = " ".join((tools["get_evaluation_series_page"].description or "").split())
     assert "without manifest.json" in paging and "fail the whole page" in paging
     assert "neither manifest identity nor Parquet hash" in paging
-    assert "both signatures match" in paging and "without rereading bytes" in paging
+    assert "discovery only" in paging and "Row reads and export verify" in paging
+    assert "reuse" in paging and "both file signatures match" in paging
     assert "rewrite" in paging
     export_description = (tools["export_evaluation_series"].description or "").lower()
     assert "sample" in export_description and "incomplete" in export_description

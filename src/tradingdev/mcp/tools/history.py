@@ -269,13 +269,26 @@ def register(
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
         Returns an artifact and local path; no strategy or market download runs.
-        For a new report, if the user can open the exact returned path, link it
-        directly without paging, download or regeneration. Otherwise use an HTTP
-        download link or a verified host copy. To redeliver a known report, reuse
-        the user-accessible original or refresh its HTTP link with get_artifact_download
-        using the original artifact_id and trusted SHA-256; neither requires paging
-        or regeneration. Include the link with selected IDs/scopes and the returned
-        navigation_instructions in the final answer, not only an intermediate message.
+        Deliver new and existing reports alike. For HTTP, use get_artifact_download
+        with the original artifact_id and trusted SHA-256 to obtain or refresh the
+        URL, not the content; explain its expiry. Without HTTP, link the exact returned
+        path if the user can open it directly. Neither link needs paging through the
+        HTML or regeneration; the local path needs no download. Before linking a known
+        local report, verify its current bytes against the trusted original SHA-256
+        on the host or use get_artifact once: original artifact_id,
+        include_content=true, expected_sha256=trusted hash, limit=1.
+        Metadata alone is insufficient.
+        On failure, say the original is unverified; do not link it. If neither
+        works, the host can use get_artifact with the same ID and hash on every page
+        (get_ml_contract, guidance.reports: Text pages) and deliver the verified copy.
+        If delivery is impossible, say so. Include the link with selected IDs/scopes
+        and original navigation_instructions in the final answer. Without the original
+        response, read report:<report_id>:manifest using its own registered SHA-256
+        (Text pages or a verified host copy; no get_artifact_download or HTML artifact
+        discovery). Match report_id and html_sha256 before using its
+        navigation_instructions, available_scopes (run scopes) and applicable
+        ml_entry_ids. For fixed comparisons, include its original comparison_job_id.
+        Disclose gaps; do not guess.
         Preserve reports and source evidence after server shutdown.
         """
         result = reports.generate_report(

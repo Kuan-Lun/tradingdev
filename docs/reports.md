@@ -429,9 +429,11 @@ its cited series. If the evidence cannot distinguish versions, leave the
 historical match unconfirmed.
 
 For MCP lookup, see `get_ml_contract` → `guidance.reports` for finding
-candidate reports and reading the cited series ID. To inspect the HTML
-without direct file or HTTP access, use the registered HTML hash on every
-[text page](run_artifacts.md#reading-artifact-text), including the first.
+candidate reports and reading the cited series ID. Compare the registered
+HTML hash with the publication receipt when available. If they differ,
+stop and leave the historical match unconfirmed. When reading
+[text pages](run_artifacts.md#reading-artifact-text), pin the trusted hash
+with `expected_sha256` from the first page through the last.
 
 Publication prevents overwriting different content. An identical request
 can reuse an intact registered report only after source checks pass.

@@ -145,16 +145,43 @@ def test_ml_report_schema_discovers_selection_and_limits(
             r"[^.]*complete original html",
             description,
         )
+        assert "guidance.reports: text pages" in description
+        assert "new and existing reports" in description
         assert re.search(
-            r"new report, if [^.]*user can open the exact returned path, [^.]*link[^.]*"
-            r"without paging, download or regeneration",
+            r"for http[^.]*get_artifact_download[^.]*original artifact_id", description
+        )
+        assert "trusted sha-256" in description and "obtain or refresh" in description
+        assert re.search(
+            r"without http[^.]*exact returned path[^.]*user can open", description
+        )
+        assert re.search(r"neither link needs paging[^.]*regeneration", description)
+        assert "local path needs no download" in description
+        assert re.search(
+            r"local report[^.]*current bytes[^.]*trusted original", description
+        )
+        assert re.search(
+            r"get_artifact\b[^.]*original artifact_id[^.]*include_content=true"
+            r"[^.]*expected_sha256[^.]*limit=1",
             description,
         )
         assert re.search(
-            r"redeliver a known report, [^.]*original or refresh[^.]*"
-            r"get_artifact_download[^.]*artifact_id[^.]*trusted sha-256"
-            r"[^.]*neither requires paging or regeneration",
+            r"if neither works[^.]*get_artifact\b[^.]*same id and hash", description
+        )
+        assert "verified copy" in description
+        assert "delivery is impossible" in description
+        assert re.search(
+            r"without the original response[^.]*:manifest[^.]*own registered sha-256"
+            r"[^.]*text pages[^.]*verified host copy[^.]*no get_artifact_download"
+            r"[^.]*or html artifact discovery",
             description,
+        )
+        assert re.search(
+            r"match report_id and html_sha256[^.]*navigation_instructions"
+            r"[^.]*available_scopes[^.]*ml_entry_ids",
+            description,
+        )
+        assert re.search(
+            r"fixed comparisons[^.]*original comparison_job_id", description
         )
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
@@ -170,18 +197,41 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
         assert "generate_report" in recovery
-        assert "expected_sha256" in recovery and "artifact.sha256" in recovery
-        assert "receipt" in recovery and "stop on conflict" in recovery
-        assert "research_report_html" in recovery and "omit run_id" in recovery
-        assert "unchanged in order" in recovery and "report-data JSON" in recovery
-        assert "capacity" in recovery and "hash-verified HTTP/host copy" in recovery
-        assert "metadata.series_artifact_id" in recovery
+        assert re.search(r"rank_candidates\b[^;.]*\bml_entry_ids\b", recovery)
+        assert re.search(r"get_report_sections\b[^;.]*\bsections\b", recovery)
+        assert re.search(
+            r"ml_ranking_metric[^;]*signal\.rank_ic_mean[^;]*\brank_ic_mean\b", recovery
+        )
+        _, text_pages = recovery.split("Text pages:", 1)
+        text_pages, citations = text_pages.split("ML citations:", 1)
+        assert "expected_sha256" in text_pages and "artifact.sha256" in text_pages
+        assert re.search(r"receipt[^.]*conflict[^.]*stop[^.]*unconfirmed", text_pages)
+        assert re.search(
+            r"HTML artifact_id unknown[^.]*"
+            r"list_artifacts\(artifact_type=research_report_html\)",
+            text_pages,
+        )
+        assert "omit run_id" in text_pages
+        assert re.search(
+            r"every get_artifact\(include_content=true\)[^.]*artifact_id"
+            r"[^.]*expected_sha256[^.]*offset 0",
+            text_pages.lower(),
+        )
+        assert "content_page.next_offset to null" in text_pages
+        assert "verify UTF-8 bytes" in text_pages
+        assert "unchanged in order" in text_pages
+        assert "capacity" in text_pages and "hash-verified HTTP/host copy" in text_pages
+        assert "report-data" not in text_pages and "ml.scopes" not in text_pages
+        assert re.search(r"report-data JSON[^.]*embedded[^.]*HTML", citations)
+        assert "ml.scopes" in citations and "metadata.series_artifact_id" in citations
         assert re.search(
             r"evaluate_signal\(record=True\)[^.;]*(?<![\w.])series_artifact_id\b",
-            recovery,
+            citations,
         )
-        assert "independent" in recovery
-        assert "unconfirmed" in recovery and "readability" in recovery
+        assert re.search(
+            r"independent[^.]*version[^.]*report[^.]*evaluation", citations
+        )
+        assert "unconfirmed" in citations and "readability" in citations
         assert "final answer" in tool.description
 
     asyncio.run(check())
