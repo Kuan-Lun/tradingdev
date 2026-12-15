@@ -21,7 +21,7 @@
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
 - **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。引用的 ML 序列須符合報告範圍。出版與重用前均須依報告契約核對目前引用。所引用的序列缺失、完整性檢查失敗、比對欄位不符或宣告為 `signal_evaluation` 的序列缺少任一必要欄位時，即使排行榜可讀也須拒絕請求。已登錄且完整的原 HTML 仍可依原身分與可信出版雜湊取回。逐筆歸屬須另核對評估版本與序列種類，證據不足時明示未確認。ML 附加章節不宣稱其模型曾用於旁邊的回測，隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝、呈現、出版與取回](../reports.md#composable-offline-reports)、[產物交付與下載限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容。[ML 報告 service](../../tests/app/test_ml_report_service.py) 核對引用保護、缺欄或範圍不符時拒絕出版、缺檔時拒絕重用且原 HTML 仍可讀。[MCP 報告測試](../../tests/mcp/test_ml_report_tools.py) 核對同一候選兩份報告的出版雜湊及各自引用。舊序列缺欄時的重用、歷史 HTML 取回與逐筆歸屬另依報告契約 **ML series evidence** 及 **Report publication and retrieval** 驗收。驗證入口不代表已通過，瀏覽器互動與相容性另驗。
+- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容。[ML 報告 service](../../tests/app/test_ml_report_service.py) 核對引用保護、缺欄或範圍不符時拒絕出版、缺檔時拒絕重用且原 HTML 仍可讀。[MCP 報告測試](../../tests/mcp/test_ml_report_tools.py) 核對同一候選兩次出版的引用。第一份所引序列缺檔後，仍能分頁取回兩份原 HTML、核對出版雜湊並讀出引用，但只有第二份所引序列可讀。舊序列缺欄時的重用、歷史 HTML 取回與逐筆歸屬另依報告契約 **ML series evidence** 及 **Report publication and retrieval** 驗收。驗證入口不代表已通過，瀏覽器互動與相容性另驗。
 
 ## FR-RES-004 研究解讀與最終交付
 
