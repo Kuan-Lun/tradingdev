@@ -200,8 +200,10 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         recovery,
     )
     series = guidance["evaluation_series"].lower()
-    overflow_read = contract["evaluation_series_limits"]["overflow_read"]
-    assert "get_evaluation_series_page" in overflow_read
+    limits = contract["evaluation_series_limits"]
+    assert limits["max_export_rows"] == EvaluationSeriesStore.MAX_EXPORT_ROWS
+    assert limits["max_export_bytes"] == EvaluationSeriesStore.MAX_EXPORT_BYTES
+    assert "get_evaluation_series_page" in limits["overflow_read"]
     assert "get_evaluation_series_page" in series and "discovery" in series
     assert "export_evaluation_series" in series and "compatib" in series
     assert "unsupported" in series and "operator" in series
@@ -209,7 +211,6 @@ def test_mcp_pages_rows_and_reports_missing_evidence(
         assert term in series
     assert "both files" in series
     rows = guidance["evaluation_series_rows"].lower()
-    assert "tools/list" in rows and "outputschema" in rows
     signal = next(part for part in rows.split(". ") if "old replies" in part)
     assert "signals" in signal and "need per-ic keys" in signal
     assert "missing per-ic columns" in signal and "block reads" in signal
@@ -332,7 +333,8 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert "extra custom columns" in warning
     assert "fold_validation" in warning and "prediction or symbol" in warning
     assert "declared kind" in warning and "row shape" in warning
-    assert "tools/list" in warning and "outputschema" in warning
+    assert re.search(r"get_ml_contract[^;]*\bevaluation_series_limits\b", warning)
+    assert re.search(r"tools/list outputschema[^.]*\.[^.]*hidden[^.]*operator", warning)
     assert re.search(r"export may fail.*without.*structured error", warning)
     assert "does not indicate corruption" in warning and "paging cannot help" in warning
     assert "workspace operator" in warning and "python" in warning
@@ -345,6 +347,11 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
             "evaluation_series_recovery",
             "evaluation_series_rows",
         } <= links
+        assert re.search(
+            r"guidance\.evaluation_series_rows[^.]*coordinates[^.]*signal IC fields"
+            r"[^.]*fold bounds",
+            description,
+        )
         assert "verification" in description and "cache" in description
         schema = tools[name].output_schema
         assert schema is not None

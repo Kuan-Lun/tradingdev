@@ -228,7 +228,7 @@ _ML_GUIDANCE = {
         "unchanged mtime_ns/size/inode on both files."
     ),
     "evaluation_series_rows": (
-        "Schemas: tools/list outputSchema. source_row: original dataset, "
+        "source_row: original dataset, "
         "not raw market/fold-local. Signal: 0..row_count-1. Standard: UTC ISO; "
         "differing IC reasons: "
         "availability_reason=partial. Read ICs independently. Custom: finite iff "

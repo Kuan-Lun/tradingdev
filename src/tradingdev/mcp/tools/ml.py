@@ -356,9 +356,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
         the entire Parquet or reuse cached rows after a rewrite.
         get_ml_contract: guidance.evaluation_series for verification/cache;
         guidance.evaluation_series_recovery for failures;
-        guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
-        partial and blank reasons. Custom columns or timestamps:
-        see export_evaluation_series.
+        guidance.evaluation_series_rows: coordinates, signal IC fields and fold bounds.
+        Custom columns or timestamps: see export_evaluation_series.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -395,19 +394,20 @@ def register(mcp: MCPServer, service: MLService) -> None:
         """Export a complete verified series within row and byte limits.
 
         On row/byte overflow, page the same artifact_id with get_evaluation_series_page.
-        get_ml_contract: guidance.evaluation_series for verification/cache;
+        get_ml_contract: evaluation_series_limits before export;
+        guidance.evaluation_series for verification/cache;
         guidance.evaluation_series_recovery for failures;
-        guidance.evaluation_series_rows for coordinates, fold bounds, independent ICs,
-        partial and blank reasons. Custom signal timestamps: UTC only for strict
-        order checks. For MCP use ISO text with an offset and the same layout and
+        guidance.evaluation_series_rows: coordinates, signal IC fields and fold bounds.
+        Custom signal timestamps: UTC only for strict order checks.
+        For MCP use ISO text with an offset and the same layout and
         precision across rows. Pages and exports preserve original text. Normalize
         before cross-zone comparisons. Native Parquet timestamps can pass storage
         checks but paging and export may return series_unavailable.
         Storage checks by declared kind, MCP schema by row shape.
         Extra custom columns or custom fold_validation missing required MCP fields
         (e.g. prediction or symbol) can pass storage if the manifest matches but fail
-        MCP row validation. Check both series tools' row schemas in tools/list
-        outputSchema: allowed and required fields, types and constraints. Paging returns
+        MCP row validation. Both tools' tools/list outputSchema: allowed/required
+        fields, types, constraints. If hidden, ask the operator. Paging returns
         series_unavailable; export may fail response validation without a structured
         error. This alone does not indicate corruption. Paging cannot help; ask the
         workspace operator to inspect original columns with Python.
