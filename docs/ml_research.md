@@ -983,12 +983,14 @@ fold sequence; it is unavailable, not an empty set of predictions.
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
 artifact was published, so the caller receives no model ID or validation summary
-with its `fold_series_artifact_id`. Publication is not rolled back. MCP clients can recover the evidence by paging
-unfiltered summaries with `get_evaluation_series_page` and matching `kind` and
-`dataset_id` in each returned item, then passing that `artifact_id` to row paging
-or export; only the Python `MLService.evaluation_series_page` accepts those
-fields as query filters. The manifest records
-`evaluation_id="fold_<dataset_id>"` and `training_status="fitted"`. Successful
+with its `fold_series_artifact_id`. Publication is not rolled back.
+
+Page unfiltered summaries with MCP `get_evaluation_series_page`. Matching
+`kind="fold_validation"` and `dataset_id` identifies candidates only.
+Training attempts on the same dataset share `evaluation_id="fold_<dataset_id>"`
+and `training_status="fitted"`. Read or export each candidate by `artifact_id`
+and compare it with independent evidence from the attempt. If the evidence
+cannot distinguish attempts, leave the match unconfirmed. Successful
 fold publication marks its series protected, so default cleanup keeps it even
 though no leaderboard row references it. A failed `train_model` call therefore
 does not prove that no fold evidence exists.

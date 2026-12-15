@@ -232,8 +232,9 @@ def register(
         accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
         with a signal.<metric> or from recorded evaluate_signal results. For the
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations. Use get_ml_contract: guidance.reports and guidance.ranking
-        to choose ml_ comparison flags and interpret the frozen market_comparison.
+        associations. Prefix the three comparison flags in get_ml_contract's
+        guidance.ranking with ml_. Reports freeze saved evidence and market_comparison
+        without training or prediction; retain skips and caveats when interpreting it.
         ML is cost-free signal research, not a backtest. Without a series reference,
         saved metrics can be reported; the series cannot be reconstructed.
         Repeated requests recheck all current ML series references. If any referenced
@@ -247,10 +248,10 @@ def register(
         candidate's reference. Check it against independently retained evaluation
         or report version evidence; if unconfirmed, stop and say so rather than rebuild.
         A first request may have no prior HTML; older HTML may cite another version.
-        Use guidance.reports to retrieve the complete registered HTML without
-        regeneration using its original artifact_id and trusted SHA-256. Its historical
-        series_artifact_id does not guarantee readability. The HTML omits the
-        per-point rows of the separately saved ML series.
+        To verify a historical ML citation, follow guidance.reports to read the
+        complete original HTML by artifact_id and trusted SHA-256 without regeneration.
+        Its historical series_artifact_id does not guarantee readability. The HTML
+        omits the per-point rows of the separately saved ML series.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.
@@ -267,10 +268,15 @@ def register(
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled
         separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Returns an artifact and local path; no strategy or market download runs.
+        For a new report, if the user can open the exact returned path, link it
+        directly without paging, download or regeneration. Otherwise use an HTTP
+        download link or a verified host copy. To redeliver a known report, reuse
+        the user-accessible original or refresh its HTTP link with get_artifact_download
+        using the original artifact_id and trusted SHA-256; neither requires paging
+        or regeneration. Include the link with selected IDs/scopes and the returned
+        navigation_instructions in the final answer, not only an intermediate message.
+        Preserve reports and source evidence after server shutdown.
         """
         result = reports.generate_report(
             run_ids,

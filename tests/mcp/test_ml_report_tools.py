@@ -140,6 +140,22 @@ def test_ml_report_schema_discovers_selection_and_limits(
         )
         assert "scope mismatch" in description
         assert "independent" in description and "unconfirmed" in description
+        assert re.search(
+            r"\. to verify a historical ml citation, [^.]*guidance\.reports"
+            r"[^.]*complete original html",
+            description,
+        )
+        assert re.search(
+            r"new report, if [^.]*user can open the exact returned path, [^.]*link[^.]*"
+            r"without paging, download or regeneration",
+            description,
+        )
+        assert re.search(
+            r"redeliver a known report, [^.]*original or refresh[^.]*"
+            r"get_artifact_download[^.]*artifact_id[^.]*trusted sha-256"
+            r"[^.]*neither requires paging or regeneration",
+            description,
+        )
         contract = await _call(server, {}, "get_ml_contract")
         links = set(re.findall(r"\bguidance\.(\w+)", description))
         for key in (
@@ -150,16 +166,22 @@ def test_ml_report_schema_discovers_selection_and_limits(
         ):
             assert key in links
             assert contract["guidance"][key]
-        assert "frozen market_comparison" in description
+        assert "guidance.ranking with ml_" in description
+        assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
-        assert "guidance.ranking" in recovery and "flags with ml_" in recovery
+        assert "generate_report" in recovery
         assert "expected_sha256" in recovery and "artifact.sha256" in recovery
-        assert "research_report_html" in recovery
-        citation = "metadata.series_artifact_id"
-        assert citation in recovery
-        assert "series_artifact_id" in recovery.replace(citation, "")
-        assert "evaluate_signal(record=True)" in recovery
-        assert "independent" in recovery and "unconfirmed" in recovery
+        assert "receipt" in recovery and "stop on conflict" in recovery
+        assert "research_report_html" in recovery and "omit run_id" in recovery
+        assert "unchanged in order" in recovery and "report-data JSON" in recovery
+        assert "capacity" in recovery and "hash-verified HTTP/host copy" in recovery
+        assert "metadata.series_artifact_id" in recovery
+        assert re.search(
+            r"evaluate_signal\(record=True\)[^.;]*(?<![\w.])series_artifact_id\b",
+            recovery,
+        )
+        assert "independent" in recovery
+        assert "unconfirmed" in recovery and "readability" in recovery
         assert "final answer" in tool.description
 
     asyncio.run(check())
@@ -388,6 +410,7 @@ def test_reports_cite_the_series_recorded_at_each_publication(
 ) -> None:
     workspace, store, server, _ = context
     artifacts.register(server, ArtifactService(workspace=workspace, store=store))
+    ml.register(server, market_service)
     dataset = _dataset(market_service, horizon=1)
     returns = pd.read_parquet(dataset["path"])["forward_return"].tolist()
 
@@ -410,9 +433,21 @@ def test_reports_cite_the_series_recorded_at_each_publication(
     same_entry, second_id, second_report = publish([-value for value in signal])
     assert entry_id == same_entry
     assert first_id and second_id and first_id != second_id
+    (market_service.series_store.path_for(first_id) / "series.parquet").unlink()
     for expected, report in ((first_id, first_report), (second_id, second_report)):
         citations = asyncio.run(_published_series_ids(server, report))
         assert citations == {entry_id: expected}
+        page = asyncio.run(
+            _call(
+                server,
+                {"artifact_id": citations[entry_id], "limit": 1},
+                "get_evaluation_series_page",
+            )
+        )
+        if expected == first_id:
+            assert page["success"] is False and page["code"] == "series_unavailable"
+        else:
+            assert page["success"] and len(page["rows"]) == 1
 
 
 def test_mcp_horizon_check_is_frozen_in_the_report(
