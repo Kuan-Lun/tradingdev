@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -12,9 +14,11 @@ from mcp.server import MCPServer
 from mcp_types import CallToolResult
 from tests.data_cache import seed_market_cache
 
+from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.app.ml_service import MLService
+from tradingdev.domain.ml.evaluation.series import compute_artifact_id, frame_bytes
 from tradingdev.mcp.tools import ml
 
 if TYPE_CHECKING:
@@ -62,7 +66,9 @@ def workspace(tmp_path: Path) -> WorkspacePaths:
     return paths
 
 
-def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) -> None:
+def test_mcp_pages_rows_and_reports_missing_evidence(
+    workspace: WorkspacePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
     service = MLService(workspace=workspace)
     server = MCPServer("ml-series-tool-test")
     ml.register(server, service)
@@ -96,21 +102,27 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     assert discovered["mode"] == "discovery"
     assert artifact_id in {item["artifact_id"] for item in discovered["items"]}
 
-    pages = [
-        _dispatch(
+    exported = _dispatch(
+        server, "export_evaluation_series", {"artifact_id": artifact_id}
+    )
+    monkeypatch.setattr(EvaluationSeriesStore, "MAX_EXPORT_BYTES", 1)
+    overflow = _dispatch(
+        server, "export_evaluation_series", {"artifact_id": artifact_id}
+    )
+    assert overflow["success"] is False and overflow["code"] == "series_unavailable"
+    assert "byte bound" in overflow["error"]
+
+    offset = 0
+    assembled: list[dict[str, Any]] = []
+    for expected_next in (100, 200, None):
+        page = _dispatch(
             server,
             "get_evaluation_series_page",
             {"artifact_id": artifact_id, "offset": offset, "limit": 100},
         )
-        for offset in (0, 100, 200)
-    ]
-    assert [page["mode"] for page in pages] == ["rows", "rows", "rows"]
-    assert [page["next_offset"] for page in pages] == [100, 200, None]
-    assembled = [row for page in pages for row in page["rows"]]
-
-    exported = _dispatch(
-        server, "export_evaluation_series", {"artifact_id": artifact_id}
-    )
+        assert page["mode"] == "rows" and page["next_offset"] == expected_next
+        assembled.extend(page["rows"])
+        offset = page["next_offset"]
     assert assembled == exported["rows"]
     assert len(exported["rows"]) == len(frame)
     assert all(row["pearson_ic"] is None for row in exported["rows"][:19])
@@ -119,3 +131,96 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
     missing = _dispatch(server, "export_evaluation_series", {"artifact_id": "0" * 64})
     assert missing["success"] is False
     assert "unavailable" in missing["error"]
+
+    store = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    saved = store.load(artifact_id)
+    reasons = ["pearson_availability_reason", "spearman_availability_reason"]
+    old_frame = saved.frame.drop(columns=reasons)
+    raw = frame_bytes(old_frame)
+    old_manifest = saved.manifest.model_dump()
+    old_manifest.update(
+        columns=tuple(old_frame.columns), content_hash=hashlib.sha256(raw).hexdigest()
+    )
+    old_id = compute_artifact_id(old_manifest)
+    path = store.path_for(old_id)
+    path.mkdir()
+    (path / "series.parquet").write_bytes(raw)
+    (path / "manifest.json").write_text(
+        json.dumps({**old_manifest, "artifact_id": old_id}), encoding="utf-8"
+    )
+    discovery = _dispatch(server, "get_evaluation_series_page", {})
+    assert old_id in {item["artifact_id"] for item in discovery["items"]}
+    for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        rejected = _dispatch(server, name, {"artifact_id": old_id})
+        assert rejected["success"] is False
+        assert rejected["code"] == "series_unavailable"
+        assert all(reason in rejected["error"] for reason in reasons)
+
+    contract = _dispatch(server, "get_ml_contract", {})
+    guidance = contract["guidance"]
+    series = guidance["evaluation_series"]
+    overflow_read = contract["evaluation_series_limits"]["overflow_read"]
+    assert "get_evaluation_series_page" in overflow_read
+    for hint in (
+        "export_evaluation_series",
+        "evaluation_series_limits.overflow_read",
+        "guidance.evaluation_series_recovery",
+        "rank_candidates",
+        "ranked/skipped",
+        "current",
+        "historical",
+        "evaluate_signal(record=True)",
+        "generate_report",
+        "not proof",
+    ):
+        assert hint in series, hint
+    rows = guidance["evaluation_series_rows"]
+    assert "standard writer" in rows and "partial" in rows and "reasons differ" in rows
+    assert "each IC's reason" in rows and "custom data" in rows
+    recovery = guidance["evaluation_series_recovery"].lower()
+    for hint in (
+        "without manifest.json",
+        "unreadable",
+        "schema-invalid",
+        "directory id mismatch",
+        "whole page",
+        "manifest identity",
+        "parquet hash",
+        "signal_evaluation",
+        *reasons,
+        "series_unavailable",
+        "combined reason",
+        "workspace operator",
+        "complete valid original",
+        "same artifact_id",
+        "verify another version",
+        "inputs and authorization",
+        "new evidence",
+    ):
+        assert hint in recovery, hint
+
+
+def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
+    server = MCPServer("ml-series-schema-test")
+    ml.register(server, MLService(workspace=WorkspacePaths(tmp_path)))
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+    export_description = tools["export_evaluation_series"].description or ""
+    for hint in (
+        "error",
+        "evaluation_series_limits.overflow_read",
+        "get_evaluation_series_page",
+        "same artifact_id",
+        "next_offset",
+        "offset until null",
+    ):
+        assert hint in export_description
+    for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        description = tools[name].description or ""
+        assert "get_ml_contract" in description
+        assert "guidance.evaluation_series_recovery" in description
+        schema = tools[name].output_schema
+        assert schema is not None
+        row = schema["$defs"]["EvaluationSeriesSignalRow"]
+        for field in ("pearson_availability_reason", "spearman_availability_reason"):
+            assert field in row["required"]
+            assert row["properties"][field]["type"] == "string"

@@ -334,6 +334,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         For candidate IDs use rank_candidates with a signal metric, even without
         saved series. Analyze selected IDs with analyze_parameter_plateau.
+        Listed but unreadable? See get_ml_contract: guidance.evaluation_series_recovery.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -367,7 +368,14 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series, or report it unavailable."""
+        """Read one verified series, or report it unavailable.
+
+        For series_unavailable inspect error. If either the row or byte limit was
+        exceeded, see get_ml_contract: evaluation_series_limits.overflow_read. Use
+        get_evaluation_series_page with the same artifact_id, passing next_offset as
+        offset until null. For incomplete or invalid evidence see
+        guidance.evaluation_series_recovery instead.
+        """
         try:
             result = service.evaluation_series_export(artifact_id)
         except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:

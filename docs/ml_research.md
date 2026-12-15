@@ -787,8 +787,10 @@ A recorded evaluation also publishes a separate versioned artifact under
 holds one row per scored dataset row with its zero-based `source_row`, UTC
 `timestamp`, signal, realised return, rolling Pearson and Spearman IC, each
 family's own `pearson_availability_reason` / `spearman_availability_reason`,
-and a combined `availability_reason`. One IC family failing never erases the
-other; the combined reason is `partial` when they differ. IC warm-up and
+and a combined `availability_reason`. The standard writer keeps the two ICs
+independent and sets the combined reason to `partial` when their reasons
+differ. For custom series, read each IC's own reason. Verification does not
+recompute the combined value. IC warm-up and
 constant windows keep their original coordinates and reasons; their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
@@ -812,18 +814,27 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-A re-evaluation writes a new content-bound artifact instead of overwriting the
-old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
-response carry `series_artifact_id`. `MLService.evaluation_series_page`
-discovers artifacts with `kind`, `dataset_id` and `entry_id` filters. MCP
-`get_evaluation_series_page` pages artifact summaries; passing `artifact_id`
-instead pages that artifact's rows with bounded `offset`/`limit` (default 50,
-maximum 200). MCP clients can read the read/export ceilings from
+Keep the `series_artifact_id` returned when recording an evaluation.
+Re-evaluation can publish a new version. The leaderboard and the ranked
+and skipped rows of `rank_candidates` give the current reference without
+verifying that the series is readable. For an earlier evaluation, use its
+original ID or a [verified report](reports.md#report-publication-and-retrieval)
+known to contain that evaluation. Matching discovery summaries alone cannot
+establish the version.
+
+In Python, `EvaluationSeriesStore.page` lists manifests and
+`MLService.evaluation_series_page` lists summaries. Both accept `kind`,
+`dataset_id` and `entry_id` filters. MCP `get_evaluation_series_page` lists
+unfiltered summaries. Pass `artifact_id` to read that series' rows and
+manifest instead. Pages use `offset` and `limit` (default 50, maximum 200).
+Continue with the same selection and each non-null `next_offset` as `offset`.
+Restart discovery if the inventory changes. MCP clients can read the limits from
 `get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
 echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
 `export_evaluation_series(artifact_id)` returns the full rows and manifest only
 up to `max_export_rows` (100,000) and `max_export_bytes` (8 MiB). An artifact
-above either bound fails the export explicitly; use row paging instead.
+above either bound fails the export. If `series_unavailable` identifies an
+export limit, use `evaluation_series_limits.overflow_read` to page the same ID.
 Concatenating row pages in offset order reproduces the export exactly. Continued
 pages reuse one verified snapshot while the saved file signature is unchanged,
 so paging does not re-encode the whole artifact on every request. Each read
@@ -835,6 +846,23 @@ The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
 `evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
 semantics, row semantics and partial-publication/recovery limits without
 repository access.
+
+For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
+requires exactly `SIGNAL_COLUMNS` in order. In the same module, `verify_series`
+requires all those columns and checks column order against the manifest.
+[EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
+checks the bundle before publication or reuse. Reads and protection apply the
+same verification. Each IC must be finite exactly when its own reason is `ok`.
+Use `None` or floating-point `NaN` for missing ICs. A cell read back as
+`pd.NA` fails conversion to `float`.
+
+All three reason keys are required in
+[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+For MCP, see the `outputSchema` of `get_evaluation_series_page` and
+`export_evaluation_series` in `tools/list`. Interpret archived payloads using
+their original schema. A combined reason cannot recover both individual
+reasons.
+
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
 digest or the Parquet content. Artifact directories with no `manifest.json` are
@@ -844,7 +872,17 @@ manifest whose `artifact_id` does not match its directory, raises `ValueError`
 and fails the whole discovery page: one corrupt manifest can prevent the page
 from returning. That failure is distinct from a skipped directory without a
 manifest and from full content verification. Reading a known `artifact_id` still
-reports the artifact unavailable or invalid. Row paging and export verify a
+reports the artifact unavailable or invalid.
+
+If any required reason column is missing, discovery may still list the
+artifact, but MCP row paging and export return `series_unavailable` even
+for a series that an earlier reader accepted. Neither a matching
+ID nor `schema_version=1` guarantees complete columns. Restore a damaged copy
+from the complete original and retry the same ID. If the original lacks a
+column, choose another verified evaluation or, with inputs and authorization,
+record new evidence. Retain the original ID when describing the earlier result.
+
+Row paging and export verify a
 manifest/Parquet pair on first read or when its file signature changes; a
 verified bundle is cached by `(mtime_ns, size, inode)` for both files, with an
 LRU eviction bound, and detached copies are returned while the signature is

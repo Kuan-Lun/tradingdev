@@ -18,6 +18,7 @@ from tests.data_cache import seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.contracts.reports import ReportResponse
 from tradingdev.app.ml_service import MLService
 from tradingdev.app.report_service import ReportService
@@ -29,7 +30,7 @@ from tradingdev.domain.ml.leaderboard import (
 )
 from tradingdev.domain.ml.registry import LeaderboardStore
 from tradingdev.mcp.strict_server import StrictMCPServer
-from tradingdev.mcp.tools import history, ml
+from tradingdev.mcp.tools import artifacts, history, ml
 
 
 @pytest.fixture(params=[MCPServer, StrictMCPServer], ids=["sdk", "strict"])
@@ -46,14 +47,14 @@ def context(
     return workspace, store, server, reports
 
 
-async def _call(server: MCPServer, arguments: dict[str, Any]) -> dict[str, Any]:
-    result = await server.call_tool("generate_report", arguments)
+async def _call(
+    server: MCPServer, arguments: dict[str, Any], name: str = "generate_report"
+) -> dict[str, Any]:
+    result = await server.call_tool(name, arguments)
     assert isinstance(result, CallToolResult)
     payload = result.structured_content
     assert isinstance(payload, dict)
-    tool = next(
-        tool for tool in await server.list_tools() if tool.name == "generate_report"
-    )
+    tool = next(tool for tool in await server.list_tools() if tool.name == name)
     assert tool.output_schema is not None
     Draft202012Validator(tool.output_schema).validate(payload)
     response = payload.get("result", payload)
@@ -125,6 +126,32 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "evaluate_signal" in tool.description
         assert "1..50 distinct" in tool.description
         assert "not a backtest" in tool.description
+        description = " ".join(tool.description.lower().split())
+        assert "without a series reference" in description
+        assert "saved metrics" in description
+        assert "invalid reference" in description
+        assert "blocks a new report" in description
+        assert "repeated requests" in description and "reuse" in description
+        assert "guidance.evaluation_series_recovery" in description
+        for hint in (
+            "list_artifacts",
+            "research_report_html",
+            "without run_id",
+            "independently confirm",
+            "trusted html sha-256",
+            "publication response",
+            "artifact.sha256",
+            "expected_sha256",
+            "get_artifact_download",
+            "get_artifact",
+            "include_content",
+            "content_page.next_offset",
+            "report-data",
+            "ml.scopes",
+            "scope_id == entry_id",
+            "metadata.series_artifact_id",
+        ):
+            assert re.search(rf"\b{re.escape(hint)}\b", description), hint
         assert "final answer" in tool.description
 
     asyncio.run(check())
@@ -234,7 +261,11 @@ def test_ml_only_report_is_a_registered_artifact_through_mcp(
     assert scopes[1]["observations"] is None
     assert "candidate" in content and "unavailable" in content
     assert "ML" in report.navigation_instructions
-    assert store.get_artifact(report.artifact_id) is not None
+    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
+    metadata = asyncio.run(
+        _call(server, {"artifact_id": report.artifact_id}, "get_artifact")
+    )
+    assert metadata["artifact"]["sha256"] == report.sha256
     manifest_artifact = store.get_artifact(report.manifest_artifact_id)
     assert manifest_artifact is not None
     manifest = json.loads(Path(manifest_artifact["path"]).read_text(encoding="utf-8"))

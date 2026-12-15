@@ -67,8 +67,9 @@ cited scope's entry, dataset, training dataset, fingerprint, producer source,
 row count, candidate identity
 (model ID, method family, method name and complete parameters), and scoring
 settings (horizon, window and quantile count). A missing, corrupt or
-scope-mismatched artifact raises an error so the report is not published, even
-when leaderboard metrics remain readable. Protection is not
+scope-mismatched artifact blocks publication and reuse, even with the ML
+section hidden or leaderboard metrics still readable. This includes older
+`signal_evaluation` artifacts missing a required column. Protection is not
 rolled back if a later artifact check or publication fails, so a failed request
 can leave some or all cited series protected without a published report.
 Generating a report does protect the artifacts it cites; MCP tools otherwise
@@ -85,9 +86,9 @@ reasons without the model file. Missing artifacts or failed integrity checks mak
 row paging and export report unavailability or fail; they never reconstruct series.
 Report verification, row paging and export share the
 [series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
-content checks run on first read or when the saved file signature changes. An
-unchanged signature can reuse the previously verified snapshot, including after
-a rewrite that preserves that signature.
+each report generation request opens a fresh series store. Within a store,
+content checks run on first read or when the saved file signature changes.
+A rewrite that preserves the signature can leave a cached snapshot in use.
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -399,6 +400,8 @@ Subsequent re-recording or deletion does not change an existing report. A new
 request selects the current stored version and obtains a new report ID when its
 evidence differs. The block does not persist prediction or IC time series.
 
+### Report publication and retrieval
+
 The content digest includes source snapshots, template version, section order and
 commentary. `reports/<report_id>/report.html` and `manifest.json` are registered as
 `research_report_html` and `research_report_manifest` with IDs
@@ -416,8 +419,20 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Publication prevents overwriting different content. Identical requests reuse an
-intact registered report; missing/modified files for a registered report are errors.
+To reopen an earlier ML report, use the registered HTML and its own SHA-256
+from the publication response or `get_artifact(artifact_id)`'s `artifact.sha256`.
+Reading that HTML does not recheck its cited series. If the ID is unknown,
+[page the artifact list](run_artifacts.md#discovery-pages) for
+`research_report_html` without a run filter. Confirm which report contains
+the intended evaluation. Use the registered hash on every
+[text page](run_artifacts.md#reading-artifact-text), including the first.
+In the verified HTML's embedded `report-data`, match the entry ID to
+`ml.scopes[].scope_id` and read that scope's nonempty
+`metadata.series_artifact_id`. The ID identifies the cited version only.
+
+Publication prevents overwriting different content. An identical request
+can reuse an intact registered report only after source checks pass.
+Missing or modified registered files are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration
