@@ -391,7 +391,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Export a complete verified series within row and byte limits.
+        """Complete verified export. Byte cap: compact UTF-8 JSON of manifest and rows
+        before MCP wrapping.
 
         On row/byte overflow, page the same artifact_id with get_evaluation_series_page.
         get_ml_contract: evaluation_series_limits before export;

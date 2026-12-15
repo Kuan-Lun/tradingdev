@@ -317,6 +317,10 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         cache,
     )
     assert all(term in warning for term in ("complete", "verified", "row", "byte"))
+    assert re.search(
+        r"byte[^.]*compact utf-8 json[^.]*manifest[^.]*rows[^.]*before mcp wrapping",
+        warning,
+    )
     assert "same artifact_id" in warning and "get_evaluation_series_page" in warning
     assert re.search(r"custom columns.*timestamps[^.]*export_evaluation_series", cache)
     assert re.search(
