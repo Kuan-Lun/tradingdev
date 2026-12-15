@@ -332,16 +332,24 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to list signal/fold series; pass it for rows.
 
-        rank_candidates signal.<metric>: ranked/skipped IDs even without series;
-        current series_artifact_id, readability unchecked. For selected entry_ids use
-        analyze_parameter_plateau. Standard series bind candidate/effective settings;
-        reads need no saved model.
-        Discovery only: skips directories without manifest.json. Unreadable/invalid
+        rank_candidates signal.<metric>: ranked/skipped entry_id even without series;
+        current series_artifact_id, readability unchecked. For signal history, use
+        the saved evaluate_signal(record=True) reply's series_artifact_id. Pass
+        a nonempty series ID as artifact_id here to read rows. Never rebuild
+        missing references.
+
+        Only for parameter stability or numeric grid analysis, pass selected entry_ids
+        to analyze_parameter_plateau.
+
+        Standard series bind candidate/effective settings; reads need no saved model.
+        Discovery only: one live summary page, not a snapshot across pages.
+        Skips directories without manifest.json. Unreadable/invalid
         manifests or directory ID mismatches fail the whole page; listing verifies
         neither manifest identity nor Parquet hash. In row mode, sample requested
         offset/limit ranges only; report ranges actually read and mark partial
         results incomplete.
-        For a full read, start at 0 and follow next_offset until null.
+        For a full read of all rows, keep artifact_id fixed; start at 0 and follow
+        next_offset until null.
         Paging limits rows returned. On cache miss or change to either file signature,
         even a small sample and export read and decode the entire Parquet and verify
         its bytes and manifest identity. A bounded LRU may reuse an old snapshot

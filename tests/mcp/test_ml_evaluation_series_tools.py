@@ -259,11 +259,27 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     export_description = (tools["export_evaluation_series"].description or "").lower()
     warning = " ".join(export_description.split())
+    paging = " ".join((tools["get_evaluation_series_page"].description or "").split())
+    assert re.search(
+        r"only[^.]*stability[^.]*numeric grid[^.]*selected entry_ids"
+        r"[^.]*analyze_parameter_plateau",
+        paging,
+        re.I,
+    )
+    ranking = re.search(r"rank_candidates\s+signal\.<metric>([^.]*)", paging)
+    assert ranking is not None
+    assert re.search(r"ranked/skipped[^;]*\bentry_id\b[^;]*without series", ranking[1])
+    assert all(term in ranking[1] for term in ("current", "series_artifact_id"))
+    assert re.search(
+        r"signal history[^.]*saved evaluate_signal\(record=True\)"
+        r"[^.]*\bseries_artifact_id\b",
+        paging,
+        re.I,
+    )
+    assert re.search(r"nonempty series ID[^.]*\bartifact_id\b[^.]*read rows", paging)
+    assert "never rebuild missing references" in paging.lower()
     assert re.search(r"custom fold_validation[^.]*missing required mcp fields", warning)
     assert re.search(r"prediction.*pass storage.*manifest.*fail mcp row", warning)
-    paging = " ".join((tools["get_evaluation_series_page"].description or "").split())
-    assert re.search(r"rank_candidates\s+signal\.<metric>[^;]*ranked/skipped", paging)
-    assert re.search(r"selected entry_ids[^.]*analyze_parameter_plateau", paging)
     assert re.search(r"standard series[^.]*candidate/effective settings", paging, re.I)
     assert "reads need no saved model" in paging
     assert re.search(
@@ -274,6 +290,7 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     assert "neither manifest identity nor Parquet hash" in paging
     cache = paging.lower()
     assert "discovery only" in cache
+    assert re.search(r"discovery[^.]*live[^.]*not[^.]*snapshot[^.]*pages", cache)
     assert "limits rows returned" in cache and "small sample" in cache
     assert "read and decode the entire parquet" in cache
     assert "verify its bytes and manifest identity" in cache
@@ -286,7 +303,10 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
     for term in ("sample", "requested", "offset", "limit", "ranges", "incomplete"):
         assert term in paging
     assert "actually read" in paging and "full read" in paging
-    assert "next_offset" in paging and "null" in paging
+    assert re.search(
+        r"full read[^.]*rows[^.]*artifact_id[^.]*fixed[^.]*0[^.]*next_offset[^.]*null",
+        paging,
+    )
     for term in ("complete", "row", "byte", "series_unavailable", "artifact_id"):
         assert term in export_description
     assert "get_evaluation_series_page" in export_description
