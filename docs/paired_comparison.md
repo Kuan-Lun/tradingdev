@@ -29,7 +29,7 @@ else:
     print(result["unavailable"])
 ```
 
-回測及基準都須提供非空的 `run_id`。訊號須提供非空的 `artifact_id` 與 `column`，回測和基準專用的欄位請省略或傳 `None`。送出前可[核對選擇器](#python-選擇器與回覆的版本相容性)。
+回測及基準都須提供非空的 `run_id`。訊號須提供非空的 `artifact_id` 與 `column`，回測和基準專用的欄位請省略或傳 `None`。送出前可[核對選擇器](#python-選擇器與回覆驗證)。
 
 欄位驗證不會查閱產物。非空的訊號產物 ID 即使格式不符也可通過這一步。載入該側時，若儲存層無法接受或找不到該 ID，比較會回覆 `status="unavailable"` 和 `series_unavailable`。
 
@@ -57,7 +57,7 @@ else:
 
 ## 比較基準
 
-回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。目前的選擇器接受這些未使用欄位的 `None`。要將回測或基準選擇器交給支援該來源的舊版，請用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 匯出。已支援基準但尚未支援訊號的版本也會拒絕預設匯出中多出的訊號欄位，即使值為 `None`。
+回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。未使用的欄位也可傳入 `None`。
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
 
@@ -236,14 +236,14 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 若 `detail` 指出對齊前已停止，零計數與空明細都只是占位。對齊後，`overlap` 與 `common_period` 涵蓋所有共同時刻，包括缺值；`valid_observations` 是雙側皆有有限值的配對數；即使大於零，也要 `status` 為 `available` 才有估計值。`excluded_counts` 按原因及側別計數，同一時刻可能在兩側各計一次。明細限量，略過格點稽核時，零缺格數也不能證明格點完整。[PairedComparisonResponse、AlignmentRecord 與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)
 
-## Python 選擇器與回覆的版本相容性
+## Python 選擇器與回覆驗證
 
 從 JSON Schema 產生選擇器時，請再用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 檢查各來源的必要欄位。共用 schema 允許省略 `run_id` 或傳 `null`，選擇回測或基準時仍須提供非空值。若其他欄位均有效，回測或基準的 `run_id` 缺少、為 `None` 或空字串時，本版的 `ValidationError` 會指向整個選擇器。依錯誤位置提示使用者時，請一併處理模型層級的錯誤。
 
 `SeriesSelection.run_id` 的型別從 `str` 改為 `str | None`。只檢查 `kind` 無法縮窄這個欄位的靜態型別。驗證通過後，將 ID 傳給回測或基準 API 前，請先確認 `selection.run_id is not None`。
 
-交換或重新讀取回覆時，請用本版 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`。已支援基準的舊版可讀取僅含回測或基準的原始回覆，但讀取訊號身分或 `SignalSourceReference` 前須先更新。若讀取端採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)且未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
+交換或重新讀取回覆時，請用 [PairedComparisonResponse.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 解析。`schema_version` 仍為 `1`，請同步更新讀取端的來源型別。採用[禁止未宣告欄位的契約](../src/tradingdev/app/contracts/common.py)時，若未宣告 `artifact_id`，即使只比較回測，也會拒絕載入失敗時帶有此欄位的原始回覆。
 
 本版回覆模型的 `sources` 元素型別為 `SourceIdentity | SignalSourceReference`。只有訊號會使用引用，但靜態型別檢查無法從請求判斷回覆是哪一種。存取 `source.settings`、`source.run_id` 或 `source.scope` 前也請先用 `isinstance(source, SourceIdentity)` 確認型別。遇到引用時，請用 `source.artifact_id` [查回完整訊號資料](#核驗與復原訊號來源)。兩種型別都定義在[配對契約](../src/tradingdev/app/contracts/paired_comparison.py)。
 
-驗證後再用模型匯出回覆，可能補上原始占位字典沒有的鍵。即使只選回測或基準，本版模型預設的 `model_dump()` 也會為來源補上訊號欄位的預設值。舊版模型會拒絕這些未宣告的欄位。
+驗證後使用 `model_dump()` 匯出時，即使只比較回測或基準，預設也會補上來源模型的訊號欄位。核對原始回覆有哪些鍵時，請直接查看 `compare()` 回傳的字典。
