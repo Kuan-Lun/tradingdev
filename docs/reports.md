@@ -72,14 +72,13 @@ and reuse, even with the ML section hidden or leaderboard metrics still readable
 
 The series check follows the manifest's declared `kind`. For a
 `signal_evaluation`, a missing required column causes `report_generation_failed`.
-This includes older series without separate IC reasons. A custom
-`fold_validation` can pass verification without `prediction`. If both the
-manifest and Parquet file omit `source_row` and the common integrity checks
-pass, the [fold check](../src/tradingdev/domain/ml/evaluation/series.py)
-in `verify_series` raises `KeyError`. The report service leaves that exception
-unhandled. MCP clients can receive a tool error (see `generate_report` in
-`tools/list`), and the [report CLI](../src/tradingdev/adapters/cli/reports.py)
-can exit without a JSON result.
+This includes older series without separate IC reasons. For custom evidence,
+even a series that passes the common integrity checks can cause an MCP tool
+error or a [CLI](../src/tradingdev/adapters/cli/reports.py) failure without
+JSON. Examples include a `fold_validation` missing `source_row` in both the
+manifest and Parquet file, or a `signal_evaluation` with a nonempty string
+in place of the `settings.candidate` object. Check the original reference
+with the workspace operator before using the evidence.
 
 The [report scope check](../src/tradingdev/app/report_service.py)
 (`_validate_report_series_scope`) does not compare the kind to the intended

@@ -139,11 +139,9 @@ def test_ml_report_schema_discovers_selection_and_limits(
             description,
         )
         assert re.search(
-            r"does not verify[^.]*kind[^.]*dataset_hash[^.]*candidate data fingerprint",
+            r"success[^.]*not prove attribution[^.]*get_ml_contract\s+"
+            r"guidance\.reports[^.]*scope checks",
             description,
-        )
-        assert re.search(
-            r"parameters[^.]*python equality[^.]*not strict type", description
         )
         missing_columns = next(
             sentence
@@ -153,8 +151,8 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "declared signal_evaluation" in missing_columns
         assert "required column" in missing_columns and "ic reason" in missing_columns
         assert re.search(
-            r"custom fold_validation[^.]*may pass[^.]*tool error[^.]*without "
-            r"(?:a )?structured error code",
+            r"custom fold_validation[^.]*may pass[^.]*malformed[^.]*candidate metadata"
+            r"[^.]*tool error[^.]*without (?:a )?structured error code",
             description,
         )
         assert re.search(
@@ -190,6 +188,14 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
         assert re.search(r"generate_report[^.]*parameter", recovery)
+        assert "Row checks follow declared kind." in recovery
+        assert (
+            "Report scope skips kind and dataset_hash vs candidate data fingerprint."
+            in recovery
+        )
+        assert re.search(
+            r"parameters[^.]*python equality[^.]*not strict type", recovery, re.I
+        )
         assert "ml_entry_ids from rank_candidates" in description
         assert "section ids with get_report_sections" in description
         text_pages, citations = recovery.split("ML citations:", 1)
@@ -238,7 +244,8 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "cited id" in series_check and "readability" in series_check
         assert re.search(r"manifest\.kind\W+(?:is )?signal_evaluation", series_check)
         assert re.search(
-            r"wrong kind[^.]*id/summary/hash alone[^.]*row attribution unconfirmed",
+            r"unreadable, wrong kind[^.]*id/summary/hash alone"
+            r"[^.]*row attribution unconfirmed",
             series_check,
         )
 
@@ -512,6 +519,7 @@ def test_reports_cite_the_series_recorded_at_each_publication(
             assert page["success"] is False and page["code"] == "series_unavailable"
         else:
             assert page["success"] and len(page["rows"]) == 1
+            assert page["manifest"]["kind"] == "signal_evaluation"
 
 
 def test_mcp_horizon_check_is_frozen_in_the_report(

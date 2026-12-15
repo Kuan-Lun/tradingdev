@@ -242,12 +242,12 @@ def register(
         integrity checks, or a detected candidate/evaluation field mismatch block both.
         For a declared signal_evaluation, a missing required column (including either
         IC reason column) returns report_generation_failed. Custom fold_validation
-        evidence may pass or cause a tool error without a structured error code.
+        evidence may pass; it or malformed custom candidate metadata can cause a
+        tool error without a structured error code.
         On anomalies, ask the workspace operator to check the original reference;
         do not treat the evidence as confirmed or rebuild it.
-        Validation follows the declared kind. Success does not verify that kind is
-        correct or that dataset_hash matches the candidate data fingerprint.
-        Parameters use Python equality, not strict type matching.
+        Success does not prove attribution; see get_ml_contract guidance.reports
+        for scope checks.
         See guidance.evaluation_series for current references and
         guidance.evaluation_series_recovery for reads and recovery.
         On a scope mismatch, successful paging or export does not verify the
