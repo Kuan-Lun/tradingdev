@@ -130,6 +130,7 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "saved metrics" in description
         assert "invalid reference" in description
         assert "blocks a new report" in description
+        assert "repeated requests" in description and "reuse" in description
         assert "guidance.evaluation_series_recovery" in description
         for hint in (
             "html sha-256",

@@ -334,6 +334,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         For candidate IDs use rank_candidates with a signal metric, even without
         saved series. Analyze selected IDs with analyze_parameter_plateau.
+        Listed but unreadable? See get_ml_contract: guidance.evaluation_series_recovery.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -367,7 +368,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series, or report it unavailable."""
+        """Read one verified series, or report it unavailable.
+
+        For recovery see get_ml_contract: guidance.evaluation_series_recovery.
+        """
         try:
             result = service.evaluation_series_export(artifact_id)
         except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:

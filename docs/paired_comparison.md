@@ -128,10 +128,8 @@ else:
 - 查歷史版本時，用當次評估的 `series_artifact_id`，或查已確認收錄該次評估的[研究報告](reports.md#composable-offline-reports)。報告產生時讀取當時的排名紀錄。重新評估後產生的報告可能引用新版。若只確認了報告身分，查回的 ID 僅代表該報告引用的版本。僅憑 `entry_id` 或清單順序無法判定是哪一次報告。
 - 依[報告登錄的產物類型與 ID](reports.md#composable-offline-reports)取得 manifest 或 HTML。用 `list_artifacts` [分頁查找](run_artifacts.md#discovery-pages)純 ML 報告時，請省略 `run_id`。`generate_report` 的 `sha256` 只能核對 HTML。請用所選檔案自己的可信雜湊[讀取並核驗原文](run_artifacts.md#reading-artifact-text)。
 - 在核驗後的 manifest 或 HTML 內嵌的 `report-data` 中查 `ml.scopes`。以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。瀏覽器匯出的 ML 證據 JSON 可從 `scopes` 協助查找，仍須以已核驗的報告確認引用。報告不含逐點序列。
-- 在工作區可用 `store.page(kind="signal_evaluation")` 分頁查找完整 manifest。自建分折改用 `kind="fold_validation"`。可依 `dataset_id` 和 `entry_id` 篩選。只要 `next_offset` 不為 `None`，就以相同條件將它傳入下一頁的 `offset`。清單有變動時請從頭查找。
-- 從 MCP 查找時，呼叫 [`get_evaluation_series_page`](ml_research.md#saved-pointwise-evaluation-series) 並省略 `artifact_id`。工具不接受 `entry_id` 篩選。請在摘要清單中用已知的 `entry_id`、`dataset_id` 或 `evaluation_id` 縮小範圍。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
-- 請用每筆 `artifact_id` 呼叫同一工具讀列。只有讀取成功時，才能從列回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。若回報 `series_unavailable`，請查 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。副本受損時，可請工作區管理者從完整合格的原件復原，再用同一 ID 重試。原件本身缺少必要欄位時，請另選已核驗的版本。若有輸入且獲授權，可另行錄製為新證據。
-- 查清單或續讀資料列時，將每個非空的 `next_offset` 傳給下一頁的 `offset`，讀取同一份產物的列時保留其 ID。實際配對或復原仍須能存取工作區的原始檔案。
+- 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)使用 `EvaluationSeriesStore.page` 或 MCP 的 `get_evaluation_series_page`。可從摘要比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
+- 透過 MCP 核對版本時，用 `artifact_id` 讀列，從回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。讀取失敗時請查 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID，也無法確認哪份報告收錄該次評估，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
 服務先載入 A，再獨立載入 B，即使 ID 相同也會讀取兩次。若兩次讀取之間清除了 B 所需的產物，第二次載入就會失敗。若 ID 不同且只清除了 A，服務可繼續使用已載入的 A。配對成功無法保證日後仍可查回兩份產物。比較不會加上清理保護，需要保留時請在清理前依[保護方式](#核驗與復原訊號來源)分別處理。
@@ -182,11 +180,11 @@ else:
 
 artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
 
-遇到缺檔、雜湊不符或 `producer_source` 缺失、型別不是字串等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。只在需要查找 ID 時使用清單，損壞的 manifest 可能讓整頁查詢失敗。若副本缺檔或受損，可從完整且通過核驗的原件復原。找不到合格原件時，請另選評估。
+遇到缺檔、雜湊不符或 `producer_source` 缺失、型別不是字串等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。副本受損或原件缺欄時，請按[逐點序列復原說明](ml_research.md#saved-pointwise-evaluation-series)處理。
 
 若要在另一個工作區復原訊號比較，請在能初始化服務的工作區依[相同目錄結構](ml_research.md#saved-pointwise-evaluation-series)放入兩份完整的產物目錄，保留各自的 ID、原始 `manifest.json` 與 `series.parquet`。匯出的 JSON 資料無法替代原始檔案。即使列值相同，重新編碼的 Parquet 位元組也可能不同，導致雜湊核驗失敗。復原後請在目的工作區重新建立 `EvaluationSeriesStore`，再用新實例的 `load` 分別核驗，避免檔案簽章未變時沿用[先前的快照](ml_research.md#saved-pointwise-evaluation-series)。這項比較不查詢原工作區的排名或 run 登錄。
 
-單獨複製產物目錄不會帶入原工作區的排名引用與保護標記，復原的副本仍可能被清理。若要長期保留，請在目的工作區對兩個 ID 分別呼叫 `store.protect(artifact_id)`。這項標記會永久保留，現有 API 無法移除。
+單獨複製產物目錄不會帶入原工作區的排名引用與保護標記，復原的副本仍可能被清理。若要長期保留，請先確認[永久保護的限制](ml_research.md#saved-pointwise-evaluation-series)，再於目的工作區對兩個 ID 分別呼叫 `store.protect(artifact_id)`。
 
 若其他條件均符合，任一側的 `producer_source` 為空字串或 `unknown` 時仍可描述比較，推論則回報 `source_qualification_unknown`。請改選有明確來源標記的訊號。這項檢查只比對已保存的字串，其他字串（含 `caller_array`）都可通過。通過不代表來源已獨立查證，訓練狀態和資料集關係也無法證明樣本外資格。成功的訊號比較一律為 `in_sample_or_unknown`。
 

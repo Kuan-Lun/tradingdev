@@ -821,10 +821,12 @@ column checks apply on verified reads. Each IC must be finite exactly when
 its own reason is `ok`. Use `None` or floating-point `NaN` for missing ICs.
 A cell read back as `pd.NA` fails conversion to `float`.
 
-Previously, Python could save, reuse or read an otherwise valid bundle with
-only the combined IC reason or with both individual reasons but no combined
-column. MCP paging and export could read the combined-only form when both ICs
-were finite for `ok` or both unavailable for other reasons.
+Earlier Python saves, reuse and reads selected the IC check by the presence
+of the Pearson reason column. Without it, the combined reason governed both
+ICs even if a Spearman reason was present. Both ICs had to be finite for
+`ok` or both unavailable otherwise. MCP paging and export could read either
+layout when the series was otherwise valid. With both individual reasons,
+Python could also accept a missing combined column.
 The old [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py)
 required the combined reason but defaulted each omitted individual reason
 to an empty string. All three keys are now required. For current rows, inspect
@@ -858,11 +860,14 @@ eligibility, timing and interpretation.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
-response carry `series_artifact_id`. `MLService.evaluation_series_page`
-discovers artifacts with `kind`, `dataset_id` and `entry_id` filters. MCP
-`get_evaluation_series_page` pages artifact summaries; passing `artifact_id`
-instead pages that artifact's rows with bounded `offset`/`limit` (default 50,
-maximum 200). MCP clients can read the read/export ceilings from
+response carry `series_artifact_id`. In Python, `EvaluationSeriesStore.page`
+lists full manifests and `MLService.evaluation_series_page` lists summaries.
+Both accept `kind`, `dataset_id` and `entry_id` filters. MCP
+`get_evaluation_series_page` lists unfiltered summaries. Pass `artifact_id`
+to read one artifact's rows and manifest instead. Use `offset` and `limit`
+(default 50, maximum 200). Pass each non-null `next_offset` as the next
+`offset` with the same selection. Restart discovery if the inventory changes.
+MCP clients can read the page and export limits from
 `get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
 echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
 `export_evaluation_series(artifact_id)` returns the full rows and manifest only

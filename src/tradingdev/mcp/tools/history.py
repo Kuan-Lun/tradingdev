@@ -236,8 +236,9 @@ def register(
         ML is cost-free signal research, not a backtest. Without a series reference,
         saved metrics can be reported; the series cannot be reconstructed. An
         invalid reference blocks a new report even if the ML section is omitted.
-        If signal_evaluation lacks either IC reason column, generate_report returns
-        report_generation_failed.
+        Repeated requests also verify current references: a signal_evaluation missing
+        either IC reason column blocks reuse (report_generation_failed) even if the
+        previously published HTML is intact.
         See get_ml_contract: guidance.evaluation_series_recovery,
         ml_ comparison options and frozen market checks.
         To reopen registered HTML, pass its known artifact_id and saved HTML SHA-256

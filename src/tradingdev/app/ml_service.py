@@ -223,13 +223,16 @@ _ML_GUIDANCE = {
     ),
     "evaluation_series": (
         "get_evaluation_series_page lists summaries/limits; add artifact_id for rows "
-        "(offset/limit). export_evaluation_series returns all rows or fails above the "
-        "row/byte limits; page instead. For signal.<metric>, rank_candidates ranked/"
-        "skipped show only the current series_artifact_id, not whether it is readable. "
-        "Matching summaries cannot identify a historical version. Keep the "
-        "series_artifact_id from that evaluate_signal(record=True) call, or use a "
-        "verified report known to include that evaluation: match ml.scopes by "
-        "scope_id = entry_id and take the nonempty metadata.series_artifact_id."
+        "(offset/limit). export_evaluation_series returns all rows; page if over row/"
+        "byte limits. For signal.<metric>, rank_candidates ranked/skipped cite current "
+        "series_artifact_id, not readability. For historical ML use the original "
+        "evaluate_signal(record=True) series_artifact_id or a verified report known "
+        "to include that evaluation; matching summaries are not proof. Missing ML-only "
+        'report ID? Page list_artifacts(artifact_type="research_report_html") without '
+        "run_id for candidates; confirm independently. Follow generate_report's reopen "
+        "instructions with that HTML's trusted SHA-256. In report-data embedded in "
+        "the HTML, match ml.scopes by "
+        "scope_id == entry_id; take nonempty metadata.series_artifact_id."
     ),
     "evaluation_series_rows": (
         "source_row indexes the original dataset. Standard signal_evaluation: ordered "

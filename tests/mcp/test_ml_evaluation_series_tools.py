@@ -157,6 +157,11 @@ def test_mcp_pages_rows_and_reports_missing_evidence(workspace: WorkspacePaths) 
         "current",
         "historical",
         "evaluate_signal(record=True)",
+        "list_artifacts",
+        "research_report_html",
+        "generate_report",
+        "SHA-256",
+        "report-data",
         "ml.scopes",
         "scope_id",
         "entry_id",
@@ -194,6 +199,9 @@ def test_mcp_signal_row_schemas_require_both_ic_reasons(tmp_path: Path) -> None:
     ml.register(server, MLService(workspace=WorkspacePaths(tmp_path)))
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     for name in ("get_evaluation_series_page", "export_evaluation_series"):
+        description = tools[name].description or ""
+        assert "get_ml_contract" in description
+        assert "guidance.evaluation_series_recovery" in description
         schema = tools[name].output_schema
         assert schema is not None
         row = schema["$defs"]["EvaluationSeriesSignalRow"]
