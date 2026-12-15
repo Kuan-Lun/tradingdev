@@ -454,11 +454,14 @@ Read the saved HTML without regenerating it. For a known `report_id`,
 use its `report:<report_id>:html` registration. With MCP, see
 `get_ml_contract` → `guidance.reports` to find candidate reports and
 read the cited series ID from the HTML's embedded `report-data` JSON.
-Compare the registered HTML hash with the publication receipt when
-available. The manifest has a separate hash. If the HTML hashes differ,
-stop and leave the historical match unconfirmed. When reading
+Compare the registered HTML hash with the publication receipt when available.
+The manifest has a separate hash. Without a trusted HTML SHA-256 or if
+the hashes differ, stop and leave the historical match unconfirmed. When reading
 [text pages](run_artifacts.md#reading-artifact-text), pin the trusted hash
-with `expected_sha256` from the first page through the last.
+with `expected_sha256` from the first page through the last. Join the pages
+unchanged in order and encode the result as UTF-8. Before using the citation,
+verify the complete reassembled, downloaded or local HTML against that hash.
+If verification fails or cannot be completed, leave the match unconfirmed.
 
 Publication prevents overwriting different content. An identical request
 can reuse an intact registered report only after source checks pass.

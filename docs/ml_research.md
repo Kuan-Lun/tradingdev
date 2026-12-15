@@ -918,8 +918,9 @@ Export uses the same verified snapshot. The store keeps
 the most recently used verified bundles (eight by default). A rewrite that
 preserves both signatures can return the previous snapshot without rereading
 the bytes. `EvaluationSeriesStore.load` returns a deep copy. Paging and export
-build separate results from the cached bundle, so reading a page does not
-require a copy of the whole frame.
+build separate results without copying the entire frame for a page.
+In either response, replacing a scalar row value or changing nested manifest
+settings leaves the cached evidence and subsequent reads unchanged.
 Both row paging and export are read-only and never load a model: a missing
 artifact is reported unavailable, and on a signature change a changed value,
 setting, dataset/candidate identity or content hash fails verification.
