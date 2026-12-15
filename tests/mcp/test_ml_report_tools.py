@@ -194,10 +194,28 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "market_comparison" in description and "skips and caveats" in description
         recovery = contract["guidance"]["reports"]
         assert re.search(r"generate_report[^.]*parameter", recovery)
-        assert "Row checks follow declared kind." in recovery
-        assert (
-            "Report scope skips kind and dataset_hash vs candidate data fingerprint."
-            in recovery
+        assert re.search(r"storage[^.,]*declared kind", recovery, re.I)
+        assert re.search(r"MCP schema[^.]*row shape", recovery, re.I)
+        checked = re.search(r"scope checks\b([^.]+)", recovery, re.I)
+        assert checked
+        for field in (
+            "entry/model/dataset",
+            "training dataset IDs",
+            "signal fingerprint",
+            "producer source",
+            "row count",
+            "family",
+            "method",
+            "horizon",
+            "window",
+            "n_quantiles",
+        ):
+            assert field in checked[1]
+        assert re.search(r"\bno\b[^.]*evaluation version[^.]*proof", recovery, re.I)
+        assert re.search(
+            r"scope skips[^.]*kind[^.]*dataset_hash[^.]*data_fingerprint",
+            recovery,
+            re.I,
         )
         assert re.search(
             r"parameters[^.]*python equality[^.]*not strict type", recovery, re.I

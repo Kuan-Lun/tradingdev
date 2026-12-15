@@ -348,8 +348,11 @@ _ML_GUIDANCE = {
         "to saved evaluate_signal(record=True).series_artifact_id or independent "
         "report/version/evaluation link. Page/export cited ID: check readability, "
         "manifest.kind=signal_evaluation. Unreadable, wrong kind or ID/summary/hash "
-        "alone: row attribution unconfirmed. Row checks follow declared kind. "
-        "Report scope skips kind and dataset_hash vs candidate data fingerprint. "
+        "alone: row attribution unconfirmed. Storage checks by declared kind, "
+        "MCP schema by row shape. Scope checks entry/model/dataset/training dataset "
+        "IDs, signal fingerprint, producer source, row count, family/method, "
+        "horizon/window/n_quantiles. No evaluation version proof. Scope skips kind "
+        "and dataset_hash vs data_fingerprint. "
         "Parameters: Python equality, not strict types. "
         f"{ML_SAMPLE_PROVENANCE_NOTE}"
     ),
