@@ -426,14 +426,15 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
 short-lived link, verification and refresh contract.
 
-Over either stdio or HTTP, including when a download link is unavailable,
-follow the [`generate_report` instructions](../src/tradingdev/mcp/tools/history.py)
-to read [the full text](run_artifacts.md#reading-artifact-text) with
-`get_artifact` and `include_content=true`. Pass the publication-time HTML
-digest as `expected_sha256` on every page, including the first. Before
-claiming delivery by text transfer, save a readable client copy and verify
-its reassembled UTF-8 bytes against that digest. If the client cannot do
-this, report the limitation. Local paths require actual file access.
+For registered reports over stdio or HTTP, `get_artifact` also supports
+[paged text retrieval and reassembly](run_artifacts.md#reading-artifact-text).
+Follow the [`generate_report` instructions](../src/tradingdev/mcp/tools/history.py)
+for the original HTML artifact ID and file SHA-256. Use that publication
+digest as `expected_sha256` from the first page onward. Pinning only the
+first page's observed digest checks consistency across pages. For delivery
+by text transfer, verify a readable client copy against the publication
+digest or report that delivery could not be verified. Local paths require
+actual file access.
 
 Publication prevents overwriting different content. Reuse of a registered
 report requires the current source checks to pass and the registered files

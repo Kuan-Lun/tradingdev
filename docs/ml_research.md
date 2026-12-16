@@ -841,7 +841,10 @@ repository access.
 
 For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
 requires all `SIGNAL_COLUMNS` even for an older manifest with the same schema
-version. Discovery can list an incomplete series. When verification detects
+version. [EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
+checks the supplied bundle before publishing it or reusing an existing
+artifact, including on retry. A missing required column raises `ValueError`.
+Discovery can still list an incomplete series. When verification detects
 a missing column, the Python store and service raise `ValueError` on row
 paging and export. The corresponding MCP tools translate this failure
 to `series_unavailable`.
