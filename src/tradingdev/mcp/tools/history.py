@@ -241,21 +241,20 @@ def register(
         for both.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
 
-        For past ML evidence, do not regenerate HTML. Verify a readable original or
-        saved copy against the trusted original HTML hash (generate_report.sha256, not
-        report_id); no registration is needed. Otherwise use report:<report_id>:html
-        or, if unknown, page list_artifacts by artifact_type=research_report_html
-        without run_id.
-        Read get_artifact metadata without expected_sha256 and match artifact.sha256.
-        For content, set include_content=true, start at offset 0 and follow
-        content_page.next_offset to null with the same ID and trusted expected_sha256
-        on every page. Join in order and verify the full UTF-8 hash. Alternatively
-        verify the host file or use HTTP get_artifact_download with the same ID/hash
-        (see its limits). Inaccessible or mismatched HTML is not verified.
-        HTML is not row evidence: match the selected scope's metadata.series_artifact_id
-        in the original report-data to an independent record of that evaluation version.
-        Read the cited ID and check manifest.kind=signal_evaluation. Report success or
-        an ID alone cannot establish row attribution; mark it unconfirmed without proof.
+        For past ML evidence, do not regenerate HTML. The original or an independent
+        copy needs no registration. Verify the complete HTML against the trusted
+        generate_report.sha256, not report_id; otherwise label it unverified.
+        For registered HTML, use the original report:<report_id>:html ID or, if
+        unknown, page list_artifacts by artifact_type=research_report_html without
+        run_id. See get_artifact or HTTP get_artifact_download help for retrieval.
+        Pin the trusted expected_sha256 on every text page starting at offset 0;
+        verify the SHA-256 of the complete reassembled UTF-8 text.
+        In verified HTML report-data, select ml.scopes by scope_id and match its
+        metadata.series_artifact_id to independent evidence of the original evaluation
+        version. Read the cited rows with get_evaluation_series_page(artifact_id=...),
+        not get_artifact. Check manifest.kind=signal_evaluation and the original
+        source_row coordinates. For samples, state the ranges checked; mark each
+        row's attribution unconfirmed where evidence is missing.
 
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.

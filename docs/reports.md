@@ -444,19 +444,22 @@ join the text unchanged in order and verify its UTF-8 bytes. Without a
 trusted match leave the file unconfirmed.
 
 In the verified HTML's `report-data`, find the `ml.scopes` entry whose
-`scope_id` matches the candidate. If the ML section is visible, its JSON
-download contains the same ML block. Match the scope and
-`metadata.series_artifact_id` against the HTML. The download has no
-separate publication hash. Neither copy contains the pointwise series.
+`scope_id` matches the candidate. Use this embedded data even when the
+ML section is hidden or JavaScript is disabled. With the section visible
+and JavaScript enabled, its JSON download contains the same ML block.
+Match the scope and `metadata.series_artifact_id` against the HTML.
+The download has no separate publication hash. Neither copy contains
+the pointwise series.
 
 Re-recording can keep the same entry ID. Compare the nonempty citation
 with the original evaluation's `series_artifact_id` or independent evidence
 binding the report to that evaluation. Read the cited ID with
 `get_evaluation_series_page` and verify `manifest.kind=signal_evaluation`
 and the relevant `source_row` coordinates against the original evidence.
-If the series is unavailable or the evidence cannot establish the match,
-leave row attribution unconfirmed. Reading the HTML alone never verifies
-the cited series.
+For a sample, identify the ranges actually checked. If the series is
+unavailable or the evidence cannot establish the match, leave row
+attribution unconfirmed. Reading the HTML alone never verifies the
+cited series.
 
 Publication prevents overwriting different content. An identical request
 can reuse an intact registered report only after source checks pass.

@@ -347,8 +347,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
         A legacy signal_evaluation may be listed, but if any required column is absent
         all row pages and export return series_unavailable. This includes
         pearson_availability_reason and spearman_availability_reason.
-        MCP no longer fills missing per-IC keys with blanks. For blanks in old replies,
-        reread the ID or leave that IC unknown; never infer it from the combined reason.
+        MCP no longer fills missing per-IC keys with blanks. Keep finite IC values
+        recorded in old replies. A blank per-IC reason is unknown; do not infer it
+        from the combined reason. Reread the same ID to check current readability,
+        not to revise the recorded values.
         For missing files, restore and verify the complete original under the same ID.
         Retrying or rebuilding cannot repair a column absent from the original;
         label another verified evaluation as different evidence.

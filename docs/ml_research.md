@@ -792,10 +792,12 @@ independent and sets the combined reason to `partial` when their reasons
 differ. For custom series, read each IC's own reason. Verification does not
 recompute the combined value.
 
-Standard timestamps are UTC. For custom series use ISO text with an
-offset and a consistent layout and precision. Verification orders timestamps
-in UTC. MCP retains the strings, so normalize offsets before comparison.
-Native Parquet timestamps may pass storage checks but fail MCP reads.
+For custom signal series, use ISO text with an offset and a consistent
+layout and precision. Preserve the original row coordinates and supply timestamps in
+strictly increasing UTC order. Verification checks that order after UTC
+conversion without sorting the rows. MCP retains the strings, so normalize
+offsets before comparison. Native Parquet timestamps may pass storage
+checks but fail MCP reads.
 
 IC warm-up and constant windows keep their
 original coordinates and reasons. Their values are
@@ -860,9 +862,10 @@ Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 
 Both MCP tools use [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
 All three reason keys are required. Parsing an older reply that lacks a
-per-IC key now fails. A blank string may be an old default. Check the saved
-series or report the reason as unknown. The combined reason cannot supply
-a missing individual reason.
+per-IC key now fails. A blank string in a retained reply may be an old
+default. Preserve recorded values and treat blank reasons as unknown.
+The combined reason cannot supply an individual reason. Read the same ID
+to check current availability separately.
 
 Custom columns matching the manifest may pass `verify_series` but fail
 the MCP row schema. A custom fold may also lack a required MCP field.
