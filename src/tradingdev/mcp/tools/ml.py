@@ -338,11 +338,14 @@ def register(mcp: MCPServer, service: MLService) -> None:
         until null. For samples, label the ranges read.
 
         Older signal_evaluation series may still be listed. For a known ID, row reads
-        and export return series_unavailable if a file is found missing or validation
-        rejects it, including for missing required columns such as
+        and export return series_unavailable if a file is found missing or storage
+        validation detects a missing required column such as
         pearson_availability_reason or spearman_availability_reason.
-        Restore only the complete original for that ID; never recompute or substitute
-        another version. Retrying cannot recover a column the original never had.
+        If a row passes storage validation but fails the MCP response schema, paging
+        returns series_unavailable; export may report a tool error without that code.
+        For missing or invalid files, restore only the complete original for that ID.
+        Never recompute or substitute another version. Retrying cannot recover a
+        column the original never had.
         Paging addresses export limits, not missing evidence.
         Missing per-IC keys no longer default to blanks. A blank reason in an old
         reply is unknown; do not infer it from the combined reason or recompute it.
@@ -384,8 +387,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
         """Export one verified series within get_ml_contract.evaluation_series_limits.
 
         If the row or byte limit is exceeded, page the same artifact_id with
-        get_evaluation_series_page. For missing files or files that fail validation,
-        see that tool's series_unavailable guidance.
+        get_evaluation_series_page. See that tool for error codes and recovery.
         """
         try:
             result = service.evaluation_series_export(artifact_id)
