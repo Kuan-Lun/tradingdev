@@ -332,26 +332,33 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to list signal/fold series; pass it for rows.
 
+        For discovery, start at offset 0 and follow next_offset until null. Restart
+        if the inventory changes. After train_model fails, match kind=fold_validation
+        and dataset_id in returned items, not as inputs. These are candidates only:
+        verify attribution to the attempt independently or leave it unconfirmed.
+
         rank_candidates with a signal metric gives candidate entry IDs even without
         series; use analyze_parameter_plateau on selected IDs for parameter stability.
         Ranked/skipped rows carry the current series_artifact_id. For history use the
         saved evaluate_signal(record=True) series_artifact_id or a verified report
         citation (see generate_report). For folds use train_model's
-        model.validation.fold_series_artifact_id. After a failed attempt, kind and
-        dataset_id only identify candidates; verify the attempt with independent
-        evidence or leave attribution unconfirmed.
+        model.validation.fold_series_artifact_id.
 
         For all rows, keep artifact_id fixed, start at offset 0 and follow next_offset
         until null.
         For a requested sample, read only its offset/limit ranges and label it partial.
-        A legacy signal_evaluation may be listed, but if any required column is absent
-        all row pages and export return series_unavailable. This includes
-        pearson_availability_reason and spearman_availability_reason.
+        A signal_evaluation missing any required signal column (including
+        pearson_availability_reason or spearman_availability_reason) may be listed,
+        but all its row pages and export return series_unavailable.
+        A custom fold missing MCP-required fields may pass storage checks. A page
+        that reads a nonconforming row returns series_unavailable; export may raise
+        a response validation error.
         MCP no longer fills missing per-IC keys with blanks. Keep finite IC values
         recorded in old replies. A blank per-IC reason is unknown; do not infer it
         from the combined reason. Reread the same ID to check current readability,
         not to revise the recorded values.
-        For missing files, restore and verify the complete original under the same ID.
+        For missing files, ask the workspace operator to restore the complete original.
+        Recheck the same ID. Until verified, report the rows as unavailable.
         Retrying or rebuilding cannot repair a column absent from the original;
         label another verified evaluation as different evidence.
         """
@@ -391,7 +398,7 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         The byte limit counts compact UTF-8 JSON of manifest and rows before MCP
         wrapping. If the row or byte limit is exceeded, page the same artifact_id
-        with get_evaluation_series_page; see its help for missing-column failures.
+        with get_evaluation_series_page. See its help for missing signal columns.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

@@ -888,12 +888,16 @@ If a `signal_evaluation` lacks any required column, discovery may still list
 the artifact, but MCP row paging and export return `series_unavailable`.
 This includes older series missing a per-IC reason and custom series missing
 only the combined reason. Neither a matching
-ID nor `schema_version=1` guarantees complete columns. Restore a damaged copy
-from the complete original and retry the same ID. If the original lacks a
-column, choose another verified evaluation or, with inputs and authorization,
-record new evidence. Keep the original ID and report its rows as unavailable.
-Identify any alternative evidence separately. It cannot restore the earlier
-evaluation.
+ID nor `schema_version=1` guarantees complete columns. A workspace operator
+can restore a damaged copy from the complete original. Retry the same ID
+after restoration. If the original lacks a column, report its rows as
+unavailable and identify any other verified evaluation separately.
+
+Keeping an ID alone does not retain the files. A series that fails
+verification cannot gain a new protection marker. Before replacing its
+last leaderboard reference, preserve any required original separately or
+exclude it from cleanup as described below under `cleanup_evaluation_series`.
+Existing protection markers remain effective.
 
 Paging limits the rows returned to the caller. On a cache miss or a change
 to either file's `(mtime_ns, size, inode)`, even a one-row request reads,
@@ -991,8 +995,9 @@ all-data model. If that later step fails, `train_model` can fail after the fold
 artifact was published, so the caller receives no model ID or validation summary
 with its `fold_series_artifact_id`. Publication is not rolled back.
 
-Page unfiltered summaries with MCP `get_evaluation_series_page`. Matching
-`kind="fold_validation"` and `dataset_id` identifies candidates only.
+Omit `artifact_id` and page the unfiltered summaries with MCP
+`get_evaluation_series_page`. Match `kind="fold_validation"` and
+`dataset_id` in the returned items to identify candidates.
 Training attempts on the same dataset share `evaluation_id="fold_<dataset_id>"`
 and `training_status="fitted"`. Read or export each candidate by `artifact_id`
 and compare it with independent evidence from the attempt. If the evidence

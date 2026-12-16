@@ -451,11 +451,13 @@ Match the scope and `metadata.series_artifact_id` against the HTML.
 The download has no separate publication hash. Neither copy contains
 the pointwise series.
 
-Re-recording can keep the same entry ID. Compare the nonempty citation
-with the original evaluation's `series_artifact_id` or independent evidence
-binding the report to that evaluation. Read the cited ID with
-`get_evaluation_series_page` and verify `manifest.kind=signal_evaluation`
-and the relevant `source_row` coordinates against the original evidence.
+Re-recording can keep the same entry ID. Match the cited nonempty
+`metadata.series_artifact_id` to the original evaluation's returned
+`series_artifact_id` or independent evidence binding that exact series ID
+to that evaluation version. A match on the report or candidate alone is
+insufficient. Read the cited ID with `get_evaluation_series_page` and
+verify `manifest.kind=signal_evaluation` and the relevant `source_row`
+coordinates against the original evidence.
 For a sample, identify the ranges actually checked. If the series is
 unavailable or the evidence cannot establish the match, leave row
 attribution unconfirmed. Reading the HTML alone never verifies the

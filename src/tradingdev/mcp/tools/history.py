@@ -236,9 +236,10 @@ def register(
         ML is cost-free signal research, not a backtest;
         unsaved series stay unavailable. Without a series reference, saved metrics
         remain reportable. Do not reconstruct rows. Generation and reuse recheck
-        referenced series even if ML is hidden. A signal_evaluation missing any
-        required column, including either IC reason, returns report_generation_failed
-        for both.
+        the series cited by currently selected candidates. Missing files, failed
+        integrity checks or scope mismatches block both publication and reuse even
+        if ML is hidden. Both return report_generation_failed if a signal_evaluation
+        lacks any required column, including either IC's availability reason.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
 
         For past ML evidence, do not regenerate HTML. The original or an independent
