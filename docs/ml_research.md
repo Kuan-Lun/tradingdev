@@ -841,8 +841,11 @@ repository access.
 
 For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
 requires all `SIGNAL_COLUMNS` even for an older manifest with the same schema
-version. Discovery can list an incomplete series. When verification detects a
-missing column, row paging and export both return `series_unavailable`.
+version. Discovery can list an incomplete series. When verification detects
+a missing column, the Python store and service raise `ValueError` on row
+paging and export. The corresponding MCP tools translate this failure
+to `series_unavailable`.
+
 Reducing the page size cannot fix that failure. A workspace operator can
 restore a damaged copy. If the original lacks the column, report its rows
 as unavailable. Do not reconstruct them or substitute a later evaluation.

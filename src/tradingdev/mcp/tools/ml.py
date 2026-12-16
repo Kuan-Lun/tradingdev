@@ -343,7 +343,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
         pearson_availability_reason or spearman_availability_reason.
         If a row passes storage validation but fails the MCP response schema, paging
         returns series_unavailable; export may report a tool error without that code.
-        For missing or invalid files, restore only the complete original for that ID.
+        If files are missing or invalid, report that pointwise rows are unavailable.
+        Retry only after a workspace operator restores the complete original
+        for that ID.
         Never recompute or substitute another version. Retrying cannot recover a
         column the original never had.
         Paging addresses export limits, not missing evidence.

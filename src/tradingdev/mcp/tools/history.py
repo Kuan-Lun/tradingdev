@@ -239,7 +239,11 @@ def register(
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
         For past results, verify the original file or a copy against the publication's
-        HTML sha256, not report_id. For registered HTML use its artifact_id and sha256
+        HTML sha256, not report_id. If the original artifact_id is unknown, page
+        list_artifacts(artifact_type="research_report_html") without run_id and use
+        get_artifact to match saved metadata to the original publication. If unclear,
+        neither assume the latest match nor rerun.
+        For registered HTML use its artifact_id and sha256
         with get_artifact (pin expected_sha256 on every text page and verify the full
         UTF-8 bytes) or HTTP get_artifact_download.
         The HTML omits pointwise signal rows.
