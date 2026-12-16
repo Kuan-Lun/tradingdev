@@ -386,10 +386,14 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Export one verified series within get_ml_contract.evaluation_series_limits.
+        """Export one verified series. Read max_export_rows and max_export_bytes
+        from get_ml_contract.evaluation_series_limits. Both limits are inclusive.
 
-        If the row or byte limit is exceeded, page the same artifact_id with
-        get_evaluation_series_page. See that tool for error codes and recovery.
+        The tool returns series_unavailable if either limit is exceeded, a file is
+        found missing, or storage validation detects a missing required column.
+        Inspect the error field. Only if it says a row or byte
+        limit was exceeded, page the same artifact_id with get_evaluation_series_page.
+        Follow that tool's guidance for missing evidence or invalid formats.
         """
         try:
             result = service.evaluation_series_export(artifact_id)
