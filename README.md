@@ -843,11 +843,11 @@ uv run --locked tradingdev-report --workspace /absolute/path/to/tradingdev-works
 要求原始行情基線通過驗證，混合展示時也適用。評估列一致性可另看報告的核對結果。
 詳見[報告選項與比較規則](docs/reports.md#composable-offline-reports)。
 
-重跑 `tradingdev-report` 會再次核對目前選取的候選與引用。若引用的舊訊號序列
-原本就缺少任一 IC 原因欄，命令會輸出含 `report_generation_failed` 的 JSON，
-以結束碼 1 結束。重試仍無法產生或重用報告。若只是檔案遺失或損毀，
-可在工作區管理者還原同一 ID 的完整原件後重試。自訂資料異常時可能沒有 JSON
-輸出，診斷方式見上方報告契約的 **ML series evidence**。
+重跑 `tradingdev-report` 會核對目前選定的候選。若它仍引用原本就缺少個別 IC
+原因欄的舊訊號序列，重試也無法產生或重用報告。若只是缺檔或損毀，
+可請工作區管理者還原同一 ID 的完整原件後再試。若命令失敗且沒有明確診斷，
+請管理者檢查候選引用及序列原檔。命令的錯誤輸出與結束碼見
+[報告契約的 **ML series evidence**](docs/reports.md#composable-offline-reports)。
 
 要看先前的結果，可依原命令成功時輸出的 `path` 找到 HTML，核對檔案的 SHA-256
 與當時留存的可信 `sha256` 一致後，直接離線開啟。
