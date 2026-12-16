@@ -144,7 +144,10 @@ before retrying.
 
 Discover saved signal candidates with `rank_candidates` and a `signal.<metric>`; jobs, generic artifacts and
 optional pointwise-series artifacts are separate inventories. An empty series
-list does not establish that no saved candidates exist.
+list does not establish that no saved candidates exist. A plateau can use
+saved scores even if an older signal series lacks an IC reason column.
+Check a cited ID with `get_evaluation_series_page(artifact_id=...)` before
+relying on its [rows](ml_research.md#saved-pointwise-evaluation-series).
 
 `analyze_parameter_plateau` exposes the shared service with source selection,
 metric, axes, radius and optional minimum neighborhood. The input schema provides

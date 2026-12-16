@@ -830,10 +830,7 @@ verifying that the series is readable. For an earlier evaluation, use its
 original ID or a verified report known to contain that evaluation. See
 **Report publication and retrieval** in
 [Composable Offline Reports](reports.md#composable-offline-reports).
-Matching discovery summaries alone cannot establish the version. A
-[parameter plateau](parameter_plateau.md#source-selection-and-completeness)
-can still use the saved metrics when a referenced series lacks a required
-IC column. Check the series itself before relying on its rows.
+Matching discovery summaries alone cannot establish the version.
 
 In Python, `MLService.evaluation_series_page` accepts `kind`, `dataset_id`
 and `entry_id` filters. MCP `get_evaluation_series_page` lists unfiltered
@@ -884,14 +881,23 @@ from returning. That failure is distinct from a skipped directory without a
 manifest and from full content verification. Reading a known `artifact_id` still
 reports the artifact unavailable or invalid.
 
-If a `signal_evaluation` lacks any required column, discovery may still list
-the artifact, but MCP row paging and export return `series_unavailable`.
-This includes older series missing a per-IC reason and custom series missing
-only the combined reason. Neither a matching
-ID nor `schema_version=1` guarantees complete columns. A workspace operator
-can restore a damaged copy from the complete original. Retry the same ID
-after restoration. If the original lacks a column, report its rows as
-unavailable and identify any other verified evaluation separately.
+**Older signal series.** Discovery can list an artifact that lacks
+required columns. A matching ID or `schema_version=1` does not establish
+completeness. When verification detects a missing required signal column,
+MCP row paging and export return `series_unavailable`.
+
+The former reader used the combined reason when the Pearson reason
+column was absent. It could read those rows if both ICs were finite for
+`ok` and neither was finite otherwise. Missing only the Spearman reason
+already prevented reads. MCP paging and export caught the missing key,
+but a report request could raise an exception. Verification now rejects
+either omission and a missing combined column. For report failures see
+**ML series evidence** in [Reports](reports.md#composable-offline-reports).
+
+A workspace operator can restore a damaged copy from the complete
+original. Retry the same ID after restoration. If the original lacks a
+column, report its rows as unavailable and identify any other verified
+evaluation separately.
 
 Keeping an ID alone does not retain the files. A series that fails
 verification cannot gain a new protection marker. Before replacing its

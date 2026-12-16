@@ -334,8 +334,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         For discovery, start at offset 0 and follow next_offset until null. Restart
         if the inventory changes. There are no filters: match kind and dataset_id
-        in returned items, not as inputs. For failed training candidates and independent
-        attribution checks, see guidance.evaluation_series_recovery in get_ml_contract.
+        in returned items, not as inputs. For failed training candidates, independent
+        attribution checks and cache limits, see guidance.evaluation_series_recovery
+        in get_ml_contract.
         Discovery does not prove rows are readable. One invalid manifest can block
         discovery; read a known artifact_id directly.
 
@@ -349,9 +350,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
         For all rows, keep artifact_id fixed, start at offset 0 and follow next_offset
         until null.
         For a requested sample, read only its offset/limit ranges and label it partial.
-        A signal_evaluation missing any required signal column (including
-        pearson_availability_reason or spearman_availability_reason) may be listed,
-        but all its row pages and export return series_unavailable.
+        Pages and export return series_unavailable if validation detects a missing
+        required signal_evaluation column (including pearson_availability_reason or
+        spearman_availability_reason). Reads may reuse a verified snapshot without
+        rereading bytes.
         Custom signal rows with extra columns declared in the manifest, or fold rows
         missing required fields, may pass storage checks but fail the MCP row schema.
         A page that reads such a row may return series_unavailable; an export that

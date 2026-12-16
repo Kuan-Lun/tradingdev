@@ -88,6 +88,14 @@ does not compare the series kind or the dataset hash against the candidate's
 data fingerprint. Verify historical attribution separately as described
 under **Report publication and retrieval**.
 
+For a cross-version check, use an isolated workspace with a matching
+[legacy signal series](ml_research.md#saved-pointwise-evaluation-series)
+that passes the former combined-only check. Before upgrading, publish
+and repeat the request to confirm reuse of the same `report_id`. Keep
+the selected candidate, series, report files and registrations, metric
+definitions, template and request fixed. Check for the missing-column
+failure on the same reference and verify the original HTML separately.
+
 Protection is not rolled back if a later artifact check or publication fails.
 A failed request
 can leave some or all cited series protected without a published report.
