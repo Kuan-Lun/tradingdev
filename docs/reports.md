@@ -76,7 +76,11 @@ This includes older series without separate IC reasons. The
 [CLI](../src/tradingdev/adapters/cli/reports.py) prints this failure as JSON
 and exits with status 1. Malformed custom evidence can instead raise a
 tool error or leave the CLI without JSON. Ask the workspace operator to
-inspect the original reference.
+inspect the original reference. Retain saved results on failure and retry
+only after a recoverable problem is resolved. If the original series lacks
+a required column, repeating the same request against that reference cannot
+help. Keep the rows marked unavailable. For the original HTML, follow
+**Report publication and retrieval** below.
 
 The [scope check](../src/tradingdev/app/report_service.py)
 (`_validate_report_series_scope`) uses Python equality for parameters and
