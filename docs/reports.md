@@ -64,40 +64,22 @@ when one exists and records an empty reference otherwise. Report generation
 protects every cited series artifact before publication: the artifact must exist
 and pass the series read checks described below. Its manifest must match the
 cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
-producer source, row count, candidate identity
+producer source, row count and candidate identity
 (model ID, method family, method name and complete parameters), and scoring
 settings (horizon, window and quantile count). A missing artifact, failed
-series check or mismatch detected by these comparisons blocks publication
-and reuse, even with the ML section hidden or leaderboard metrics still readable.
+verification or mismatch in these checks blocks publication and reuse,
+even if ML is hidden or saved metrics remain readable. An absent reference
+on a historical entry does not itself block a report.
 
-The series check follows the manifest's declared `kind`. For a
-`signal_evaluation`, a missing required column causes `report_generation_failed`.
-This includes older series without separate IC reasons. The
-[CLI](../src/tradingdev/adapters/cli/reports.py) prints this failure as JSON
-and exits with status 1. Malformed custom evidence can instead raise a
-tool error or leave the CLI without JSON. Ask the workspace operator to
-inspect the original reference. Retain saved results on failure and retry
-only after a recoverable problem is resolved. If the original series lacks
-a required column, repeating the same request against that reference cannot
-help. Keep the rows marked unavailable. For the original HTML, follow
-**Report publication and retrieval** below.
+If a currently cited `signal_evaluation` lacks any required column, including
+either individual IC reason, report generation returns `report_generation_failed`.
+The [CLI](../src/tradingdev/adapters/cli/reports.py) prints this failure as
+JSON and exits with status 1. Retrying against the same incomplete original
+cannot recover the rows. Read the published HTML independently using the
+artifact ID and trusted file SHA-256 returned at publication, as described
+below. This verifies the file only.
 
-The [scope check](../src/tradingdev/app/report_service.py)
-(`_validate_report_series_scope`) uses Python equality for parameters and
-does not compare the series kind or the dataset hash against the candidate's
-data fingerprint. Verify historical attribution separately as described
-under **Report publication and retrieval**.
-
-For a cross-version check, use an isolated workspace with a matching
-[legacy signal series](ml_research.md#saved-pointwise-evaluation-series)
-that passes the former combined-only check. Before upgrading, publish
-and repeat the request to confirm reuse of the same `report_id`. Keep
-the selected candidate, series, report files and registrations, metric
-definitions, template and request fixed. Check for the missing-column
-failure on the same reference and verify the original HTML separately.
-
-Protection is not rolled back if a later artifact check or publication fails.
-A failed request
+Protection is not rolled back if a later check or publication fails. A failed request
 can leave some or all cited series protected without a published report.
 Generating a report does protect the artifacts it cites; MCP tools otherwise
 expose only discovery, row paging and export. Default cleanup protection,
@@ -107,16 +89,16 @@ explicit protected sets, partial cleanup and lock behavior are in the
 Report generation preserves the complete selected
 leaderboard evidence in the report's ML block, including each scope's series
 reference and metadata. The series rows are not embedded in the report or used to
-recompute metrics. A verified reference to the original signal series lets a reader
-inspect the scored rows, their original coordinates and unavailable-value
+recompute metrics. The separate artifact lets a reader later
+inspect the exact scored rows, their original coordinates and unavailable-value
 reasons without the model file. Missing artifacts or failed integrity checks make
 row paging and export report unavailability or fail; they never reconstruct series.
 Report verification, row paging and export share the
 [series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
-each report generation request that reaches ML series verification opens
-a fresh series store, even when the ML section is hidden. Within a store,
-content checks run on first read or when the saved file signature changes.
-A rewrite that preserves the signature can leave a cached snapshot in use.
+each report request reaching verification opens a fresh series store.
+Within a store, content checks run on first read or when the saved file
+signature changes. An unchanged signature can reuse the previously verified
+snapshot, including after a rewrite that preserves that signature.
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -428,8 +410,7 @@ Subsequent re-recording or deletion does not change an existing report. A new
 request selects the current stored version and obtains a new report ID when its
 evidence differs. The block does not persist prediction or IC time series.
 
-**Report publication and retrieval.** The content digest includes source
-snapshots, template version, section order and
+The content digest includes source snapshots, template version, section order and
 commentary. `reports/<report_id>/report.html` and `manifest.json` are registered as
 `research_report_html` and `research_report_manifest` with IDs
 `report:<report_id>:html` and `report:<report_id>:manifest`. A report containing one
@@ -446,27 +427,9 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-For a past evaluation, use the published HTML. The displayed
-`Report SHA-256` identifies the content. Use the trusted publication
-`sha256` to verify the complete file, including a separately retained
-copy. The [MCP `generate_report` help](../src/tradingdev/mcp/tools/history.py)
-under “For past ML evidence” defines the retrieval and attribution
-procedure, including [text pages](run_artifacts.md#reading-artifact-text)
-and the separate series reader. A verified HTML file alone cannot
-establish which rows belong to the evaluation. Re-recording can retain
-the candidate ID. Require evidence binding the exact cited series ID
-to the original evaluation version and confirm only the rows checked.
-
-For selected ML candidates, `report-data` includes the ML block even when the ML
-section is hidden or JavaScript is disabled. With the section visible
-and JavaScript enabled, its JSON download contains the same block.
-Match the selected scope and `metadata.series_artifact_id` against the
-embedded data. The download has no separate publication hash.
-Neither copy contains the pointwise series.
-
-Publication prevents overwriting different content. An identical request
-can reuse an intact registered report only after source checks pass.
-Missing or modified registered files are errors.
+Publication prevents overwriting different content. Reuse of a registered
+report requires the current source checks to pass and the registered files
+to be intact. Missing or modified registered files are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

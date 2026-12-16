@@ -783,24 +783,16 @@ substitute the evaluation dataset for a missing training one.
 #### Saved pointwise evaluation series
 
 A recorded evaluation also publishes a separate versioned artifact under
-`ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. The standard writer
-saves one row per scored dataset row in `series.parquet` with its zero-based `source_row`, UTC
+`ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. `series.parquet`
+holds one row per scored dataset row with its zero-based `source_row`, UTC
 `timestamp`, signal, realised return, rolling Pearson and Spearman IC, each
 family's own `pearson_availability_reason` / `spearman_availability_reason`,
-and a combined `availability_reason`. The standard writer keeps the two ICs
-independent and sets the combined reason to `partial` when their reasons
-differ. For custom series, read each IC's own reason. Verification does not
-recompute the combined value.
-
-For custom signal series, use ISO text with an offset and a consistent
-layout and precision. Preserve the original row coordinates and supply timestamps in
-strictly increasing UTC order. Verification checks that order after UTC
-conversion without sorting the rows. MCP retains the strings, so normalize
-offsets before comparison. Native Parquet timestamps may pass storage
-checks but fail MCP reads.
-
-IC warm-up and constant windows keep their
-original coordinates and reasons. Their values are
+and a combined `availability_reason`. The standard writer keeps each IC
+independent and sets the combined reason to `partial` when the individual
+reasons differ. Interpret each IC from its own reason. Verification checks
+that its value is finite exactly when its reason is `ok`. It does not
+recompute the combined reason for custom data. IC warm-up and
+constant windows keep their original coordinates and reasons; their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
 ID and hash, calculation settings, candidate identity and declared or effective
@@ -823,52 +815,52 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-Keep the `series_artifact_id` returned when recording an evaluation.
-Re-evaluation can publish a new version. The leaderboard and the ranked
-and skipped rows of `rank_candidates` give the current reference without
-verifying that the series is readable. For an earlier evaluation, use its
-original ID or a verified report known to contain that evaluation. See
-**Report publication and retrieval** in
-[Composable Offline Reports](reports.md#composable-offline-reports).
-Matching discovery summaries alone cannot establish the version.
+A re-evaluation writes a new content-bound artifact instead of overwriting the
+old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
+response carry `series_artifact_id`. `MLService.evaluation_series_page`
+discovers artifacts with `kind`, `dataset_id` and `entry_id` filters. MCP
+`get_evaluation_series_page` pages artifact summaries; passing `artifact_id`
+instead pages that artifact's rows with bounded `offset`/`limit` (default 50,
+maximum 200). MCP clients can read the read/export ceilings from
+`get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
+echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
+`export_evaluation_series(artifact_id)` returns the full rows and manifest only
+up to `max_export_rows` (100,000) and `max_export_bytes` (8 MiB). An artifact
+above either bound fails the export explicitly; use row paging instead.
+Concatenating row pages in offset order reproduces the export exactly. Continued
+pages reuse one verified snapshot while the saved file signature is unchanged,
+so paging does not re-encode the whole artifact on every request. Each read
+receives a detached copy of that snapshot; caller mutation of the returned frame
+or nested settings cannot rewrite the cached evidence. The cache is a bounded
+least-recently-used set (eight artifacts by default), so paging through many
+artifacts cannot retain every DataFrame indefinitely.
+The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
+`evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
+semantics, row semantics and partial-publication/recovery limits without
+repository access.
 
-In Python, `MLService.evaluation_series_page` accepts `kind`, `dataset_id`
-and `entry_id` filters. MCP `get_evaluation_series_page` lists unfiltered
-summaries. Pass `artifact_id` to read rows and the manifest. For all rows,
-start at offset zero and follow `next_offset` to null on the same ID.
-Label samples with the ranges read. Restart discovery if the inventory changes.
+For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
+requires all `SIGNAL_COLUMNS` even for an older manifest with the same schema
+version. Discovery can list an incomplete series. When verification detects a
+missing column, row paging and export both return `series_unavailable`.
+Reducing the page size cannot fix that failure. A workspace operator can
+restore a damaged copy. If the original lacks the column, report its rows
+as unavailable. Do not reconstruct them or substitute a later evaluation.
 
-Use `get_ml_contract.evaluation_series_limits` for current bounds and
-`overflow_read`. The default page size is 50 and `max_page_size` is the ceiling.
-`export_evaluation_series` checks `max_export_rows` and `max_export_bytes`
-on the rows and manifest encoded as compact UTF-8 JSON before MCP wrapping.
-For an export limit error, page the same ID. Contiguous pages from zero
-reproduce the exported rows for the same snapshot. Check the two tools'
-descriptions for failure handling and the `get_ml_contract` guidance
-keys `evaluation_series`, `evaluation_series_rows` and
-`evaluation_series_recovery` for row semantics and recovery limits.
+**Legacy signal columns.** The former reader could use the combined reason
+when the Pearson reason was absent. Both ICs had to be finite for `ok`
+and neither finite otherwise. Missing only the Spearman reason already
+blocked reads and could raise a missing-key error in reports. With both
+individual reasons present, a missing combined column could pass storage
+and report checks. MCP pages could return `series_unavailable` and export
+could raise a response validation error. The current verifier rejects
+all three cases before row conversion or report publication and reuse.
+See [ML series evidence](reports.md#composable-offline-reports).
 
-For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
-requires exactly `SIGNAL_COLUMNS` in order. In the same module, `verify_series`
-requires all those columns and checks column order against the manifest.
-[EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
-checks the bundle before publication or reuse. Reads and protection apply the
-same verification. Each IC must be finite exactly when its own reason is `ok`.
-Use `None` or floating-point `NaN` for missing ICs. A cell read back as
-`pd.NA` fails conversion to `float`.
-
-Both MCP tools use [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
-All three reason keys are required. Parsing an older reply that lacks a
-per-IC key now fails. A blank string in a retained reply may be an old
-default. Preserve recorded values and treat blank reasons as unknown.
-The combined reason cannot supply an individual reason. Read the same ID
-to check current availability separately.
-
-Custom columns matching the manifest may pass `verify_series` but fail
-the MCP row schema. A custom fold may also lack a required MCP field.
-An affected page can return `series_unavailable` and export can fail
-response validation. Inspect the original columns with
-`service.series_store.load(artifact_id).frame` on an `MLService` instance.
+Both MCP tools require all three reason keys in
+[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+Old replies missing an individual key no longer parse. A blank reason may
+be an old default. Keep any recorded value and treat its reason as unknown.
 
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
@@ -879,42 +871,12 @@ manifest whose `artifact_id` does not match its directory, raises `ValueError`
 and fails the whole discovery page: one corrupt manifest can prevent the page
 from returning. That failure is distinct from a skipped directory without a
 manifest and from full content verification. Reading a known `artifact_id` still
-reports the artifact unavailable or invalid.
-
-**Older signal series.** Discovery can list an artifact that lacks
-required columns. A matching ID or `schema_version=1` does not establish
-completeness. When verification detects a missing required signal column,
-MCP row paging and export return `series_unavailable`.
-
-The former reader used the combined reason when the Pearson reason
-column was absent. It could read those rows if both ICs were finite for
-`ok` and neither was finite otherwise. Missing only the Spearman reason
-already prevented reads. MCP paging and export caught the missing key,
-but a report request could raise an exception. Verification now rejects
-either omission and a missing combined column. For report failures see
-**ML series evidence** in [Reports](reports.md#composable-offline-reports).
-
-A workspace operator can restore a damaged copy from the complete
-original. Retry the same ID after restoration. If the original lacks a
-column, report its rows as unavailable and identify any other verified
-evaluation separately.
-
-Keeping an ID alone does not retain the files. A series that fails
-verification cannot gain a new protection marker. Before replacing its
-last leaderboard reference, preserve any required original separately or
-exclude it from cleanup as described below under `cleanup_evaluation_series`.
-Existing protection markers remain effective.
-
-Paging limits the rows returned to the caller. On a cache miss or a change
-to either file's `(mtime_ns, size, inode)`, even a one-row request reads,
-decodes and verifies the entire Parquet file before slicing the page.
-Export uses the same verified snapshot. The store keeps
-the most recently used verified bundles (eight by default). A rewrite that
-preserves both signatures can return the previous snapshot without rereading
-the bytes. `EvaluationSeriesStore.load` returns a deep copy. Paging and export
-build separate results without copying the entire frame for a page.
-In either response, replacing a scalar row value or changing nested manifest
-settings leaves the cached evidence and subsequent reads unchanged.
+reports the artifact unavailable or invalid. Row paging and export verify a
+manifest/Parquet pair on first read or when its file signature changes; a
+verified bundle is cached by `(mtime_ns, size, inode)` for both files, with an
+LRU eviction bound, and detached copies are returned while the signature is
+unchanged. A rewrite that preserves that signature can therefore return the
+previously verified snapshot without rereading the bytes.
 Both row paging and export are read-only and never load a model: a missing
 artifact is reported unavailable, and on a signature change a changed value,
 setting, dataset/candidate identity or content hash fails verification.
@@ -928,11 +890,10 @@ signal-evaluation series, verification additionally requires `source_row` to be
 the original `0..row_count-1` sequence and UTC timestamps to be unique and
 increasing. Fold-validation series instead require unique `source_row`
 coordinates; chronological ordering is not imposed on fold rows. A failed
-publication preserves the previous artifact's files. Reading them still requires
-the current checks, including both per-IC reason columns for signal series.
-The store attempts to remove the staging directory in `finally`. If removal
-fails, that directory can remain for operator cleanup and never becomes a
-published artifact.
+publication preserves the previous files. Reading them still requires
+successful verification. The writer attempts to remove its
+staging directory in `finally`; if that removal fails, the staging directory can
+remain for operator cleanup and never becomes a published artifact.
 `protect_evaluation_series` marks artifacts cited by saved reports; that marker
 is permanent through the documented API: neither the store nor `MLService`
 provides a removal operation, and pruning skips an artifact once the marker is
@@ -982,8 +943,8 @@ When `train_model` runs `validation`, the typed MCP `ValidationSummary` exposes
 `fold_predictions_available` and nullable `fold_series_artifact_id`. That
 artifact saves the predictions produced by each fold model before aggregation,
 with the real `source_row`, dataset `symbol` when one was saved, timestamp,
-target and forward return, and that fold's train/eval row and time ranges.
-Each range records the first and last
+target and forward return, and that fold's train/eval row and time ranges. Each
+range records the first and last
 included row/time with inclusive endpoints, not a boundary just outside the
 split; it is a bound, not a complete membership list. In particular,
 `purged_kfold` can train on data on both sides of the test window while purging
@@ -999,15 +960,12 @@ fold sequence; it is unavailable, not an empty set of predictions.
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
 artifact was published, so the caller receives no model ID or validation summary
-with its `fold_series_artifact_id`. Publication is not rolled back.
-
-Omit `artifact_id` and page the unfiltered summaries with MCP
-`get_evaluation_series_page`. Match `kind="fold_validation"` and
-`dataset_id` in the returned items to identify candidates.
-Training attempts on the same dataset share `evaluation_id="fold_<dataset_id>"`
-and `training_status="fitted"`. Read or export each candidate by `artifact_id`
-and compare it with independent evidence from the attempt. If the evidence
-cannot distinguish attempts, leave the match unconfirmed. Successful
+with its `fold_series_artifact_id`. Publication is not rolled back. MCP clients can recover the evidence by paging
+unfiltered summaries with `get_evaluation_series_page` and matching `kind` and
+`dataset_id` in each returned item, then passing that `artifact_id` to row paging
+or export; only the Python `MLService.evaluation_series_page` accepts those
+fields as query filters. The manifest records
+`evaluation_id="fold_<dataset_id>"` and `training_status="fitted"`. Successful
 fold publication marks its series protected, so default cleanup keeps it even
 though no leaderboard row references it. A failed `train_model` call therefore
 does not prove that no fold evidence exists.

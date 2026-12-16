@@ -234,32 +234,16 @@ def register(
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
         associations.
         ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable. Without a series reference, saved metrics
-        remain reportable. Do not reconstruct rows. Generation and reuse recheck
-        the series cited by currently selected candidates. Missing files, failed
-        integrity checks or mismatches detected by the scope check block publication
-        and reuse even if ML is hidden. The scope check does not verify series kind
-        or compare the manifest's dataset hash with the candidate's fingerprint.
-        Passing it does not prove row-level attribution.
-        Both return report_generation_failed if a signal_evaluation
-        lacks any required column, including either IC's availability reason.
+        unsaved series stay unavailable.
+        If a currently referenced signal_evaluation fails validation for a missing
+        required column (including either IC reason), generation and reuse return
+        report_generation_failed even if ML is hidden. Do not recompute the rows.
+        For past results, verify the original file or a copy against the publication's
+        HTML sha256, not report_id. For registered HTML use its artifact_id and sha256
+        with get_artifact (pin expected_sha256 on every text page and verify the full
+        UTF-8 bytes) or HTTP get_artifact_download.
+        The HTML omits pointwise signal rows.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
-
-        For past ML evidence, do not regenerate HTML. The original or an independent
-        copy needs no registration. Verify the complete HTML against the trusted
-        generate_report.sha256, not report_id; otherwise label it unverified.
-        For registered HTML, use the original report:<report_id>:html ID or, if
-        unknown, page list_artifacts by artifact_type=research_report_html without
-        run_id. See get_artifact or HTTP get_artifact_download help for retrieval.
-        Pin the trusted expected_sha256 on every text page starting at offset 0;
-        verify the SHA-256 of the complete reassembled UTF-8 text.
-        In verified HTML report-data, select ml.scopes by scope_id and match its
-        metadata.series_artifact_id to independent evidence of the original evaluation
-        version. Read the cited rows with get_evaluation_series_page(artifact_id=...),
-        not get_artifact. Check manifest.kind=signal_evaluation and the original
-        source_row coordinates. For samples, state the ranges checked; mark each
-        row's attribution unconfirmed where evidence is missing.
-
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

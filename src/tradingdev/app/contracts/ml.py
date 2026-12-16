@@ -67,7 +67,7 @@ class EvaluationSeriesLimits(ContractModel):
     max_export_rows: int
     max_export_bytes: int
     overflow_read: str
-    """Page the same artifact_id above max_export_rows or max_export_bytes."""
+    """Tool call to use when an artifact exceeds ``max_export_rows``."""
 
 
 class RankingMetricOption(ContractModel):

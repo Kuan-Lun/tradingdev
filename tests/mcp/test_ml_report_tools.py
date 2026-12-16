@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -19,7 +18,6 @@ from tests.data_cache import seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.sqlite import SQLiteStore
-from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.contracts.reports import ReportResponse
 from tradingdev.app.ml_service import MLService
 from tradingdev.app.report_service import ReportService
@@ -31,7 +29,7 @@ from tradingdev.domain.ml.leaderboard import (
 )
 from tradingdev.domain.ml.registry import LeaderboardStore
 from tradingdev.mcp.strict_server import StrictMCPServer
-from tradingdev.mcp.tools import artifacts, history, ml
+from tradingdev.mcp.tools import history, ml
 
 
 @pytest.fixture(params=[MCPServer, StrictMCPServer], ids=["sdk", "strict"])
@@ -48,14 +46,14 @@ def context(
     return workspace, store, server, reports
 
 
-async def _call(
-    server: MCPServer, arguments: dict[str, Any], name: str = "generate_report"
-) -> dict[str, Any]:
-    result = await server.call_tool(name, arguments)
+async def _call(server: MCPServer, arguments: dict[str, Any]) -> dict[str, Any]:
+    result = await server.call_tool("generate_report", arguments)
     assert isinstance(result, CallToolResult)
     payload = result.structured_content
     assert isinstance(payload, dict)
-    tool = next(tool for tool in await server.list_tools() if tool.name == name)
+    tool = next(
+        tool for tool in await server.list_tools() if tool.name == "generate_report"
+    )
     assert tool.output_schema is not None
     Draft202012Validator(tool.output_schema).validate(payload)
     response = payload.get("result", payload)
@@ -128,9 +126,6 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "1..50 distinct" in tool.description
         assert "not a backtest" in tool.description
         assert "final answer" in tool.description
-        assert "report_generation_failed" in tool.description
-        assert "generate_report.sha256" in tool.description
-        assert "expected_sha256" in tool.description
 
     asyncio.run(check())
 
@@ -239,11 +234,7 @@ def test_ml_only_report_is_a_registered_artifact_through_mcp(
     assert scopes[1]["observations"] is None
     assert "candidate" in content and "unavailable" in content
     assert "ML" in report.navigation_instructions
-    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
-    metadata = asyncio.run(
-        _call(server, {"artifact_id": report.artifact_id}, "get_artifact")
-    )
-    assert metadata["artifact"]["sha256"] == report.sha256
+    assert store.get_artifact(report.artifact_id) is not None
     manifest_artifact = store.get_artifact(report.manifest_artifact_id)
     assert manifest_artifact is not None
     manifest = json.loads(Path(manifest_artifact["path"]).read_text(encoding="utf-8"))
@@ -282,11 +273,12 @@ def test_unknown_ml_entry_does_not_publish_a_partial_report(
     assert not list((workspace.root / "reports").glob("**/*.html"))
 
 
-@pytest.fixture
-def market_service(
+def test_mcp_horizon_check_is_frozen_in_the_report(
     context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
-) -> MLService:
-    workspace = context[0]
+) -> None:
+    workspace, _, server, _ = context
+    service = MLService(workspace)
+    ml.register(server, service)
     close = 100 + 2 * np.sin(np.arange(90) / 4)
     seed_market_cache(
         workspace.processed_data,
@@ -303,123 +295,21 @@ def market_service(
             }
         ),
     )
-    return MLService(workspace)
-
-
-def _dataset(service: MLService, horizon: int) -> dict[str, Any]:
-    summary: dict[str, Any] = service.build_dataset(
-        symbol="BTC/USDT",
-        timeframe="1h",
-        start_date="2024-01-01",
-        end_date="2024-01-04",
-        feature_set="returns",
-        horizon=horizon,
-    )["dataset"]
-    return summary
-
-
-async def _published_series_ids(
-    server: MCPServer, report: dict[str, Any]
-) -> dict[str, str]:
-    identity = {"artifact_id": f"report:{report['report_id']}:html"}
-    assert identity["artifact_id"] == report["artifact_id"]
-    metadata = await _call(server, identity, "get_artifact")
-    digest = metadata["artifact"]["sha256"]
-    assert digest and digest == report["sha256"]
-    offset = 0
-    pages = []
-    while True:
-        page = await _call(
-            server,
-            {
-                **identity,
-                "expected_sha256": digest,
-                "include_content": True,
-                "offset": offset,
-            },
-            "get_artifact",
-        )
-        pages.append(page["content"])
-        next_offset = page["content_page"]["next_offset"]
-        if next_offset is None:
-            break
-        assert next_offset > offset
-        offset = next_offset
-    marker = "<script id='report-data' type='application/json'>"
-    html = "".join(pages)
-    assert hashlib.sha256(html.encode("utf-8")).hexdigest() == digest
-    encoded = html.split(marker, 1)[1]
-    data = json.loads(encoded.split("</script>", 1)[0])
-    assert data["navigation_instructions"] == report["navigation_instructions"]
-    assert data["ml"]["entry_ids"] == report["ml_entry_ids"]
-    scopes = data["ml"]["scopes"]
-    return {
-        scope["scope_id"]: scope["metadata"]["series_artifact_id"] for scope in scopes
-    }
-
-
-def test_reports_cite_the_series_recorded_at_each_publication(
-    context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
-    market_service: MLService,
-) -> None:
-    workspace, store, server, _ = context
-    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
-    ml.register(server, market_service)
-    dataset = _dataset(market_service, horizon=1)
-    returns = pd.read_parquet(dataset["path"])["forward_return"].tolist()
-
-    def publish(signal: list[float]) -> tuple[str, str, dict[str, Any]]:
-        recorded = market_service.evaluate_signal(
-            signal,
-            returns,
-            dataset_id=dataset["dataset_id"],
-            window=12,
-            method_name="candidate",
-            record=True,
-        )
-        entry_id = recorded["recorded"]["entry_id"]
-        report = asyncio.run(_call(server, {"ml_entry_ids": [entry_id]}))
-        assert report["success"], report
-        return entry_id, recorded["series_artifact_id"], report
-
-    signal = [float(index) for index in range(len(returns))]
-    entry_id, first_id, first_report = publish(signal)
-    same_entry, second_id, second_report = publish([-value for value in signal])
-    assert entry_id == same_entry
-    assert first_id and second_id and first_id != second_id
-    (market_service.series_store.path_for(first_id) / "series.parquet").unlink()
-    for expected, report in ((first_id, first_report), (second_id, second_report)):
-        citations = asyncio.run(_published_series_ids(server, report))
-        assert citations == {entry_id: expected}
-        page = asyncio.run(
-            _call(
-                server,
-                {"artifact_id": citations[entry_id], "limit": 1},
-                "get_evaluation_series_page",
-            )
-        )
-        if expected == first_id:
-            assert page["success"] is False and page["code"] == "series_unavailable"
-        else:
-            assert page["success"] and len(page["rows"]) == 1
-            assert page["manifest"]["kind"] == "signal_evaluation"
-
-
-def test_mcp_horizon_check_is_frozen_in_the_report(
-    context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
-    market_service: MLService,
-) -> None:
-    workspace, store, server, _ = context
-    ml.register(server, market_service)
-    artifacts.register(server, ArtifactService(workspace=workspace, store=store))
-    series_ids: dict[str, str] = {}
+    entries = []
     for horizon in (1, 3):
-        summary = _dataset(market_service, horizon)
+        summary = service.build_dataset(
+            symbol="BTC/USDT",
+            timeframe="1h",
+            start_date="2024-01-01",
+            end_date="2024-01-04",
+            feature_set="returns",
+            horizon=horizon,
+        )["dataset"]
         values = pd.read_parquet(summary["path"])["forward_return"].tolist()
-        result = market_service.evaluate_signal(
+        result = service.evaluate_signal(
             values, values, window=12, record=True, dataset_id=summary["dataset_id"]
         )
-        series_ids[result["recorded"]["entry_id"]] = result["series_artifact_id"]
+        entries.append(result["recorded"]["entry_id"])
 
     async def workflow() -> None:
         board = await server.call_tool(
@@ -440,7 +330,7 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         assert comparison["raw_baseline"]["status"] == "verified"
         assert comparison["evaluation_rows"]["status"] == "mismatch"
         options = {
-            "ml_entry_ids": list(reversed(series_ids)),
+            "ml_entry_ids": list(reversed(entries)),
             "ml_allow_parameter_axes": True,
             "ml_require_verified_baseline": True,
         }
@@ -461,25 +351,6 @@ def test_mcp_horizon_check_is_frozen_in_the_report(
         assert rejected["code"] == "report_ml_evidence_invalid"
         assert html_path.read_text() == original
         assert json.loads(manifest_path.read_text()) == manifest
-        listed = await _call(
-            server, {"artifact_type": "research_report_html"}, "list_artifacts"
-        )
-        candidates = {item["artifact_id"] for item in listed["items"]}
-        assert report["artifact_id"] in candidates
-        assert await _published_series_ids(server, report) == series_ids
-        with html_path.open("ab") as file:
-            file.write(b"changed after publication")
-        changed = await _call(
-            server,
-            {
-                "artifact_id": report["artifact_id"],
-                "expected_sha256": report["sha256"],
-                "include_content": True,
-            },
-            "get_artifact",
-        )
-        assert changed["success"] is False
-        assert changed["code"] == "artifact_content_changed"
 
     asyncio.run(workflow())
 

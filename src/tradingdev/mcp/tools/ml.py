@@ -330,42 +330,20 @@ def register(mcp: MCPServer, service: MLService) -> None:
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Omit artifact_id to list signal/fold series; pass it for rows.
+        """Page saved pointwise-series artifacts, or their rows by artifact_id.
 
-        For discovery, start at offset 0 and follow next_offset until null. Restart
-        if the inventory changes. There are no filters: match kind and dataset_id
-        in returned items, not as inputs. For failed training candidates, independent
-        attribution checks and cache limits, see guidance.evaluation_series_recovery
-        in get_ml_contract.
-        Discovery does not prove rows are readable. One invalid manifest can block
-        discovery; read a known artifact_id directly.
+        For candidate IDs use rank_candidates with a signal metric, even without
+        saved series. Analyze selected IDs with analyze_parameter_plateau.
+        For all rows, keep artifact_id fixed and follow next_offset from offset 0
+        until null. For samples, label the ranges read.
 
-        rank_candidates with a signal metric gives candidate entry IDs even without
-        series; use analyze_parameter_plateau on selected IDs for parameter stability.
-        Ranked/skipped rows carry the current series_artifact_id. For history use the
-        saved evaluate_signal(record=True) series_artifact_id or a verified report
-        citation (see generate_report). For folds use train_model's
-        model.validation.fold_series_artifact_id.
-
-        For all rows, keep artifact_id fixed, start at offset 0 and follow next_offset
-        until null.
-        For a requested sample, read only its offset/limit ranges and label it partial.
-        Pages and export return series_unavailable if validation detects a missing
-        required signal_evaluation column (including pearson_availability_reason or
-        spearman_availability_reason). Reads may reuse a verified snapshot without
-        rereading bytes.
-        Custom signal rows with extra columns declared in the manifest, or fold rows
-        missing required fields, may pass storage checks but fail the MCP row schema.
-        A page that reads such a row may return series_unavailable; an export that
-        reaches response validation may raise a response validation error.
-        MCP no longer fills missing per-IC keys with blanks. Keep finite IC values
-        recorded in old replies. A blank per-IC reason is unknown; do not infer it
-        from the combined reason. Reread the same ID to check current readability,
-        not to revise the recorded values.
-        For missing files, ask the workspace operator to restore the complete original.
-        Recheck the same ID. Until verified, report the rows as unavailable.
-        Retrying or rebuilding cannot repair a column absent from the original;
-        label another verified evaluation as different evidence.
+        Older signal_evaluation series may still be listed. If validation detects a
+        missing required column such as pearson_availability_reason or
+        spearman_availability_reason, row reads and export return series_unavailable.
+        Missing per-IC keys no longer default to blanks. A blank reason in an old
+        reply is unknown; do not infer it from the combined reason or recompute it.
+        A read may reuse a verified snapshot without rereading the files.
+        See get_ml_contract.guidance.evaluation_series_recovery for when checks run.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -401,10 +379,9 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
         """Export one verified series within get_ml_contract.evaluation_series_limits.
 
-        The byte limit counts compact UTF-8 JSON of manifest and rows before MCP
-        wrapping. If the row or byte limit is exceeded, page the same artifact_id
-        with get_evaluation_series_page. See its help for missing signal columns
-        and custom row validation.
+        If the row or byte limit is exceeded, page the same artifact_id with
+        get_evaluation_series_page. For missing signal columns detected on verification,
+        see that tool's series_unavailable guidance.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

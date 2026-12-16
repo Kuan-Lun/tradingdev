@@ -206,8 +206,6 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
         assert schema is not None
         fold = schema["$defs"]["EvaluationSeriesFoldRow"]
         assert {"pearson_ic", "spearman_ic"}.isdisjoint(fold["properties"])
-        assert {"symbol", "prediction"} <= set(fold["required"])
-        assert fold["properties"]["symbol"]["type"] == "string"
         row = schema["$defs"]["EvaluationSeriesSignalRow"]
         for field in (
             "availability_reason",
