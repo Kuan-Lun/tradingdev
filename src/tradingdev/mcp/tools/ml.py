@@ -333,9 +333,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
         """Omit artifact_id to list signal/fold series; pass it for rows.
 
         For discovery, start at offset 0 and follow next_offset until null. Restart
-        if the inventory changes. After train_model fails, match kind=fold_validation
-        and dataset_id in returned items, not as inputs. These are candidates only:
-        verify attribution to the attempt independently or leave it unconfirmed.
+        if the inventory changes. There are no filters: match kind and dataset_id
+        in returned items, not as inputs. For failed training candidates and independent
+        attribution checks, see guidance.evaluation_series_recovery in get_ml_contract.
+        Discovery does not prove rows are readable. One invalid manifest can block
+        discovery; read a known artifact_id directly.
 
         rank_candidates with a signal metric gives candidate entry IDs even without
         series; use analyze_parameter_plateau on selected IDs for parameter stability.
@@ -350,9 +352,10 @@ def register(mcp: MCPServer, service: MLService) -> None:
         A signal_evaluation missing any required signal column (including
         pearson_availability_reason or spearman_availability_reason) may be listed,
         but all its row pages and export return series_unavailable.
-        A custom fold missing MCP-required fields may pass storage checks. A page
-        that reads a nonconforming row returns series_unavailable; export may raise
-        a response validation error.
+        Custom signal rows with extra columns declared in the manifest, or fold rows
+        missing required fields, may pass storage checks but fail the MCP row schema.
+        A page that reads such a row may return series_unavailable; an export that
+        reaches response validation may raise a response validation error.
         MCP no longer fills missing per-IC keys with blanks. Keep finite IC values
         recorded in old replies. A blank per-IC reason is unknown; do not infer it
         from the combined reason. Reread the same ID to check current readability,
@@ -398,7 +401,8 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         The byte limit counts compact UTF-8 JSON of manifest and rows before MCP
         wrapping. If the row or byte limit is exceeded, page the same artifact_id
-        with get_evaluation_series_page. See its help for missing signal columns.
+        with get_evaluation_series_page. See its help for missing signal columns
+        and custom row validation.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

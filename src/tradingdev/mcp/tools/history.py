@@ -237,8 +237,11 @@ def register(
         unsaved series stay unavailable. Without a series reference, saved metrics
         remain reportable. Do not reconstruct rows. Generation and reuse recheck
         the series cited by currently selected candidates. Missing files, failed
-        integrity checks or scope mismatches block both publication and reuse even
-        if ML is hidden. Both return report_generation_failed if a signal_evaluation
+        integrity checks or mismatches detected by the scope check block publication
+        and reuse even if ML is hidden. The scope check does not verify series kind
+        or compare the manifest's dataset hash with the candidate's fingerprint.
+        Passing it does not prove row-level attribution.
+        Both return report_generation_failed if a signal_evaluation
         lacks any required column, including either IC's availability reason.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
 
