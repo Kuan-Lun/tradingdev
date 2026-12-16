@@ -232,8 +232,10 @@ _ML_GUIDANCE = {
     ),
     "evaluation_series_rows": (
         "source_row is the original dataset coordinate; signal series keep the "
-        "0..row_count-1 order and UTC ISO timestamps. Each IC keeps its own "
-        "availability_reason so one family's failure does not erase the other. "
+        "0..row_count-1 order and UTC ISO timestamps. "
+        "Each IC is finite iff its own reason is ok. "
+        "With combined reason partial, one IC may be valid. "
+        "Reasons are not cross-checked. "
         "Fold rows carry the actual fold prediction, the dataset symbol when "
         "one was saved, and inclusive first/last train/eval row and time "
         "endpoints; these are bounds, not complete membership. Manifest "
