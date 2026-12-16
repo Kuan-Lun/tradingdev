@@ -232,26 +232,31 @@ def register(
         accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
         with a signal.<metric> or from recorded evaluate_signal results. For the
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations. Prefix the three comparison flags in get_ml_contract's
-        guidance.ranking with ml_. Reports freeze market_comparison and evidence
-        without training or prediction; keep skips and caveats. ML: cost-free signal
-        research, not a backtest. Without a series reference, saved metrics
-        remain reportable; never reconstruct rows.
-        Publication and reuse recheck all current ML series references even with hidden
-        ML or existing HTML. Missing files, failed integrity checks or detected
-        candidate/series mismatches block both. A declared signal_evaluation missing
-        any required column (including either IC reason) returns
-        report_generation_failed.
-        On anomalies ask the workspace operator to check the original reference. Do not
-        assume its validity or rebuild it. Readable rows cannot resolve a scope
-        mismatch. Neither success nor readability proves attribution.
-        If unconfirmed, stop attributing rows and say so.
-        Even if a current reference fails, intact registered original HTML remains
-        independently readable.
-        Never regenerate it: it may cite another version and omits per-point ML rows.
-        get_ml_contract: guidance.evaluation_series for current references,
-        guidance.evaluation_series_recovery for failures, guidance.reports for scope
-        limits, historical HTML retrieval and row attribution.
+        associations.
+        ML is cost-free signal research, not a backtest;
+        unsaved series stay unavailable. Without a series reference, saved metrics
+        remain reportable. Do not reconstruct rows. Generation and reuse recheck
+        referenced series even if ML is hidden. A signal_evaluation missing any
+        required column, including either IC reason, returns report_generation_failed
+        for both.
+        Read get_ml_contract for ml_ comparison options and frozen market checks.
+
+        For past ML evidence, do not regenerate HTML. Verify a readable original or
+        saved copy against the trusted original HTML hash (generate_report.sha256, not
+        report_id); no registration is needed. Otherwise use report:<report_id>:html
+        or, if unknown, page list_artifacts by artifact_type=research_report_html
+        without run_id.
+        Read get_artifact metadata without expected_sha256 and match artifact.sha256.
+        For content, set include_content=true, start at offset 0 and follow
+        content_page.next_offset to null with the same ID and trusted expected_sha256
+        on every page. Join in order and verify the full UTF-8 hash. Alternatively
+        verify the host file or use HTTP get_artifact_download with the same ID/hash
+        (see its limits). Inaccessible or mismatched HTML is not verified.
+        HTML is not row evidence: match the selected scope's metadata.series_artifact_id
+        in the original report-data to an independent record of that evaluation version.
+        Read the cited ID and check manifest.kind=signal_evaluation. Report success or
+        an ID alone cannot establish row attribution; mark it unconfirmed without proof.
+
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

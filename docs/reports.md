@@ -72,24 +72,17 @@ and reuse, even with the ML section hidden or leaderboard metrics still readable
 
 The series check follows the manifest's declared `kind`. For a
 `signal_evaluation`, a missing required column causes `report_generation_failed`.
-This includes older series without separate IC reasons. For custom evidence,
-even a series that passes the common integrity checks can cause an MCP tool
-error or a [CLI](../src/tradingdev/adapters/cli/reports.py) failure without
-JSON. Examples include a `fold_validation` missing `source_row` in both the
-manifest and Parquet file, or a `signal_evaluation` with a nonempty string
-in place of the `settings.candidate` object. Check the original reference
-with the workspace operator before using the evidence.
+This includes older series without separate IC reasons. The
+[CLI](../src/tradingdev/adapters/cli/reports.py) prints this failure as JSON
+and exits with status 1. Malformed custom evidence can instead raise a
+tool error or leave the CLI without JSON. Ask the workspace operator to
+inspect the original reference.
 
-The [report scope check](../src/tradingdev/app/report_service.py)
-(`_validate_report_series_scope`) does not compare the kind to the intended
-use or the dataset hash to the candidate's data fingerprint. Parameters use
-Python equality, which can accept values of different types. A custom fold
-series with matching metadata can therefore pass without the signal checks.
-Before attributing rows to an evaluation, check the original citation as
-described under **Report publication and retrieval** below. Read the cited
-ID with `get_evaluation_series_page` and check that the returned manifest
-declares `signal_evaluation`. Leave the match unconfirmed if the evidence
-is insufficient.
+The [scope check](../src/tradingdev/app/report_service.py)
+(`_validate_report_series_scope`) uses Python equality for parameters and
+does not compare the series kind or the dataset hash against the candidate's
+data fingerprint. Verify historical attribution separately as described
+under **Report publication and retrieval**.
 
 Protection is not rolled back if a later artifact check or publication fails.
 A failed request
@@ -441,27 +434,29 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 short-lived link, verification and refresh contract. `get_artifact` supports text
 retrieval for verified client copies; local paths require actual file access.
 
-Keep the `series_artifact_id` returned when recording an evaluation.
-Publication separately returns the HTML `artifact_id` and `sha256`.
-To identify a historical evaluation, compare the report's citation with the original
-series ID or use a publication record that independently links the HTML
-artifact to that evaluation. Re-recording can leave the entry ID unchanged.
-The HTML hash verifies the file's bytes. Reading the file does not recheck
-its cited series. If the evidence cannot distinguish versions, leave the
-historical match unconfirmed.
+For an earlier evaluation, open the original HTML without regenerating it.
+Verify the complete bytes against the trusted publication `sha256`. The
+displayed `Report SHA-256` is the content ID. A retained copy can be
+verified independently of the registration. For a registered report, see
+the MCP `generate_report` help. When reading [text pages](run_artifacts.md#reading-artifact-text),
+pin that trusted hash with `expected_sha256` on every page from offset zero,
+join the text unchanged in order and verify its UTF-8 bytes. Without a
+trusted match leave the file unconfirmed.
 
-Read the saved HTML without regenerating it. For a known `report_id`,
-use its `report:<report_id>:html` registration. With MCP, see
-`get_ml_contract` → `guidance.reports` to find candidate reports and
-read the cited series ID from the HTML's embedded `report-data` JSON.
-Compare the registered HTML hash with the publication receipt when available.
-The manifest has a separate hash. Without a trusted HTML SHA-256 or if
-the hashes differ, stop and leave the historical match unconfirmed. When reading
-[text pages](run_artifacts.md#reading-artifact-text), pin the trusted hash
-with `expected_sha256` from the first page through the last. Join the pages
-unchanged in order and encode the result as UTF-8. Before using the citation,
-verify the complete reassembled, downloaded or local HTML against that hash.
-If verification fails or cannot be completed, leave the match unconfirmed.
+In the verified HTML's `report-data`, find the `ml.scopes` entry whose
+`scope_id` matches the candidate. If the ML section is visible, its JSON
+download contains the same ML block. Match the scope and
+`metadata.series_artifact_id` against the HTML. The download has no
+separate publication hash. Neither copy contains the pointwise series.
+
+Re-recording can keep the same entry ID. Compare the nonempty citation
+with the original evaluation's `series_artifact_id` or independent evidence
+binding the report to that evaluation. Read the cited ID with
+`get_evaluation_series_page` and verify `manifest.kind=signal_evaluation`
+and the relevant `source_row` coordinates against the original evidence.
+If the series is unavailable or the evidence cannot establish the match,
+leave row attribution unconfirmed. Reading the HTML alone never verifies
+the cited series.
 
 Publication prevents overwriting different content. An identical request
 can reuse an intact registered report only after source checks pass.

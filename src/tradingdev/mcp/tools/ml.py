@@ -332,32 +332,26 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
         """Omit artifact_id to list signal/fold series; pass it for rows.
 
-        rank_candidates signal.<metric>: ranked/skipped entry_id even without series;
-        current series_artifact_id, readability unchecked. For signal history, use
-        the saved evaluate_signal(record=True) reply's series_artifact_id
-        or independently verified report citation (get_ml_contract guidance.reports).
-        Folds: use train_model's model.validation.fold_series_artifact_id if set.
-        Pass a nonempty series ID as artifact_id to read rows. Never rebuild
-        missing references. Only for parameter stability or numeric grid analysis,
-        pass selected entry_ids to analyze_parameter_plateau.
+        rank_candidates with a signal metric gives candidate entry IDs even without
+        series; use analyze_parameter_plateau on selected IDs for parameter stability.
+        Ranked/skipped rows carry the current series_artifact_id. For history use the
+        saved evaluate_signal(record=True) series_artifact_id or a verified report
+        citation (see generate_report). For folds use train_model's
+        model.validation.fold_series_artifact_id. After a failed attempt, kind and
+        dataset_id only identify candidates; verify the attempt with independent
+        evidence or leave attribution unconfirmed.
 
-        Standard series bind candidate/effective settings; reads need no saved model.
-        Discovery: live page, no hash checks, no readability guarantee or
-        cross-page snapshot. Discovery skips absent manifest.json; inaccessible
-        paths may appear absent and be skipped. Once a manifest is found, a read
-        error, schema-invalid manifest or directory ID mismatch fails page.
-        signal_evaluation missing required columns (e.g. legacy per-IC reasons)
-        may still be listed; rows/export: series_unavailable.
-        In row mode, sample requested offset/limit ranges only; report ranges
-        actually read and mark partial results incomplete.
-        Full read of all rows: keep artifact_id fixed; start at 0 and follow
-        next_offset until null.
-        Paging limits rows returned. Even a small page or export may read/decode
-        the entire Parquet or reuse cached rows after a rewrite.
-        get_ml_contract: guidance.evaluation_series for verification/cache;
-        guidance.evaluation_series_recovery for failures;
-        guidance.evaluation_series_rows: coordinates, signal IC fields and fold bounds.
-        Custom columns or timestamps: see export_evaluation_series.
+        For all rows, keep artifact_id fixed, start at offset 0 and follow next_offset
+        until null.
+        For a requested sample, read only its offset/limit ranges and label it partial.
+        A legacy signal_evaluation may be listed, but if any required column is absent
+        all row pages and export return series_unavailable. This includes
+        pearson_availability_reason and spearman_availability_reason.
+        MCP no longer fills missing per-IC keys with blanks. For blanks in old replies,
+        reread the ID or leave that IC unknown; never infer it from the combined reason.
+        For missing files, restore and verify the complete original under the same ID.
+        Retrying or rebuilding cannot repair a column absent from the original;
+        label another verified evaluation as different evidence.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -391,27 +385,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Complete verified export. Byte cap: compact UTF-8 JSON of manifest and rows
-        before MCP wrapping.
+        """Export one verified series within get_ml_contract.evaluation_series_limits.
 
-        On row/byte overflow, page the same artifact_id with get_evaluation_series_page.
-        get_ml_contract: evaluation_series_limits before export;
-        guidance.evaluation_series for verification/cache;
-        guidance.evaluation_series_recovery for failures;
-        guidance.evaluation_series_rows: coordinates, signal IC fields and fold bounds.
-        Custom signal timestamps: UTC only for strict order checks.
-        For MCP use ISO text with an offset and the same layout and
-        precision across rows. Pages and exports preserve original text. Normalize
-        before cross-zone comparisons. Native Parquet timestamps can pass storage
-        checks but paging and export may return series_unavailable.
-        Storage checks by declared kind, MCP schema by row shape.
-        Extra custom columns or fold_validation missing prediction or symbol may pass
-        storage with a matching manifest. Both tools' tools/list outputSchema:
-        allowed/required fields, types, constraints. If hidden, ask the operator.
-        A page with an incompatible row returns series_unavailable. Paging cannot fix
-        that row; other pages may yield only an incomplete sample. Export may fail
-        without a structured error, not proof of corruption. Ask the workspace operator
-        to check original columns with Python.
+        The byte limit counts compact UTF-8 JSON of manifest and rows before MCP
+        wrapping. If the row or byte limit is exceeded, page the same artifact_id
+        with get_evaluation_series_page; see its help for missing-column failures.
         """
         try:
             result = service.evaluation_series_export(artifact_id)

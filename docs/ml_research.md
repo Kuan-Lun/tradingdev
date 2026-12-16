@@ -792,15 +792,10 @@ independent and sets the combined reason to `partial` when their reasons
 differ. For custom series, read each IC's own reason. Verification does not
 recompute the combined value.
 
-For MCP access to custom signal series, use ISO 8601 text with a UTC offset
-and the same layout and precision throughout the timestamp column.
-Verification infers one format for the column and checks uniqueness and
-order in UTC. Successful row pages and exports preserve the original strings,
-so normalize offsets before comparing times. A native Parquet timestamp can
-pass storage verification but fail the MCP row's string check during paging.
-During export, `json.dumps` can raise `TypeError` while encoding the rows,
-before MCP row validation. Both operations can return `series_unavailable`
-in this case.
+Standard timestamps are UTC. For custom series use ISO text with an
+offset and a consistent layout and precision. Verification orders timestamps
+in UTC. MCP retains the strings, so normalize offsets before comparison.
+Native Parquet timestamps may pass storage checks but fail MCP reads.
 
 IC warm-up and constant windows keep their
 original coordinates and reasons. Their values are
@@ -833,32 +828,26 @@ verifying that the series is readable. For an earlier evaluation, use its
 original ID or a verified report known to contain that evaluation. See
 **Report publication and retrieval** in
 [Composable Offline Reports](reports.md#composable-offline-reports).
-Matching discovery summaries alone cannot establish the version.
+Matching discovery summaries alone cannot establish the version. A
+[parameter plateau](parameter_plateau.md#source-selection-and-completeness)
+can still use the saved metrics when a referenced series lacks a required
+IC column. Check the series itself before relying on its rows.
 
-In Python, `EvaluationSeriesStore.page` lists manifests and
-`MLService.evaluation_series_page` lists summaries. Both accept `kind`,
-`dataset_id` and `entry_id` filters. MCP `get_evaluation_series_page` lists
-unfiltered summaries. Pass `artifact_id` to read that series' rows and
-manifest instead. Pages use `offset` and `limit` (default 50, maximum 200).
-For a full read, start at `offset=0`, keep the same selection and pass each
-non-null `next_offset` as the next `offset`. For a sample, read only the
-requested ranges and report which rows were retrieved and that the result
-is partial. This also applies when paging after an export exceeds a limit.
-Restart discovery if the inventory changes. MCP clients can read the limits from
-`get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
-echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
-`export_evaluation_series(artifact_id)` returns the full rows and manifest only
-up to `max_export_rows` (100,000) and `max_export_bytes` (8 MiB). An artifact
-above either bound fails the export. If `series_unavailable` identifies an
-export limit, use `evaluation_series_limits.overflow_read` to page the same ID.
-Concatenating all contiguous row pages from zero in order reproduces the
-exported rows for the same snapshot.
-MCP clients can start with `get_ml_contract` → `guidance.evaluation_series`.
-For discovery, sampling and full reads, see the `get_evaluation_series_page`
-description in `tools/list`. In the contract, `evaluation_series_limits` gives
-the bounds and the paging fallback for export overflow. Use
-`guidance.evaluation_series_rows` to interpret rows and
-`guidance.evaluation_series_recovery` for invalid or partially published evidence.
+In Python, `MLService.evaluation_series_page` accepts `kind`, `dataset_id`
+and `entry_id` filters. MCP `get_evaluation_series_page` lists unfiltered
+summaries. Pass `artifact_id` to read rows and the manifest. For all rows,
+start at offset zero and follow `next_offset` to null on the same ID.
+Label samples with the ranges read. Restart discovery if the inventory changes.
+
+Use `get_ml_contract.evaluation_series_limits` for current bounds and
+`overflow_read`. The default page size is 50 and `max_page_size` is the ceiling.
+`export_evaluation_series` checks `max_export_rows` and `max_export_bytes`
+on the rows and manifest encoded as compact UTF-8 JSON before MCP wrapping.
+For an export limit error, page the same ID. Contiguous pages from zero
+reproduce the exported rows for the same snapshot. Check the two tools'
+descriptions for failure handling and the `get_ml_contract` guidance
+keys `evaluation_series`, `evaluation_series_rows` and
+`evaluation_series_recovery` for row semantics and recovery limits.
 
 For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
 requires exactly `SIGNAL_COLUMNS` in order. In the same module, `verify_series`
@@ -869,25 +858,17 @@ same verification. Each IC must be finite exactly when its own reason is `ok`.
 Use `None` or floating-point `NaN` for missing ICs. A cell read back as
 `pd.NA` fails conversion to `float`.
 
-All three reason keys are required in
-[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
-For MCP, see the `outputSchema` of `get_evaluation_series_page` and
-`export_evaluation_series` in `tools/list`. When parsing an archived MCP
-reply, the current model rejects a row missing either per-IC key. An older
-model could have filled an omitted key with an empty string. That string
-still passes validation but provides no evidence of the original reason.
-Check the saved series. The combined reason cannot recover both individual
-reasons. A missing column in the series itself prevents row reads and
-export as described below.
+Both MCP tools use [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+All three reason keys are required. Parsing an older reply that lacks a
+per-IC key now fails. A blank string may be an old default. Check the saved
+series or report the reason as unknown. The combined reason cannot supply
+a missing individual reason.
 
-For an otherwise valid custom artifact, `verify_series` permits extra
-columns matching the manifest. To inspect them in Python, use
-`service.series_store.load(artifact_id).frame` on the workspace's
-[`MLService`](../src/tradingdev/app/ml_service.py) instance. MCP row
-models reject undeclared fields. A custom `fold_validation` series can
-also pass storage checks without a field required by the MCP row model,
-such as `prediction`. In both cases paging can return `series_unavailable`
-and export can fail response validation.
+Custom columns matching the manifest may pass `verify_series` but fail
+the MCP row schema. A custom fold may also lack a required MCP field.
+An affected page can return `series_unavailable` and export can fail
+response validation. Inspect the original columns with
+`service.series_store.load(artifact_id).frame` on an `MLService` instance.
 
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
@@ -987,12 +968,8 @@ new series was published, nor that an existing candidate lost its old evidence.
 When `train_model` runs `validation`, the typed MCP `ValidationSummary` exposes
 `fold_predictions_available` and nullable `fold_series_artifact_id`. That
 artifact saves the predictions produced by each fold model before aggregation,
-with the real `source_row`, `symbol`, timestamp, target and forward return,
-and that fold's train/eval row and time ranges. `train_model` writes an empty
-string when the dataset has no `symbol` column. When constructing custom
-records for `build_fold_series`, supply `symbol` explicitly. Omitting the key
-produces the literal string `"None"`.
-
+with the real `source_row`, dataset `symbol` when one was saved, timestamp,
+target and forward return, and that fold's train/eval row and time ranges.
 Each range records the first and last
 included row/time with inclusive endpoints, not a boundary just outside the
 split; it is a bound, not a complete membership list. In particular,

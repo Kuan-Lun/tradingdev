@@ -105,12 +105,12 @@ def _record(
 def test_ml_report_schema_discovers_selection_and_limits(
     context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
 ) -> None:
-    workspace, _, server, _ = context
-    ml.register(server, MLService(workspace))
-
     async def check() -> None:
-        tools = {tool.name: tool for tool in await server.list_tools()}
-        tool = tools["generate_report"]
+        tool = next(
+            tool
+            for tool in await context[2].list_tools()
+            if tool.name == "generate_report"
+        )
         Draft202012Validator.check_schema(tool.input_schema)
         properties = tool.input_schema["properties"]
         assert properties["ml_ranking_metric"]["default"] == "ic_mean"
@@ -127,78 +127,10 @@ def test_ml_report_schema_discovers_selection_and_limits(
         assert "evaluate_signal" in tool.description
         assert "1..50 distinct" in tool.description
         assert "not a backtest" in tool.description
-        description = " ".join(tool.description.lower().split())
-        assert "without a series reference" in description
-        assert "saved metrics" in description
-        assert "publication" in description and "reuse" in description
-        assert re.search(r"recheck.*current.*references", description)
-        assert re.search(r"mismatch.*block both", description)
-        assert "report_generation_failed" in description and "ic reason" in description
-        assert "operator" in description and "original reference" in description
-        assert "stop attributing" in description
-        assert "original html" in description and "readable" in description
-        assert "never regenerate" in description
-        assert "may cite another version" in description
-        assert "omits per-point ml rows" in description
-        assert "final answer" in description
-        contract = await _call(server, {}, "get_ml_contract")
-        links = set(re.findall(r"\bguidance\.(\w+)", description))
-        for key in (
-            "reports",
-            "ranking",
-            "evaluation_series",
-            "evaluation_series_recovery",
-        ):
-            assert key in links
-            assert contract["guidance"][key]
-        assert "guidance.ranking with ml_" in description
-        assert "market_comparison" in description and "skips and caveats" in description
-        reports = contract["guidance"]["reports"].lower()
-        parts = reports.split(". ")
-        for name in ("get_report_sections", "generate_report"):
-            assert name in tools and name in reports
-        for text in (description, reports):
-            assert "n_quantiles" not in text
-        assert re.search(r"scope checks?.*ids.*provenance", reports)
-        for term in ("row count", "method", "parameters", "python equality", "scoring"):
-            assert term in reports
-        assert re.search(r"skip\w*.*kind.*dataset_hash.*data_fingerprint", reports)
-        assert re.search(r"custom fold\w*.*may pass", reports)
-        errors = next(part for part in parts if "uncoded" in part)
-        assert (
-            ("invalid" in errors or "malformed" in errors)
-            and "metadata" in errors
-            and "fold" in errors
-        )
-        assert "no version proof" in reports
-        assert "ml_entry_ids from rank_candidates" in description
-        assert "section ids with get_report_sections" in description
-        assert "never regenerate" in reports and "report:<report_id>:html" in reports
-        assert re.search(r"only if.*unknown.*list_artifacts", reports)
-        assert "research_report_html" in reports and "without run_id" in reports
-        trust = next(part for part in parts if "artifact.sha256" in part)
-        assert "no expected_sha256" in trust
-        assert "saved original generate_report.sha256" in trust
-        assert "or trusted original html hash" in trust and "not report_id" in trust
-        failure = next(part for part in parts if "mismatch" in part)
-        assert all(term in failure for term in ("missing", "stop", "unconfirmed"))
-        page = next(p for p in parts if "get_artifact(include_content=true)" in p)
-        assert "same id/trusted expected_sha256 per page" in page
-        assert "offset 0 via content_page.next_offset to null" in page
-        assert all(t in page for t in ("in order", "unchanged", "utf-8", "hash"))
-        fallback = next(part for part in parts if "get_artifact_download" in part)
-        assert "incomplete/over capacity" in fallback
-        assert "host file or http-only get_artifact_download" in fallback
-        assert all(term in fallback for term in ("same id/hash", "help", "limits"))
-        assert re.search(r"verify full file hash[^.]*unconfirmed", reports)
-        assert re.search(r"link only if[^.]*reader can open", reports)
-        assert "ml.scopes[scope_id=entry_id].metadata.series_artifact_id" in reports
-        assert "evaluate_signal(record=true).series_artifact_id" in reports
-        assert "independent report/version/evaluation link" in reports
-        assert "manifest.kind=signal_evaluation" in reports
-        attribution = next(part for part in parts if "unreadable" in part)
-        for term in ("wrong kind", "id/summary/hash alone", "attribution unconfirmed"):
-            assert term in attribution
+        assert "final answer" in tool.description
+        assert "report_generation_failed" in tool.description
+        assert "generate_report.sha256" in tool.description
+        assert "expected_sha256" in tool.description
 
     asyncio.run(check())
 
