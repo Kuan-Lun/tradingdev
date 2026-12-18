@@ -5,7 +5,7 @@
 ## FR-DATA-001 來源探索與資料可用性
 
 - **需求**：研究者須能探索來源與需求，依所選市場、原始代號、頻率及期間取得或檢查行情；資料可用性檢查、快取清單與明示 cached-only 讀取不隱式下載資料。
-- **驗收**：日曆起訖依 K 棒時間涵蓋整個指定單位，排除下一單位的起點。正式載入與取樣拒絕未來的截止時刻。不同來源及市場不混用價格；成功查詢、可重用證據與實際取得的 K 棒分別呈現。缺少列數時保留未知，成功空查詢可有零筆，不保證 K 棒完整或來源永不修正。
+- **驗收**：日曆起訖依 K 棒時間涵蓋整個指定單位，排除下一單位的起點。正式載入與取樣拒絕未來的截止時刻，從來源取得新資料時排除只有年或月、無法定位日期的報價。不同來源及市場不混用價格；成功查詢、可重用證據與實際取得的 K 棒分別呈現。缺少列數時保留未知，成功空查詢可有零筆，不保證 K 棒完整或來源永不修正。
 - **契約**：[來源能力探索](../strategy_contract.md#research-inputs-and-simulation-policy)、[行情快取](../run_artifacts.md#market-data-cache)。
 - **驗證**：[日期邊界](../../tests/domain/data/test_calendar_periods.py)、[行情載入與重讀](../../tests/app/test_data_manager.py)、[資料盤點](../../tests/app/test_data_service.py)與[來源管線](../../tests/integration/test_data_source_pipeline.py)。
 

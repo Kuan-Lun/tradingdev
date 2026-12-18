@@ -1,13 +1,15 @@
-"""Compare saved runs and benchmarks on their shared UTC observations."""
+"""Compare saved run, benchmark and signal series at their shared UTC observations."""
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from tradingdev.adapters.reporting.paired_publication import publish_paired_analysis
 from tradingdev.app.contracts.paired_comparison import (
     MAX_EXCLUDED_IN_RESPONSE,
     MAX_MISSING_IN_RESPONSE,
@@ -17,6 +19,11 @@ from tradingdev.app.contracts.paired_comparison import (
     SeriesSelection,
 )
 from tradingdev.app.paired_benchmarks import load_benchmark_source
+from tradingdev.app.paired_signal_sources import (
+    incompatible_signal_settings,
+    load_signal_source,
+    producer_tag_allows_inference,
+)
 from tradingdev.app.paired_sources import LoadedSource, load_run_source
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.statistics.alignment import (
@@ -39,9 +46,6 @@ _LIMITATIONS = (
     "This estimate uses one selected pair without a multiple-comparison correction.",
     "A full UTC grid does not establish equal holding periods or stationarity.",
     "Descriptive resampling treats rows across gaps as adjacent; p is descriptive.",
-    "Returns reflect each source's recorded costs, valuation and treatment of "
-    "positions at period end. Check instruments, periods and costs.",
-    "A zero-cost price omits fees and slippage.",
 )
 _NEXT = {
     "zero_cost_prices_unavailable": (
@@ -76,6 +80,30 @@ _NEXT = {
     "undefined_statistic": "Inspect the sample for nonfinite estimates.",
     "no_valid_resample": "Inspect the observations or choose an explicit block size.",
 }
+
+
+def _signal_alignment_next(reason: str, aligned: MaskedPairAlignment) -> str | None:
+    if reason == "cadence_gap_unsupported":
+        if not aligned.cadence_complete:
+            return (
+                "alignment.cadence_complete is false: the grid is unsupported or "
+                "incomplete; changing columns cannot fix the grid. Choose other "
+                "signal artifacts with a complete UTC hourly or daily grid or use "
+                'mode="descriptive".'
+            )
+        return (
+            "Check alignment.excluded_counts for gaps after warm-up: switch both "
+            "sides to the same eligible column with no missing values after warm-up, "
+            'choose other signal artifacts, or use mode="descriptive".'
+        )
+    if reason == "no_valid_observations":
+        return (
+            "Choose two other saved signal evaluations or select the same eligible "
+            "column on both sides. You need at least "
+            f"{MIN_BOOTSTRAP_OBSERVATIONS} paired finite observations at shared "
+            "timestamps."
+        )
+    return None
 
 
 class PairedComparisonError(ValueError):
@@ -128,6 +156,13 @@ def _incompatible(
     a: LoadedSource, b: LoadedSource
 ) -> tuple[str, str] | tuple[str, str, str] | None:
     definitions = {a.definition, b.definition}
+    signal_pair = "signal" in (a.identity["kind"], b.identity["kind"])
+    if signal_pair and len(definitions) != 1:
+        return (
+            "incompatible_definitions",
+            f"{a.definition} cannot be compared with {b.definition}",
+            "Pair two saved signals using the same column, not a run or benchmark.",
+        )
     if definitions == {"zero_cost_price_return", "cost_bearing_benchmark_return"}:
         return (
             "incompatible_definitions",
@@ -136,9 +171,30 @@ def _incompatible(
             "benchmarks with the same benchmark_mode.",
         )
     if "unsupported" in (a.cadence, b.cadence):
+        if signal_pair:
+            return (
+                "frequency_unknown",
+                "A saved signal has no verifiable sampling frequency",
+                "Choose signals with regularly spaced UTC observations.",
+            )
         return "frequency_unknown", "A saved scope has no verifiable sampling frequency"
     if a.cadence != b.cadence:
+        if signal_pair:
+            return (
+                "frequency_mismatch",
+                f"{a.cadence} versus {b.cadence}",
+                "Choose signals with the same observed UTC spacing.",
+            )
         return "frequency_mismatch", f"{a.cadence} versus {b.cadence}"
+    if signal_pair:
+        problem = incompatible_signal_settings(a, b)
+        if problem:
+            return (
+                *problem,
+                "Match the complete evaluation settings except candidate, including "
+                "a valid horizon and window.",
+            )
+        return None
     if "zero_cost_price_return" in definitions:
         return None
     for key in ("init_cash", "periods_per_year", "risk_free_rate"):
@@ -204,6 +260,22 @@ def _alignment(aligned: MaskedPairAlignment | None) -> dict[str, Any]:
     }
 
 
+def _placeholder(side: SeriesSelection) -> dict[str, Any]:
+    identity: dict[str, Any] = {
+        "kind": side.kind,
+        "label": f"{side.kind}:unavailable",
+        "source_hash": "unavailable",
+    }
+    if side.kind == "signal":
+        return {**identity, "artifact_id": side.artifact_id, "column": side.column}
+    return {
+        **identity,
+        "run_id": side.run_id,
+        "scope": side.scope,
+        "artifact_id": side.price_artifact_id,
+    }
+
+
 class PairedComparisonService:
     def __init__(
         self,
@@ -224,11 +296,19 @@ class PairedComparisonService:
         seed: int = 20261127,
         block_size: int | None = None,
         confidence: float = 0.95,
+        save_artifact: bool = False,
     ) -> dict[str, Any]:
         """Return the paired mean difference and a bounded alignment audit."""
         choices = [SeriesSelection.model_validate(side) for side in (a, b)]
         _validate_options(mode, reps, seed, block_size, confidence)
+        if type(save_artifact) is not bool:
+            raise PairedComparisonError(
+                "invalid_comparison_request", "save_artifact must be a boolean"
+            )
+        has_signal = any(side.kind == "signal" for side in choices)
         reply: dict[str, Any] = {
+            "artifact": None,
+            "html_artifact": None,
             "success": True,
             "schema_version": 1,
             "algorithm_version": "paired-comparison-v1",
@@ -236,20 +316,28 @@ class PairedComparisonService:
             "statistic": "mean",
             "difference_direction": "a_minus_b",
             "limitations": list(_LIMITATIONS),
-            "sources": [
-                {
-                    "kind": side.kind,
-                    "label": f"{side.kind}:unavailable",
-                    "source_hash": "unavailable",
-                    "run_id": side.run_id,
-                    "scope": side.scope,
-                    "artifact_id": side.price_artifact_id
-                    if side.kind == "benchmark" and side.benchmark_mode == "zero_cost"
-                    else None,
-                }
-                for side in choices
-            ],
+            "sources": [_placeholder(side) for side in choices],
         }
+        if has_signal:
+            reply["limitations"].append(
+                "IC is a coefficient. Standard signal evaluation on a standard dataset "
+                "records realized_return as a pre-cost forward market return. "
+                "Pairing uses saved values without "
+                "applying positions or deducting costs. cost_basis states the expected "
+                "basis, not an audit of the source returns. Verify the instrument "
+                "and actual start and end times. For custom datasets or artifacts, "
+                "check with the producer whether costs are already included. "
+                "A recorded producer or different dataset IDs do not prove a holdout."
+            )
+        else:
+            reply["limitations"].append(
+                "Returns reflect each source's recorded costs, valuation and treatment "
+                "of positions at period end. Check instruments, periods and costs."
+            )
+        if not has_signal or any(
+            side.benchmark_mode == "zero_cost" for side in choices
+        ):
+            reply["limitations"].append("A zero-cost price omits fees and slippage.")
         aligned = None
 
         def unavailable(
@@ -259,7 +347,10 @@ class PairedComparisonService:
                 detail += " (before alignment; counts are placeholders)"
             if next_step is None:
                 next_step = _NEXT.get(
-                    reason, "Inspect the saved run, evidence and scope."
+                    reason,
+                    "Inspect the saved source, its evidence and selection."
+                    if has_signal
+                    else "Inspect the saved run, evidence and scope.",
                 )
             return {
                 **reply,
@@ -278,18 +369,51 @@ class PairedComparisonService:
 
         snapshots: dict[str, LoadedHistoryRun] = {}
         prices: dict[str, LoadedSource] = {}
-        try:
-            left, right = [
-                load_benchmark_source(side, self._history, snapshots, prices)
-                if side.kind == "benchmark"
-                else load_run_source(side, self._history, snapshots)
-                for side in choices
-            ]
-        except HistoryReadError as exc:
-            return unavailable(exc.code, str(exc))
-        except (ValueError, KeyError, TypeError, OSError) as exc:
-            return unavailable("comparison_error", str(exc))
-        reply["sources"] = [left.identity, right.identity]
+
+        def load(side: SeriesSelection) -> LoadedSource:
+            if side.kind == "signal":
+                return load_signal_source(self._history.workspace, side)
+            if side.kind == "benchmark":
+                return load_benchmark_source(side, self._history, snapshots, prices)
+            return load_run_source(side, self._history, snapshots)
+
+        loaded: list[LoadedSource] = []
+        for side in choices:
+            try:
+                loaded.append(load(side))
+            except HistoryReadError as exc:
+                if side.kind == "signal" and exc.code == "series_unavailable":
+                    return unavailable(
+                        exc.code,
+                        str(exc),
+                        "In the workspace used for this comparison, set "
+                        "store = EvaluationSeriesStore(workspace.ml_evaluation_series)."
+                        " For a valid ID, check read access to manifest.json and "
+                        "series.parquet at store.path_for(artifact_id), then verify "
+                        "with store.load(artifact_id). Only for a missing or damaged "
+                        "copy, restore both files from a trusted, complete original "
+                        "with the same ID. If no such original is available or the "
+                        "original signal_evaluation lacks any required column, "
+                        "select another verified evaluation. For an absent or "
+                        "unsupported selection, choose an eligible signal column "
+                        "saved on both sides as integer or floating point, or change "
+                        "artifacts. Standard folds save forward_return, not "
+                        "realized_return: inspect raw prediction rows with "
+                        "store.rows_page(artifact_id, offset=...) or "
+                        "store.export(artifact_id), not a signal comparison. "
+                        "The recording version is unconfirmed without its original "
+                        "series_artifact_id or independent evidence linking that "
+                        "recording to the artifact ID. For version lookup see "
+                        "docs/paired_comparison.md#比較已保存的-ml-訊號; for recovery "
+                        "see docs/paired_comparison.md#核驗與復原訊號來源.",
+                    )
+                return unavailable(exc.code, str(exc))
+            except (ValueError, KeyError, TypeError, OSError) as exc:
+                return unavailable("comparison_error", str(exc))
+        left, right = loaded
+        reply["sources"] = [
+            source.signal_reference or source.identity for source in (left, right)
+        ]
         problem = _incompatible(left, right)
         if problem:
             return unavailable(*problem)
@@ -297,7 +421,23 @@ class PairedComparisonService:
             aligned = align_masked_pair(left.series, right.series, cadence=left.cadence)
             problem = _ineligible(aligned, mode)
             if problem:
-                return unavailable(*problem)
+                reason, detail = problem
+                next_step = (
+                    _signal_alignment_next(reason, aligned) if has_signal else None
+                )
+                return unavailable(reason, detail, next_step)
+            if mode == "inferential" and any(
+                not producer_tag_allows_inference(
+                    source.identity.get("producer_source")
+                )
+                for source in (left, right)
+                if source.identity["kind"] == "signal"
+            ):
+                return unavailable(
+                    "source_qualification_unknown",
+                    "A saved signal has an empty or unknown producer tag",
+                    "Select signals with a declared producer tag.",
+                )
             outcome = difference_interval_outcome(
                 aligned.paired["a"],
                 aligned.paired["b"],
@@ -316,7 +456,7 @@ class PairedComparisonService:
         interpretation = (
             "conditional_percentile" if mode == "inferential" else "descriptive_only"
         )
-        return {
+        result: dict[str, Any] = {
             **reply,
             "status": "available",
             "unavailable": None,
@@ -348,3 +488,25 @@ class PairedComparisonService:
                 "correlation": outcome.correlation,
             },
         }
+        if save_artifact:
+            try:
+                result["artifact"], result["html_artifact"] = publish_paired_analysis(
+                    self._history.workspace,
+                    self._history.store,
+                    result,
+                    sources=[left.identity, right.identity],
+                    aligned=aligned,
+                )
+            except Exception as exc:  # noqa: BLE001 - file and registry operation boundary
+                logging.getLogger(__name__).exception(
+                    "Paired comparison publication failed"
+                )
+                raise PairedComparisonError(
+                    "artifact_publication_failed",
+                    "Could not publish both files. Retry with save_artifact=False for "
+                    "statistics. List paired_comparison and paired_comparison_html "
+                    "without run_id, verify each SHA-256, then compare the sources, "
+                    "settings, results and full audit. Ask the workspace operator to "
+                    "locate unregistered files before retrying.",
+                ) from exc
+        return result
