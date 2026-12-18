@@ -24,6 +24,7 @@ from tradingdev.domain.research import NewResearchSpec
         ("2024-12-31T23", "2024-12-31T23:00", "2025-01-01"),
         ("2025-01-01T07:59+08:00", "2024-12-31T23:59", "2025-01-01"),
         ("2024-12-31T23:59:59Z/PT1S", "2024-12-31T23:59:59", "2025-01-01"),
+        ("2025-01-01T075959+08:00/PT1S", "2024-12-31T23:59:59", "2025-01-01"),
     ],
 )
 def test_request_selects_the_complete_named_unit(
@@ -49,8 +50,16 @@ def test_request_selects_the_complete_named_unit(
         )
 
 
-@pytest.mark.parametrize("label", ["2024-12+08:00", "2024-12-31+08:00"])
-def test_offset_requires_a_clock_time(label: str) -> None:
+@pytest.mark.parametrize(
+    "label",
+    [
+        "2024-12+08:00",
+        "2024-12-31+08:00",
+        "2024-12-31T23:5959Z/PT1S",
+        "2024-12-31T2359:59Z/PT1S",
+    ],
+)
+def test_request_rejects_invalid_calendar_labels(label: str) -> None:
     with pytest.raises(ValueError, match="ISO calendar unit"):
         MarketDataRequest.model_validate(
             {

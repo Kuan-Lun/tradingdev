@@ -20,8 +20,8 @@ from tradingdev.domain.data.observation_dates import (
 # A whole second is named explicitly as an ISO start/duration interval.
 _CALENDAR_UNIT = re.compile(
     r"(?P<year>[0-9]{4})(?:-(?P<month>[0-9]{2})(?:-(?P<day>[0-9]{2})"
-    r"(?:[T ](?P<hour>[0-9]{2})(?::?(?P<minute>[0-9]{2})"
-    r"(?::?(?P<second>[0-9]{2}))?)?"
+    r"(?:[T ](?P<hour>[0-9]{2})(?:(?P<sep>:?)(?P<minute>[0-9]{2})"
+    r"(?:(?P=sep)(?P<second>[0-9]{2}))?)?"
     r"(?P<offset>Z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?)?)?"
 )
 
