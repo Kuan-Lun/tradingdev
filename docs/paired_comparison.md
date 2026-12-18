@@ -124,11 +124,11 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。若比較回報 `series_unavailable`，請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
-- 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄或已確認收錄該次評估的報告，無法確認的項目須註明。發現不符時請先釐清來源。
+- 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，先確認 `manifest.kind == "signal_evaluation"`。可讀的分折產物不能證明排名所用的訊號。再對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄或已確認收錄該次評估的報告，無法確認的項目須註明。發現不符時請先釐清來源。
 - 查歷史版本時，用當次評估的 `series_artifact_id`，或查已確認收錄該次評估的[研究報告](reports.md#composable-offline-reports)。報告產生時讀取當時的排名紀錄。重新評估後產生的報告可能引用新版。若只確認了報告身分，查回的 ID 僅代表該報告引用的版本。僅憑 `entry_id` 或清單順序無法判定是哪一次報告。
-- 請先依[報告的查找與核驗方式](reports.md#composable-offline-reports)確認當次出版的 HTML。從已核驗的 HTML 內嵌的 `report-data` 或另行核驗的報告 manifest 查 `ml.scopes`，以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。報告不含逐點序列。若無法確認報告或引用，請將對應版本標為未確認。
+- 在工作區用[出版時的 HTML 雜湊核對原始檔案](reports.md#composable-offline-reports)。從已核驗的 HTML 內嵌的 `report-data` 查 `ml.scopes`，以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。報告不含逐點序列。若沒有引用，無法從這份報告取得序列 ID。取得 ID 後仍須用 `store.load(artifact_id)` 核驗原件。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)使用 `EvaluationSeriesStore.page` 或 MCP 的 `get_evaluation_series_page`。可從摘要比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
-- 透過 MCP 核對版本時，用 `artifact_id` 讀列，從回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。讀取失敗時請查 `tools/list` 中 `get_evaluation_series_page` 的說明，區分缺檔、缺欄與回覆格式錯誤。核驗時機與快取限制見 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。實際配對或復原仍須能存取工作區的原始檔案。
+- 透過 MCP 核對版本時，用 `artifact_id` 讀列，從回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。缺檔、缺欄與回覆格式錯誤都可能回報 `series_unavailable`。請讀取 `error` 並對照 `tools/list` 中 `get_evaluation_series_page` 的說明。若只收到工具錯誤或無法判明原因，請工作區管理者核對原件與讀取權限。核驗時機與快取限制見 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID，也無法確認哪份報告收錄該次評估，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
 服務先載入 A，再獨立載入 B，即使 ID 相同也會讀取兩次。若兩次讀取之間清除了 B 所需的產物，第二次載入就會失敗。若 ID 不同且只清除了 A，服務可繼續使用已載入的 A。配對成功無法保證日後仍可查回兩份產物。比較不會加上清理保護，需要保留時請在清理前依[保護方式](#核驗與復原訊號來源)分別處理。
@@ -195,7 +195,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 ### 分折產物的 Python 配對契約
 
-標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請依[分折預測的分頁契約](ml_research.md#fold-prediction-series)查看原始列。
+標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請用 `store.rows_page(artifact_id, offset=0)` 沿 `next_offset` 續讀，或在[匯出上限](ml_research.md#saved-pointwise-evaluation-series)內用 `store.export(artifact_id)` 查看[原始分折預測](ml_research.md#fold-prediction-series)。
 
 若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
 

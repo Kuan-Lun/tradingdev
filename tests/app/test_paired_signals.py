@@ -415,7 +415,9 @@ def test_unqualified_producer_allows_only_descriptive_results(
         ("altered-settings", "manifest identity"),
         ("decoder-recursion", "JSON decoder recursion"),
         ("substituted-parquet", "content hash"),
-        ("missing-ic-reason", "pearson_availability_reason"),
+        ("missing-required-column", "availability_reason"),
+        ("missing-required-column", "pearson_availability_reason"),
+        ("missing-required-column", "spearman_availability_reason"),
         ("missing-parquet", "incomplete"),
     ],
 )
@@ -454,9 +456,9 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         (path / "series.parquet").write_bytes(
             (store.path_for(other) / "series.parquet").read_bytes()
         )
-    elif alteration == "missing-ic-reason":
+    elif alteration == "missing-required-column":
         saved = store.load(side["artifact_id"])
-        frame = saved.frame.drop(columns=["pearson_availability_reason"])
+        frame = saved.frame.drop(columns=[detail])
         raw = frame_bytes(frame)
         manifest = saved.manifest.model_dump()
         manifest.update(
@@ -484,8 +486,8 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         assert page_call
         assert "store.path_for(artifact_id)" in direct
         assert "store.load(artifact_id)" in direct
-        if alteration == "missing-ic-reason":
-            assert "lacks either IC reason column" in direct
+        if alteration == "missing-required-column":
+            assert "original signal_evaluation lacks any required column" in direct
             assert "select another verified evaluation" in direct
         assert "next_offset" in lookup and "store.load(artifact_id)" in lookup
         assert "original recording's series_artifact_id" in lookup
@@ -543,6 +545,9 @@ def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> N
     result = comparison.compare(side, side)
     assert result["unavailable"]["reason"] == "series_unavailable"
     assert "numeric dtype" in result["unavailable"]["detail"]
+    guidance = result["unavailable"]["next_step"]
+    assert "eligible signal column saved on both sides" in guidance
+    assert "change artifacts" in guidance
 
     fold = build_fold_series(
         [
@@ -576,6 +581,11 @@ def test_only_saved_numeric_columns_can_be_compared(service: SignalContext) -> N
         rejected["unavailable"]["reason"] == "series_unavailable"
         and "column realized_return is not saved" in rejected["unavailable"]["detail"]
     )
+    guidance = rejected["unavailable"]["next_step"]
+    assert "forward_return, not realized_return" in guidance
+    assert "store.rows_page(artifact_id, offset=...)" in guidance
+    assert "store.export(artifact_id)" in guidance
+    assert "not a signal comparison" in guidance
     with pytest.raises(ValidationError):
         SeriesSelection.model_validate(_select(fold_id, "forward_return"))
     for missing in ({"artifact_id": fold_id}, {"column": "pearson_ic"}):
@@ -611,7 +621,8 @@ def test_signal_guidance_in_restored_workspace(
         assert failure["reason"] == "series_unavailable"
         assert "incomplete" in failure["detail"]
         guidance = failure["next_step"]
-        assert "restore" in guidance.lower()
+        assert "Only for a missing or damaged copy" in guidance
+        assert "trusted, complete original with the same ID" in guidance
         assert "store.path_for(artifact_id)" in guidance
     else:
         assert result["status"] == "available"
