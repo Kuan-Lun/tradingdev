@@ -125,7 +125,7 @@ else:
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。找不到產物目錄時會引發 `FileNotFoundError`，副本不完整或雜湊不符時會引發 `ValueError`。若由 `service.compare()` 載入訊號，這些錯誤會轉成 `series_unavailable`。請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 要從 `entry_id` 查目前版本，請使用存有該排名的工作區。若只還原兩份序列，請直接用原評估的 `series_artifact_id` 呼叫 `store.load(artifact_id)`，或用下述 `store.page()` 查找副本。沒有符合條件的排名紀錄時，`rank_signal_candidates` 會引發 `ValueError`。
 - 在存有排名的工作區，從 `tradingdev.app.ml_service` 匯入 `MLService`，建立 `ml = MLService(workspace=workspace)`。例如用 `ml.rank_signal_candidates("ic_mean", offset=0)` 查第一頁。這個 Python 方法直接使用訊號指標名稱。遇到評估條件不一致時，請縮小範圍，或僅為查找 ID 設 `allow_mixed=True`，不可將混合排名解讀為受控比較。在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。將共用的 `next_offset` 傳給下次呼叫的 `offset`，直到 `next_offset` 為 `None`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
-- 排名和配對都不核對排名引用是否指向正確候選。要把結果歸給該候選，請取得 `manifest = store.load(artifact_id).manifest`，按[訊號引用核對方式](ml_research.md#checking-a-signal-reference)比對排名列。`skipped` 欄位較少，缺證時請查當次錄製紀錄。
+- 排名和配對都不核對排名引用是否指向正確候選。要把結果歸給該候選，請取得 `manifest = store.load(artifact_id).manifest`，按[訊號引用核對方式](ml_research.md#saved-pointwise-evaluation-series)比對排名列。`skipped` 欄位較少，缺證時請查當次錄製紀錄。
 - 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)呼叫 `store.page()`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。已知 ID 時請直接讀取。可從 `items` 逐一比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID 或其他足以辨識該次錄製的證據，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
@@ -160,7 +160,7 @@ else:
 
 兩側載入成功後，比對評估設定時會排除整個 `settings.candidate`，這個頂層鍵是否存在、內容與結構都不影響設定比對。其餘保存的評估設定都須相同，包含整數 `horizon`（至少 1）及 `window`（至少 2）。若模型種類或參數也存於 `candidate` 外，仍須比對。
 
-遇到 `incompatible_definitions` 時，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 對剩下的設定按鍵名排序並比對 JSON 文字。巢狀值的 `true`、`1` 與 `1.0` 會分開判定，`-0.0` 與 `0.0` 也會判為不同。
+遇到 `incompatible_definitions` 時，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 對已解碼的其餘設定按鍵名排序，重新編碼成 JSON 再比對。巢狀值的 `true`、`1` 與 `1.0` 會分開判定，`-0.0` 與 `0.0` 也會判為不同。自建產物的不同高精度小數在解碼時可能捨入為同一個浮點值。若要核對原始精度，請用[原始 JSON 數值的核對方式](ml_research.md#saved-pointwise-evaluation-series)比較兩份原始 `manifest.json` 的 `settings`，同樣排除頂層 `candidate`。
 
 標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請先按實際來源時區解讀時間，再轉為 UTC，並統一整欄的日期格式與小數秒精度。載入時用 `pandas.to_datetime(..., utc=True)` 解析整欄。未標示時區的時間會視為 UTC，直接填入本地時間可能配到錯誤時刻。混用整秒和帶小數秒的字串可能讓整欄解析失敗。避免使用相對日期或只有時分的字串，否則不同日期讀取可能得到不同座標。
 
