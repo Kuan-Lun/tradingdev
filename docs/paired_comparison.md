@@ -126,8 +126,6 @@ else:
 - 查目前版本時，從 `tradingdev.app.ml_service` 匯入 `MLService`，建立 `ml = MLService(workspace=workspace)`。例如用 `ml.rank_signal_candidates("ic_mean", offset=0)` 查第一頁。這個 Python 方法直接使用訊號指標名稱。遇到評估條件不一致時，請縮小範圍，或僅為查找 ID 設 `allow_mixed=True`，不可將混合排名解讀為受控比較。在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。將共用的 `next_offset` 傳給下次呼叫的 `offset`，直到 `next_offset` 為 `None`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
 - 排名和配對都不核對排名引用是否指向正確候選。要把結果歸給該候選，請取得 `manifest = store.load(artifact_id).manifest`，按[訊號引用核對方式](ml_research.md#checking-a-signal-reference)比對排名列。`skipped` 欄位較少，缺證時請查當次錄製紀錄。
 - 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
-- 若已[核驗原研究報告](reports.md#composable-offline-reports)，只想選用該報告引用的訊號，請在原 HTML 的 `report-data` 中按候選 `entry_id` 找到 `ml.scopes` 裡 `scope_id` 相同的項目，使用其 [`metadata.series_artifact_id`](../src/tradingdev/domain/ml/report.py)。缺少 ML 區塊、找不到該項或引用為空時，無法從這份報告取得 ID。核驗 HTML 不能核驗或補回逐點資料。請另用 `manifest = store.load(artifact_id).manifest` 核對原件。若要用已錄製的訊號評估，須確認 `manifest.kind == "signal_evaluation"`。若引用指向分折產物，請先核對[分折配對條件](#分折產物的-python-配對契約)。
-- 要把結果歸給報告中的候選，請按[訊號引用核對方式](ml_research.md#checking-a-signal-reference)比對報告與原件。缺證或不符時，請保留報告實際引用的 ID，標明候選身分未確認。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)呼叫 `store.page()`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。已知 ID 時請直接讀取。可從 `items` 逐一比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID 或其他足以辨識該次錄製的證據，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
@@ -145,7 +143,7 @@ else:
 
 解讀報酬或 IC 前，請核對標的、報酬的起訖時間與成本口徑。標準資料集上的標準訊號錄製用起點 K 棒的 UTC 時間戳標示該列，未必是收盤時刻。逐點產物不另存這類[標籤區間](ml_research.md#immutable-datasets)。原始終點在刪除不完整資料列前決定，請勿從保存序列往後數列推算。
 
-若有該標準評估的原資料集，請用 `bundle = store.load(artifact_id)` 取得評估，再從 [`tradingdev.adapters.storage.ml_datasets`](../src/tradingdev/adapters/storage/ml_datasets.py) 匯入 `MLDatasetStore`。呼叫 `frame, info = MLDatasetStore(workspace.ml_datasets).load(bundle.manifest.dataset_id)`，確認 `info["content_hash"]` 與 `bundle.manifest.dataset_hash` 相同。按逐點產物的 `source_row` 取 `frame.iloc[source_row]`，先確認兩列的 `timestamp` 對應同一 UTC 時刻，並比對逐點列的 `realized_return` 和資料集該列的 `forward_return`。一致後再用 `label_start`、`label_end` 與行情標時方式核對報酬期間及 IC 可取得的時間。舊資料集可能缺少起點。缺證或比對不符時，即使能配對，也請將列的對應或無法確認的區間標為未核驗。
+若有該標準評估的原資料集，請用 `bundle = store.load(artifact_id)` 取得評估，再從 [`tradingdev.adapters.storage.ml_datasets`](../src/tradingdev/adapters/storage/ml_datasets.py) 匯入 `MLDatasetStore`。呼叫 `frame, info = MLDatasetStore(workspace.ml_datasets).load(bundle.manifest.dataset_id)`，確認 `info["content_hash"]` 與 `bundle.manifest.dataset_hash` 相同。按逐點產物的 `source_row` 取 `frame.iloc[source_row]`，先確認兩列的 `timestamp` 對應同一 UTC 時刻，並比對逐點列的 `realized_return` 和資料集該列的 `forward_return`。一致後再用 `label_start`、`label_end` 與行情標時方式核對報酬期間。前瞻終點的收盤時間只是計算標準滾動 IC 的時間下限。還須另有證據確認視窗內每筆預測何時可得，才能判斷當時能否算出 IC。自行提供的陣列沒有這項時間證據，最終模型也可能使用了後來的資料。舊資料集可能缺少起點。缺證或比對不符時，即使能配對，也請將列的對應或無法確認的區間標為未核驗。
 
 配對使用保存的 `timestamp`，不核驗資料列與原資料集的對應。若使用自建資料集或自建產物（含分折），請先依產生端的紀錄核對列號對應、時間戳含義與標籤區間，再判讀報酬或 IC 的可取得時點。缺少原資料集或必要紀錄時，無法確認的時間與列號對應應註明未核驗。
 
