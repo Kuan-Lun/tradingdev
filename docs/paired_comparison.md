@@ -135,7 +135,7 @@ else:
 
 探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。標準錄製保存的是 [signal_metrics_with_series](../src/tradingdev/domain/ml/evaluation/metrics.py) 彙總計分所用的滾動 IC。配對使用視窗最後一列的決策時間。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。標準錄製保存的是 [signal_metrics_with_series](../src/tradingdev/domain/ml/evaluation/metrics.py) 彙總計分所用的滾動 IC。配對使用視窗最後一列保存的 UTC `timestamp`。逐點產物沒有記錄實際做出預測或決策的時刻。
 
 在標準資料集上的標準訊號評估中，`window` 計算保留下來的評估列數，`horizon` 則按[篩選特徵與標籤前的來源 K 棒](ml_research.md#immutable-datasets)計數。即使保存列等距，也不能推定視窗涵蓋同樣數量的連續原始 K 棒。計算 IC 至少要等到視窗末列的 `label_end` 所指 K 棒有收盤價。若行情以開盤時間標記 K 棒，該時間戳會早於收盤價可得的時間。
 
@@ -143,9 +143,9 @@ else:
 
 請查看 `store.load(artifact_id).frame.dtypes` 中所選欄位的原始型別。即使布林值可轉成數字，選取布林欄位仍會回報 `series_unavailable`。若自建浮點欄位含正負無窮值，且產物通過核驗並能對齊，配對會排除所選欄位的非有限值。其餘有效配對達到[樣本門檻](#選擇模式與解讀結果)時，仍可作描述比較。
 
-`realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準資料集上的[標準訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從決策列收盤價算至前瞻終點列收盤價。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。`cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。
+`realized_return` 在混配診斷中標為 `saved_forward_market_return`。標準資料集上的[標準訊號評估](ml_research.md#recorded-signal-evaluations)保存的成本前市場報酬從起點列收盤價算至前瞻終點列收盤價。配對直接採用保存值，不按訊號篩選交易、套用部位或另扣交易成本。`cost_basis` 表示預期口徑，核驗產物無法確認原值是否已扣成本。
 
-解讀報酬或 IC 前，請核對標的、報酬的起訖時間與成本口徑。標準資料集上的標準訊號錄製用 UTC 時間戳標示決策列，未必是收盤時刻。逐點產物不另存這類[標籤區間](ml_research.md#immutable-datasets)。原始終點在刪除不完整資料列前決定，請勿從保存序列往後數列推算。
+解讀報酬或 IC 前，請核對標的、報酬的起訖時間與成本口徑。標準資料集上的標準訊號錄製用起點 K 棒的 UTC 時間戳標示該列，未必是收盤時刻。逐點產物不另存這類[標籤區間](ml_research.md#immutable-datasets)。原始終點在刪除不完整資料列前決定，請勿從保存序列往後數列推算。
 
 若有該標準評估的原資料集，請用 `bundle = store.load(artifact_id)` 取得評估，再從 [`tradingdev.adapters.storage.ml_datasets`](../src/tradingdev/adapters/storage/ml_datasets.py) 匯入 `MLDatasetStore`。呼叫 `frame, info = MLDatasetStore(workspace.ml_datasets).load(bundle.manifest.dataset_id)`，確認 `info["content_hash"]` 與 `bundle.manifest.dataset_hash` 相同。按逐點產物的 `source_row` 取 `frame.iloc[source_row]`，先確認兩列的 `timestamp` 對應同一 UTC 時刻，並比對逐點列的 `realized_return` 和資料集該列的 `forward_return`。一致後再用 `label_start`、`label_end` 與行情標時方式核對報酬期間及 IC 可取得的時間。舊資料集可能缺少起點。缺證或比對不符時，即使能配對，也請將列的對應或無法確認的區間標為未核驗。
 
@@ -175,7 +175,7 @@ else:
 
 `result.correlation` 是兩側配對值之間的 Pearson 相關係數。即使選擇 `spearman_ic`，這裡計算的仍是兩條滾動 IC 序列之間的 Pearson 相關。任一側為常數時，此值為 `None`。
 
-配對採用所有共同有效列，沒有按模擬交易的 `horizon` 間隔抽取決策列。即使 UTC 格點完整，相鄰的多棒前瞻報酬仍可能涵蓋重疊期間，滾動 IC 也可能共用輸入觀察。解讀區間與 p 值時要考慮這些相依性。
+配對採用所有共同有效列，沒有按模擬交易的 `horizon` 間隔抽取起點列。即使 UTC 格點完整，相鄰的多棒前瞻報酬仍可能涵蓋重疊期間，滾動 IC 也可能共用輸入觀察。解讀區間與 p 值時要考慮這些相依性。
 
 ### 核驗與復原訊號來源
 
