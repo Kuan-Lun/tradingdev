@@ -970,9 +970,15 @@ and the method name is under `candidate` there. Only ranked rows also supply
 the dataset ID, signal fingerprint, model ID, parameters and
 `n_observations` (compare with `manifest.row_count`).
 
-For an exact parameter check, read the corresponding original record in
-`ml_leaderboard/leaderboard.jsonl` and the selected artifact's `manifest.json`.
-The record must still point to that same artifact ID for that entry.
+Check the original `ml_leaderboard/leaderboard.jsonl` record for the same
+entry and artifact ID. Compare its `context.data_fingerprint` with
+`manifest.dataset_hash`. When the original dataset is available, also
+[check its content hash](paired_comparison.md#比較已保存的-ml-訊號) against
+that hash. A matching ID alone cannot verify dataset contents. Without the
+dataset, only the recorded hashes can be compared. Flag missing or conflicting
+evidence before attributing the observations to a dataset.
+
+For exact parameters use that record and the selected artifact's `manifest.json`.
 Ordinary JSON decoding can round distinct numbers to the same float. Parse
 both originals with `json.loads(..., parse_float=decimal.Decimal)`. Compare
 the record's `parameters` to `settings.candidate.parameters` recursively by
