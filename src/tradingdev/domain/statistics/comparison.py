@@ -465,17 +465,15 @@ def interval_table_outcome(
 ) -> dict[str, StatisticInterval | IntervalUnavailable]:
     """Individual stationary-bootstrap intervals for a forest plot.
 
-    After :func:`align_returns`, ``statistic`` takes a one-dimensional array
-    of observations from one series at a time, covering the same periods
-    for every row. The series are resampled jointly with one block length:
-    by default, the largest Politis and White estimate over the series and
-    their squares. For return series, this accounts for dependence in
-    returns and volatility.
+    The series are aligned with :func:`align_returns` first, so every row
+    covers the same periods, and resampled jointly with one block length:
+    the largest Politis and White estimate over the series and their
+    squares, to account for dependence in returns and volatility.
     See :func:`~tradingdev.domain.statistics.sharpe.sharpe_interval_outcome`
     for the block selection method, its assumptions and coverage limits.
     Pass ``block_size`` to use a fixed mean block length, including for
-    statistics whose dependence neither the observations nor their squares
-    describe, such as maximum drawdown computed from returns.
+    statistics whose dependence neither the returns nor their squares
+    describe, such as a maximum drawdown.
 
     Each row describes one statistic's marginal uncertainty. Neither
     overlapping nor separated rows give inference on a paired difference,
@@ -498,7 +496,7 @@ def interval_table_outcome(
             ``block_size`` is not a positive integer, ``seed`` is neither
             ``None`` nor a non-negative int, ``confidence`` is not strictly
             between 0 and 1, a value is not a ``pd.Series``, an index has
-            duplicate labels, or an observation is not a finite number.
+            duplicate labels, or a return is not a finite number.
     """
     positive_int(reps, "reps")
     tail = _tail(confidence)

@@ -325,7 +325,9 @@ class PairedComparisonService:
                 "Returns reflect each source's recorded costs, valuation and treatment "
                 "of positions at period end. Check instruments, periods and costs."
             )
-        if any(side.benchmark_mode == "zero_cost" for side in choices):
+        if not has_signal or any(
+            side.benchmark_mode == "zero_cost" for side in choices
+        ):
             reply["limitations"].append("A zero-cost price omits fees and slippage.")
         aligned = None
 

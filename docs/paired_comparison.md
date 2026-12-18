@@ -135,7 +135,7 @@ else:
 
 探索或查閱列時的分頁大小、回覆中內嵌來源身分的上限，都不會限制比較的讀取量。即使共同期間很短，也請為完整來源預留記憶體。
 
-將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。標準錄製保存的是 [signal_metrics_with_series](../src/tradingdev/domain/ml/evaluation/metrics.py) 彙總計分所用的滾動 IC。配對使用視窗最後一列保存的 UTC `timestamp`。逐點產物沒有記錄實際做出預測或決策的時刻。
+將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。標準錄製保存的是 [signal_metrics_with_series](../src/tradingdev/domain/ml/evaluation/metrics.py) 彙總計分所用的滾動 IC。滾動 IC 以視窗末列的 UTC `timestamp` 配對。IC 暖機期間，兩側同時刻的有限 `realized_return` 仍可配對。逐點產物沒有記錄實際做出預測或決策的時刻。
 
 在標準資料集上的標準訊號評估中，`window` 計算保留下來的評估列數，`horizon` 則按[篩選特徵與標籤前的來源 K 棒](ml_research.md#immutable-datasets)計數。即使保存列等距，也不能推定視窗涵蓋同樣數量的連續原始 K 棒。計算 IC 至少要等到視窗末列的 `label_end` 所指 K 棒有收盤價。若行情以開盤時間標記 K 棒，該時間戳會早於收盤價可得的時間。
 
@@ -205,7 +205,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 有效配對數只反映輸入。即使樣本足夠，極端值仍可能使平均數或平均差溢位，回報 `undefined_statistic`。若點估計有限，但沒有任何有限的重抽差值，則回報 `no_valid_resample`。只用有限的重抽差值計算區間與 p 值。確認 `status="available"` 後，請比較 `result.valid_reps` 與 `result.reps`。僅一次有效時區間會縮成單點。尾端插值與重抽次數的限制見 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)。
 
-- 預設 `descriptive` 的區間與 p 值供描述，抽樣可將缺口兩端視為相鄰。推論只支援 UTC 日頻或小時格點。兩側保存的頻率都為四小時的回測或產品基準，以及兩條等距的四小時訊號，在各自符合其餘條件且共同有效樣本足夠時，都可作描述比較。此時 `alignment.cadence="unsupported"` 表示略過格點稽核，推論回報 `cadence_gap_unsupported`。若來源頻率無法核實，兩種模式都回報 `frequency_unknown`。
+- 預設 `descriptive` 的區間與 p 值供描述，抽樣可將缺口兩端視為相鄰。推論只支援 UTC 日頻或小時格點。兩側保存的頻率都為四小時的回測或產品基準，以及兩條等距的四小時訊號，在各自符合其餘條件且共同有效樣本足夠時，都可作描述比較。此時 `alignment.cadence="unsupported"` 表示略過格點稽核，推論回報 `cadence_gap_unsupported`。
 - 要求推論時，在上述 `service.compare` 呼叫傳入 `mode="inferential"`。格點從兩側第一個共同的 UTC 時刻起，每日或每小時一個，直到最後一個共同時刻。少了格點或多了離格的共同時刻都會失格。例如兩條每小時都在第 30 分鐘取樣的訊號可以符合格點要求。零成本基準另有 UTC 午夜的標時規則。只出現在單側的時刻列入排除明細。暖機按各側完整序列判定；該側首次出現有限值後，共同時刻再出現該側缺值就無法推論。p 值從百分位區間反推，解讀依賴區塊與平穩性假設，未校正多重比較。
 
 日頻或小時序列至少有兩個共同時刻才會稽核格點；格點涵蓋整段，記憶體用量隨跨距增加。長序列可指定 `block_size` 省去逐筆留一估算。[align_masked_pair](../src/tradingdev/domain/statistics/alignment.py)、[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
