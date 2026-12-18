@@ -970,10 +970,10 @@ final all-data model to reconstruct fold predictions. A historical validation
 summary with `fold_predictions_available=null` or no artifact ID reports no saved
 fold sequence; it is unavailable, not an empty set of predictions.
 
-Standard fold predictions cannot be paired directly. They lack the IC columns
-and `realized_return` required for signal selection. Their `forward_return`
-is not a selectable column. See the
-[Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約).
+Signal pairing selects one column shared by both artifacts. Standard fold
+predictions have none of the selectable columns (`pearson_ic`, `spearman_ic`,
+`realized_return`). Their `forward_return` cannot be selected. For custom
+artifacts, see the [Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約).
 
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold

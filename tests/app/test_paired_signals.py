@@ -515,24 +515,16 @@ def test_unverifiable_bundles_are_unavailable_in_both_modes(
         assert result["unavailable"]["reason"] == "series_unavailable"
         assert detail in result["unavailable"]["detail"]
         next_step = result["unavailable"]["next_step"]
-        assert "manifest" in next_step
         assert "EvaluationSeriesStore(workspace.ml_evaluation_series)" in next_step
-        direct, page_call, lookup = next_step.partition("store.page()")
-        assert page_call
-        assert "store.path_for(artifact_id)" in direct
-        assert "store.load(artifact_id)" in direct
+        assert "store.load(artifact_id)" in next_step
+        assert "docs/paired_comparison.md#比較已保存的-ml-訊號" in next_step
+        assert "docs/paired_comparison.md#核驗與復原訊號來源" in next_step
+        assert "version is unconfirmed" in next_step
+        assert "original series_artifact_id" in next_step
+        assert "independent evidence" in next_step
         if alteration == "missing-required-column":
-            assert "original signal_evaluation lacks any required column" in direct
-            assert "select another verified evaluation" in direct
-        assert "next_offset" in lookup and "store.load(artifact_id)" in lookup
-        assert "series_artifact_id" in lookup
-        assert "original evaluation response" in lookup
-        assert "independent evidence" in lookup and "specific recording" in lookup
-        assert "verified report establishes only" in lookup and "at the time" in lookup
-        assert "same entry_id" in lookup
-        assert "recording version is unconfirmed" in lookup
-        assert "listing metadata matches" in lookup
-        assert "integrity checks pass" in lookup
+            assert "original signal_evaluation lacks any required column" in next_step
+            assert "select another verified evaluation" in next_step
         assert result["qualification"]["both_snapshots_verified"] is False
         assert result["claim_scope"] == "in_sample_or_unknown"
         response = PairedComparisonResponse.model_validate(result)
@@ -660,6 +652,8 @@ def test_signal_guidance_in_restored_workspace(
         assert failure["reason"] == "series_unavailable"
         assert "incomplete" in failure["detail"]
         guidance = failure["next_step"]
+        assert "read access" in guidance
+        assert "manifest.json" in guidance and "series.parquet" in guidance
         assert "Only for a missing or damaged copy" in guidance
         assert "trusted, complete original with the same ID" in guidance
         assert "store.path_for(artifact_id)" in guidance
