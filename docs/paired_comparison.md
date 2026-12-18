@@ -230,7 +230,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 送出前可用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 驗證選擇器。要保留原始欄位，請直接保存 `compare()` 回傳的字典。讀取訊號比較時，請使用支援訊號的 `PairedComparisonResponse.model_validate`。若來源只含引用，請用 `artifact_id` [核驗完整訊號產物](#核驗與復原訊號來源)。
 
-與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。即使版本號相同，重新匯出的欄位也可能使舊程式無法讀取。
+與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。即使兩側都選回測，任一側載入失敗時，原始回覆的兩個來源都含 `artifact_id=None`。若讀取端未宣告此欄位且拒絕額外欄位，即使未重新匯出也會拒收。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
 
 ### 分折產物的 Python 配對契約
 
