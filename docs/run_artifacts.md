@@ -48,6 +48,7 @@ result exists. Standard roots are resolved by
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
+| `paired_comparisons/` | Requested Markdown and offline HTML for a saved pair; each file has its own registration and SHA-256. See [paired publication and recovery](paired_comparison.md#出版閱讀與復原). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
 | `.conversation-clients/<conversation_id>/` | Native client state and logs used for live conversation resume, not sharing artifacts; see [Codex recording](reports.md#codex-cli-recording-adapter). The original Codex profile is also required for resume. |
 
@@ -260,6 +261,8 @@ does not prove the process stopped; resolve it before deleting its workspace.
 Dataset, feature-cache, model and leaderboard identities and retention are defined
 in [ML Research](ml_research.md#ml-research-artifacts). They use separate stores,
 not backtest run IDs or the SQLite artifact index.
+Use the recorded evaluation's `series_artifact_id` for
+[version lookup and workspace Python comparison with `PairedComparisonService.compare`](paired_comparison.md#比較已保存的-ml-訊號).
 
 ## Research Settings and Provenance
 
@@ -527,7 +530,9 @@ intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
 cached-only loading fails. An earlier cutoff can still reuse the receipt. A missing file
-or invalid receipt can cause inventory or loading to fail. See `CacheReceipt` and
+or invalid receipt can cause inventory or loading to fail. Stored v2 timestamps require
+seconds and a time zone. A legacy minute-only timestamp can fail validation before
+coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed loading and sampling reject future endpoints. Use an elapsed cutoff for part of an unfinished calendar unit. Successful
 queries do not prove complete observations or prevent later provider corrections.

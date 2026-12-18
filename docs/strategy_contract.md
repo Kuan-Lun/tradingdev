@@ -361,8 +361,8 @@ A timestamp through seconds names an exact instant; append `/PT1S` to select tha
 whole second. To replay an earlier cutoff, include its seconds and saved fraction.
 [`calendar_bound`](../src/tradingdev/domain/data/calendar_periods.py) expands calendar
 labels and Python dates through the last representable instant of their unit. A datetime
-keeps its instant. Specify exact instants as ISO timestamps with up to nine fractional second
-digits. Convert numeric epochs to calendar timestamps before submission.
+keeps its instant. Use Gregorian calendar dates for exact ISO timestamps, with up to nine fractional
+second digits. Convert ISO week dates to calendar dates first. Convert numeric epochs to calendar timestamps before submission.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -424,10 +424,14 @@ not accepted by MCP preparation tools. Supply the optimization splits once as `Y
 expansion `train_start < train_end < test_start < test_end`. Each split includes its
 final UTC day and excludes the following midnight.
 Python `OptimizationService.prepare_optimization` and `start_optimization` derive the market period from the splits, overriding
-the base YAML dates. MCP `research` and Python `prepare_execution` with an
-`OptimizationSpec` can omit either outer bound. Each supplied bound must match the
-first training midnight or final test day's last representable instant in UTC.
-This applies even when inheriting a revision. `start_optimization` launches the search.
+the base YAML dates. `start_optimization` launches the search.
+In MCP `research`, you may omit either or both outer bounds, even when inheriting a revision.
+In Python, [`BacktestService.prepare_execution`](../src/tradingdev/app/backtest_service.py)
+with `kind="optimization"` and `optimization=spec` (an `OptimizationSpec`) accepts the same omissions in
+`raw_config["backtest"]`. Each supplied bound must match the first training midnight
+or the final test day's last representable instant in UTC. For a new search, omit the
+old `23:59:59.999999Z` cutoff when the day supports nanoseconds. Historical records
+retain their saved cutoff.
 `backtest_overrides` rejects date keys. See [saved optimization scopes](run_artifacts.md#optimization-trial-results)
 for how these bounds are recorded and verified. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
@@ -556,6 +560,10 @@ New configurations require an explicit mode; the removed `purged_split` input is
 not accepted. Historical manifests remain readable without rewriting their settings
 or hashes. Execution revalidates the saved settings against the current runtime schema; freshly preparing a plan also checks its research bounds.
 
+In all three modes, `run_fold` requires nonmissing `datetime` values at the first and
+last `timestamp` of both training and test frames. It raises `ValueError` before fitting
+the fold if any endpoint fails this check.
+
 Automatic `train_ratio` means the initial training window divided by that window
 plus one test window, before integer rounding. For `n` rows, `k` folds and ratio
 `r`, the initial training size is `floor(n * r / (r + k * (1 - r)))`, evaluated
@@ -576,8 +584,9 @@ Explicit dates are converted to UTC (naive dates mean UTC), then their time of d
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
 Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. Fresh CLI YAML, Python and MCP requests through `BacktestService.capture_execution` must cover the first training midnight through the last representable instant of the final test day. The day after the split must have a representable UTC midnight. An already captured execution uses its [fixed settings](execution_plans.md). Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
-The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Invalid windows raise `WalkForwardSplitError`. Fold results retain the
+Insufficient coverage in the requested bounds raises `ValueError` during preparation.
+When splitting loaded data, unordered timestamps, empty windows or shared train/test
+bars raise `WalkForwardSplitError`. Fold results retain the
 actual endpoints of the frames, including nanoseconds.
 
 With a positive horizon, validation checks window and label overlap before fitting.
