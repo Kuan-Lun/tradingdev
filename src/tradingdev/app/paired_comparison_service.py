@@ -85,10 +85,11 @@ _SIGNAL_ALIGNMENT_NEXT = {
         "observations at shared timestamps."
     ),
     "cadence_gap_unsupported": (
-        "Check alignment.cadence_complete and alignment.excluded_counts. "
-        "For inference, choose signal artifacts or the same eligible column on both "
-        "sides with a complete UTC hourly or daily grid and no missing values after "
-        'warm-up. Otherwise use mode="descriptive".'
+        "If alignment.cadence_complete is false, choose other signal artifacts "
+        "with a complete UTC hourly or daily grid; changing columns cannot fix "
+        "the grid. If alignment.excluded_counts shows gaps after warm-up, switch "
+        "both sides to the same eligible column with no missing values after "
+        'warm-up or choose other signal artifacts. Otherwise use mode="descriptive".'
     ),
 }
 

@@ -346,6 +346,7 @@ def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:
     guidance = inferential["unavailable"]["next_step"]
     assert "alignment.cadence_complete" in guidance
     assert "UTC hourly or daily" in guidance
+    assert "changing columns cannot fix the grid" in guidance
     assert 'mode="descriptive"' in guidance
 
 
@@ -386,6 +387,7 @@ def test_partially_overlapping_daily_signals_use_shared_utc_dates(
     assert "alignment.excluded_counts" in guidance
     assert "no missing values after warm-up" in guidance
     assert "signal artifacts" in guidance and "same eligible column" in guidance
+    assert "switch both sides to the same eligible column" in guidance
 
 
 def test_warmup_and_holdout_are_read_from_the_saved_pair(
