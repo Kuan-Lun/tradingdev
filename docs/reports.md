@@ -82,15 +82,24 @@ below. This verifies the file only.
 **Checking a published ML series reference.** Identify the original publication
 and verify the HTML against its publication SHA-256 as described below. In the
 original `report-data` JSON, match the candidate's `entry_id` to `ml.scopes[].scope_id`
-and read that scope's `metadata.series_artifact_id`. An empty reference supplies
-no series ID. When the ML section is visible and JavaScript is enabled, the
+and read that scope's `metadata.series_artifact_id`. A missing ML block, no
+matching scope or an empty reference leaves the ID unknown. Do not substitute
+an ID from today's ranking. When the ML section is visible and JavaScript is enabled, the
 [built-in ML JSON download](../src/tradingdev/adapters/reporting/ml.py) provides
 the server-encoded ML block with `scopes` at the top level. Otherwise
 use the embedded JSON. Parsing and reserializing it in JavaScript can lose
 integer precision and distinctions between numeric types.
 
-Load the referenced series with [EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py).
-The HTML contains no pointwise rows. Independently check the shared fields
+MCP clients can [inspect the reference](paired_comparison.md#比較已保存的-ml-訊號)
+with `get_evaluation_series_page(artifact_id=...)` and compare the returned
+`manifest`. If reading fails, retain the report's reference, candidate details
+and scores. Mark the rows unavailable through that reader and any unchecked
+fields unconfirmed. The HTML contains no pointwise rows.
+
+Independent file checks, recovery and exact original JSON comparisons require
+workspace access. Ask the operator to verify the original manifest and Parquet
+with a fresh [EvaluationSeriesStore](../src/tradingdev/adapters/storage/evaluation_series.py)
+using `load(artifact_id)`. Compare the shared fields
 listed above against [ml_signal_scope](../src/tradingdev/domain/ml/report.py),
 including manifest `entry_id` against `scope_id` and `training_dataset_id` against
 `metadata.training_dataset_id`. Also check that the manifest kind is

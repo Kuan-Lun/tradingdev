@@ -372,11 +372,13 @@ class PairedComparisonService:
                         "if you need to look up the ID, use store.page() and pass "
                         "each non-null next_offset as offset on the next page. "
                         "Verify artifact integrity with store.load(artifact_id). "
-                        "To confirm a historical version, use the original recording's "
-                        "series_artifact_id or "
-                        "the artifact reference for that evaluation in an identified "
-                        "and verified report. With only a listing metadata match, "
-                        "the version is unconfirmed even if integrity checks pass.",
+                        "To confirm a recording, use the series_artifact_id from the "
+                        "original evaluation response or independent evidence of that "
+                        "specific recording. A verified report establishes only which "
+                        "artifact it referenced at the time; a later recording can "
+                        "share the same entry_id. Without recording-specific evidence, "
+                        "the recording version is unconfirmed even if listing metadata "
+                        "matches and integrity checks pass.",
                     )
                 return unavailable(exc.code, str(exc))
             except (ValueError, KeyError, TypeError, OSError) as exc:
