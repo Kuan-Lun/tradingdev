@@ -522,6 +522,10 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
+Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered. A settled cache may still supply older rows.
+
+[Custom crawlers](../src/tradingdev/domain/data/crawlers/base.py) must decode numeric epochs and return UTC datetimes. The Binance API, Yahoo and Deribit adapters discard period strings such as `"2024"` before numeric conversion. Binance Vision treats digit-only CSV fields as epochs and skips month labels such as `2024-01`.
+
 The application queries each requested UTC year through its end or the time captured before fetching, whichever is earlier. It records the acquisition time after fetching. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
@@ -607,6 +611,8 @@ extra HTTP compression before body reads. Binance Vision prefers daily archives,
 falls back to monthly on missing daily files, and scans bounded CSV batches while
 retaining earliest requested bars even if stored rows are unordered. It stops
 before later-date archives once the row budget is satisfied.
+
+For Binance API, Yahoo and Deribit sampling, [`check_sample_row_count`](../src/tradingdev/domain/data/crawlers/sampling.py) allows extra period labels within `SAMPLE_BATCH_ROWS` while enforcing the requested limit on other rows. The returned sample must still fit `max_rows`. Binance API sampling retries a full page of only period labels at the same cursor with a larger limit. Ordinary acquisition starts at the ceiling. A full page of only labels at the ceiling fails both paths. A short page with no dated bars ends the scan. A short page with dated bars can advance until the requested end. Failure to advance the cursor raises an error.
 
 For exact streaming, expansion and per-call budgets, inspect the selected
 `fetch_sample` implementation through the [crawler modules](../src/tradingdev/domain/data/crawlers/)

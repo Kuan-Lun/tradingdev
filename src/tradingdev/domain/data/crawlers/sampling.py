@@ -6,11 +6,28 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
 
+from tradingdev.domain.data.observation_dates import is_period_label
+
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     import httpx
 
 SAMPLE_BATCH_ROWS = 1000
 SAMPLE_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+def check_sample_row_count(
+    count: int, limit: int, stamps: Iterable[object], source: str
+) -> None:
+    """Limit dated rows and retain the hard page bound for all wire records."""
+    if count <= limit:
+        return
+    if (
+        count > SAMPLE_BATCH_ROWS
+        or sum(not is_period_label(stamp) for stamp in stamps) > limit
+    ):
+        raise ValueError(f"{source} response exceeds the requested row limit")
 
 
 def sample_range(
@@ -33,7 +50,9 @@ def sample_frame(
 ) -> pd.DataFrame:
     """Construct a frame only from already bounded, projected rows."""
     frame = pd.DataFrame(rows, columns=columns)
-    frame["timestamp"] = pd.to_datetime(frame["timestamp"], unit=unit, utc=True)
+    frame["timestamp"] = pd.to_datetime(
+        pd.to_numeric(frame["timestamp"]), unit=unit, utc=True
+    )
     return (
         frame.sort_values("timestamp")
         .drop_duplicates("timestamp")

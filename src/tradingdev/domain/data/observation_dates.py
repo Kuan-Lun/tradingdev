@@ -6,6 +6,7 @@ import re
 from datetime import UTC, date, datetime, time
 from typing import Annotated
 
+import numpy as np
 import pandas as pd
 from pydantic import BeforeValidator, PlainSerializer
 
@@ -86,3 +87,39 @@ def last_bar_instant(day: date) -> pd.Timestamp:
         return last.as_unit("ns") + pd.Timedelta(999, unit="ns")
     except pd.errors.OutOfBoundsDatetime:
         return last
+
+
+_PERIOD_LABEL = re.compile(r"(?!0000)[0-9]{4}(?:-(?:0?[1-9]|1[0-2]))?")
+
+
+def is_period_label(value: object) -> bool:
+    """A calendar period identifies no individual observation within it."""
+    if isinstance(value, np.datetime64):
+        return np.datetime_data(value.dtype)[0] in {"Y", "M"}
+    return isinstance(value, str) and _PERIOD_LABEL.fullmatch(value.strip()) is not None
+
+
+def dated_provider_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    """Remove unlocated quotes before decoding instants or selecting a bar."""
+    stamps = frame["timestamp"]
+    if pd.api.types.is_numeric_dtype(stamps) or pd.api.types.is_datetime64_any_dtype(
+        stamps
+    ):
+        return frame
+    return frame.loc[~stamps.map(is_period_label)]
+
+
+def provider_bars_utc(frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep actual bar times when a source also returns unlocated periods."""
+    result = dated_provider_rows(frame).copy()
+    stamps = result["timestamp"]
+    if not pd.api.types.is_datetime64_any_dtype(stamps):
+        stamps = stamps.map(
+            lambda value: (
+                pd.Timestamp(value)
+                if isinstance(value, np.datetime64)
+                else parse_market_time(value)
+            )
+        )
+    result["timestamp"] = pd.to_datetime(stamps, utc=True)
+    return result

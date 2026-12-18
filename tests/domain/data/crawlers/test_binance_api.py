@@ -23,7 +23,7 @@ class TestBinanceAPICrawler:
             candles.append([ts, 40000.0, 40100.0, 39900.0, 40050.0, 500.0])
         return candles
 
-    @patch("tradingdev.domain.data.crawlers.binance_api.ccxt.binance")
+    @patch("tradingdev.domain.data.crawlers.binance_api._BinanceExchange")
     def test_fetch_returns_dataframe(self, mock_binance_cls: MagicMock) -> None:
         mock_exchange = MagicMock()
         mock_exchange.rateLimit = 100
@@ -33,7 +33,10 @@ class TestBinanceAPICrawler:
         end = datetime(2024, 1, 1, 3, tzinfo=UTC)
         start_ms = int(start.timestamp() * 1000)
 
-        mock_exchange.fetch_ohlcv.return_value = self._make_mock_candles(start_ms, 3)
+        mock_exchange.fetch_ohlcv.side_effect = [
+            self._make_mock_candles(start_ms, 3),
+            [],
+        ]
 
         crawler = BinanceAPICrawler()
         df = crawler.fetch("BTC/USDT", "1h", start, end)
@@ -49,7 +52,7 @@ class TestBinanceAPICrawler:
             "volume",
         ]
 
-    @patch("tradingdev.domain.data.crawlers.binance_api.ccxt.binance")
+    @patch("tradingdev.domain.data.crawlers.binance_api._BinanceExchange")
     def test_fetch_timestamps_are_utc(self, mock_binance_cls: MagicMock) -> None:
         mock_exchange = MagicMock()
         mock_exchange.rateLimit = 100
@@ -59,14 +62,17 @@ class TestBinanceAPICrawler:
         end = datetime(2024, 1, 1, 2, tzinfo=UTC)
         start_ms = int(start.timestamp() * 1000)
 
-        mock_exchange.fetch_ohlcv.return_value = self._make_mock_candles(start_ms, 2)
+        mock_exchange.fetch_ohlcv.side_effect = [
+            self._make_mock_candles(start_ms, 2),
+            [],
+        ]
 
         crawler = BinanceAPICrawler()
         df = crawler.fetch("BTC/USDT", "1h", start, end)
 
         assert df["timestamp"].dt.tz is not None
 
-    @patch("tradingdev.domain.data.crawlers.binance_api.ccxt.binance")
+    @patch("tradingdev.domain.data.crawlers.binance_api._BinanceExchange")
     def test_save_raw_creates_csv(
         self, mock_binance_cls: MagicMock, tmp_path: Path
     ) -> None:

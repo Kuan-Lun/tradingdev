@@ -22,9 +22,14 @@ from tradingdev.domain.data.crawlers.base import BaseCrawler
 from tradingdev.domain.data.crawlers.registry import YAHOO_INTERVALS
 from tradingdev.domain.data.crawlers.sampling import (
     SAMPLE_BATCH_ROWS,
+    check_sample_row_count,
     sample_frame,
     sample_range,
     stream_sample_json,
+)
+from tradingdev.domain.data.observation_dates import (
+    dated_provider_rows,
+    is_period_label,
 )
 from tradingdev.shared.utils.logger import setup_logger
 
@@ -84,7 +89,7 @@ def _parse_chart_payload(payload: dict[str, Any]) -> pd.DataFrame:
     quote = result["indicators"]["quote"][0]
     df = pd.DataFrame(
         {
-            "timestamp": pd.to_datetime(timestamps, unit="s", utc=True),
+            "timestamp": timestamps,
             "open": pd.to_numeric(pd.Series(quote["open"]), errors="coerce"),
             "high": pd.to_numeric(pd.Series(quote["high"]), errors="coerce"),
             "low": pd.to_numeric(pd.Series(quote["low"]), errors="coerce"),
@@ -92,6 +97,8 @@ def _parse_chart_payload(payload: dict[str, Any]) -> pd.DataFrame:
             "volume": pd.to_numeric(pd.Series(quote["volume"]), errors="coerce"),
         }
     )
+    df = dated_provider_rows(df).copy()
+    df["timestamp"] = pd.to_datetime(pd.to_numeric(df["timestamp"]), unit="s", utc=True)
     return df.dropna(subset=["close"]).reset_index(drop=True)
 
 
@@ -107,8 +114,9 @@ def _sample_chart_rows(payload: dict[str, Any], row_limit: int) -> list[list[Any
         raise ValueError("Expected one Yahoo Finance sample result")
     result = results[0]
     timestamps = result.get("timestamp") or []
-    if not isinstance(timestamps, list) or len(timestamps) > row_limit:
-        raise ValueError("Yahoo sample response exceeds the requested row limit")
+    if not isinstance(timestamps, list):
+        raise ValueError("Invalid Yahoo sample timestamps")
+    check_sample_row_count(len(timestamps), row_limit, timestamps, "Yahoo")
     if not timestamps:
         return []
     quote = result["indicators"]["quote"][0]
@@ -121,7 +129,7 @@ def _sample_chart_rows(payload: dict[str, Any], row_limit: int) -> list[list[Any
     return [
         [timestamp, *(projected[name][index] for name in _OHLCV_COLUMNS[1:])]
         for index, timestamp in enumerate(timestamps)
-        if not pd.isna(projected["close"][index])
+        if not is_period_label(timestamp) and not pd.isna(projected["close"][index])
     ]
 
 

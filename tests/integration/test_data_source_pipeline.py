@@ -1,8 +1,10 @@
 """Integration tests: each data source feeds the existing backtest pipeline.
 
-Both tests stub only the external transport (ccxt client / HTTP client) and
-run the real crawler, DataManager yearly cache, DataService market-data loading,
-strategy loader, and backtest engine end to end.
+The Binance test replaces _BinanceExchange with _FakeBinance, which returns
+preparsed candles and bypasses both ccxt and the exchange's period-label filter.
+The Yahoo Finance test replaces the HTTP client. Both tests exercise the real
+crawlers, DataManager yearly cache, DataService market-data loading, strategy
+loader, and backtest engine.
 """
 
 from __future__ import annotations
@@ -173,7 +175,7 @@ def test_ccxt_crypto_source_flows_into_backtest_pipeline(
 ) -> None:
     monkeypatch.delenv("TRADINGDEV_DATA_ROOT", raising=False)
     monkeypatch.setattr(
-        "tradingdev.domain.data.crawlers.binance_api.ccxt.binance",
+        "tradingdev.domain.data.crawlers.binance_api._BinanceExchange",
         _FakeBinance,
     )
     _FakeBinance.instances = []

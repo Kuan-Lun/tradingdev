@@ -9,6 +9,7 @@ import pandas as pd
 from tradingdev.adapters.storage.feature_samples import read_feature_sample
 from tradingdev.app.dvol_data import DVOLData
 from tradingdev.domain.data.crawlers.deribit_dvol import DeribitDVOLCrawler
+from tradingdev.domain.data.observation_dates import provider_bars_utc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -142,9 +143,8 @@ class FeatureData:
             if feature.raw_path
             else processed_path.with_suffix(".csv")
         )
+        raw = provider_bars_utc(raw)
         crawler.save_raw(raw, raw_path)
-        if raw["timestamp"].dt.tz is None:
-            raw["timestamp"] = raw["timestamp"].dt.tz_localize("UTC")
         processed_path.parent.mkdir(parents=True, exist_ok=True)
         raw.to_parquet(processed_path, index=False)
         return raw

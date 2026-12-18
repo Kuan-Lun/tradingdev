@@ -5,16 +5,16 @@
 ## FR-DATA-001 來源探索與資料可用性
 
 - **需求**：研究者須能探索來源與需求，依所選市場、原始代號、頻率及期間取得或檢查行情；資料可用性檢查、快取清單與明示 cached-only 讀取不隱式下載資料。
-- **驗收**：日曆起訖依 K 棒時間涵蓋整個指定單位，排除下一單位的起點。正式載入與取樣拒絕未來的截止時刻。不同來源及市場不混用價格；成功查詢、可重用證據與實際取得的 K 棒分別呈現。缺少列數時保留未知，成功空查詢可有零筆，不保證 K 棒完整或來源永不修正。
+- **驗收**：日曆起訖依 K 棒時間涵蓋整個指定單位，排除下一單位的起點。正式載入與取樣拒絕未來的截止時刻，從來源取得新資料時排除只有年或月、無法定位日期的報價。不同來源及市場不混用價格；成功查詢、可重用證據與實際取得的 K 棒分別呈現。缺少列數時保留未知，成功空查詢可有零筆，不保證 K 棒完整或來源永不修正。
 - **契約**：[來源能力探索](../strategy_contract.md#research-inputs-and-simulation-policy)、[行情快取](../run_artifacts.md#market-data-cache)。
 - **驗證**：[日期邊界](../../tests/domain/data/test_calendar_periods.py)、[行情載入與重讀](../../tests/app/test_data_manager.py)、[資料盤點](../../tests/app/test_data_service.py)與[來源管線](../../tests/integration/test_data_source_pipeline.py)。
 
 ## FR-DATA-002 查詢證據與快取保存
 
 - **需求**：OHLCV 以來源、有效市場、原始代號及頻率識別；受管 DVOL 依幣別、頻率及 UTC 查詢期間核對。兩者依取得時間與覆蓋範圍判斷重用；更新發布新版本，失敗保留既有資料。
-- **驗收**：OHLCV 按 UTC 年檢查覆蓋範圍，受管 DVOL 以解析後的 UTC 起訖選取收據。只有在所需區間結束滿七天後取得的涵蓋證據可重用。近期正式載入會重新查詢；僅讀模式缺少證據時失敗。未記錄來源的舊快取不參與新研究，更新失敗保留已發布的資料，成功更新後既有版本路徑仍可讀。
+- **驗收**：OHLCV 正式與僅讀載入按 UTC 年檢查覆蓋範圍，[有界取樣](../run_artifacts.md#bounded-historical-sampling)逐一檢查搜尋窗口內的年度區間。受管 DVOL 以解析後的 UTC 起訖選取收據。只有在所需區間結束滿七天後取得的涵蓋證據可重用。近期正式載入會重新查詢；僅讀模式缺少證據時失敗。未記錄來源的舊快取不參與新研究，更新失敗保留已發布的資料，成功更新後既有版本路徑仍可讀。
 - **契約**：[行情快取](../run_artifacts.md#market-data-cache)、[DVOL 查詢](../run_artifacts.md#automatic-dvol-queries)。
-- **驗證**：[年度重用](../../tests/app/test_data_manager.py)、[快取身分](../../tests/app/test_data_cache_identity.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py) 核對重用、區間及失敗保存。
+- **驗證**：[年度重用](../../tests/app/test_data_manager.py)、[取樣界線](../../tests/app/test_sample_data_boundaries.py)、[快取身分](../../tests/app/test_data_cache_identity.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py) 核對重用、區間及失敗保存。
 
 ## FR-DATA-003 有界取樣與特徵對齊
 
