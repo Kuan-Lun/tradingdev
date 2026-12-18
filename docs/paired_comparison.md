@@ -8,7 +8,7 @@
 
 比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。初始化時需要有權限建立缺少的目錄與資料庫。開啟舊版工作區時，初始化也可能遷移 `jobs` 資料表或補上缺少的欄位，因此需要資料庫寫入權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
-若建立 `PairedComparisonService` 時傳入 `history`，即使也傳入 `workspace`，服務仍使用 `history.workspace`。請在該工作區復原並核驗兩份訊號產物。
+若建立 `PairedComparisonService` 時傳入 `history`，即使也傳入 `workspace`，服務仍使用 `history.workspace`。請在該工作區復原並核驗兩份訊號產物。若未傳入 `history`，只傳入 SQLite `store` 不會指定工作區，請同時傳入對應的 `workspace`。
 
 `compare()` 載入每個訊號來源時會建立新的 `EvaluationSeriesStore`。即使沒有手動建立，仍需有權建立缺少的評估序列、產物及保護標記目錄。這一步早於儲存層的 ID 格式與檔案核驗，載入失敗後目錄仍可能存在。
 
@@ -93,7 +93,7 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-這項比較需要能存取兩份原始產物的工作區 Python。先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
+這項比較需要能存取兩份完整產物的工作區 Python。先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
 
 ```python
 from pathlib import Path
@@ -126,7 +126,7 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。找不到產物目錄時會引發 `FileNotFoundError`，副本不完整或雜湊不符時會引發 `ValueError`。若由 `service.compare()` 載入訊號，這些錯誤會轉成 `series_unavailable`。請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 要從 `entry_id` 查目前版本，請使用存有該排名的工作區。若只還原兩份序列，請直接用原評估的 `series_artifact_id` 呼叫 `store.load(artifact_id)`，或用下述 `store.page()` 查找副本。若篩選後沒有任何評估紀錄，`rank_signal_candidates` 會引發 `ValueError`。此方法不能按 `entry_id` 篩選。
-- 在存有排名的工作區，從 `tradingdev.app.ml_service` 匯入 `MLService`，建立 `ml = MLService(workspace=workspace)`。例如用 `ml.rank_signal_candidates("ic_mean", offset=0)` 查第一頁。這個 Python 方法直接使用訊號指標名稱。遇到評估條件不一致時，請縮小範圍，或僅為查找 ID 設 `allow_mixed=True`，不可將混合排名解讀為受控比較。在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。將共用的 `next_offset` 傳給下次呼叫的 `offset`，直到 `next_offset` 為 `None`。若查完兩個清單都找不到目標，可用 `store.page(kind="signal_evaluation", entry_id=entry_id)` 找可能的版本，依下述方式續讀和核驗。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
+- 在存有排名的工作區，從 `tradingdev.app.ml_service` 匯入 `MLService`，建立 `ml = MLService(workspace=workspace)`。例如用 `ml.rank_signal_candidates("ic_mean", offset=0)` 查第一頁。這個 Python 方法直接使用訊號指標名稱。遇到評估條件不一致時，請縮小範圍，或僅為查找 ID 設 `allow_mixed=True`，不可將混合排名解讀為受控比較。在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。將共用的 `next_offset` 傳給下次呼叫的 `offset`，直到 `next_offset` 為 `None`。若無法從排名取得目標的非空 ID，可用 `store.page(kind="signal_evaluation", entry_id=entry_id)` 找可能的版本，依下述方式續讀和核驗。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
 - 排名和配對都不核對排名引用是否指向正確候選。要把結果歸給該候選，請取得 `manifest = store.load(artifact_id).manifest`，按[訊號引用核對方式](ml_research.md#saved-pointwise-evaluation-series)比對排名列。`skipped` 欄位較少，缺證時請查當次錄製紀錄。
 - 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)呼叫 `store.page()`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。其他產物的 manifest 損壞也可能使清單讀取失敗。此時若有原評估回覆的 ID，請直接用 `store.load(artifact_id)` 核驗該版本。若沒有獨立證據可定位，請將歷史版本標為未確認。可從 `items` 逐一比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。

@@ -830,11 +830,14 @@ artifact. For each row, load its nonempty `series_artifact_id` with the
 returned manifest's artifact ID and `entry_id` with that row. Check that
 `kind` is `signal_evaluation`. Compare the available candidate and dataset
 fields and each row's `horizon`, `window` and `n_quantiles` with its own
-manifest. These are preliminary checks. Skipped rows omit some fields and
+manifest. Compare a nonempty `signal_fingerprint` with the manifest’s signal
+fingerprint. If it is absent, use the independent recording evidence below.
+These are preliminary checks. Skipped rows omit some fields and
 [LeaderboardEntry.from_record](../src/tradingdev/domain/ml/leaderboard.py)
 can convert values or supply missing defaults. To confirm a recorded setting,
 compare both the type and value explicitly stored in that entry's original
-`context` with the corresponding setting in its manifest. To attribute a result to a particular recording, retain the original
+`context` with the corresponding setting in its manifest. To attribute a
+result to a particular recording, retain the original
 evaluation response or independent evidence linking that candidate and
 recording to the artifact ID. If evidence is missing or conflicts, report
 only the comparison of the specified artifacts. The
