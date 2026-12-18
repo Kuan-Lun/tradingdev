@@ -210,8 +210,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        UTC splits include the final day. Years/months start on their first day
-        and end on their last. After expansion require
+        All four UTC split fields accept only YYYY, YYYY-MM or YYYY-MM-DD, not
+        exact times or /PT1S. Years/months start on their first day and end on
+        their last. Splits include the final day. After expansion require
         train_start < train_end < test_start < test_end. Omit outer dates or match
         the split bounds. See get_strategy_contract(section="research").
         For search bindings read get_strategy_contract(section="evidence").

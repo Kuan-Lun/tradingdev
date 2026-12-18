@@ -424,10 +424,14 @@ not accepted by MCP preparation tools. Supply the optimization splits once as `Y
 expansion `train_start < train_end < test_start < test_end`. Each split includes its
 final UTC day and excludes the following midnight.
 Python `OptimizationService.prepare_optimization` and `start_optimization` derive the market period from the splits, overriding
-the base YAML dates. MCP `research` and Python `prepare_execution` with an
-`OptimizationSpec` can omit either outer bound. Each supplied bound must match the
-first training midnight or final test day's last representable instant in UTC.
-This applies even when inheriting a revision. `start_optimization` launches the search.
+the base YAML dates. `start_optimization` launches the search.
+In MCP `research`, you may omit either or both outer bounds, even when inheriting a revision.
+In Python, [`BacktestService.prepare_execution`](../src/tradingdev/app/backtest_service.py)
+with `kind="optimization"` and `optimization=spec` (an `OptimizationSpec`) accepts the same omissions in
+`raw_config["backtest"]`. Each supplied bound must match the first training midnight
+or the final test day's last representable instant in UTC. For a new search, omit the
+old `23:59:59.999999Z` cutoff when the day supports nanoseconds. Historical records
+retain their saved cutoff.
 `backtest_overrides` rejects date keys. See [saved optimization scopes](run_artifacts.md#optimization-trial-results)
 for how these bounds are recorded and verified. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
