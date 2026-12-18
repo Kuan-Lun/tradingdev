@@ -177,12 +177,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Prepare walk-forward with synthetic checks. Bundled YAML without validation
         uses a matching preset if available. Omit validation_config or pass null to
         keep it; a mapping replaces validation with mode defaults for omitted fields.
-        Modes: automatic, explicit UTC days, purged (positive label_horizon). Cover
-        each UTC split day. If research ends on the final day, use its date. Naive
-        times are UTC; exclude next midnight. Supply evidence_id.
-        Quote confirmation_summary verbatim, deliver confirmation_artifact as HTML,
-        end the turn and await
-        explicit approval."""
+        Modes: automatic, explicit, purged (positive label_horizon). Research must
+        cover each full UTC day in explicit splits; next midnight is excluded.
+        Naive times are UTC. If an exact cutoff conflicts, ask before proceeding;
+        never widen it yourself. Supply evidence_id. Quote confirmation_summary
+        verbatim, deliver confirmation_artifact as readable HTML, end the turn
+        and await explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,

@@ -94,8 +94,9 @@ def register(
     ) -> RunTradesResponse | HistoryQueryError:
         """Read saved position/trade records with UTC dates and stable pagination.
 
-        Paired trades; open positions have a final mark. Inclusive entry-time bounds
-        work alone or at one instant. Dates: get_strategy_contract(section="research").
+        Paired trades; an open position's final mark is not an exit fill.
+        Inclusive entry-time bounds work alone or at one instant.
+        Dates: get_strategy_contract(section="research").
         With bounds, a missing time array gives timestamps_unavailable; unknown
         entries are skipped. Without bounds they remain. Default: saved scope;
         aggregate folds have no trades. limit 1..500. Reads saved results only.

@@ -70,7 +70,10 @@ strategies; the standalone bundled preparation behavior above is unchanged.
 Use `get_execution_plan(plan_id)` for the confirmation summary and artifact descriptor.
 Quote `confirmation_summary` verbatim. The explicit walk-forward confirmation shows
 each complete [UTC split](strategy_contract.md#strategy-walk-forward-settings).
-After execution, `get_run_metrics` reports the selected scalar scope's actual observations.
+The confirmation identifies what remains unchecked, including data coverage, usable
+folds, training, execution costs and performance. After execution, `get_run_metrics`
+reports the observed range and counts for the selected scalar scope. For individual
+rows, use [historical observation queries](run_artifacts.md#historical-observation-queries).
 Approval launches immediately. If the cutoff is still in the future, market loading
 fails. Approve while the plan is valid and the source can supply the requested period.
 To retry a failed job or replace an expired, unsubmitted plan, prepare and approve a new plan.

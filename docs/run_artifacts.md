@@ -515,7 +515,9 @@ intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
 cached-only loading fails. An earlier cutoff can still reuse the receipt. A missing file
-or invalid receipt can cause inventory or loading to fail. See `CacheReceipt` and
+or invalid receipt can cause inventory or loading to fail. Stored v2 timestamps require
+seconds and a time zone. A legacy minute-only timestamp can fail validation before
+coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed loading and sampling reject future endpoints. Use an elapsed cutoff for part of an unfinished calendar unit. Successful
 queries do not prove complete observations or prevent later provider corrections.
