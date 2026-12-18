@@ -189,7 +189,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 兩側載入成功後，若某側已核驗的完整訊號來源身分超過 `MAX_INLINE_SIGNAL_SOURCE_BYTES`，回覆以 [SignalSourceReference](../src/tradingdev/app/contracts/paired_comparison.py) 代替，標示 `metadata_status="referenced"`、artifact ID 與欄名。若原始 producer 標記超過同份契約的 `MAX_INLINE_PRODUCER_TAG_BYTES`，引用中的標記會顯示為 `None`。`producer_tag_allows_inference` 只反映原始標記能否通過上述檢查。比較仍使用完整來源。
 
-要日後查回省略的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。
+已[出版](#出版閱讀與復原)時，可從任一核驗過的檔案查閱當次完整來源身分。要重新核驗來源或查閱配對以外的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。
 
 在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
@@ -230,7 +230,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 送出前可用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 驗證選擇器。要保留原始欄位，請直接保存 `compare()` 回傳的字典。讀取訊號比較時，請使用支援訊號的 `PairedComparisonResponse.model_validate`。若來源只含引用，請用 `artifact_id` [核驗完整訊號產物](#核驗與復原訊號來源)。
 
-與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
+與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
 
 ### 分折產物的 Python 配對契約
 
@@ -246,8 +246,8 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 ## 出版、閱讀與復原
 
-在同次 `compare(..., save_artifact=True)` 呼叫中可要求保存成功的比較。回覆的 `artifact`（Markdown）與 `html_artifact`（HTML）各有 ID、媒體類型及完整 SHA-256；比較不可用時不出版。兩檔記錄相同的完整來源、統計、共同時間戳的有效遮罩、排除明細、缺日期，以及實際送入統計的每列 UTC、A、B 與差額。單列差額溢位時保留 A、B，差額為空值。分享任一檔都會揭露完整配對紀錄。
+在同次 `compare(..., save_artifact=True)` 呼叫中可要求保存成功的比較。回覆的 `artifact`（Markdown）與 `html_artifact`（HTML）各有 ID、媒體類型及完整 SHA-256；比較不可用時不出版。兩檔記錄相同的完整來源、統計、共同時間戳的有效遮罩、排除明細、缺日期，以及實際送入統計的每列 UTC、A、B 與差額。單列差額溢位時保留 A、B，差額為空值。檔內的 `sources` 與 `audit` 是完整明細，兩個檔案引用仍為 `null`。請保留成功回覆中的 ID 與雜湊。
 
-離線開啟 HTML，可依 UTC 日期篩選、點欄名排序或翻頁。JSON 匯出包含所有有效觀察，維持原始時間順序與精度；停用 JavaScript 仍可展開完整證據。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若原檔無法直接存取，用 `ArtifactService.get_artifact` 從字元 offset 0 開始，每頁傳 `include_content=True` 與該檔 `expected_sha256`，依 `content_page.next_offset` 讀完，照原文寫入 UTF-8 後核對副本雜湊。只讀 metadata 無法核驗檔案。這兩類檔案沒有簽署下載網址。[產物讀取契約](run_artifacts.md#reading-artifact-text)
+啟用 JavaScript 後，離線 HTML 可依 UTC 日期篩選、排序、翻頁及下載 JSON。匯出一律保留 `audit.paired_observations` 的全部列、順序與數值。停用腳本仍可展開完整證據。分頁只限制顯示或單次回傳量，出版需在記憶體建立雙檔，互動表格也會載入全部有效觀察。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若原檔無法直接存取，用 `ArtifactService.get_artifact` 從字元 offset 0 開始，每頁傳 `include_content=True` 與該檔 `expected_sha256`，依 `content_page.next_offset` 讀完，照原文寫入 UTF-8 後核對副本雜湊。只讀 metadata 無法核驗檔案。這兩類檔案沒有簽署下載網址。[產物讀取契約](run_artifacts.md#reading-artifact-text)
 
-新檔需要工作區支援硬連結。若 `compare()` 拋出 `PairedComparisonError` 且 `exc.code` 為 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。檔案可能已分別寫入或登錄；以 `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。修正原因後以相同來源及設定重試，會沿用既有的相同成果；遇到衝突會回報錯誤。
+出版需要目錄與資料庫寫入權限，新檔還需要硬連結。若捕捉到 `compare()` 拋出的 `PairedComparisonError`，且例外的 `code` 為 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。檔案可能已分別寫入或登錄；以 `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。重試會重新載入並計算。兩檔分別按[內容與登錄身分](../src/tradingdev/adapters/reporting/paired_publication.py)核對，相符可沿用，內容改變可能產生新 ID，衝突則失敗。
