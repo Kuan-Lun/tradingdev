@@ -58,7 +58,7 @@ def _config() -> BacktestConfig:
         symbol="BTC/USDT",
         timeframe="1h",
         start_date="2024-01-01",
-        end_date="2024-01-30T23:59:59.999999",
+        end_date="2024-01-30T23:59:59.999999999",
         init_cash=10_000.0,
         fees=0.0006,
         slippage=0.0005,

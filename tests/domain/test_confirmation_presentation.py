@@ -287,7 +287,12 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
     assert "停損停利後進場：" not in summary
     assert "閱讀本頁不會啟動回測" in html
     assert "依 K 棒時間戳記，起訖均含" in html
-    assert "只寫年月代表整月，只寫日期代表整天" in html
+    if kind == "optimization":
+        assert "預定查詢完整的 UTC 訓練與測試日期" in html
+        assert "各段只使用實際取得的 K 棒" in html
+        assert "純日期代表當日 00:00:00" not in html
+    else:
+        assert "只寫年月代表整月，只寫日期代表整天" in html
     for detail in (
         "合成訊號檢查筆數",
         "實際可用日期、筆數與資料缺口尚未驗證",
@@ -385,17 +390,12 @@ def test_volume_summary_uses_actual_trade_notional_instead_of_unused_capital(
 
 @pytest.mark.parametrize("kind", ["backtest", "walk_forward", "optimization"])
 def test_every_execution_kind_has_complete_equivalent_human_views(kind: Any) -> None:
-    optimization_end = "2024-12-31T23:59:59.999999Z"
-    requested_end = optimization_end if kind == "optimization" else "2024-12-31"
-    expected_end = (
-        optimization_end if kind == "optimization" else "2024-12-31T23:59:59.999999999Z"
-    )
-    manifest = _manifest(kind, backtest={"end_date": requested_end})
+    manifest = _manifest(kind, backtest={"end_date": "2024-12-31"})
     document = _document(manifest)
     text = render_confirmation_text(document)
     html = unescape(render_confirmation_html(document))
     summary = render_confirmation_summary(document, mode="signal")
-    for bound in ("2024-01-01T00:00:00Z", expected_end):
+    for bound in ("2024-01-01T00:00:00Z", "2024-12-31T23:59:59.999999999Z"):
         assert bound in summary and bound in html
     assert tuple(section.id for section in document.sections) == tuple(SECTION_TITLES)
     for section in document.sections:

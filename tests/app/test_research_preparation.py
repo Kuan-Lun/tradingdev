@@ -70,7 +70,8 @@ def test_second_financial_setting_channel_cannot_replace_research(
     [
         ("start_date", "2023-12-01"),
         ("end_date", "2024-02-02"),
-        ("end_date", "2024-01-31"),
+        ("end_date", "2024-01-31T00:00:00Z"),
+        ("end_date", "2024-01-31T23:59:59.999999Z"),
         ("end_date", "2024-02-01T00:00:00Z"),
     ],
 )
@@ -113,9 +114,9 @@ def test_programmatic_overrides_do_not_relabel_old_research_sources(
             param_ranges={"threshold": [0, 0.01]},
             optimization_metric="total_pnl",
             train_start="2024-01-02",
-            train_end="2024-01-04",
-            test_start="2024-01-05",
-            test_end="2024-01-08",
+            train_end="2024-11",
+            test_start="2024-12",
+            test_end="2024-12",
         )
     else:
         prepared = JobService(job_store=store).prepare_backtest(
@@ -125,6 +126,10 @@ def test_programmatic_overrides_do_not_relabel_old_research_sources(
     effective = prepared.manifest.config_copy()
     assert effective["backtest"]["fees"] == 0
     assert effective["backtest"]["start_date"].startswith("2024-01-02")
+    if kind == "optimization":
+        assert effective["backtest"]["end_date"].startswith(
+            "2024-12-31T23:59:59.999999999"
+        )
     assert "research" not in effective
     assert originals and {path: path.read_bytes() for path in originals} == originals
 

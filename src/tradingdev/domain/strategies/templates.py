@@ -226,6 +226,13 @@ def strategy_contract_payload(
                 "instrument, date interval and candle timeframe. A vague trading "
                 "idea is sufficient; missing choices require clarification, not "
                 "values copied from examples or a bundled configuration.",
+                "Ordinary inputs use research_schema. For optimization use the "
+                "prepare_optimization schema in tools/list. Splits fix the UTC bounds. "
+                "Omitted outer bounds use first training midnight and the last instant "
+                "of the final test day, including inherited revisions. Explicit bounds "
+                "must match. Outer year/month/day labels expand in UTC. An offset "
+                "requires a clock; hours/minutes expand locally first. Timestamps "
+                "with seconds are exact. Use /PT1S for a whole second.",
                 "research owns market/date/capital/cost/annualization choices. "
                 "The YAML supplies strategy class/parameters, explicit data source, "
                 "features, execution controls and validation. When saving, duplicate "
@@ -251,7 +258,8 @@ def strategy_contract_payload(
                 "Check get_strategy(strategy_id, revision_id).yaml_config: an "
                 "inherited "
                 "date covers its day; a stored T00:00:00Z stays midnight. To replay "
-                "earlier requests, use their saved exact cutoff including fractions. "
+                "ordinary research, use its saved exact cutoff including fractions. "
+                "Prepare a new optimization from the split dates, not the old cutoff. "
                 "Managed loads reject future ends even if offline "
                 "preparation succeeds. Agree on an elapsed cutoff for a partial unit. "
                 "Research requires start < end. "

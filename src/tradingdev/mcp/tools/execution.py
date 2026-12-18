@@ -25,7 +25,7 @@ from tradingdev.app.contracts.plans import (
 )
 from tradingdev.app.contracts.research_evidence import ResearchEvidenceSaved  # noqa: TC001
 from tradingdev.domain.preflight import PreflightRequest
-from tradingdev.domain.research import ResearchSpec  # noqa: TC001
+from tradingdev.domain.research import OptimizationResearchSpec, ResearchSpec  # noqa: TC001
 from tradingdev.domain.research_evidence import (
     EvidenceId,  # noqa: TC001
     ResearchEvidenceDraft,  # noqa: TC001
@@ -196,7 +196,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     @mcp.tool(annotations=prepare_annotations)
     async def prepare_optimization(
         strategy_id: str,
-        research: ResearchSpec,
+        research: OptimizationResearchSpec,
         param_ranges: dict[str, list[JsonValue]],
         optimization_metric: str,
         train_start: str,
@@ -210,11 +210,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare an explicitly requested parameter search; no candidate backtests.
 
-        Dates are inclusive UTC days: train_start < train_end < test_start < test_end.
-        Research must match train_start 00:00 to test_end 23:59:59.999999 UTC exactly.
-        Both splits use loaded bars only. Later final-day nanoseconds are excluded.
-        evidence_id must cover base and every merged search-axis option;
-        see get_strategy_contract(section="evidence").
+        All four UTC split fields accept only YYYY, YYYY-MM or YYYY-MM-DD, not
+        exact times or /PT1S. Years/months start on their first day and end on
+        their last. Splits include the final day. After expansion require
+        train_start < train_end < test_start < test_end. Omit outer dates or match
+        the split bounds. See get_strategy_contract(section="research").
+        For search bindings read get_strategy_contract(section="evidence").
         Follow the shared confirmation workflow: quote confirmation_summary verbatim,
         deliver confirmation_artifact as readable HTML, end the turn and await
         explicit approval."""
@@ -273,8 +274,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
         approve submits; repeated approval returns the verified job. decline/revise
-        cancel a pending plan. Changes or expiry before submission require a
-        new plan and fresh approval.
+        cancel a pending plan. Changes, expiry or retired policy before submission
+        require a new plan and fresh approval.
         The backend cannot prove the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)

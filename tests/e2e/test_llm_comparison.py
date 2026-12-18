@@ -214,9 +214,11 @@ def _seed_saved_ranking(workspace: MCPWorkspace) -> SQLiteStore:
     paths = WorkspacePaths(workspace.workspace)
     store = SQLiteStore(paths)
     base = _manifest(window=99)
+    config = base.config_copy()
+    del config["backtest"]["start_date"], config["backtest"]["end_date"]
     manifest = ExecutionManifest.create(
         kind="optimization",
-        config=base.config_copy(),
+        config=config,
         strategy_execution=base.strategy_execution,
         optimization=OptimizationSpec(
             param_ranges={"window": [10, 20, 30]},

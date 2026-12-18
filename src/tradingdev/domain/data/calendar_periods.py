@@ -67,6 +67,17 @@ def calendar_bound(value: object, *, end: bool) -> datetime:
     return resolved
 
 
+def optimization_bounds(values: dict[str, object]) -> dict[str, object]:
+    """Resolve optimization bounds before ordinary date parsing."""
+    resolved = values.copy()
+    for key in ("start_date", "end_date"):
+        if key in resolved:
+            resolved[key] = calendar_bound(
+                resolved[key], end=key == "end_date"
+            ).isoformat()
+    return resolved
+
+
 def _start(value: object) -> datetime:
     return calendar_bound(value, end=False)
 

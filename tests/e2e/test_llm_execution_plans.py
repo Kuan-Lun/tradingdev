@@ -49,7 +49,7 @@ from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.preflight import PreflightReceipt
-from tradingdev.domain.research import NewResearchSpec, research_payload
+from tradingdev.domain.research import NewOptimizationResearchSpec, research_payload
 from tradingdev.domain.strategies.bundled.kd_strategy.config import KDStrategyConfig
 from tradingdev.domain.validation.config import parse_walk_forward_config
 
@@ -81,13 +81,11 @@ def _arguments(kind: PlanKind, revision_id: str | None) -> dict[str, Any]:
     }
     if kind == "optimization":
         args["research"] = research_payload(
-            NewResearchSpec.model_validate(
+            NewOptimizationResearchSpec.model_validate(
                 {
                     "kind": "new",
                     "strategy_outline": "比較 KD 指標不同週期的買賣規則",
                     **_MARKET,
-                    "start_date": "2024-01-01",
-                    "end_date": "2024-01-08T23:59:59.999999Z",
                     "init_cash": 10000,
                     "fees": 0,
                     "slippage": 0,
@@ -388,6 +386,13 @@ def _assert_evidence(
     assert run["strategy_id"] == _strategy_id(kind)
     assert run["revision_id"] == revision_id
     if kind == "optimization":
+        backtest = manifest.config_copy()["backtest"]
+        assert pd.Timestamp(backtest["start_date"]) == pd.Timestamp(
+            "2024-01-01T00:00:00Z"
+        )
+        assert pd.Timestamp(backtest["end_date"]) == pd.Timestamp(
+            "2024-01-08T23:59:59.999999999Z"
+        )
         assert plan.preflight.parameter_combinations_checked == 2
         assert "candidate_binding" in plan.preflight.checked_paths
         assert plan.preflight.signal_check == "bundled_not_executed"

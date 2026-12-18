@@ -32,8 +32,9 @@ serialization. Process cleanup has its own deadline. The request contains only
 `arguments.research` preserves explicit choices and always includes its `kind`. Supplied `research.start_date` and `research.end_date` reach the worker as resolved UTC instants. Optimization split dates and explicit walk-forward windows retain their separate calendar-day rules.
 Omitted optional choices are not serialized as `null`. The worker resolves the
 research against the selected strategy before capturing the manifest; it cannot
-inherit bundled example dates or silently change an optimization's requested
-period. MCP preparation no longer accepts the former flat market/date arguments,
+inherit bundled example dates. Before dispatch, optimization fills omitted research
+bounds from the splits, also when inheriting a revision. The worker checks them against the
+[training and test dates](strategy_contract.md#research-inputs-and-simulation-policy). MCP preparation no longer accepts the former flat market/date arguments,
 `minimum_history_bars` or `sample_bars`. It does not load cached or remote market
 data, run a backtest
 engine, train a model or serialize performance results.
@@ -122,7 +123,8 @@ silently omitted. Model explanations are labelled separately from backend
 values and successful-check evidence. Parameter/settings keys and YAML are not
 the user interface. Both text and HTML render the same document; technical
 identity and file paths are outside the main explanation, in HTML details and
-machine metadata. The HTML is offline, escapes text and disables scripts.
+machine metadata. New optimization plans confirm full UTC split days.
+The dates are fixed at preparation. Actual bar counts depend on what loads after approval. The HTML is offline, escapes text and disables scripts.
 
 Market-type applicability follows the registered capabilities of the effective
 `data.requirements.market.source`, rather than the default `data.source`.
@@ -156,7 +158,9 @@ serialize transitions; only one submission reservation can be active. The plan
 stays `ready` while the user reads it. Before first submission, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
 and again before submitting. A policy change requires a newly prepared plan;
-historical plan lookup keeps the saved wording.
+historical plan lookup keeps the saved wording. Before a first launch,
+the [retired optimization policies](run_artifacts.md#execution-manifest) require
+fresh preparation and approval, even if the plan still says `ready`.
 An internal server-owned challenge binds the submission to the same plan content;
 the client is responsible for truthfully relaying user consent. Repeating a
 successful submission returns its original job ID rather than launching twice.

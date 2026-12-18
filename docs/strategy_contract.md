@@ -18,7 +18,7 @@ restore the reference before authoring rather than guessing a partial contract.
 | --- | --- | --- |
 | Implement a strategy | [BaseStrategy](../src/tradingdev/domain/strategies/base.py), including optional hooks | `get_strategy_contract(section="core")` |
 | Select YAML fields, types and defaults | [BacktestRunConfig](../src/tradingdev/domain/backtest/schemas.py), including imported data and validation models | `get_strategy_contract(section="configuration")` |
-| Supply research choices and simulation assumptions | [ResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")` |
+| Supply research choices and simulation assumptions | [ResearchSpec and OptimizationResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")`; optimization also exposes its input schema via `tools/list` |
 | Start from a Python/YAML pair | [strategy_contract_payload](../src/tradingdev/domain/strategies/templates.py) | `get_strategy_contract(section="example")` |
 | Check permitted imports and calls | [static_policy_payload](../src/tradingdev/domain/strategies/validator.py) | `get_strategy_contract(section="core").content.static_policy` |
 | Understand generated execution limits and recovery | [RuntimeLimits](../src/tradingdev/domain/runtime.py) and [Security Model](#security-model) | `get_strategy_contract(section="runtime")` |
@@ -331,15 +331,15 @@ data prerequisites and execution-mode restrictions.
 
 ## Research Inputs and Simulation Policy
 
-MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_forward`, and
-`prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
+MCP strategy creation and execution preparation require a research specification.
+For optimization, the training and test dates supply the period. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. The period occupies two input fields.
+examples or inferred from available data.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
-For new research, send `kind: "new"` and all five fields:
+For example, a new ordinary backtest uses:
 
 ```json
 {
@@ -408,7 +408,7 @@ resolver requires an applicable market policy or an explicit new choice.
 Saving uses the shared builder to produce a complete YAML from authoring settings
 and research choices. Research owns its outline, symbol, timeframe, dates, capital,
 costs and annualization factor; duplicate owned fields in authoring YAML must
-agree after dates resolve to UTC instants. During saving, duplicate YAML and research ends conflict if one resolves to midnight and the other to the end of that day. When inheriting a selected revision and omitting `end_date`, its stored label expands through the named unit. A stored exact timestamp, including midnight with seconds, keeps its instant. An explicit request end takes precedence. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
+agree after dates resolve to UTC instants. During saving, duplicate YAML and research ends conflict if one resolves to midnight and the other to the end of that day. For ordinary research, when inheriting a selected revision and omitting `end_date`, its stored label expands through the named unit. A stored exact timestamp, including midnight with seconds, keeps its instant. An explicit request end takes precedence. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
 controls remain authoring settings. Execution preparation uses the same resolver
 to replace template research values without modifying the base revision.
 `backtest_overrides` is for other engine controls; research-owned keys are rejected
@@ -419,9 +419,21 @@ to inherit it. Resolved values and their origins are frozen in the config;
 policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
-not accepted by MCP preparation tools. Optimization takes four `YYYY-MM-DD` dates defining two splits with `train_start < train_end < test_start < test_end`. Each split spans at least two dates. The resolved MCP research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected. For example, training from January 1 through testing on June 30, 2024 requires `2024-01-01T00:00:00Z` through `2024-06-30T23:59:59.999999Z`. A June 30 date-only research end reaches `.999999999Z` and fails that match. Split days select only bars inside the outer load, so the final test day's later nanosecond bars are excluded. Python `OptimizationService.prepare_optimization` and `start_optimization` derive the outer interval from the splits. `start_optimization` launches the search. `backtest_overrides` rejects date keys. See [saved optimization scopes](run_artifacts.md#optimization-trial-results) for how split boundaries are recorded and verified. CLI and direct Python execution with a complete
+not accepted by MCP preparation tools. Supply the optimization splits once as `YYYY`,
+`YYYY-MM` or `YYYY-MM-DD`. Starts expand to the first day, ends to the last. After
+expansion `train_start < train_end < test_start < test_end`. Each split includes its
+final UTC day and excludes the following midnight.
+Python `OptimizationService.prepare_optimization` and `start_optimization` derive the market period from the splits, overriding
+the base YAML dates. `start_optimization` launches the search.
+In MCP `research`, you may omit either or both outer bounds, even when inheriting a revision.
+In Python, [`BacktestService.prepare_execution`](../src/tradingdev/app/backtest_service.py)
+with `kind="optimization"` and `optimization=spec` (an `OptimizationSpec`) accepts the same omissions in
+`raw_config["backtest"]`. Each supplied bound must match the first training midnight
+or the final test day's last representable instant in UTC. For a new search, omit the
+old `23:59:59.999999Z` cutoff when the day supports nanoseconds. Historical records
+retain their saved cutoff.
+`backtest_overrides` rejects date keys. See [saved optimization scopes](run_artifacts.md#optimization-trial-results)
+for how these bounds are recorded and verified. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 

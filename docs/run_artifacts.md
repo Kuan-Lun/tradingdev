@@ -277,8 +277,10 @@ not store a second copy. For exact paths, version and field constraints, read
 `RESEARCH_FIELD_PATHS`, `ResearchMetadata` and `ResearchRevisionIdentity` in
 [research.py](../src/tradingdev/domain/research.py).
 
-Origins distinguish request, project default and explicitly selected revision.
-They describe resolution paths, not proof of human input or approval. Inheritance
+Origins identify the resolution path (request, project default or selected revision).
+They do not establish human input or approval.
+A `request` origin includes bounds derived from the requested optimization splits.
+Inheritance
 retains the selected identity and config hash. Revision `request_summary` is a
 derived outline projection, not independent configuration authority.
 
@@ -388,9 +390,17 @@ trial provides the estimate when it completes. A known failure in that first tri
 leaves the estimate unavailable and the search continues with the approved resource
 policy. The supervisor has a separate startup and cleanup allowance. An
 unresponsive process stops the job as an infrastructure fault.
-Older optimization manifests with an estimation-only timeout retain their
-historical identity. Fresh execution needs a new specification. MCP requires approval of its new plan before launching the worker; Python callers can start a newly prepared optimization directly.
-Parameter names are sorted while each caller-supplied option order is preserved.
+`ExecutionManifest.create` fills omitted optimization bounds from the [split dates](strategy_contract.md#research-inputs-and-simulation-policy) and rejects a conflicting bound.
+New manifests record `day_end=last_bar_instant`. Older strict schema 5 readers
+reject this field. Upgrade readers sharing the workspace. Training and test
+scopes include their full UTC end date and exclude the following midnight.
+For a historical specification without `day_end`, the expected split execution context
+uses the former microsecond cutoff. Its outer market bounds remain those saved in
+`config.backtest`. Approved observations are independently checked against the full UTC
+split days for either policy. A missing `timeout_scope` identifies the estimation-only
+timeout. Either omission requires a new specification before execution. MCP requires
+fresh approval. Python callers can launch the new optimization directly.
+Parameter names are sorted. Each option list keeps its order.
 
 `manifest_hash` covers canonical JSON including schema version and excluding the
 hash itself. Equivalent UTC instants can have different manifest hashes when a direct configuration preserves an exact timestamp's offset. Market request IDs use the resolved UTC bounds. Job IDs and creation times are outside this specification.
@@ -780,7 +790,7 @@ metadata; held-out evaluation preserves its corresponding test frame too.
 
 ### Optimization trial results
 
-Each split's execution context records its last date at the final microsecond. The worker selects loaded bars up to the next UTC midnight (exclusive), and saved-scope verification uses those same days. Earlier training splits can therefore contain a final-nanosecond bar. Job dates show only the first training day and final test day. Read all four dates from the saved confirmation or the published run’s `manifest.optimization`, and the exact market bounds from `manifest.config.backtest`. The worker requires bars in both splits before the first trial. A saved observation's membership in a split does not independently establish that it met that outer cutoff.
+The [execution manifest](#execution-manifest) fixes the end-of-day rule for each split. The worker selects loaded bars up to the next UTC midnight (exclusive), and saved-scope verification uses those same days. New training and test periods both include the final nanosecond when representable. Job dates show only the first training day and final test day. Read all four dates from the saved confirmation or the published run’s `manifest.optimization`, and the exact market bounds from `manifest.config.backtest`. The worker requires bars in both splits before the first trial. A saved observation's membership in a split does not independently establish that it met that outer cutoff.
 
 Each approved combination keeps its zero-based Cartesian position, including
 duplicate parameter values. The worker records its start and atomically commits
