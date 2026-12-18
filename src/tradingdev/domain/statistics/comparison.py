@@ -51,8 +51,11 @@ Conventions:
   :class:`~tradingdev.domain.statistics.sharpe.IntervalUnavailable`
   instead, with the reason and the point estimate. The overlap threshold
   counts periods, so monthly returns need 20 common months.
-* Non-finite values or duplicate index labels raise ``ValueError``; the
-  caller decides how to treat missing periods before calling.
+* Non-finite input observations or duplicate index labels raise ``ValueError``;
+  the caller decides how to treat missing periods before calling. A non-finite
+  point estimate is unavailable. Each interval discards non-finite resample
+  results; if none remain, only the ``*_outcome`` functions report
+  ``no_valid_resample``.
 """
 
 from __future__ import annotations
