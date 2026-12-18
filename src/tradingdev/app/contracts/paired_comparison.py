@@ -12,11 +12,10 @@ SourceIdentity or SignalSourceReference. Only signals use references. Check
 isinstance(source, SourceIdentity) before reading settings, run_id or scope;
 otherwise use store.load(source.artifact_id) to retrieve the full signal.
 
-schema_version remains 1. The previous benchmark-aware model accepts the raw
-dict from compare() for runs and benchmarks, including load-failure placeholders.
-The current model's default model_dump() adds absent keys such as column with a
-value of None; older strict models reject these extra keys even for runs and
-benchmarks.
+schema_version remains 1. Older strict models reject the raw dict from compare()
+even for runs and benchmarks: it includes artifact and html_artifact, both None
+when nothing is published. The current model's default model_dump() also adds
+absent keys such as column with a value of None, which older strict models reject.
 """
 
 from __future__ import annotations
@@ -216,6 +215,16 @@ class ComparisonResult(ContractModel):
     correlation: float | None
 
 
+class ComparisonArtifact[MediaType: Literal["text/markdown", "text/html"]](
+    ContractModel
+):
+    """Published workspace file. Verify the original UTF-8 bytes against sha256."""
+
+    artifact_id: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    media_type: MediaType
+
+
 class PairedComparisonResponse(ContractModel):
     """Expected data failures return status=unavailable and a recovery action."""
 
@@ -235,6 +244,8 @@ class PairedComparisonResponse(ContractModel):
         min_length=2, max_length=2
     )
     limitations: list[str]
+    artifact: ComparisonArtifact[Literal["text/markdown"]] | None = None
+    html_artifact: ComparisonArtifact[Literal["text/html"]] | None = None
 
     @model_validator(mode="after")
     def outcome_matches_status(self) -> Self:
@@ -248,4 +259,8 @@ class PairedComparisonResponse(ContractModel):
             raise ValueError(
                 "An unavailable comparison requires a reason and no result"
             )
+        if (self.artifact is None) != (self.html_artifact is None):
+            raise ValueError("Published comparisons require both files")
+        if self.status == "unavailable" and self.artifact is not None:
+            raise ValueError("Unavailable comparisons cannot have published files")
         return self
