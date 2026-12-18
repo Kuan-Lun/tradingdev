@@ -54,6 +54,7 @@ def _publish(
 ) -> None:
     base = _manifest()
     config = base.config_copy()
+    del config["backtest"]["start_date"], config["backtest"]["end_date"]
     config["backtest"]["periods_per_year"] = 365
     manifest = ExecutionManifest.create(
         kind="optimization",

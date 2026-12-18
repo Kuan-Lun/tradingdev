@@ -270,7 +270,9 @@ async def test_application_errors_follow_advertised_output_schemas(
                 "prepare_optimization",
                 {
                     **missing_strategy,
-                    "research": research_input(end_date="2024-01-08T23:59:59.999999"),
+                    "research": research_input(
+                        end_date="2024-01-08T23:59:59.999999999"
+                    ),
                     "param_ranges": {"fast_period": [3, 5]},
                     "optimization_metric": "sharpe_ratio",
                     "train_start": "2024-01-01",

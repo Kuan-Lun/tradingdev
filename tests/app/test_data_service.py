@@ -224,7 +224,7 @@ def test_inspect_dataset_reports_feature_sources_and_missing_values(
 ) -> None:
     workspace = WorkspacePaths(tmp_path / "workspace")
     workspace.processed_data.mkdir(parents=True, exist_ok=True)
-    seed_market_cache(
+    generation = seed_market_cache(
         workspace.processed_data,
         pd.DataFrame(
             {
@@ -300,6 +300,10 @@ data:
             "query_reusable": None,
         }
     ]
+
+    generation.unlink()
+    with pytest.raises(ValueError, match="Missing market cache generation"):
+        DataService(workspace).inspect_dataset(config_path)
 
 
 def test_requirements_default_to_market_data_only(tmp_path: Path) -> None:

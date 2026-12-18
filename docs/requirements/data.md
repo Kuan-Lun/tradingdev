@@ -5,16 +5,16 @@
 ## FR-DATA-001 來源探索與資料可用性
 
 - **需求**：研究者須能探索來源與需求，依所選市場、原始代號、頻率及期間取得或檢查行情；資料可用性檢查、快取清單與明示 cached-only 讀取不隱式下載資料。
-- **驗收**：不同來源及市場不混用價格。分別呈現成功查詢紀錄與可讀觀測，無法取得筆數時保持未知。可用性查詢在無法確認覆蓋時回報不可用；資料清查可能先回報讀取失敗。實際載入另驗證行情。受管 OHLCV 載入與應用層行情取樣會拒絕未來的請求終點。成功查詢不保證 K 棒齊全或來源永不修正。
+- **驗收**：日曆起訖依 K 棒時間涵蓋整個指定單位，排除下一單位的起點。正式載入與取樣拒絕未來的截止時刻。不同來源及市場不混用價格；成功查詢、可重用證據與實際取得的 K 棒分別呈現。缺少列數時保留未知，成功空查詢可有零筆，不保證 K 棒完整或來源永不修正。
 - **契約**：[來源能力探索](../strategy_contract.md#research-inputs-and-simulation-policy)、[行情快取](../run_artifacts.md#market-data-cache)。
-- **驗證**：[資料 service](../../tests/app/test_data_service.py)、[來源管線](../../tests/integration/test_data_source_pipeline.py) 以替代外部來源檢查查詢與讀取邊界，不證明即時來源可用。
+- **驗證**：[日期邊界](../../tests/domain/data/test_calendar_periods.py)、[行情載入與重讀](../../tests/app/test_data_manager.py)、[資料盤點](../../tests/app/test_data_service.py)與[來源管線](../../tests/integration/test_data_source_pipeline.py)。
 
 ## FR-DATA-002 查詢證據與快取保存
 
-- **需求**：OHLCV 以來源、市場、原始代號及頻率識別，受管 DVOL 按幣別、頻率及精確期間識別。成功更新時發布新版本。
-- **驗收**：OHLCV 正式與僅讀載入按請求的各 UTC 年度區間判定重用，[有界取樣](../run_artifacts.md#bounded-historical-sampling)則逐一判定搜尋窗口內的年度區間。收據須覆蓋該區間且在其結束至少七天後取得；近期區間的正式載入或明確下載均重新查詢，舊下載不因等待七天而變成可重用。正式載入遇到缺檔或可辨識的損壞可重取 OHLCV 年度或受管 DVOL 區間；明確下載可修復 OHLCV。權限錯誤回報失敗。僅讀快取遇到損壞或證據不足即失敗。來源不明的舊快取不參與新研究。各年度或區間獨立發布；替換收據前失敗會保留原收據及既存檔案。
+- **需求**：OHLCV 以來源、有效市場、原始代號及頻率識別；受管 DVOL 依幣別、頻率及 UTC 查詢期間核對。兩者依取得時間與覆蓋範圍判斷重用；更新發布新版本，失敗保留既有資料。
+- **驗收**：OHLCV 正式與僅讀載入按 UTC 年檢查覆蓋範圍，[有界取樣](../run_artifacts.md#bounded-historical-sampling)逐一檢查搜尋窗口內的年度區間。受管 DVOL 以解析後的 UTC 起訖選取收據。只有在所需區間結束滿七天後取得的涵蓋證據可重用。近期正式載入會重新查詢。收據或處理後的行情檔遺失或有可辨識的損壞時，正式載入可重新取得受影響的 OHLCV 年度或受管 DVOL 區間，明確下載可修復 OHLCV。權限錯誤回報失敗。僅讀載入缺少證據或年度行情驗證失敗時回報錯誤，不下載。未記錄來源的舊快取不參與新研究，更新失敗保留已發布的資料，成功更新後既有版本路徑仍可讀。
 - **契約**：[行情快取](../run_artifacts.md#market-data-cache)、[DVOL 查詢](../run_artifacts.md#automatic-dvol-queries)。
-- **驗證**：[快取身分](../../tests/app/test_data_cache_identity.py)、[年度行情重用與修復](../../tests/app/test_data_manager.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py) 核對重用、區間及失敗保存。
+- **驗證**：[年度重用與修復](../../tests/app/test_data_manager.py)、[取樣界線](../../tests/app/test_sample_data_boundaries.py)、[快取身分](../../tests/app/test_data_cache_identity.py)、[DVOL 快取](../../tests/app/test_dvol_cache.py) 核對重用、區間及失敗保存。
 
 ## FR-DATA-003 有界取樣與特徵對齊
 

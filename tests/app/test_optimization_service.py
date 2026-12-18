@@ -263,7 +263,7 @@ def test_start_optimization_creates_job_and_spawns_worker(tmp_path: Path) -> Non
     assert config["backtest"]["symbol"] == "BTC/USDT"
     assert config["backtest"]["fees"] == 0.0006
     assert config["parallel"]["reserve_cores"] == 2
-    assert config["backtest"]["end_date"] == "2024-03-01T23:59:59.999999"
+    assert config["backtest"]["end_date"] == "2024-03-01T23:59:59.999999999"
     assert manifest.strategy_execution.constructor_kwargs == {
         "config": {"window": 10, "threshold": 0.1}
     }

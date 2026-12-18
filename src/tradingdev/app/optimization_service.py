@@ -27,6 +27,7 @@ from tradingdev.app.strategy_service import (
     StrategyNotExecutableError,
     StrategyService,
 )
+from tradingdev.domain.data.observation_dates import last_bar_instant
 from tradingdev.domain.execution import OptimizationSpec
 from tradingdev.domain.strategies.capabilities import (
     StrategyExecutionModeError,
@@ -184,9 +185,10 @@ class OptimizationService:
                 raw_config,
                 symbol=symbol,
                 timeframe=timeframe,
-                start_date=train_start,
-                # Optimization bounds are calendar days, including the final day.
-                end_date=f"{test_end}T23:59:59.999999",
+                start_date=optimization.train_start.isoformat(),
+                end_date=last_bar_instant(optimization.test_end)
+                .tz_localize(None)
+                .isoformat(),
             )
             apply_backtest_overrides(effective_config, backtest_overrides)
             checked = BacktestService(
