@@ -118,7 +118,7 @@ else:
 
 訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。使用 [`tradingdev.app.ml_service` 的 `MLService`](../src/tradingdev/app/ml_service.py) 時，模型查 `evaluate_prediction`，規則查 `evaluate_rule`，自行提供陣列則查 `evaluate_signal`。
 
-同一候選重新評估後，排名可能已指向新版本。只有 `entry_id` 時，請先區分要查目前排名還是當次評估。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
+同一候選重新評估後，排名可能已指向新版本。只有 `entry_id` 時，請先區分要查目前排名還是當次評估。標準分折預測無法用於本例，另見[查閱標準分折預測](#查閱標準分折預測)。
 
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。
 
@@ -128,6 +128,7 @@ else:
 - 核對參數時，請對照 Python 排名回覆與 `manifest.settings` 中的候選參數，逐層比對型別與值，區分布林、整數與浮點數，並核對浮點零的正負號。若從原始 JSON 核對，兩側請用同一解析方式，例如 `json.loads` 搭配 `parse_float=decimal.Decimal`，用 `is_signed()` 核對十進位零的正負號。若只留下可能失真的轉存結果，參數一致性仍未確認。
 - 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
 - 若已[核驗原研究報告](reports.md#composable-offline-reports)，只想選用該報告引用的訊號，請在原 HTML 的 `report-data` 中按候選 `entry_id` 找到 `ml.scopes` 裡 `scope_id` 相同的項目，使用其 [`metadata.series_artifact_id`](../src/tradingdev/domain/ml/report.py)。缺少 ML 區塊、找不到該項或引用為空時，無法從這份報告取得 ID。核驗 HTML 不能核驗或補回逐點資料。請另用 `manifest = store.load(artifact_id).manifest` 核對原件。若要用已錄製的訊號評估，須確認 `manifest.kind == "signal_evaluation"`。若引用指向分折產物，請先核對[分折配對條件](#分折產物的-python-配對契約)。
+- 將比較結果歸給報告中的候選前，請依[報告與序列的共有欄位對照](../src/tradingdev/app/report_service.py)（`_validate_report_series_scope`）逐項比對原報告的 scope 與 manifest。另核對 `metadata.data_fingerprint` 是否等於 `manifest.dataset_hash`，兩者都應來自[評估資料集的內容雜湊](../src/tradingdev/app/ml_surface.py)。參數依上述原始 JSON 的型別、精度及零的正負號核對。出版時的相等比較可能把 `true` 和 `1` 或正負零視為相同。缺證或不符時，請保留報告實際引用的 ID，標明候選身分未確認。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)呼叫 `store.page()`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。已知 ID 時請直接讀取。可從 `items` 逐一比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID 或其他足以辨識該次錄製的證據，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
@@ -193,19 +194,11 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
-### 分折產物的 Python 配對契約
+### 查閱標準分折預測
 
 標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請用 `store.rows_page(artifact_id, offset=0)` 沿 `next_offset` 續讀，或在[匯出上限](ml_research.md#saved-pointwise-evaluation-series)內用 `store.export(artifact_id)` 查看[原始分折預測](ml_research.md#fold-prediction-series)。
 
-若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
-
-兩側都用 `kind="signal"` 選取時，只要符合配對條件，自建的分折產物也能與一般訊號評估配對。內嵌身分的 `kind` 只代表選擇器種類。解讀差值前，請從兩側的 `store.load(artifact_id).manifest.kind` 確認產物種類，另核對所選欄位的計算口徑。
-
-對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或解析拋出 `ValueError` 時回報 `comparison_error`。若缺值轉成 `NaT` 而兩側其餘載入及同欄檢查均成功，頻率檢查會回報 `frequency_unknown`。
-
-請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。
-
-內嵌身分中的 [`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只取首列的訓練與評估界線。若 `train_start`、`train_end`、`eval_start`、`eval_end` 四欄齊全，請確認首列各欄都是單一值或空值。即使選擇 IC，含多個值的陣列也可能在對齊前導致 `comparison_error`。缺少任一界線欄時，`fold_range` 為 `None`。請查閱完整資料列來確認各折期間。
+自建產物請先核對[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
 
 ## 選擇模式與解讀結果
 
@@ -237,3 +230,15 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 送出前可用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 驗證選擇器。要保留原始欄位，請直接保存 `compare()` 回傳的字典。讀取訊號比較時，請使用支援訊號的 `PairedComparisonResponse.model_validate`。若來源只含引用，請用 `artifact_id` [核驗完整訊號產物](#核驗與復原訊號來源)。
 
 與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。即使版本號相同，重新匯出的欄位也可能使舊程式無法讀取。
+
+### 分折產物的 Python 配對契約
+
+若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
+
+兩側都用 `kind="signal"` 選取時，只要符合配對條件，自建的分折產物也能與一般訊號評估配對。內嵌身分的 `kind` 只代表選擇器種類。解讀差值前，請從兩側的 `store.load(artifact_id).manifest.kind` 確認產物種類，另核對所選欄位的計算口徑。
+
+對自建的 `fold_validation`，即使產物通過核驗且有可選的數值欄，仍須確認 `timestamp` 存在且整欄可解析為固定的 UTC 時刻。缺欄或解析拋出 `ValueError` 時回報 `comparison_error`。若缺值轉成 `NaT` 而兩側其餘載入及同欄檢查均成功，頻率檢查會回報 `frequency_unknown`。
+
+請用 `store.load(artifact_id)` 核驗原件及復原的副本，從回傳的 `frame` 查閱資料列。
+
+內嵌身分中的 [`fold_range`](../src/tradingdev/app/paired_signal_sources.py) 只取首列的訓練與評估界線。若 `train_start`、`train_end`、`eval_start`、`eval_end` 四欄齊全，請確認首列各欄都是單一值或空值。即使選擇 IC，含多個值的陣列也可能在對齊前導致 `comparison_error`。缺少任一界線欄時，`fold_range` 為 `None`。請查閱完整資料列來確認各折期間。
