@@ -91,7 +91,7 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-MCP 可查閱逐點序列。請保留兩側原評估回覆的 `series_artifact_id`，交給能存取原始產物的工作區 Python 執行配對。只有 MCP 存取權時，無法直接執行下例。先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
+這項比較需要能存取兩份原始產物的工作區 Python。先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
 
 ```python
 from pathlib import Path
@@ -116,20 +116,19 @@ else:
     print(problem["reason"], problem["detail"], problem["next_step"])
 ```
 
-訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。透過 MCP 評估模型或規則時，請查 `evaluate_signal` 的原始回覆。透過 [Python 的 MLService](../src/tradingdev/app/ml_service.py) 評估時，模型查 `evaluate_prediction`，規則查 `evaluate_rule`，自行提供陣列則查 `evaluate_signal`。
+訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。使用 [`tradingdev.app.ml_service` 的 `MLService`](../src/tradingdev/app/ml_service.py) 時，模型查 `evaluate_prediction`，規則查 `evaluate_rule`，自行提供陣列則查 `evaluate_signal`。
 
 同一候選重新評估後，排名可能已指向新版本。只有 `entry_id` 時，請先區分要查目前排名還是當次評估。標準分折預測無法用於本例，另見[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
 
 要查找或核驗版本，請從 [`tradingdev.adapters.storage.evaluation_series`](../src/tradingdev/adapters/storage/evaluation_series.py) 匯入 `EvaluationSeriesStore`，沿用上例的 `workspace` 建立 `store = EvaluationSeriesStore(workspace.ml_evaluation_series)`。
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。找不到產物目錄時會引發 `FileNotFoundError`，副本不完整或雜湊不符時會引發 `ValueError`。若由 `service.compare()` 載入訊號，這些錯誤會轉成 `series_unavailable`。請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
-- 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
+- 查目前版本時，從 `tradingdev.app.ml_service` 匯入 `MLService`，建立 `ml = MLService(workspace=workspace)`。例如用 `ml.rank_signal_candidates("ic_mean", offset=0)` 查第一頁。這個 Python 方法直接使用訊號指標名稱。遇到評估條件不一致時，請縮小範圍，或僅為查找 ID 設 `allow_mixed=True`，不可將混合排名解讀為受控比較。在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。將共用的 `next_offset` 傳給下次呼叫的 `offset`，直到 `next_offset` 為 `None`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
 - 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，先確認 `manifest.kind == "signal_evaluation"`。可讀的分折產物不能證明排名所用的訊號。再對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄，註明無法確認的項目。發現不符時請先釐清來源。
-- 核對參數時，請用同一解析方式讀取排名回覆與 `manifest.json` 的原始 JSON，例如 Python 的 `json.loads` 搭配 `parse_float=decimal.Decimal`。逐層核對型別與值，區分布林、整數與小數，並以 `is_signed()` 核對十進位零的正負號。若只留下可能失真的轉存結果，參數一致性仍未確認。
+- 核對參數時，請對照 Python 排名回覆與 `manifest.settings` 中的候選參數，逐層比對型別與值，區分布林、整數與浮點數，並核對浮點零的正負號。若從原始 JSON 核對，兩側請用同一解析方式，例如 `json.loads` 搭配 `parse_float=decimal.Decimal`，用 `is_signed()` 核對十進位零的正負號。若只留下可能失真的轉存結果，參數一致性仍未確認。
 - 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
-- 若已[核驗原研究報告](reports.md#composable-offline-reports)，只想選用該報告引用的訊號，請在原 HTML 的 `report-data` 中按候選 `entry_id` 找到 `ml.scopes` 裡 `scope_id` 相同的項目，使用其 [`metadata.series_artifact_id`](../src/tradingdev/domain/ml/report.py)。缺少 ML 區塊、找不到該項或引用為空時，無法從這份報告取得 ID。核驗 HTML 不能核驗或補回逐點資料，請另用 `store.load(artifact_id)` 核對原件。
-- 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)使用 `EvaluationSeriesStore.page` 或 MCP 的 `get_evaluation_series_page`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。已知 ID 時請直接讀取。可從摘要比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
-- 透過 MCP 核對版本時，用 `artifact_id` 讀列，從回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。缺檔、缺欄與回覆格式錯誤都可能回報 `series_unavailable`。請讀取 `error` 並對照 `tools/list` 中 `get_evaluation_series_page` 的說明。若已確認是列回覆格式問題，且只需核對 `manifest`，可將同一 ID 的探索摘要 `row_count` 當作 `offset` 呼叫 `get_evaluation_series_page`。成功時這個空頁仍提供 `manifest`，但不能取回失敗的列，也無法略過產物核驗。若只收到工具錯誤或無法判明原因，請工作區管理者核對原件與讀取權限。核驗時機與快取限制見 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。實際配對或復原仍須能存取工作區的原始檔案。
+- 若已[核驗原研究報告](reports.md#composable-offline-reports)，只想選用該報告引用的訊號，請在原 HTML 的 `report-data` 中按候選 `entry_id` 找到 `ml.scopes` 裡 `scope_id` 相同的項目，使用其 [`metadata.series_artifact_id`](../src/tradingdev/domain/ml/report.py)。缺少 ML 區塊、找不到該項或引用為空時，無法從這份報告取得 ID。核驗 HTML 不能核驗或補回逐點資料。請另用 `manifest = store.load(artifact_id).manifest` 核對原件。若要用已錄製的訊號評估，須確認 `manifest.kind == "signal_evaluation"`。若引用指向分折產物，請先核對[分折配對條件](#分折產物的-python-配對契約)。
+- 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)呼叫 `store.page()`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。已知 ID 時請直接讀取。可從 `items` 逐一比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID 或其他足以辨識該次錄製的證據，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
 服務先載入 A，再獨立載入 B，即使 ID 相同也會讀取兩次。若兩次讀取之間清除了 B 所需的產物，第二次載入就會失敗。若 ID 不同且只清除了 A，服務可繼續使用已載入的 A。配對成功無法保證日後仍可查回兩份產物。比較不會加上清理保護，需要保留時請在清理前依[保護方式](#核驗與復原訊號來源)分別處理。
@@ -139,8 +138,6 @@ else:
 將兩個 `{"kind": "signal", "artifact_id": artifact_id, "column": "pearson_ic"}` 選擇器傳給 `service.compare`。兩側須同選 `pearson_ic`、`spearman_ic` 或 `realized_return`，且該欄已保存為整數或浮點數。標準錄製保存的是 [signal_metrics_with_series](../src/tradingdev/domain/ml/evaluation/metrics.py) 彙總計分所用的滾動 IC。配對使用視窗最後一列保存的 UTC `timestamp`。逐點產物沒有記錄實際做出預測或決策的時刻。
 
 在標準資料集上的標準訊號評估中，`window` 計算保留下來的評估列數，`horizon` 則按[篩選特徵與標籤前的來源 K 棒](ml_research.md#immutable-datasets)計數。即使保存列等距，也不能推定視窗涵蓋同樣數量的連續原始 K 棒。計算 IC 至少要等到視窗末列的 `label_end` 所指 K 棒有收盤價。若行情以開盤時間標記 K 棒，該時間戳會早於收盤價可得的時間。
-
-自建產物請直接用工作區 Python 核驗。即使工作區可讀，額外欄位或無窮值也可能使 MCP 列回覆無法通過驗證。若 `get_evaluation_series_page` 因此回報 `series_unavailable`，請先查原件，無法存取時請工作區管理者協助。若客戶端可查看 `tools/list` 中的 `outputSchema`，可查該工具接受的列欄位。Python 讀者可查 [EvaluationSeriesSignalRow 與 EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py)。
 
 請查看 `store.load(artifact_id).frame.dtypes` 中所選欄位的原始型別。即使布林值可轉成數字，選取布林欄位仍會回報 `series_unavailable`。若自建浮點欄位含正負無窮值，且產物通過核驗並能對齊，配對會排除所選欄位的非有限值。其餘有效配對達到[樣本門檻](#選擇模式與解讀結果)時，仍可作描述比較。
 
