@@ -259,6 +259,8 @@ does not prove the process stopped; resolve it before deleting its workspace.
 Dataset, feature-cache, model and leaderboard identities and retention are defined
 in [ML Research](ml_research.md#ml-research-artifacts). They use separate stores,
 not backtest run IDs or the SQLite artifact index.
+Use the recorded evaluation's `series_artifact_id` for
+[version lookup and workspace Python comparison with `PairedComparisonService.compare`](paired_comparison.md#比較已保存的-ml-訊號).
 
 ## Research Settings and Provenance
 

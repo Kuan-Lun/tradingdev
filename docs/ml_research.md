@@ -800,8 +800,10 @@ parameters under `settings.candidate`, method family, producer source, full
 signal fingerprint, training dataset ID and status, and a SHA-256 content hash.
 The signal-series writer passes the computed leaderboard `entry_id` into the
 manifest; fold-validation artifacts have no leaderboard row and leave it empty.
-`training_status` is `fitted`, `no_fitting` or `unknown`; only backend model/rule
-execution can confirm a fitting state, so caller arrays and unknown sources stay
+
+For standard recordings, `training_status` is `fitted`, `no_fitting` or
+`unknown`. Only backend model/rule execution can confirm a fitting state,
+so caller arrays and unknown sources stay
 `unknown` even when they name a model. For backend-model signal evaluations,
 `fitted` means the model artifact recorded a training dataset ID, while
 `no_fitting` is reserved for backend rules. A backend model
@@ -814,6 +816,20 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 `in_sample`, `different_dataset`, `not_applicable` or `unknown` from the recorded
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
+
+To [compare two saved signals in workspace Python](paired_comparison.md#比較已保存的-ml-訊號),
+use each recording's `series_artifact_id` as the `artifact_id` of a `kind="signal"`
+selector. Select the same `column` for both in
+[`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py).
+
+**Recording identity.** A nonempty `series_artifact_id` on a ranking row
+locates its current reference. Pairing verifies the selected artifacts
+without checking the ranking. A current leaderboard record may have been
+rewritten and cannot establish what was saved at recording time. To identify
+a particular candidate and recording, use its original evaluation response
+or independent evidence linking both to the artifact ID. If that evidence
+is missing or conflicts, report only the comparison of the specified
+artifacts. See [version lookup in workspace Python](paired_comparison.md#比較已保存的-ml-訊號).
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
@@ -962,6 +978,15 @@ not claim that individual fold predictions were in-sample. It does not use the
 final all-data model to reconstruct fold predictions. A historical validation
 summary with `fold_predictions_available=null` or no artifact ID reports no saved
 fold sequence; it is unavailable, not an empty set of predictions.
+
+Signal pairing selects one column shared by both artifacts. Standard fold
+predictions cannot be paired because they have no selectable column.
+Their `forward_return` cannot substitute for `realized_return`. For custom
+artifacts, check the selectors in [ComparisonColumn](../src/tradingdev/app/contracts/paired_comparison.py)
+and the [Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約)
+for eligibility and failure behavior. Python pairing does not guarantee that
+custom columns fit the MCP row schema. In the workspace, inspect the verified
+rows with `store.load(artifact_id).frame`.
 
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
