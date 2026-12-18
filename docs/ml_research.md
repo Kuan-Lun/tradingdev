@@ -824,40 +824,22 @@ selector. Select the same `column` for both in
 Missing required signal columns make the series unavailable for pairing
 (`series_unavailable`), even when selecting `realized_return`.
 
-**Checking a signal reference.** When selecting a signal evaluation from a Python ranking row, use the
-`store` from the [workspace example](paired_comparison.md#比較已保存的-ml-訊號).
-Compare the row returned by `MLService.rank_signal_candidates` with
-`manifest = store.load(artifact_id).manifest`. Check that
-the row’s nonempty `series_artifact_id` equals `manifest.artifact_id` and
-that `manifest.kind == "signal_evaluation"`. To identify a past recording,
-use the ID in its original evaluation response or independent evidence
-linking that recording to the ID. Pairing by artifact ID needs no ranking row.
-
-For both [LeaderboardRow and LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py),
-compare the entry ID, method family, producer source, training dataset ID,
-and method name (under `manifest.settings.candidate`). The ranking can confirm
-only `horizon`, `window` and `n_quantiles` among the scoring settings. Compare
-the two manifests for the full pairing settings, including `ic_methods` when
-present, excluding the top-level `candidate`. For ranked rows also compare
-the dataset ID, signal fingerprint, model ID, parameters and
-`n_observations` (compare with `manifest.row_count`).
-
-Check the original `ml_leaderboard/leaderboard.jsonl` record for the same
-entry and artifact ID. For skipped rows, use this record to check the same
-additional fields omitted from the ranking. Without the matching record,
-leave those bindings unconfirmed. Compare the record’s `context.data_fingerprint` with
-`manifest.dataset_hash`. When the original dataset is available, also
-[check its content hash](paired_comparison.md#比較已保存的-ml-訊號) against
-that hash. A matching ID alone cannot verify dataset contents. Without the
-dataset, only the recorded hashes can be compared. Flag missing or conflicting
-evidence before attributing the observations to a dataset.
-
-For exact parameters use that record and the selected artifact's `manifest.json`.
-Ordinary JSON decoding can round distinct numbers to the same float. Parse
-both originals with `json.loads(..., parse_float=decimal.Decimal)`. Compare
-the record's `parameters` to `settings.candidate.parameters` recursively by
-type and value, checking `is_signed()` for decimal zeros. Without both
-originals, leave exact agreement unconfirmed.
+**Checking a signal reference.** A Python ranking row locates a current
+artifact. For each row, load its nonempty `series_artifact_id` with the
+[workspace store](paired_comparison.md#比較已保存的-ml-訊號) and compare the
+returned manifest's artifact ID and `entry_id` with that row. Check that
+`kind` is `signal_evaluation`. Compare the available candidate and dataset
+fields and each row's `horizon`, `window` and `n_quantiles` with its own
+manifest. These are preliminary checks. Skipped rows omit some fields and
+[LeaderboardEntry.from_record](../src/tradingdev/domain/ml/leaderboard.py)
+can convert values or supply missing defaults. To confirm a recorded setting,
+check the explicit value in that entry's original `context` against its
+manifest. To attribute a result to a particular recording, retain the original
+evaluation response or independent evidence linking that candidate and
+recording to the artifact ID. If evidence is missing or conflicts, report
+only the comparison of the specified artifacts. The
+[pairing settings check](paired_comparison.md#核對訊號設定與時間) uses both
+manifests and requires no ranking.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
