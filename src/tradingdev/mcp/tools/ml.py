@@ -142,13 +142,13 @@ def register(mcp: MCPServer, service: MLService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> BuildDatasetResponse | ErrorResponse:
-        """Build a saved single-symbol feature/label dataset from cached bars.
+        """Save one symbol's features/labels. Cache only.
 
-        Use get_ml_contract for features, list_data_sources for markets and
-        get_strategy_contract(section="research") for calendar syntax. Equal exact
-        bounds cannot supply a forward label. Each UTC year slice needs cached
-        coverage fetched >=7 days after its end; never downloads.
-        Returns dropped rows and dataset_id for training/evaluation.
+        get_ml_contract (features), list_data_sources (markets),
+        get_strategy_contract(section="research") (dates). One instant lacks labels.
+        UTC year slices need coverage fetched >=7d past each end. Full yearly files
+        must pass before filtering. Use ensure_data for matching bars only on
+        explicit request. Returns dropped_rows and dataset_id for training/eval.
         """
         try:
             result = service.build_dataset(
