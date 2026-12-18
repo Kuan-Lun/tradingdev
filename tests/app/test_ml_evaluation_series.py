@@ -182,6 +182,9 @@ def test_paired_realized_returns_ignore_opposite_signals(
         for source in result["sources"]
     ] == [(a, "realized_return", hash_a), (b, "realized_return", hash_b)]
     assert result["alignment"]["valid_observations"] == len(frame)
+    expected_mean = float(frame["forward_return"].mean())
+    assert result["result"]["estimate_a"] == pytest.approx(expected_mean)
+    assert result["result"]["estimate_b"] == pytest.approx(expected_mean)
     assert result["result"]["estimate"] == 0.0
 
 
