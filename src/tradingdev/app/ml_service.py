@@ -226,7 +226,7 @@ _ML_GUIDANCE = {
         "The discovery page reports max_page_size, max_export_rows and "
         "max_export_bytes; pass an artifact_id to the same tool to page rows "
         "with bounded offset/limit. export_evaluation_series returns all rows "
-        "only below both export bounds and fails explicitly above them; use "
+        "at or below both export bounds and fails explicitly above them; use "
         "row paging instead. The ledger/ranked and skipped rows carry the "
         "current series_artifact_id."
     ),
