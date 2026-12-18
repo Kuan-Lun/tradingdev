@@ -125,7 +125,8 @@ def register(mcp: MCPServer, service: DataService) -> None:
         Markets: list_data_sources. Dates: get_strategy_contract(section="research").
         Equal instants select one time. End must have elapsed. Reuse a UTC year
         slice only if a covering query was fetched >=7d after its end; else refetch.
-        Bad receipts/missing files fail. Success allows gaps or zero bars.
+        Refetch if the receipt or its referenced Parquet file is missing or detectably
+        corrupt. Permission errors stop the request. Success allows gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(

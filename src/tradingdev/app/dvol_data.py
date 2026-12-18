@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tradingdev.adapters.storage.data_cache import DataCache
-from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
+from tradingdev.domain.data.cache import (
+    CacheReceipt,
+    DataIdentity,
+    query_range_key,
+    validate_cached_bars,
+)
 from tradingdev.domain.data.loader import DataLoader
 from tradingdev.domain.data.observation_dates import provider_bars_utc
 
@@ -49,13 +52,7 @@ class DVOLData:
                 timeframe=request.timeframe,
             ),
         )
-        bounds = json.dumps(
-            [
-                request.start_date.isoformat(),
-                request.end_date.isoformat(),
-            ]
-        )
-        self.key = "query-" + hashlib.sha256(bounds.encode("utf-8")).hexdigest()
+        self.key = query_range_key(request.start_date, request.end_date)
 
     def receipt(self) -> CacheReceipt | None:
         return self.cache.receipt(self.key)
@@ -74,27 +71,31 @@ class DVOLData:
         if request.end_date > self._now_fn():
             raise ValueError("DVOL request includes future timestamps")
         with self.cache.lock(self.key):
-            path = self.reusable_path()
-            if path is None:
-                crawler = crawler_factory()
-                raw = crawler.fetch(
-                    symbol=self.cache.identity.symbol,
-                    timeframe=request.timeframe,
-                    start=request.start_date,
-                    end=request.end_date,
-                )
-                raw = provider_bars_utc(raw)
-                frame = raw.loc[
-                    raw["timestamp"].between(request.start_date, request.end_date)
-                ].reset_index(drop=True)
-                receipt = self.cache.publish(
-                    self.key,
-                    raw=raw,
-                    frame=frame,
-                    query_start=request.start_date,
-                    query_end=request.end_date,
-                    fetched_at=self._now_fn(),
-                    save_raw=crawler.save_raw,
-                )
-                path = self.cache.processed_path(receipt)
+            cached = self.cache.load_for_acquisition(
+                self.key, request.start_date, request.end_date
+            )
+            if cached is not None:
+                return cached[0]
+            crawler = crawler_factory()
+            raw = crawler.fetch(
+                symbol=self.cache.identity.symbol,
+                timeframe=request.timeframe,
+                start=request.start_date,
+                end=request.end_date,
+            )
+            raw = provider_bars_utc(raw)
+            frame = raw.loc[
+                raw["timestamp"].between(request.start_date, request.end_date)
+            ].reset_index(drop=True)
+            validate_cached_bars(frame, "dvol")
+            receipt = self.cache.publish(
+                self.key,
+                raw=raw,
+                frame=frame,
+                query_start=request.start_date,
+                query_end=request.end_date,
+                fetched_at=self._now_fn(),
+                save_raw=crawler.save_raw,
+            )
+            path = self.cache.processed_path(receipt)
             return DataLoader().load_parquet(path)

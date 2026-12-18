@@ -35,7 +35,7 @@ metadata and participates in its identity.
 Each requested year slice requires a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
-If coverage is reusable but the selection is empty, check the market and dates. Report missing or unsettled coverage. Use `ensure_data` with matching request inputs only when the user asks to download. For recent
+If coverage is reusable but the selection is empty, check the market and dates. Both builders validate each full annual file before combining or filtering bars. Invalid bars outside the selected period can also block a build. Report missing, unsettled or damaged data. Use `ensure_data` with matching request inputs only when the user asks to download. Restore access for permission errors. For recent
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.

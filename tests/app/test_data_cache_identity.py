@@ -156,6 +156,31 @@ def test_request_identity_preserves_utc_intraday_bounds_and_effective_market(
     assert first != read("2024-01-01T02:00Z", "2024-01-01T03:00Z", "spot")
 
 
+def test_cached_only_checks_each_year_before_concatenating_its_columns(
+    tmp_path: Path,
+) -> None:
+    from tests.data_cache import seed_market_cache
+
+    workspace = WorkspacePaths(tmp_path)
+    for year in (2024, 2025):
+        frame = pd.DataFrame(
+            {
+                "timestamp": [pd.Timestamp(year=year, month=1, day=1, tz="UTC")],
+                **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+            }
+        )
+        path = seed_market_cache(workspace.processed_data, frame, year=year)
+        if year == 2024:
+            frame.drop(columns="open").to_parquet(path, index=False)
+    with pytest.raises(ValueError, match="open"):
+        DataService(workspace).load_cached(
+            symbol="BTC/USDT",
+            timeframe="1h",
+            start_date="2024-01-01",
+            end_date="2025-01-01",
+        )
+
+
 def test_settled_query_with_no_bars_directs_reader_to_check_the_market(
     tmp_path: Path,
 ) -> None:
