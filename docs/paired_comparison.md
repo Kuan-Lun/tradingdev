@@ -8,6 +8,8 @@
 
 比較回測或基準時，請使用原工作區。若只比較兩份訊號，可使用存有這兩份完整評估產物的工作區。依下例建立服務時，即使只比較 ML 訊號，也會透過歷史服務取得工作區的 [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py)。初始化時需要有權限建立缺少的目錄與資料庫。開啟舊版工作區時，初始化也可能遷移 `jobs` 資料表或補上缺少的欄位，因此需要資料庫寫入權限。若在建立服務時就發生例外，請先核對路徑與權限，此時尚未呼叫 `compare()`。
 
+若建立 `PairedComparisonService` 時傳入 `history`，即使也傳入 `workspace`，服務仍使用 `history.workspace`。請在該工作區復原並核驗兩份訊號產物。
+
 `compare()` 載入每個訊號來源時會建立新的 `EvaluationSeriesStore`。即使沒有手動建立，仍需有權建立缺少的評估序列、產物及保護標記目錄。這一步早於儲存層的 ID 格式與檔案核驗，載入失敗後目錄仍可能存在。
 
 ```python
