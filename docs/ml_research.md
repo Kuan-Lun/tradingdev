@@ -824,25 +824,14 @@ selector. Select the same `column` for both in
 Missing required signal columns make the series unavailable for pairing
 (`series_unavailable`), even when selecting `realized_return`.
 
-**Checking a signal reference.** A Python ranking row locates a current
-artifact. For each row, load its nonempty `series_artifact_id` with the
-[workspace store](paired_comparison.md#比較已保存的-ml-訊號) and compare the
-returned manifest's artifact ID and `entry_id` with that row. Check that
-`kind` is `signal_evaluation`. Compare the available candidate and dataset
-fields and each row's `horizon`, `window` and `n_quantiles` with its own
-manifest. Compare a nonempty `signal_fingerprint` with the manifest’s signal
-fingerprint. If it is absent, use the independent recording evidence below.
-These are preliminary checks. Skipped rows omit some fields and
-[LeaderboardEntry.from_record](../src/tradingdev/domain/ml/leaderboard.py)
-can convert values or supply missing defaults. To confirm a recorded setting,
-compare both the type and value explicitly stored in that entry's original
-`context` with the corresponding setting in its manifest. To attribute a
-result to a particular recording, retain the original
-evaluation response or independent evidence linking that candidate and
-recording to the artifact ID. If evidence is missing or conflicts, report
-only the comparison of the specified artifacts. The
-[pairing settings check](paired_comparison.md#核對訊號設定與時間) uses both
-manifests and requires no ranking.
+**Recording identity.** A nonempty `series_artifact_id` on a ranking row
+locates its current reference. Pairing verifies the selected artifacts
+without checking the ranking. A current leaderboard record may have been
+rewritten and cannot establish what was saved at recording time. To identify
+a particular candidate and recording, use its original evaluation response
+or independent evidence linking both to the artifact ID. If that evidence
+is missing or conflicts, report only the comparison of the specified
+artifacts. See [version lookup in workspace Python](paired_comparison.md#比較已保存的-ml-訊號).
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
