@@ -345,6 +345,41 @@ def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:
     assert inferential["unavailable"]["reason"] == "cadence_gap_unsupported"
 
 
+def test_partially_overlapping_daily_signals_use_shared_utc_dates(
+    service: SignalContext,
+) -> None:
+    workspace, comparison = service
+    a = _select(_publish_series(workspace, "a", ic=[i / 100 for i in range(30)]))
+    ic_b: list[float | None] = [i / 100 for i in range(31)]
+    ic_b[12] = None
+    b = _select(
+        _publish_series(workspace, "b", ic=ic_b, timestamps=_timestamps(31, start=2))
+    )
+
+    descriptive = comparison.compare(a, b, mode="descriptive")
+    assert descriptive["status"] == "available"
+    alignment = descriptive["alignment"]
+    assert alignment["common_period"] == {
+        "start": "2024-01-02T00:00:00+00:00",
+        "end": "2024-01-30T00:00:00+00:00",
+    }
+    assert alignment["original_lengths"] == {"a": 30, "b": 31}
+    assert alignment["overlap"] == 29
+    assert alignment["cadence_complete"] is True
+    assert alignment["excluded_counts"] == {
+        "not_in_b:b": 1,
+        "not_in_a:a": 2,
+        "warmup:a": 1,
+        "warmup:b": 2,
+        "interior_gap:b": 1,
+    }
+    assert alignment["valid_observations"] == 26
+    assert descriptive["result"]["estimate"] == pytest.approx(0.01)
+    inferential = comparison.compare(a, b, mode="inferential")
+    assert inferential["status"] == "unavailable"
+    assert inferential["unavailable"]["reason"] == "cadence_gap_unsupported"
+
+
 def test_warmup_and_holdout_are_read_from_the_saved_pair(
     service: SignalContext,
 ) -> None:
