@@ -528,12 +528,15 @@ Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/da
 
 The application queries each requested UTC year through its end or the time captured before fetching, whichever is earlier. It records the acquisition time after fetching.
 For Binance Vision the annual query ends no later than the last completed UTC day.
-If a requested slice includes today, retry after UTC midnight. Earlier annual
-publications remain available. Receipts covering their own acquisition day are
-invalid for this source. A 404 for a completed day can still yield a successful
+A request ending today, even at an elapsed instant, stops at that year's slice.
+Earlier years may already have been fetched and published. `ensure_data` reports
+a retry after UTC midnight for today and a future-end error for later dates.
+Vision receipts covering their acquisition day are invalid. Reacquire the affected
+year through a completed day using the same cache identity and roots. An invalid
+receipt cannot supply a generation for reuse or block a narrower replacement. A 404 for a completed day can still yield a successful
 empty query. A receipt is reusable only if it covers the requested
-year slice and was acquired at least seven days after that slice ended. Recent
-intervals refresh on every load; merely waiting seven days after an earlier
+year slice and was acquired at least seven days after that slice ended. Eligible recent
+intervals refresh on each managed acquisition. Merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
 cached-only loading fails. An earlier cutoff can still reuse the receipt. Formal acquisition refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate.
@@ -543,7 +546,7 @@ Inventory, sampling and cached-only reads do not repair files. Invalid receipts 
 seconds and a time zone. A legacy minute-only timestamp can fail validation before
 coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
-Managed loading and sampling reject future endpoints. Use an elapsed cutoff for part of an unfinished calendar unit. Successful
+Managed loading and sampling reject future endpoints. For a partial unit, use an elapsed cutoff subject to the source limits above. Successful
 queries do not prove complete observations or prevent later provider corrections.
 Inventory lists years with a current receipt and referenced Parquet. Inspection counts decodable rows without verifying the full file against the receipt. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
 
@@ -552,13 +555,13 @@ A per-identity/year file lock serializes refreshes. For OHLCV and managed DVOL,
 crawlers still implement `save_raw`, used for downloads to missing explicit DVOL
 paths. Different CSV formatting from an earlier writer can cause a new generation.
 A missing raw file prevents reuse on refresh. Denied access when comparing either
-file stops publication and leaves the receipt unchanged. A fresh query replaces only
-the receipt when the raw CSV bytes and processed bars match the current generation,
+file stops publication and leaves the receipt unchanged. With a valid receipt,
+a fresh query replaces only the receipt when the raw CSV bytes and processed bars match the current generation,
 including non-timestamp column types and normalized UTC instants. Otherwise the
 storage adapter publishes new immutable CSV and Parquet files before atomically
 replacing the receipt. Failures before replacement preserve the previous state, including any damage,
 and remove unpublished attempt files. Older or narrower query evidence cannot
-replace newer evidence. Published generations remain available to concurrent
+replace a valid receipt. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
 proven; fetching again creates v2 data without relabeling or deleting them.
