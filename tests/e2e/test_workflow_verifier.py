@@ -459,7 +459,7 @@ def test_execution_snapshot_accepts_experiment_and_runtime_resolution(
     }
     snapshot["backtest"].update(
         start_date="2024-01-01T00:00:00Z",
-        end_date="2024-01-08T08:00:00+08:00",
+        end_date="2024-01-09T07:59:59.999999999+08:00",
         risk_free_rate=0.0,
     )
     verify_execution_snapshot(

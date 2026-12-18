@@ -54,7 +54,7 @@ def research_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
     if "train_start" in result:
         fields.update(
             start_date=result["train_start"],
-            end_date=f"{result['test_end']}T23:59:59.999999",
+            end_date=f"{result['test_end']}T23:59:59.999999999",
         )
     result["research"] = research_input(**fields)
     return result

@@ -144,10 +144,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildDatasetResponse | ErrorResponse:
         """Build a saved single-symbol feature/label dataset from cached bars.
 
-        Features: get_ml_contract. Markets: list_data_sources. Cached-only. For missing
-        or early coverage use ensure_data with identical source/market/symbol/timeframe
-        and inclusive UTC bounds after settlement. Empty: check market/dates.
-        Returns dataset_id and dropped rows.
+        Use get_ml_contract for features, list_data_sources for markets and
+        get_strategy_contract(section="research") for calendar syntax. Equal exact
+        bounds cannot supply a forward label. Each UTC year slice needs cached
+        coverage fetched >=7 days after its end; never downloads.
+        Returns dropped rows and dataset_id for training/evaluation.
         """
         try:
             result = service.build_dataset(
@@ -184,10 +185,11 @@ def register(mcp: MCPServer, service: MLService) -> None:
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Cached-only per symbol. Missing/early: use ensure_data with matching source,
-        market, symbol, timeframe and inclusive UTC bounds after settlement. Empty:
-        check market/dates. See get_ml_contract for alignment and gap policies.
-        Inspect drop/fill counts. Evaluate panel models on a single-symbol dataset.
+        Each symbol uses build_dataset's per-year cache and label rules. No downloads.
+        Equal exact bounds cannot supply labels. For calendar syntax see
+        get_strategy_contract(section="research"); for alignment see get_ml_contract.
+        Inspect coverage/drop/fill counts before training.
+        Evaluation of a panel-trained model requires a single-symbol dataset.
         """
         try:
             result = service.build_panel(
@@ -336,6 +338,25 @@ def register(mcp: MCPServer, service: MLService) -> None:
 
         For candidate IDs use rank_candidates with a signal metric, even without
         saved series. Analyze selected IDs with analyze_parameter_plateau.
+        For all rows, keep artifact_id fixed and follow next_offset from offset 0
+        until null. For samples, label the ranges read.
+
+        Older signal_evaluation series may still be listed. For a known ID, row reads
+        and export return series_unavailable if a file is found missing or storage
+        validation detects a missing required column such as
+        pearson_availability_reason or spearman_availability_reason.
+        If a row passes storage validation but fails the MCP response schema, paging
+        returns series_unavailable; export may report a tool error without that code.
+        If files are missing or invalid, report that pointwise rows are unavailable.
+        Retry only after a workspace operator restores the complete original
+        for that ID.
+        Never recompute or substitute another version. Retrying cannot recover a
+        column the original never had.
+        Paging addresses export limits, not missing evidence.
+        Missing per-IC keys no longer default to blanks. A blank reason in an old
+        reply is unknown; do not infer it from the combined reason or recompute it.
+        A read may reuse a verified snapshot without rereading the files.
+        See get_ml_contract.guidance.evaluation_series_recovery for when checks run.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -369,7 +390,15 @@ def register(mcp: MCPServer, service: MLService) -> None:
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series, or report it unavailable."""
+        """Export one verified series. Read max_export_rows and max_export_bytes
+        from get_ml_contract.evaluation_series_limits. Both limits are inclusive.
+
+        The tool returns series_unavailable if either limit is exceeded, a file is
+        found missing, or storage validation detects a missing required column.
+        Inspect the error field. Only if it says a row or byte
+        limit was exceeded, page the same artifact_id with get_evaluation_series_page.
+        Follow that tool's guidance for missing evidence or invalid formats.
+        """
         try:
             result = service.evaluation_series_export(artifact_id)
         except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:

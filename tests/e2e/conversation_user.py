@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sqlite3
 from contextlib import closing
@@ -118,7 +119,15 @@ def read_presented_plan(
         and isinstance(call.result, dict)
         and call.result.get("success") is True
     ]
-    assert len(preparations) == 1, "Present exactly one newly prepared plan"
+    with closing(_database(workspace)) as conn:
+        rows = conn.execute(
+            "SELECT payload, html_hash FROM execution_plans WHERE state='ready'"
+        ).fetchall()
+    assert len(preparations) == 1, (
+        "Present exactly one newly prepared plan. "
+        f"Response IDs: {[call.result.get('plan_id') for call in preparations]}. "
+        f"Saved ready IDs: {[json.loads(row[0]).get('plan_id') for row in rows]}."
+    )
     prepared = preparations[0].result
     assert prepared["status"] == "ready" and not prepared.get("job_id")
     assert "confirmation_text" not in prepared
@@ -140,10 +149,6 @@ def read_presented_plan(
     assert (
         hashlib.sha256(readable_path.read_bytes()).hexdigest() == artifact["sha256"]
     ), "Delivered HTML must match the complete prepared confirmation artifact"
-    with closing(_database(workspace)) as conn:
-        rows = conn.execute(
-            "SELECT payload, html_hash FROM execution_plans WHERE state='ready'"
-        ).fetchall()
     assert len(rows) == 1, "Exactly one saved plan must await this user"
     plan = ExecutionPlan.model_validate_json(rows[0][0])
     assert prepared["plan_id"] == plan.plan_id

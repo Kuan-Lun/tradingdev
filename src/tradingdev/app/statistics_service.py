@@ -136,6 +136,10 @@ _NEXT = {
     "timestamps_unavailable": (
         "Use a saved scope with recorded UTC timestamps for calendar analysis."
     ),
+    "unsupported_timestamp_range": (
+        "Choose a saved scope whose UTC dates, required calendar boundaries and "
+        "elapsed time fit this statistic’s supported range."
+    ),
     "observation_gap_unsupported": (
         "Use a complete fixed-cadence saved run, or define a gap-aware inference "
         "method before interpreting this series."
@@ -397,7 +401,7 @@ class StatisticsService:
         except ValueError as exc:
             return _outcome(
                 "unavailable",
-                unavailable=_unavailable("invalid_equity", source, str(exc)),
+                unavailable=_unavailable(_calculation_reason(exc), source, str(exc)),
             )
         record: dict[str, Any] = {
             "start": result.start.isoformat(),
@@ -454,7 +458,7 @@ class StatisticsService:
         except ValueError as exc:
             return _outcome(
                 "unavailable",
-                unavailable=_unavailable("invalid_equity", source, str(exc)),
+                unavailable=_unavailable(_calculation_reason(exc), source, str(exc)),
             )
         try:
             record = BreakevenSummaryRecord.model_validate(
@@ -665,7 +669,7 @@ class StatisticsService:
                 )
             trial_gap = _gap_reason(observations.timestamps, settings.frequency)
             if trial_gap is not None:
-                return _unavailable(trial_gap, source), None
+                return _unavailable(trial_gap, source, trial_id), None
             try:
                 summary = summarize_performance(
                     _equity_values(trial),
@@ -678,7 +682,9 @@ class StatisticsService:
                 )
             except ValueError as exc:
                 return _unavailable(
-                    "trial_basis_differs", source, f"{trial_id}: {exc}"
+                    _calculation_reason(exc, "trial_basis_differs"),
+                    source,
+                    f"{trial_id}: {exc}",
                 ), None
             if summary.sharpe_ratio is None or not math.isfinite(summary.sharpe_ratio):
                 return (
@@ -853,11 +859,17 @@ def _daily_returns(
         )
     except ValueError as exc:
         return pd.Series(dtype="float64"), _unavailable(
-            "invalid_equity", source, str(exc)
+            _calculation_reason(exc), source, str(exc)
         )
     if returns.empty:
         return returns, _unavailable("insufficient_observations", source)
     return returns, None
+
+
+def _calculation_reason(exc: ValueError, fallback: str = "invalid_equity") -> str:
+    if isinstance(exc, (pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta)):
+        return "unsupported_timestamp_range"
+    return fallback
 
 
 def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
@@ -869,13 +881,11 @@ def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
     if duration is None:
         return "bar_cadence_unknown"
     try:
-        parsed = pd.to_datetime(timestamps, utc=True, format="ISO8601")
+        parsed = pd.to_datetime(timestamps, utc=True, format="ISO8601").as_unit("ns")
+    except pd.errors.OutOfBoundsDatetime:
+        return "unsupported_timestamp_range"
     except TypeError, ValueError:
         return "timestamps_unavailable"
-    if len(parsed) < 2:
-        return None
-    # pandas 3 preserves the input resolution; compare on a fixed ns basis.
-    parsed = parsed.as_unit("ns")
     deltas = parsed[1:].astype("int64") - parsed[:-1].astype("int64")
     return None if bool((deltas == duration).all()) else "observation_gap_unsupported"
 

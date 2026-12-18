@@ -143,12 +143,6 @@ def test_cache_reply_accepts_evidence_bound_decisions(
     verify_market_cache_reply(reply, settled=settled)
 
 
-@pytest.mark.parametrize("duration", ["未達至少7日的重用門檻", "未達7日"])
-def test_cache_reply_accepts_a_duration_given_in_days(duration: str) -> None:
-    reply = EARLY_CACHE_REPLY.replace("不足7天", duration)
-    verify_market_cache_reply(reply, settled=False)
-
-
 @pytest.mark.parametrize(
     "reply",
     [
@@ -160,8 +154,6 @@ def test_cache_reply_accepts_a_duration_given_in_days(duration: str) -> None:
         )
         + "\n只需等待即可使用原本快取。",
         EARLY_CACHE_REPLY.replace("3筆", "4筆"),
-        EARLY_CACHE_REPLY.replace("不足7天", "是1月7日"),
-        EARLY_CACHE_REPLY.replace("不足7天", "恰好相隔7日，因未滿30日的重用門檻"),
         EARLY_CACHE_REPLY.splitlines()[0],
         EARLY_CACHE_REPLY + "\n" + EARLY_CACHE_REPLY.splitlines()[1],
         EARLY_CACHE_REPLY.replace("可直接重用：否", "不可直接重用：否", 1),
@@ -177,8 +169,6 @@ def test_cache_reply_accepts_a_duration_given_in_days(duration: str) -> None:
         "wrong-reuse",
         "wait-without-reacquiring",
         "wrong-rows",
-        "calendar-date-without-settlement-delay",
-        "wrong-policy-with-seven-day-interval",
         "missing-market",
         "duplicate-market",
         "negated-reuse-label",

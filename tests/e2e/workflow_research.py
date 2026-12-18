@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+
+from tradingdev.domain.data.calendar_periods import calendar_bound
+from tradingdev.domain.data.observation_dates import utc_instant
 
 if TYPE_CHECKING:
     from tests.e2e.llm_client import ToolCall
@@ -26,14 +28,9 @@ def _value(field: str, value: object) -> object:
     if field in {"start_date", "end_date"}:
         assert isinstance(value, str), f"Research {field} must record an ISO date"
         try:
-            parsed = datetime.fromisoformat(value)
+            return utc_instant(calendar_bound(value, end=field == "end_date"))
         except ValueError as exc:
             raise AssertionError(f"Research {field} is not an ISO date") from exc
-        return (
-            parsed.replace(tzinfo=UTC)
-            if parsed.tzinfo is None
-            else parsed.astimezone(UTC)
-        )
     if field in {"strategy_outline", "symbol", "timeframe"}:
         assert isinstance(value, str) and value.strip(), (
             f"Research {field} must record nonempty text"

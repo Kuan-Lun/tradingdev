@@ -172,7 +172,7 @@ def _timeframe(value: object) -> str:
 
 
 def _market_fields(
-    backtest: dict[str, object], data: dict[str, object]
+    backtest: dict[str, object], data: dict[str, object], *, whole_split_days: bool
 ) -> tuple[list[ConfirmationField], list[ConfirmationField]]:
     _known_fields(
         data,
@@ -198,14 +198,16 @@ def _market_fields(
     fields = [
         _field("回測商品", backtest["symbol"]),
         _field("回測 K 線週期", _timeframe(backtest["timeframe"])),
-        _field("回測開始", backtest["start_date"]),
-        _field("回測結束", backtest["end_date"]),
-        _field("時間邊界", "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）"),
+        _field("回測開始", str(backtest["start_date"]).replace("+00:00", "Z")),
+        _field("回測結束", str(backtest["end_date"]).replace("+00:00", "Z")),
+        _field("時間邊界", "依 K 棒時間戳記，起訖均含"),
         _field(
             "時間基準",
             "UTC（世界協調時間）",
-            "未附時區的時間依 UTC 解讀；純日期代表當日 00:00:00，"
-            "結束日期不自動延伸至當日最後一刻。",
+            "預定查詢完整的 UTC 訓練與測試日期。各段只使用實際取得的 K 棒。"
+            if whole_split_days
+            else "未指定時區時採 UTC。一般研究只寫年月代表整月，只寫日期代表整天。"
+            "各分段只使用上述行情起訖內的 K 棒。",
         ),
         _field("本次行情來源", _source(market["source"])),
         _field("行情商品", market["symbol"], detail=True),
@@ -395,15 +397,7 @@ def _validation_section(value: object) -> ConfirmationSection:
     _known_fields(values, common | mode_fields[config.mode], "validation")
     fields = []
     if config.mode == "explicit":
-        fields.append(
-            _field(
-                "分段方式",
-                "使用指定日期的一組訓練／測試區間",
-                "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒。包含起訖 UTC 整日，"
-                "只使用研究期間內已載入的 K 棒。若資料含奈秒時間戳記，可將研究截止設在"
-                "測試結束日的次日零時，讓分段涵蓋當日最後一根 K 棒並排除次日零時。",
-            )
-        )
+        fields.append(_field("分段方式", "使用指定日期的一組訓練／測試區間"))
         date_values = {}
         for start_key, end_key in (
             ("train_start", "train_end"),
@@ -419,7 +413,8 @@ def _validation_section(value: object) -> ConfirmationSection:
             _field(
                 label,
                 date_values[key],
-                f"原始設定：{values[key]}。",
+                "日期先轉為 UTC（無時區視為 UTC），再忽略時分秒；包含起訖 UTC 整日。"
+                f" 原始設定：{values[key]}。",
             )
             for key, label in zip(
                 dates, ("訓練開始", "訓練結束", "測試開始", "測試結束"), strict=True
@@ -532,9 +527,10 @@ def _optimization_section(
             "direction",
             "trial_timeout_seconds",
             "timeout_scope",
+            "day_end",
         },
         "optimization",
-        complete=search.timeout_scope is not None,
+        complete=search.timeout_scope is not None and search.day_end is not None,
     )
     fields = [
         _field("搜尋目標", _metric(search.optimization_metric)),
@@ -547,8 +543,9 @@ def _optimization_section(
         _field(
             "保留測試結束日",
             search.test_end,
-            "行情載入至當日 23:59:59.999999 UTC，晚於此刻的 K 棒不參與測試。"
-            "保留測試結果不用於選參數。",
+            "包含 UTC 末日的最後一根 K 棒，排除次日零時。保留測試結果不用於選參數。"
+            if search.day_end
+            else "行情載入至當日 23:59:59.999999 UTC。保留測試結果不用於選參數。",
         ),
         _field("參數組合總數", search.total_combinations, unit="組"),
         _field(
@@ -782,7 +779,11 @@ def build_confirmation_document(
     )
     backtest = _object(config["backtest"], "backtest")
     data = _object(config["data"], "data")
-    market_fields, technical = _market_fields(backtest, data)
+    market_fields, technical = _market_fields(
+        backtest,
+        data,
+        whole_split_days=bool(manifest.optimization and manifest.optimization.day_end),
+    )
     execution_fields = _execution_fields(
         backtest, _object(config["parallel"], "parallel"), config["random_seed"]
     )
