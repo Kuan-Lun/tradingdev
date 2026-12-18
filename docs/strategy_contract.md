@@ -354,7 +354,7 @@ For example, a new ordinary backtest uses:
 
 For ordinary research, preserve the user's calendar unit at both bounds. For December 2024, supply
 `"2024-12"` as both start and end. The interval begins on December 1 and
-ends immediately before January 1. An unfinished unit can end in the future. For [managed market loading](run_artifacts.md#market-data-cache), agree on an elapsed exact cutoff to request part of it. A year, day, hour or minute works the
+ends immediately before January 1. An unfinished unit can end in the future. For [managed market loading](run_artifacts.md#market-data-cache), agree on an elapsed exact cutoff to request part of it. With Binance Vision, the cutoff must also fall on a completed UTC day. A year, day, hour or minute works the
 same way. Ask for the year when the conversation leaves it ambiguous.
 A missing offset means UTC. Time-bearing inputs accept `Z` or a minute-aligned numeric offset.
 A timestamp through seconds names an exact instant; append `/PT1S` to select that

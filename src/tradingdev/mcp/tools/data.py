@@ -54,11 +54,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """Default cached OHLCV sorted by source/market type/symbol/timeframe.
-        Exact filters precede paging. Listed years have receipts/files; reuse needs
-        settled coverage. Bad receipts or missing files can fail before filters.
-        Follow next_offset; restart at 0 on changes.
-        Custom roots: inspect_dataset(config_path).
+        """Default OHLCV sorted by source/market_type/symbol/timeframe.
+        Exact filters before paging. Use next_offset. Restart at 0 on changes.
+        Listed years have receipts/files. Reuse needs settled coverage.
+        Bad receipts/missing files can fail before filters. For Vision repair see
+        list_data_sources. Custom roots use inspect_dataset(config_path).
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -97,11 +97,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Default OHLCV inventory. Server YAML also checks its UTC period and roots.
-        Bad receipts or missing files can fail. market_available checks reuse, even
-        for zero bars. market.rows counts bars across readable annual files; see
-        market.exists/errors.
-        ensure_data downloads to default roots.
+        """Default OHLCV inventory. Server YAML checks UTC range and roots.
+        Bad receipts/missing files can fail. For Vision repair see list_data_sources.
+        market_available tests reuse even with zero bars. market.rows sums bars
+        in readable yearly files. Check market.exists/errors.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -124,15 +123,14 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download OHLCV on explicit request. Approved runs fetch independently.
-
-        Use list_data_sources for markets and get_strategy_contract(section="research")
-        for dates. Equal instants select one time. End must have elapsed. For
-        Binance Vision, retry requests ending today after UTC midnight.
-        Reuse each UTC year slice only if a covering query was fetched >=7d
-        after the slice ended. Otherwise refetch.
-        Refetch if the receipt or its referenced Parquet file is missing or detectably
-        corrupt. Permission errors stop the request. Success allows gaps or zero bars.
+        """Fetch OHLCV to default roots on explicit request. Approved runs fetch
+        separately. Use list_data_sources for markets and
+        get_strategy_contract(section="research") for dates. Equal instants select
+        one time. No future end. Vision rejects any cutoff today UTC, even if past.
+        Retry after UTC midnight. Prior years may already be saved.
+        Reuse needs coverage fetched >=7d after each UTC year slice ends.
+        Refetch otherwise or for missing or detectably corrupt receipts/Parquet.
+        Permission errors halt downloads. Success allows gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(
