@@ -116,7 +116,7 @@ async def _seed_walk_forward(
     config = yaml.safe_load(contract["example_yaml_config"])
     config["strategy"]["parameters"] = {"fast_period": 3, "slow_period": 8}
     config["backtest"].update(
-        **_MARKET, **_COSTS, start_date="2024-01-01", end_date="2024-01-08"
+        **_MARKET, **_COSTS, start_date="2024-01-01", end_date="2024-01-08T00:00:00Z"
     )
     config["validation"] = (
         _WF_VALIDATION.copy() if validation is None else validation.copy()
@@ -157,7 +157,7 @@ def _prompt(kind: PlanKind, revision_id: str | None) -> str:
         "保持現有 validation：mode=purged、n_splits=2、label_horizon=5、"
         "embargo_bars=2；"
         "策略參數與 random_seed=42 也保持原值，"
-        "整體期間 2024-01-01 至 2024-01-08。"
+        "沿用該版本保存的完整期間，從 UTC 2024-01-01 零時到 2024-01-08 零時。"
     )
     queries = (
         "get_run 回覆後，以 selected_train_scope 取得最佳候選的訓練結果，"

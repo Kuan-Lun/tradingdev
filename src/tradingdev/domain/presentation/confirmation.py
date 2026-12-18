@@ -198,14 +198,14 @@ def _market_fields(
     fields = [
         _field("回測商品", backtest["symbol"]),
         _field("回測 K 線週期", _timeframe(backtest["timeframe"])),
-        _field("回測開始", backtest["start_date"]),
-        _field("回測結束", backtest["end_date"]),
-        _field("時間邊界", "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）"),
+        _field("回測開始", str(backtest["start_date"]).replace("+00:00", "Z")),
+        _field("回測結束", str(backtest["end_date"]).replace("+00:00", "Z")),
+        _field("時間邊界", "依 K 棒時間戳記，起訖均含"),
         _field(
             "時間基準",
             "UTC（世界協調時間）",
-            "未附時區的時間依 UTC 解讀；純日期代表當日 00:00:00，"
-            "結束日期不自動延伸至當日最後一刻。",
+            "未指定時區時採 UTC。一般研究只寫年月代表整月，只寫日期代表整天。"
+            "各分段只使用上述行情起訖內的 K 棒。",
         ),
         _field("本次行情來源", _source(market["source"])),
         _field("行情商品", market["symbol"], detail=True),
@@ -537,7 +537,11 @@ def _optimization_section(
         _field("訓練開始日", search.train_start),
         _field("訓練結束日", search.train_end, "包含當日。"),
         _field("保留測試開始日", search.test_start),
-        _field("保留測試結束日", search.test_end, "包含當日；不拿測試結果選參數。"),
+        _field(
+            "保留測試結束日",
+            search.test_end,
+            "分段包含當日，觀測以行情截止時刻為限；不拿測試結果選參數。",
+        ),
         _field("參數組合總數", search.total_combinations, unit="組"),
         _field(
             "單次試驗與保留測試時限" if search.timeout_scope else "第一組估時計算時限",

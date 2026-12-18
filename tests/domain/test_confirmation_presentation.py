@@ -265,7 +265,7 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
         "10000",
         "0.06%",
         "0.05%",
-        "時間邊界：依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）",
+        "時間邊界：依 K 棒時間戳記，起訖均含",
         "完整 HTML",
         "於對話回覆",
         "訊號延後一根 K 棒",
@@ -286,9 +286,8 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
     assert "每月虧損限制：" not in summary
     assert "停損停利後進場：" not in summary
     assert "閱讀本頁不會啟動回測" in html
-    assert "依 K 棒時間戳記篩選，包含起訖兩端（有相符資料時）" in html
-    assert "純日期代表當日 00:00:00" in html
-    assert "結束日期不自動延伸至當日最後一刻" in html
+    assert "依 K 棒時間戳記，起訖均含" in html
+    assert "只寫年月代表整月，只寫日期代表整天" in html
     for detail in (
         "合成訊號檢查筆數",
         "實際可用日期、筆數與資料缺口尚未驗證",
@@ -337,6 +336,8 @@ def test_research_origins_and_name_are_bound_to_html_without_chat_naming(
     fields = {
         field.label: field for section in document.sections for field in section.fields
     }
+    for bound in ("2024-01-01T00:00:00Z", "2024-07-01T23:59:59.999999999Z"):
+        assert bound in summary and bound in html
     assert fields["初始資金"].value_text == "10000.0"
     assert fields["滑價率"].value_text == "0.05%"
     assert "來源" in fields["滑價率"].description
@@ -384,10 +385,18 @@ def test_volume_summary_uses_actual_trade_notional_instead_of_unused_capital(
 
 @pytest.mark.parametrize("kind", ["backtest", "walk_forward", "optimization"])
 def test_every_execution_kind_has_complete_equivalent_human_views(kind: Any) -> None:
-    manifest = _manifest(kind)
+    optimization_end = "2024-12-31T23:59:59.999999Z"
+    requested_end = optimization_end if kind == "optimization" else "2024-12-31"
+    expected_end = (
+        optimization_end if kind == "optimization" else "2024-12-31T23:59:59.999999999Z"
+    )
+    manifest = _manifest(kind, backtest={"end_date": requested_end})
     document = _document(manifest)
     text = render_confirmation_text(document)
     html = unescape(render_confirmation_html(document))
+    summary = render_confirmation_summary(document, mode="signal")
+    for bound in ("2024-01-01T00:00:00Z", expected_end):
+        assert bound in summary and bound in html
     assert tuple(section.id for section in document.sections) == tuple(SECTION_TITLES)
     for section in document.sections:
         assert section.title in text and section.title in html

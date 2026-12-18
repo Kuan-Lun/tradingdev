@@ -104,7 +104,7 @@ def optimization_fixture(
         backtest = BacktestConfig.model_validate(
             {
                 **config["backtest"],
-                "start_date": start.isoformat(),
+                "start_date": f"{start.isoformat()}T00:00:00",
                 "end_date": f"{end.isoformat()}T23:59:59.999999",
             }
         ).model_dump(mode="json")

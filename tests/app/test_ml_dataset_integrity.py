@@ -129,6 +129,29 @@ def test_cached_only_build_preserves_generation_and_never_downloads(
     assert complete.read_bytes() == original
 
 
+def test_monthly_ml_labels_end_inside_the_requested_month(
+    tmp_path: Path, sample_ohlcv_df: pd.DataFrame
+) -> None:
+    # Include the first two hours of March. They must not supply February labels.
+    frame = sample_ohlcv_df.assign(
+        timestamp=pd.date_range(
+            end="2024-03-01T01:00Z", periods=len(sample_ohlcv_df), freq="h"
+        )
+    )
+    workspace, _ = _seed(tmp_path, frame)
+    result = MLService(workspace).build_dataset(
+        symbol="BTC/USDT",
+        timeframe="1h",
+        start_date="2024-02",
+        end_date="2024-02",
+        feature_set="returns",
+        horizon=1,
+    )
+    dataset = pd.read_parquet(result["dataset"]["path"])
+    assert dataset["timestamp"].max() == pd.Timestamp("2024-02-29T22:00Z")
+    assert dataset["label_end"].max() == pd.Timestamp("2024-02-29T23:00Z")
+
+
 def test_dataset_identity_includes_feature_implementation(
     tmp_path: Path,
     sample_ohlcv_df: pd.DataFrame,

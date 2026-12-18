@@ -184,8 +184,7 @@ section changes visibility, not the saved payload or evidence validation. Missin
 legacy explanations remain labelled as absent; reports never synthesize formulas
 or infer that reference URLs were actually visited.
 The old `executions` and `account_history` section IDs are invalid, with no alias
-or compatibility shim. Their MCP history query tools and saved observations are
-unchanged. Existing reports retain their original versions and remain untouched.
+or compatibility shim. See [Historical Observation Queries](run_artifacts.md#historical-observation-queries) for querying saved executions and account history. Existing reports retain their original versions.
 
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
@@ -248,9 +247,7 @@ Both columns use percentage units. These differences are disclosed.
 Known unsupported data (including volume, fold summaries, missing dates/settings,
 nonpositive capital, ambiguous large daily returns and negative risk-free rates
 ignored by the native provider) produce explicit unavailable messages while saved
-metrics remain readable. In a verified scope, a date-only label followed by a
-timestamp with a UTC offset can still make the native tear sheet unavailable
-with `invalid_timestamps`. Unknown provider exceptions become `QuantStatsReportError`
+metrics remain readable. Unknown provider exceptions become `QuantStatsReportError`
 and fail generation with `report_generation_failed`; process interrupts propagate.
 The renderer
 fixes SVG identifiers, removes generation dates and the external favicon, restores

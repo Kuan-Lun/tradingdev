@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal
 import pandas as pd
 
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.optimization.grid_search import (
     finite_metric_value,
@@ -390,7 +391,7 @@ def optimization_backtest(
     return BacktestConfig.model_validate(
         {
             **manifest.config_copy()["backtest"],
-            "start_date": start.isoformat(),
+            "start_date": f"{start.isoformat()}T00:00:00",
             "end_date": f"{end.isoformat()}T23:59:59.999999",
         }
     )
@@ -401,7 +402,7 @@ def optimization_date_bounds(
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     """The approved dates are complete UTC calendar days."""
     return (
-        pd.Timestamp(config.start_date, tz="UTC"),
+        utc_instant(config.start_date),
         pd.Timestamp(config.end_date.date(), tz="UTC") + pd.Timedelta(days=1),
     )
 
