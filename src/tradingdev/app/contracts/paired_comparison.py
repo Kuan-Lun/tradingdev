@@ -1,4 +1,22 @@
-"""Python contracts for comparing saved run, benchmark and signal observations."""
+"""Python contracts for comparing saved run, benchmark and signal observations.
+
+SeriesSelection.run_id changed from str to str | None. JSON Schema allows
+omission or null; use SeriesSelection.model_validate to enforce the rules for
+each kind. Runs and benchmarks still require a nonempty run_id: if the other
+fields are valid, omission, None or "" raises a model-level ValidationError.
+Checking kind alone does not narrow the type; check selection.run_id is not None
+before using it as a str.
+
+After PairedComparisonResponse.model_validate, each item in sources is a
+SourceIdentity or SignalSourceReference. Only signals use references. Check
+isinstance(source, SourceIdentity) before reading settings, run_id or scope;
+otherwise use store.load(source.artifact_id) to retrieve the full signal.
+
+schema_version remains 1. Older strict models reject the raw dict from compare()
+even for runs and benchmarks: it includes artifact and html_artifact, both None
+when nothing is published. The current model's default model_dump() also adds
+absent keys such as column with a value of None, which older strict models reject.
+"""
 
 from __future__ import annotations
 
@@ -21,8 +39,11 @@ type ComparisonColumn = Annotated[
     Field(
         description=(
             "Match column and evaluation settings except "
-            "candidate; integer horizon>=1, window>=2. realized_return: pre-cost "
-            "forward market return. Standard fold forward_return is not selectable. "
+            "candidate; integer horizon>=1, window>=2. Standard signal evaluation "
+            "on a standard dataset records realized_return as a pre-cost forward "
+            "market return. Pairing uses the saved value without auditing its basis. "
+            "For custom datasets or artifacts, check the producer's cost basis. "
+            "Standard fold forward_return is not selectable. "
             "Signals need regular UTC spacing and string producer tags. "
             "Empty/'unknown' blocks inference; caller_array can qualify."
         )
@@ -38,11 +59,11 @@ MIN_REPS = 100
 
 
 class SeriesSelection(ContractModel, revalidate_instances="always"):
-    """Required nonempty IDs (unreadable source: unavailable):
-    run: run_id (signal mode)
-    signal: artifact_id + column; pair only with a same-column signal
-    benchmark: run_id + benchmark_mode (+ price_artifact_id for zero_cost).
-    Unused fields must validate.
+    """Select a saved signal by artifact_id and column, without a run or scope.
+
+    For runs and product benchmarks, omit scope or use None for the run's default.
+    A zero_cost benchmark verifies the specified run but ignores scope and uses
+    the registered price series identified by price_artifact_id.
     """
 
     kind: Literal["run", "benchmark", "signal"]
@@ -55,17 +76,26 @@ class SeriesSelection(ContractModel, revalidate_instances="always"):
 
     @model_validator(mode="after")
     def source_is_selected(self) -> Self:
-        if self.kind in {"run", "benchmark"} and not self.run_id:
+        if self.kind == "signal":
+            if not self.artifact_id or self.column is None:
+                raise ValueError("signal sources require artifact_id and column")
+            if self.run_id is not None or self.scope is not None:
+                raise ValueError("run_id and scope are not valid for signal sources")
+        elif not self.run_id:
             raise ValueError("run and benchmark sources require run_id")
-        if self.kind == "signal" and (not self.artifact_id or not self.column):
-            raise ValueError("signal sources require artifact_id and column")
-        if self.kind == "benchmark":
-            if self.benchmark_mode is None:
-                raise ValueError("benchmark_mode is required for benchmark sources")
-            if self.benchmark_mode == "zero_cost" and not self.price_artifact_id:
+        elif self.artifact_id is not None or self.column is not None:
+            raise ValueError("artifact_id and column are only valid for signal sources")
+        if self.kind != "benchmark" and self.benchmark_mode is not None:
+            raise ValueError("benchmark_mode is only valid for benchmark sources")
+        if self.kind == "benchmark" and self.benchmark_mode is None:
+            raise ValueError("benchmark_mode is required for benchmark sources")
+        if self.benchmark_mode == "zero_cost":
+            if not self.price_artifact_id:
                 raise ValueError(
                     "price_artifact_id is required for a zero-cost benchmark"
                 )
+        elif self.price_artifact_id is not None:
+            raise ValueError("price_artifact_id is only valid in zero_cost mode")
         return self
 
 
@@ -76,6 +106,10 @@ class SourceIdentity(ContractModel):
     label: str
     source_hash: str = Field(
         description=(
+            "If either source fails to load and an unavailable object is returned, "
+            "both hashes are 'unavailable' placeholders. The requested IDs do not "
+            "prove verification. When both sources load, each hash identifies its "
+            "source even if the comparison is later unavailable. "
             "Signal: SHA-256 of verified Parquet bytes; artifact_id binds the manifest "
             "and column identifies the selected values. For a run or product benchmark "
             "this digest excludes separately verified research evidence. "

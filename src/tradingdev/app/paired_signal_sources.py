@@ -35,7 +35,7 @@ def load_signal_source(
         bundle = EvaluationSeriesStore(workspace.ml_evaluation_series).load(
             selection.artifact_id
         )
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, RecursionError) as exc:
         raise HistoryReadError("series_unavailable", str(exc)) from exc
     manifest = bundle.manifest
     if selection.column not in manifest.columns:
@@ -77,7 +77,7 @@ def load_signal_source(
         "settings": settings,
     }
     if column == "realized_return":
-        definition = "zero_cost_signal_simulation"
+        definition = "saved_forward_market_return"
         identity["cost_basis"] = "saved_forward_return_without_execution_costs"
     else:
         definition = f"signal_{column}"
@@ -144,9 +144,10 @@ def _signal_reference(
         producer_tag_allows_inference=producer_tag_allows_inference(producer),
         manifest_row_count=manifest.row_count,
         next_step=(
-            "Use EvaluationSeriesStore.load(artifact_id) on the saved workspace. "
-            "Inspect bundle.manifest for the complete settings and producer tag. "
-            "For a fold range, also read the first row of bundle.frame."
+            "In the workspace used for this comparison, set "
+            "store = EvaluationSeriesStore(workspace.ml_evaluation_series), then read "
+            "bundle = store.load(artifact_id). Inspect bundle.manifest.settings and "
+            "bundle.manifest.producer_source for the full settings and producer tag."
         ),
     ).model_dump(mode="json")
 

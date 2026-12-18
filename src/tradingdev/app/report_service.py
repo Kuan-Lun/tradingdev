@@ -167,8 +167,11 @@ class ReportService:
         """Publish runs, a finalized comparison and/or selected saved ML evidence.
 
         Identical inputs reuse the same report, provided existing report files and
-        registrations are intact. Missing/corrupt history is an error, never a request
-        to reconstruct it from pickle, current configuration, or a fresh simulation.
+        registrations are intact and referenced series pass validation. A referenced
+        signal_evaluation missing either IC reason column therefore blocks reuse.
+        Missing/corrupt history is an error, never a request to reconstruct it from
+        pickle, current configuration, or a fresh simulation. Use get_report_download
+        to retrieve the original HTML without revalidating the series.
         """
         try:
             validate_ml_selection(
