@@ -787,8 +787,11 @@ A recorded evaluation also publishes a separate versioned artifact under
 holds one row per scored dataset row with its zero-based `source_row`, UTC
 `timestamp`, signal, realised return, rolling Pearson and Spearman IC, each
 family's own `pearson_availability_reason` / `spearman_availability_reason`,
-and a combined `availability_reason`. One IC family failing never erases the
-other; the combined reason is `partial` when they differ. IC warm-up and
+and a combined `availability_reason`. The standard writer keeps each IC
+independent and sets the combined reason to `partial` when the individual
+reasons differ. Interpret each IC from its own reason. Verification checks
+that its value is finite exactly when its reason is `ok`. It does not
+recompute the combined reason for custom data. IC warm-up and
 constant windows keep their original coordinates and reasons; their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
@@ -835,6 +838,36 @@ The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
 `evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
 semantics, row semantics and partial-publication/recovery limits without
 repository access.
+
+For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
+requires all `SIGNAL_COLUMNS` even for an older manifest with the same schema
+version. [EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
+checks the supplied bundle before publishing it or reusing an existing
+artifact, including on retry. A missing required column raises `ValueError`.
+Discovery can still list an incomplete series. When verification detects
+a missing column, the Python store and service raise `ValueError` on row
+paging and export. The corresponding MCP tools translate this failure
+to `series_unavailable`.
+
+Reducing the page size cannot fix that failure. A workspace operator can
+restore a damaged copy. If the original lacks the column, report its rows
+as unavailable. Do not reconstruct them or substitute a later evaluation.
+
+**Legacy signal columns.** The former reader could use the combined reason
+when the Pearson reason was absent. Both ICs had to be finite for `ok`
+and neither finite otherwise. Missing only the Spearman reason already
+blocked reads and could raise a missing-key error in reports. With both
+individual reasons present, a missing combined column could pass storage
+and report checks. MCP pages could return `series_unavailable` and export
+could raise a response validation error. The current verifier rejects
+all three cases before row conversion or report publication and reuse.
+See [ML series evidence](reports.md#composable-offline-reports).
+
+Both MCP tools require all three reason keys in
+[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+Old replies missing an individual key no longer parse. A blank reason may
+be an old default. Keep any recorded value and treat its reason as unknown.
+
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
 digest or the Parquet content. Artifact directories with no `manifest.json` are
@@ -863,7 +896,8 @@ signal-evaluation series, verification additionally requires `source_row` to be
 the original `0..row_count-1` sequence and UTC timestamps to be unique and
 increasing. Fold-validation series instead require unique `source_row`
 coordinates; chronological ordering is not imposed on fold rows. A failed
-publication leaves the previous artifact readable and attempts to remove its
+publication preserves the previous files. Reading them still requires
+successful verification. The writer attempts to remove its
 staging directory in `finally`; if that removal fails, the staging directory can
 remain for operator cleanup and never becomes a published artifact.
 `protect_evaluation_series` marks artifacts cited by saved reports; that marker

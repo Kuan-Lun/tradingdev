@@ -699,9 +699,9 @@ class EvaluationSeriesSignalRow(ContractModel):
     signal: float | None
     realized_return: float | None
     pearson_ic: float | None
-    pearson_availability_reason: str = ""
+    pearson_availability_reason: str
     spearman_ic: float | None
-    spearman_availability_reason: str = ""
+    spearman_availability_reason: str
     availability_reason: str
 
 
