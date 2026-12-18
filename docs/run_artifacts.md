@@ -505,7 +505,7 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
-and feature requirements. The request ID can stay the same after prices change. The inspection fingerprint also binds the paths and hashes of existing market Parquet files. Feature requirements enter as settings; feature files, including DVOL, are outside that file hash.
+and feature requirements. The request ID can stay the same after prices change. The inspection fingerprint also binds the paths and hashes of existing market Parquet files. It excludes receipts. A refresh can change coverage or reuse eligibility without changing the fingerprint. Check `market.queries` and `market_available` with `inspect_dataset(config_path)`. Feature requirements enter as settings; feature files, including DVOL, are outside that file hash.
 A receipt records the UTC interval requested from the crawler. The request's
 [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) determine
 which bars are retained. Provider timestamp precision can limit the available bars.
@@ -542,7 +542,12 @@ Managed loading and sampling reject future endpoints. Use an elapsed cutoff for 
 queries do not prove complete observations or prevent later provider corrections.
 Inventory lists years with a current receipt and referenced Parquet. Inspection counts decodable rows without verifying the full file against the receipt. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
 
-A per-identity/year file lock serializes refreshes. A fresh query replaces only
+A per-identity/year file lock serializes refreshes. For OHLCV and managed DVOL,
+`DataCache.publish` serializes the normalized provider frame as CSV. Custom
+crawlers still implement `save_raw`, used for downloads to missing explicit DVOL
+paths. Different CSV formatting from an earlier writer can cause a new generation.
+A missing raw file prevents reuse on refresh. Denied access when comparing either
+file stops publication and leaves the receipt unchanged. A fresh query replaces only
 the receipt when the raw CSV bytes and processed bars match the current generation,
 including non-timestamp column types and normalized UTC instants. Otherwise the
 storage adapter publishes new immutable CSV and Parquet files before atomically
