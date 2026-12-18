@@ -1,4 +1,4 @@
-"""Compare two series using paired bootstrap intervals.
+"""Compute bootstrap intervals for paired differences and per-series statistics.
 
 Callers supply the series; this module never reads runs, artifacts, or caches.
 Return comparisons use series such as daily returns from
