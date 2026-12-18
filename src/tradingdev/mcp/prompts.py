@@ -112,10 +112,9 @@ Strategy development workflow
 
 8. Deliver the result report.
    - Deliver offline HTML for risk/performance interpretation unless declined or
-     metrics/summary only. Report only runs requested for interpretation.
-     Keep pair-only runs in the pair. Inspect results, then
-     generate_report. Omit sections for the standard report; get_report_sections
-     lists options.
+     metrics/summary only. Cover only requested runs. Exclude pair-only runs.
+     Inspect results before generate_report. Omit sections for the full standard
+     report unless the user explicitly selects them. See get_report_sections.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
      For ML-only reports, use empty analysis references and name selected entry IDs;
      backtest diagnostics do not evaluate ML evidence. These are heuristic

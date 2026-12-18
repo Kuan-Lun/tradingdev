@@ -359,6 +359,10 @@ async def test_paired_instructions_distinguish_signal_and_publication_ids(
         )
         assert "Published file IDs: list_artifacts" in guidance
         assert "In the final reply link each readable verified file" in guidance
+        assert (
+            "Omit sections for the full standard report unless the user explicitly "
+            "selects them" in guidance
+        )
 
         assert not (await client.call("list_artifacts"))["items"]
         signals = await client.call("get_evaluation_series_page")
