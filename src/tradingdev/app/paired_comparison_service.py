@@ -503,7 +503,7 @@ class PairedComparisonService:
                 )
                 raise PairedComparisonError(
                     "artifact_publication_failed",
-                    "Could not publish both files. Retry with save_artifact=false for "
+                    "Could not publish both files. Retry with save_artifact=False for "
                     "statistics. List paired_comparison and paired_comparison_html "
                     "without run_id, verify each SHA-256, then compare the sources, "
                     "settings, results and full audit. Ask the workspace operator to "
