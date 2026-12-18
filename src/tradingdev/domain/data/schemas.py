@@ -5,7 +5,8 @@ from typing import Self
 
 from pydantic import BaseModel, field_validator, model_validator
 
-from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
+from tradingdev.domain.data.calendar_periods import CalendarEnd, CalendarStart
+from tradingdev.domain.data.observation_dates import utc_instant
 
 
 class DVOLBar(BaseModel):
@@ -61,8 +62,8 @@ class MarketDataRequest(BaseModel):
 
     symbol: str
     timeframe: str
-    start_date: MarketQueryTime
-    end_date: MarketQueryTime
+    start_date: CalendarStart
+    end_date: CalendarEnd
 
     @field_validator("start_date", "end_date")
     @classmethod

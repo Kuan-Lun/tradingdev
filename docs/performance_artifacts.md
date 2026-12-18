@@ -170,10 +170,31 @@ use `null`.
 
 `observations.json` has the same run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
-records. Volume returns and missing timestamps remain `null`. Available equity,
+records. Each saved ISO timestamp identifies a fixed instant. A date alone means
+midnight UTC, and a timestamp without an offset uses UTC. Instants must be
+unique and strictly increasing within each scope. Publication and structured
+observation reads validate the entire file. A relative label such as `today`
+or `now` in any scope makes the file invalid, including for queries of another
+scope (`performance_artifact_invalid`). After checking registration, path and digest,
+[`PerformanceStore.load_observations`](../src/tradingdev/adapters/storage/performance.py) decodes the
+observation bundle and validates it against the performance bundle. If either step
+fails and the bytes are valid UTF-8, the store attaches the artifact ID and verified
+SHA-256 to its error. [`TradeHistoryService.load_run`](../src/tradingdev/app/trade_history_service.py)
+uses that reference to tell the caller how to inspect the original. A subsequent
+failure to verify approved research bounds returns `research_evidence_invalid`
+without this inspection hint.
+
+To inspect the registered bytes through MCP, use the ID with `get_artifact(include_content=true)` and pass
+the registered SHA-256 as `expected_sha256` on every page. See
+[Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
+For a published run, `get_run_metrics` and `compare_runs` can still read saved
+scope metrics if the separate `performance.json` verifies.
+[Optimization selection evidence](#optimization-selection-evidence) also needs the
+original observations when the bundle has no saved selection summary.
+
+Volume returns and missing timestamps remain `null`. Available equity,
 return and timestamp arrays align by bar; trade indices refer to that scope's
-arrays. Open marks are separate from executed exits. Raw observations are readable
-through artifact lookup without Python pickle.
+arrays. Open marks are separate from executed exits.
 
 New signal-mode scopes additionally save `execution_records` and `account_history`.
 Each execution record is one native VectorBT order attempt, including filled,
@@ -229,11 +250,24 @@ can be compared side by side; omit `scope` to use that run's default. Selections
 that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
-`legacy_summary` when they came from a run row that has no bundle. Comparability
+`legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
 reasons and `context_differences` identify a selection as `run_id` when its default
 scope was used and as `run_id#scope` when a scope was named, so two scopes of one
 run stay distinct instead of collapsing into one entry. Comparison reads stored
-values only; nothing is recomputed.
+values only.
+
+To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)
+instance named `runs`, call `runs.compare_runs(
+selections=[("run-a", "fold/0/test"), ("run-b", "fold/0/test")], metric_ids=["total_pnl"])`.
+Use `(run_id, None)` to select the default scope in Python. For scalar
+walk-forward amounts, select individual folds.
+If a scope never recorded the metric, `unknown_metric_id` lists the available
+IDs. On success, read each row's `metrics["total_pnl"]`. For a saved null, check
+the row's `metadata.unavailable` for a recorded reason or select a scope with
+a finite amount. Compare two distinct measurements with finite values. Each covers
+its scope's full period. Positive values mean profit and negative values mean loss.
+Check `metric_compatibility["total_pnl"]`, periods, currencies and
+costs before interpreting the difference.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
@@ -270,7 +304,7 @@ summary against the approved grid and saved objectives. It determines the winnin
 trial from the saved training objectives using the manifest's search direction
 and verifies that `selected_train_scope` identifies that winner. It checks that
 `test` uses the winner's parameters and that the saved observations fall within
-their approved training or test ranges.
+their approved training or test UTC days. This membership check is separate from the worker’s [outer market-data cutoff](run_artifacts.md#optimization-trial-results).
 Trial values and calculation settings stay in their original scopes. The same
 hashed bundle preserves metric definition snapshots from the committed evidence.
 The selected training scope and `test` use the same grid overrides in distinct
@@ -280,11 +314,9 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-Direct run/scope rankings and `get_selection_evidence` check a saved summary against
-the manifest and grid. [Representative rankings](run_artifacts.md#ranking-saved-run-scopes)
-also verify original observations. `trial_ledger` identifies the summary source at publication.
-Reconstruction without a summary also checks original observations and requires a
-recorded objective (possibly null) for every training trial. Newly published optimization bundles require a reader
+An older bundle provides selection evidence only when its full scopes and original
+observations verify against the saved manifest. Read-time verification leaves the
+historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 
 Use `get_selection_evidence` to page saved training trials behind a ranked
@@ -338,11 +370,10 @@ and a missing bar is never back-filled. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
 acquisition and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
-with its reason. A baseline is captured when the run executes. When the benchmark symbol equals the traded
-symbol, the already loaded frame is reused. Its `source` records the requested
+with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.
 `market_type` records the effective provider setting and is null for adapters
-that ignore it. `dataset_id` includes source, effective market and full UTC bounds.
+that ignore it. `dataset_id` identifies the benchmark request (symbol, timeframe, source, effective market and resolved UTC bounds).
 Otherwise the baseline is fetched and processed in memory, without creating
 temporary dataset files. Acquisition requires its provider to be available; no
 ordinary cache is reused, rewritten or removed. A fixed comparison captures one
@@ -353,7 +384,11 @@ after acquisition completes.
 
 Incomplete coverage retains the observed baseline values but prevents report
 differences and excess returns against the full strategy period. The overview
-also reports aligned/total bar counts.
+also reports aligned/total bar counts. For unit-normalized baselines, saved
+amounts refer to one unit of capital. See the `benchmark` section of
+[Reports](reports.md#composable-offline-reports) for how the table handles
+these amounts and differences. To compare per-period returns only on
+shared valid timestamps, see the [paired comparison contract](paired_comparison.md#比較基準).
 
 The walk-forward `test_summary` has no baseline because it has no single equity
 path. Optimization trial scopes are individual backtests, but the optimization

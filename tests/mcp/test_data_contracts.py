@@ -224,7 +224,7 @@ def test_ensure_data_reports_invalid_inputs_before_data_access(
                 assert "Known sources:" in text
                 assert "binance_vision" in text
             else:
-                assert "ISO date with a day" in text
+                assert "ISO calendar unit" in text
                 assert changes[diagnostic] not in text
 
     asyncio.run(check())

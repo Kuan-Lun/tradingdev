@@ -174,17 +174,14 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         backtest_overrides: dict[str, JsonValue] | None = None,
         validation_config: WalkForwardConfig | None = None,
     ) -> PlanResponse | PlanRejected:
-        """Prepare training/validation using synthetic program checks only.
-
-        validation_config replaces the complete validation section; omission keeps
-        the selected configuration. Choose mode=automatic folds, mode=explicit
-        inclusive UTC day windows, or mode=purged folds with positive label_horizon.
-        Explicit folds use calendar dates after UTC conversion (naive means UTC).
-        Discard the clock time. Outer bounds must cover first training midnight
-        to final test microsecond. For all final-day bars use the last representable
-        instant. Folds exclude next midnight. Supply saved evidence_id.
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
+        """Prepare walk-forward with synthetic checks. Bundled YAML without validation
+        uses a matching preset if available. Omit validation_config or pass null to
+        keep it; a mapping replaces validation with mode defaults for omitted fields.
+        Modes: automatic, explicit UTC days, purged (positive label_horizon). Cover
+        each UTC split day. If research ends on the final day, use its date. Naive
+        times are UTC; exclude next midnight. Supply evidence_id.
+        Quote confirmation_summary verbatim, deliver confirmation_artifact as HTML,
+        end the turn and await
         explicit approval."""
         args = {
             "strategy_id": strategy_id,
@@ -275,9 +272,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanStarted | PlanRejected:
         """Relay the user's explicit later decision about this exact reviewed plan.
 
-        approve submits; decline/revise cancel a pending plan. Before first launch,
-        changes, expiry or retired policy need a new plan and fresh approval. On
-        retry, check get_execution_plan and get_job_status for the existing job.
+        approve submits; repeated approval returns the verified job. decline/revise
+        cancel a pending plan. Changes, expiry or retired policy before submission
+        require a new plan and fresh approval.
         The backend cannot prove the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)

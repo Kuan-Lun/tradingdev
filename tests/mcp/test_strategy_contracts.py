@@ -149,8 +149,12 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
     research_notes = " ".join(sections["research"]["notes"])
     assert "start_date <= timestamp <= end_date" in research_notes
     assert "including both endpoints" in research_notes
-    assert "Date-only values mean 00:00:00 UTC in ordinary research" in research_notes
     assert "Splits fix the UTC bounds" in research_notes
+    assert any(
+        "2024-12" in sentence and "both bounds" in sentence
+        for sentence in research_notes.split(". ")
+        if "ordinary research" in sentence
+    )
 
 
 def test_contract_rejects_unknown_sections_and_mismatched_payloads(

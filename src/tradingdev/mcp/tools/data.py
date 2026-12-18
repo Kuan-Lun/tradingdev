@@ -50,11 +50,10 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """List cached OHLCV identities: source, market, symbol, timeframe.
-
-        Exact filters; sorted in that order. Reads receipts, excluding unidentified
-        legacy files. Follow next_offset; restart at 0 after changes (no snapshot).
-        inspect_dataset(config_path) reads custom roots, query bounds and observations.
+        """Default cached OHLCV by source/market type/symbol/timeframe. Exact filters
+        precede paging. Listed years have receipts/files; reuse needs settled coverage.
+        Bad receipts or missing files can fail before filters. Follow next_offset;
+        restart at 0 on changes. Custom roots: inspect_dataset(config_path).
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -93,12 +92,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         )
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
-        """Inspect local cache inventory. A server YAML adds a period/roots check.
-        market_available uses the ensure_data reuse rule; bars can have gaps.
-        market.rows counts all bars in readable years, even outside the period
-        (partial, zero or null). Check market.exists/errors. dataset_id identifies
-        the request including features. The file fingerprint identifies inventory.
-        Bad receipts or missing referenced files can prevent an inventory.
+        """Default OHLCV inventory. Server YAML also checks its UTC period and roots.
+        Bad receipts or missing files can fail. market_available checks reuse, even
+        for zero bars. market.rows counts bars across readable annual files; see
+        market.exists/errors.
+        ensure_data downloads to default roots.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():
@@ -121,13 +119,12 @@ def register(mcp: MCPServer, service: DataService) -> None:
         source: str = "binance_vision",
         market_type: str = "futures/um",
     ) -> EnsureDataResponse:
-        """Download only on explicit request. Approved runs fetch independently.
-        Select a provider with list_data_sources.
-        Inclusive UTC bounds allow a single instant. End must not precede start or
-        be in the future. For ISO timestamps, offsets and date-only midnight see
-        get_strategy_contract(section="research"). Each UTC year slice needs
-        coverage acquired >=7 days after its end for reuse. rows counts selected
-        bars (possibly zero). Gaps remain possible. processed_path is the first Parquet.
+        """Download OHLCV on explicit request. Approved runs fetch independently.
+
+        Markets: list_data_sources. Dates: get_strategy_contract(section="research").
+        Equal instants select one time. End must have elapsed. Reuse a UTC year
+        slice only if a covering query was fetched >=7d after its end; else refetch.
+        Bad receipts/missing files fail. Success allows gaps or zero bars.
         """
         try:
             MarketDataRequest.model_validate(

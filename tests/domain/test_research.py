@@ -96,7 +96,7 @@ def test_research_roundtrip_keeps_representable_nanoseconds_across_offsets() -> 
     assert NewResearchSpec.model_validate_json(json.dumps(payload)) == spec
 
 
-@pytest.mark.parametrize("value", [0, False, None, "", "2024-02-02", "2024-02-01"])
+@pytest.mark.parametrize("value", [0, False, None, "", "2024-02-02"])
 def test_invalid_or_reversed_period_is_rejected(value: object) -> None:
     with pytest.raises(ValidationError):
         NewResearchSpec.model_validate(new_inputs(start_date=value))

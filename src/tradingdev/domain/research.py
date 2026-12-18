@@ -16,12 +16,12 @@ from pydantic import (
     model_validator,
 )
 
-from tradingdev.domain.data.calendar_periods import optimization_bounds
-from tradingdev.domain.data.observation_dates import (
-    MarketQueryTime,
-    parse_market_time,
-    utc_instant,
+from tradingdev.domain.data.calendar_periods import (
+    CalendarEnd,
+    CalendarStart,
+    optimization_bounds,
 )
+from tradingdev.domain.data.observation_dates import parse_market_time, utc_instant
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -105,10 +105,10 @@ class _ResearchFields(BaseModel):
             properties["kind"].pop("default", None)
         return schema
 
-    @field_validator("start_date", "end_date", mode="before", check_fields=False)
+    @field_validator("start_date", "end_date", check_fields=False)
     @classmethod
-    def explicit_dates(cls, value: object) -> datetime:
-        return research_datetime(value)
+    def explicit_dates(cls, value: datetime) -> datetime:
+        return utc_instant(value)
 
     @field_validator(
         "strategy_outline", "symbol", "timeframe", mode="before", check_fields=False
@@ -169,15 +169,15 @@ class _NewResearchChoices(_ResearchFields):
 class NewResearchSpec(_NewResearchChoices):
     """Ordinary research requires both bounds."""
 
-    start_date: MarketQueryTime
-    end_date: MarketQueryTime
+    start_date: CalendarStart
+    end_date: CalendarEnd
 
 
 class NewOptimizationResearchSpec(_NewResearchChoices):
     """Training and test dates already identify the outer data period."""
 
-    start_date: MarketQueryTime | None = None
-    end_date: MarketQueryTime | None = None
+    start_date: CalendarStart | None = None
+    end_date: CalendarEnd | None = None
 
 
 class InheritResearchSpec(_ResearchFields):
@@ -186,8 +186,8 @@ class InheritResearchSpec(_ResearchFields):
     kind: Literal["inherit_selected_revision"] = "inherit_selected_revision"
     strategy_outline: ResearchText | None = None
     symbol: ResearchText | None = None
-    start_date: MarketQueryTime | None = None
-    end_date: MarketQueryTime | None = None
+    start_date: CalendarStart | None = None
+    end_date: CalendarEnd | None = None
     timeframe: ResearchText | None = None
     init_cash: float | None = Field(default=None, gt=0)
     fees: float | None = Field(default=None, ge=0)

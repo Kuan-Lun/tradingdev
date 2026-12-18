@@ -171,7 +171,7 @@ def test_recent_feature_refresh_failure_preserves_published_query(
         DataConfig(
             raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "processed")
         ),
-        _request("2026-01-01", "2026-01-02"),
+        _request("2026-01-01", "2026-01-02T00:00:00Z"),
         now_fn=lambda: now[0],
     )
     managed.load(lambda: crawler)
@@ -250,7 +250,7 @@ def test_recent_feature_query_only_reuses_an_acquisition_after_settlement(
         DataConfig(
             raw_dir=str(tmp_path / "raw"), processed_dir=str(tmp_path / "processed")
         ),
-        _request("2026-01-01", "2026-01-02"),
+        _request("2026-01-01", "2026-01-02T00:00:00Z"),
         now_fn=lambda: now[0],
     )
     with pytest.raises(ValueError, match="future"):
@@ -302,7 +302,7 @@ def test_real_dvol_provider_queries_inclusive_point_before_recording_success(
 
     from tradingdev.domain.data.crawlers.deribit_dvol import DeribitDVOLCrawler
 
-    request = _request("2024-01-01", "2024-01-01")
+    request = _request("2024-01-01T00:00:00Z", "2024-01-01T00:00:00Z")
     stamp = int(request.start_date.timestamp() * 1000)
     calls = []
 
@@ -353,8 +353,8 @@ def test_dvol_pagination_queries_left_endpoint_and_rejects_stalled_provider(
     request = MarketDataRequest(
         symbol="BTC/USDT",
         timeframe="1h",
-        start_date="2024-01-01T00:00Z",
-        end_date="2024-01-01T01:00Z",
+        start_date="2024-01-01T00:00:00Z",
+        end_date="2024-01-01T01:00:00Z",
     )
     start, end = (
         int(value.timestamp() * 1000)

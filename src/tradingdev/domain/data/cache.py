@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, Self
 
@@ -82,6 +83,15 @@ class CacheReceipt(BaseModel):
     query_start: MarketQueryTime
     query_end: MarketQueryTime
     fetched_at: MarketQueryTime
+
+    @field_validator("query_start", "query_end", "fetched_at", mode="before")
+    @classmethod
+    def recorded_instant(cls, value: object) -> object:
+        if isinstance(value, str) and not re.search(
+            r"[T ](?:[0-9]{2}:[0-9]{2}:|[0-9]{4})[0-9]{2}", value
+        ):
+            raise ValueError("Receipt timestamps must include seconds and a timezone")
+        return value
 
     @field_validator("generation")
     @classmethod

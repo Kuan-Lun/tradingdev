@@ -13,7 +13,8 @@ from pydantic import (
     model_validator,
 )
 
-from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
+from tradingdev.domain.data.calendar_periods import CalendarEnd, CalendarStart
+from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.data.requirements import FeatureSpec, MarketDataSpec
 from tradingdev.domain.data.schemas import DataConfig
 from tradingdev.domain.research import ResearchMetadata
@@ -30,8 +31,8 @@ class BacktestConfig(BaseModel):
 
     symbol: str
     timeframe: str
-    start_date: MarketQueryTime
-    end_date: MarketQueryTime
+    start_date: CalendarStart
+    end_date: CalendarEnd
     init_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     fees: float = DEFAULT_FEES
     slippage: float = DEFAULT_SLIPPAGE

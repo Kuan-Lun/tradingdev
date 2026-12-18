@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import UTC, datetime
 from typing import Any
 
+import pandas as pd
 import pytest
 import yaml
 
@@ -278,11 +278,11 @@ def test_cleanup_seed_and_evidence_use_real_mcp_and_preserve_history() -> None:
                         "slippage": 0,
                         "periods_per_year": 365,
                     }
-                    assert datetime.fromisoformat(backtest["start_date"]) == datetime(
-                        2024, 1, 1, tzinfo=UTC
+                    assert pd.Timestamp(backtest["start_date"]) == pd.Timestamp(
+                        "2024-01-01T00:00:00Z"
                     )
-                    assert datetime.fromisoformat(backtest["end_date"]) == datetime(
-                        2024, 1, 8, tzinfo=UTC
+                    assert pd.Timestamp(backtest["end_date"]) == pd.Timestamp(
+                        "2024-01-08T23:59:59.999999999Z"
                     )
                 assert (
                     manifest["config"]["research"]["selected_revision"]["revision_id"]

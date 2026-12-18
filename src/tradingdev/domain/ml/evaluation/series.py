@@ -404,6 +404,11 @@ def verify_series(
     if len(bundle.frame) != manifest.row_count:
         raise ValueError("evaluation series row count does not match its manifest")
     if manifest.kind == "signal_evaluation":
+        missing = [name for name in SIGNAL_COLUMNS if name not in manifest.columns]
+        if missing:
+            raise ValueError(
+                f"signal_evaluation is missing columns: {', '.join(missing)}"
+            )
         rows = bundle.frame["source_row"].tolist()
         if rows != list(range(manifest.row_count)):
             raise ValueError(
@@ -414,36 +419,16 @@ def verify_series(
             raise ValueError(
                 "evaluation series timestamps are not in chronological order"
             )
-        columns = bundle.frame.columns
-        if "pearson_availability_reason" in columns:
-            for pearson_reason, spearman_reason, pearson, spearman in zip(
-                bundle.frame["pearson_availability_reason"],
-                bundle.frame["spearman_availability_reason"],
-                bundle.frame["pearson_ic"],
-                bundle.frame["spearman_ic"],
+        for family in ("pearson", "spearman"):
+            for reason, value in zip(
+                bundle.frame[f"{family}_availability_reason"],
+                bundle.frame[f"{family}_ic"],
                 strict=True,
             ):
-                pearson_available = _finite(pearson) is not None
-                spearman_available = _finite(spearman) is not None
-                if pearson_reason == "ok" and not pearson_available:
+                available = _finite(value) is not None
+                if reason == "ok" and not available:
                     raise ValueError("an available IC cell is missing its value")
-                if pearson_reason != "ok" and pearson_available:
-                    raise ValueError("an unavailable IC cell carries a value")
-                if spearman_reason == "ok" and not spearman_available:
-                    raise ValueError("an available IC cell is missing its value")
-                if spearman_reason != "ok" and spearman_available:
-                    raise ValueError("an unavailable IC cell carries a value")
-        else:
-            for reason, pearson, spearman in zip(
-                bundle.frame["availability_reason"],
-                bundle.frame["pearson_ic"],
-                bundle.frame["spearman_ic"],
-                strict=True,
-            ):
-                if reason == "ok":
-                    if _finite(pearson) is None or _finite(spearman) is None:
-                        raise ValueError("an available IC cell is missing its value")
-                elif _finite(pearson) is not None or _finite(spearman) is not None:
+                if reason != "ok" and available:
                     raise ValueError("an unavailable IC cell carries a value")
     else:
         if bundle.frame["source_row"].duplicated().any():

@@ -197,7 +197,7 @@ def test_backtest_period_preserves_a_one_nanosecond_interval_across_offsets() ->
     assert config.model_dump(mode="json")["end_date"] == setup["end_date"]
 
 
-@pytest.mark.parametrize("end", ["2024-01-01", "2024-01-01T08:00:00+08:00"])
+@pytest.mark.parametrize("end", ["2024-01-01T00:00:00Z", "2024-01-01T08:00:00+08:00"])
 def test_backtest_config_rejects_equal_start_and_end(end: str) -> None:
     with pytest.raises(ValidationError, match="end_date must be after start_date"):
         BacktestConfig(

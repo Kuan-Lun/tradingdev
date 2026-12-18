@@ -89,6 +89,20 @@ class TestWalkForwardValidator:
             "nested": {"call": 2},
         }
 
+    @pytest.mark.parametrize("string_dates", [False, True], ids=["integer", "text"])
+    def test_automatic_fold_rejects_non_datetime_boundaries(
+        self, walk_forward_ohlcv_df: pd.DataFrame, string_dates: bool
+    ) -> None:
+        frame = walk_forward_ohlcv_df.copy()
+        frame["timestamp"] = (
+            frame["timestamp"].astype(str) if string_dates else range(len(frame))
+        )
+        validator = WalkForwardValidator(
+            AutomaticWalkForwardConfig(mode="automatic"), self.engine
+        )
+        with pytest.raises(ValueError, match="fold boundaries require datetime"):
+            validator.validate(KDStrategy(config=KDStrategyConfig()), frame)
+
     def test_single_explicit_split(self, walk_forward_ohlcv_df: pd.DataFrame) -> None:
         config = _explicit_config(walk_forward_ohlcv_df)
         strategy = KDStrategy(config=KDStrategyConfig())
