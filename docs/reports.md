@@ -5,6 +5,8 @@ Reports read saved [performance artifacts](performance_artifacts.md) and
 explicitly selected [ML evaluations](ml_research.md#recorded-signal-evaluations);
 [Run Artifacts](run_artifacts.md#mcp-lookup) describes source lookup.
 
+For a [saved-series comparison](paired_comparison.md), provide the comparison summary. Publish the separate Markdown and offline HTML files only on request. If the user also requests performance or risk interpretation for a run, apply the usual report delivery rules to that run.
+
 ## Composable Offline Reports
 
 `get_report_sections` returns built-in section IDs and optional `standard`,
@@ -541,6 +543,7 @@ at 16384 UTF-8 bytes, including backend ID/version/timestamps; condense long not
 References are registered `research_report_html` or `execution_confirmation`
 artifact IDs, verified on export. A note may be saved before reports exist, but
 unknown, missing, changed or unsupported referenced artifacts prevent export.
+Keep [paired analysis](paired_comparison.md#出版閱讀與復原) IDs in the note text. Deliver the files separately when requested.
 
 `research_notes` in SQLite stores current note ID, version, title, update time and
 JSON document. This additive table does not change existing runs. Export storage:

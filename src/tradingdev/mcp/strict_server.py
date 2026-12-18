@@ -21,15 +21,14 @@ class StrictMCPServer(MCPServer):
     """
 
     async def list_tools(self) -> list[Tool]:
-        """Advertise closed argument objects without mutating SDK tool metadata."""
-        return [
-            tool.model_copy(
-                update={
-                    "input_schema": tool.input_schema | {"additionalProperties": False}
-                }
-            )
-            for tool in await super().list_tools()
-        ]
+        """Close argument objects and omit redundant SDK titles on schema copies."""
+        tools: list[Tool] = []
+        for tool in await super().list_tools():
+            schema = tool.input_schema | {"additionalProperties": False}
+            if schema.get("title") == f"{tool.name}Arguments":
+                del schema["title"]
+            tools.append(tool.model_copy(update={"input_schema": schema}))
+        return tools
 
     async def call_tool(
         self,

@@ -127,6 +127,14 @@ environment.require_local_service = lambda _url: probe("local")
         "    Path('statistics.ran').write_text('done', encoding='utf-8')\n",
         encoding="utf-8",
     )
+    (tmp_path / "tests/e2e/test_llm_paired_comparison.py").write_text(
+        "from pathlib import Path\n"
+        "import pytest\n"
+        "pytestmark = pytest.mark.live_llm\n"
+        "def test_paired_comparison_only():\n"
+        "    Path('paired_comparison.ran').write_text('done', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
     (tmp_path / "tests/e2e/test_llm_discovery.py").write_text(
         "from pathlib import Path\n"
         "import pytest\n"
@@ -343,6 +351,7 @@ def test_script_streams_progress_through_pipe_and_stops_at_first_failure(
         "ml_pipeline",
         "evaluation_series",
         "statistics",
+        "paired_comparison",
         "natural_request",
         "strategy_execution_guidance",
         "novice_intake",

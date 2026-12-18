@@ -2,7 +2,7 @@
 
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
-原始報告、引擎指標、排名及最佳化目標均保持原樣。
+原始報告、引擎指標、排名及最佳化目標均保持原樣。要比較兩份已保存的逐期報酬，見[配對比較](paired_comparison.md)。
 MCP 用戶端可透過 `tools/list` 取得 `analyze_run_statistics` 的 `outputSchema`，查閱回覆結構與主要指標。開發者可查閱完整摘要與損益兩平欄位，見[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `PerformanceSummaryRecord` 與 `BreakevenSummaryRecord`。
 
 ## 輸入與來源綁定

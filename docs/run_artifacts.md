@@ -664,7 +664,8 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Parameter stability across saved optimization trials or signal candidates | `analyze_parameter_plateau` creates the analysis and `get_parameter_plateau` reads further grid pages. See [source selection and delivery](parameter_plateau.md). |
 | Selected saved observations | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history` |
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
-| Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). Use workspace Python to [register prices](#performance-scopes-and-provenance) and [compare paired returns](paired_comparison.md#比較基準). |
+| Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
+| Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). [Register prices](#performance-scopes-and-provenance) in workspace Python. Use `compare_saved_series` or Python to [compare paired returns](paired_comparison.md#比較基準). |
 
 ### Discovery Pages
 
@@ -932,7 +933,7 @@ selectors in order and the effective options passed to
 ## Historical Observation Queries
 
 To compare per-period returns from published signal scopes, saved product
-benchmarks or registered zero-cost price series in Python, see
+benchmarks or registered zero-cost price series with `compare_saved_series` or Python, see
 [scope selection and interval interpretation with PairedComparisonService.compare](paired_comparison.md).
 
 `find_runs` matches a historical effective parameter subset, strategy, symbol and

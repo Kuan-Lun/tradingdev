@@ -19,6 +19,7 @@ _SCENARIOS = (
     "ml",
     "evaluation_series",
     "statistics",
+    "paired_comparison",
     "automatic_walk_forward",
     "discovery",
     "novice_intake",

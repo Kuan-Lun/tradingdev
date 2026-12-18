@@ -195,7 +195,7 @@ id -g
 編輯 `.env`，將 `TRADINGDEV_UID`、`TRADINGDEV_GID` 分別填入最後兩個命令的數字，
 使用能寫入 `workspace` 的一般帳號。容器以該身分執行，避免以 root 建立研究檔案。
 若要另存到 NAS 共享資料夾，將 `TRADINGDEV_DATA_DIR` 改為該資料夾的絕對路徑，
-例如 `/volume1/docker/tradingdev-workspace`，先建立它並授予該帳號讀寫權限。
+例如 `/volume1/docker/tradingdev-workspace`，先建立它並授予該帳號讀寫權限。若要在該處建立[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)，檔案系統也須支援硬連結。
 遇到 `Permission denied` 時核對 UID／GID 與 NAS 資料夾權限；部署不會自動變更既有檔案擁有者。
 
 MCP 容器需要連接同一個 Docker daemon 來建立策略執行單元。Linux 上先用
@@ -463,7 +463,7 @@ docker compose up -d --build
 [已保存逐點評估序列](docs/ml_research.md#saved-pointwise-evaluation-series) 與
 [Fold prediction series](docs/ml_research.md#fold-prediction-series)。
 
-要[比較兩份已保存的訊號](docs/paired_comparison.md#比較已保存的-ml-訊號)，請先[確認工作區路徑與初始化權限](docs/paired_comparison.md#工作區與服務初始化)，再用 Python 選取兩份完整產物或[已核驗的副本](docs/paired_comparison.md#核驗與復原訊號來源)。請先[確認版本](docs/ml_research.md#saved-pointwise-evaluation-series)，再選相同欄位。標準評估的候選模型、方法和參數可不同，兩側須取樣規律、頻率相同且[評估設定相符](docs/paired_comparison.md#核對訊號設定與時間)。
+要[比較兩份已保存的訊號](docs/paired_comparison.md#比較已保存的-ml-訊號)，可以請助手找出兩份保存的評估序列，或在[工作區用 Python](docs/paired_comparison.md#工作區與服務初始化)選取完整產物或[已核驗的副本](docs/paired_comparison.md#核驗與復原訊號來源)。請先[確認版本](docs/ml_research.md#saved-pointwise-evaluation-series)，再選相同欄位。標準評估的候選模型、方法和參數可不同，兩側須取樣規律、頻率相同且[評估設定相符](docs/paired_comparison.md#核對訊號設定與時間)。
 
 - 比較訊號與後續報酬的關聯時，先看共同有效時點上各側的平均 IC，再看 A 減 B 的差值和區間。差值為零也可能是兩側都有很強的關聯。標準滾動 IC 要等前瞻報酬實現後才可得知。
 - 使用標準資料集做標準評估時，平均前瞻報酬反映成本前的市場表現。同一資料集的兩側即使訊號相反，成功配對的報酬差仍為零。使用自建資料集或自建評估產物時，請先核對報酬定義與成本。配對不套用部位或另扣成本，策略損益請查回測。
@@ -485,7 +485,11 @@ docker compose up -d --build
 
 ## 查看結果與圖表
 
-在對話中，助手可用 `compare_runs` 比較已保存的回測績效指標。保存序列的配對比較需要工作區 Python。可[保存 Markdown 與離線 HTML](docs/paired_comparison.md#出版閱讀與復原)。兩檔都含完整配對證據，分享前請核對內容、雜湊及收件人能否開啟副本。要比較回測或基準在共同有效觀察上的平均逐期報酬差，請用 [Python 範例](docs/paired_comparison.md)存取原工作區。
+請助手比較兩份回測的績效指標時，可使用 `compare_runs`。若要看共同期間逐期報酬的差異，可直接提出配對比較，也可用 [Python 範例](docs/paired_comparison.md)。
+
+> 請用已保存的兩次回測，在雙方都有資料的時間比較 A 減 B 的平均報酬差，說明排除了哪些觀察、區間有何限制。請一併保存 Markdown 和離線 HTML。
+
+只要求配對比較時，助手會回覆摘要。明確要求[保存分析](docs/paired_comparison.md#出版閱讀與復原)才會產生兩份檔案。任一檔都含完整配對證據，分享前請核對內容、雜湊及收件人能否開啟副本。
 可選已發布的 signal 回測範圍或保存的含成本產品基準，walk-forward 請選個別分折。
 也可選用已登錄價格的零成本基準，與另一零成本基準或日頻回測比較。每側仍須指定可核驗的已保存回測。
 服務用整份價格檔計算報酬，回測與分折的日期不會限制價格期間。回測核驗不保證價格檔與回測的標的或來源一致，請另行核對標的、來源和期間。

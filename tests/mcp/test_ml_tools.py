@@ -125,6 +125,9 @@ def test_get_ml_contract_lists_the_enumerable_vocabulary(tmp_path: Path) -> None
     assert contract.n_quantiles_range == [2, 10]
     assert contract.schema_version == 1
     assert ML_SAMPLE_PROVENANCE_NOTE in contract.guidance["reports"]
+    recovery = contract.guidance["evaluation_series_recovery"]
+    assert "MLService.protect_evaluation_series" in recovery
+    assert "validation or publication failure keeps earlier marks" in recovery
 
 
 def test_evaluate_signal_runs_the_signal_suite(tmp_path: Path) -> None:
@@ -190,7 +193,10 @@ def test_ml_annotations_disclose_replacement_and_cache_eviction(tmp_path: Path) 
         "export_evaluation_series",
     }
     publishing = {"evaluate_signal", "train_model"}
-    assert set(entries) == writers | readers
+    # A paired comparison can publish a derived artifact; it is idempotent
+    # but not read-only and does not destroy saved sources.
+    derived = {"compare_signal_series"}
+    assert set(entries) == writers | readers | derived
     for name, tool in entries.items():
         annotations = tool.annotations
         assert annotations is not None

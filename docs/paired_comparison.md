@@ -1,8 +1,16 @@
 # 保存序列的配對比較
 
-用 Python 比較工作區中已發布的 signal 回測範圍、保存的產品基準或使用登錄價格的零成本基準，取得共同有效觀察上 A 減 B 的平均逐期報酬差與區間。預設只回傳統計摘要，可另選[保存分析](#出版閱讀與復原)，保留原始回測產物。要留下當次判定，請由 Python 呼叫端保存完整回覆；要重新核驗樣本外資格，請保留原工作區，包含 SQLite 裡的工作與 run 紀錄、manifest、結果及核准研究證據。
+透過 MCP 或 Python 比較工作區中已發布的 signal 回測範圍、保存的產品基準或使用登錄價格的零成本基準，取得共同有效觀察上 A 減 B 的平均逐期報酬差與區間。預設只回傳統計摘要，可另選[保存分析](#出版閱讀與復原)，保留原始回測產物。要留下當次判定，請由呼叫端保存完整回覆；要重新核驗樣本外資格，請保留原工作區，包含 SQLite 裡的工作與 run 紀錄、manifest、結果及核准研究證據。
 
 同一服務也可[比較兩個已保存的 ML 訊號](#比較已保存的-ml-訊號)，取得平均 IC 差或平均前瞻報酬差與區間。標準評估在標準資料集上保存的是成本前市場報酬。使用自建資料集或自建評估產物時，請先核對保存值的計算方式與成本口徑。比較不重算評估、不重訓模型，也不能將訊號與回測或基準混配。
+
+## 透過 MCP 比較
+
+從 `tools/list` 查詢輸入和回覆契約。用 `compare_saved_series` 的 `a`、`b` 選擇來源。`get_run` 回覆的 `run.available_scopes` 列出可選範圍。登錄價格的查找見[產物索引](run_artifacts.md#mcp-lookup)。只比較已保存的績效指標時用 `compare_runs`。
+
+兩側都是訊號時，也可用 `compare_signal_series`。以 `get_evaluation_series_page` 省略 `artifact_id` 列出序列，指定 ID 查閱內容，依 `next_offset` 續讀到 `null`。核對[評估版本](#比較已保存的-ml-訊號)後，將兩份序列的 ID 傳給 `artifact_id_a`、`artifact_id_b`，以 `column_a` 和 `column_b` 選同一欄。若客戶端未提供查找工具，請取得已知的 ID 和範圍，或改用提供完整工具的主機。
+
+格式不符會收到工具錯誤。兩個工具的[結構化回覆](../ARCHITECTURE.md#mcp-回覆契約)都從 `structuredContent.result` 讀取。若 `success=false`，依 `code` 和 `error` 處理。若 `success=true`，仍須查看 `status`。`unavailable` 表示[無法比較](#處理不可用的結果)。只有明確要求保存才傳 `save_artifact=true`。
 
 ## 工作區與服務初始化
 
@@ -93,7 +101,7 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-這項比較需要能存取兩份完整產物的工作區 Python。先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
+請讓 [MCP 主機](#透過-mcp-比較)或下列 Python 範例存取兩份完整產物。執行範例前先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
 
 ```python
 from pathlib import Path
@@ -191,13 +199,15 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 已[出版](#出版閱讀與復原)時，可從任一核驗過的檔案查閱當次完整來源身分。要重新核驗來源或查閱配對以外的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。
 
-在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
+MCP 取得大型來源引用時，可呼叫 `get_evaluation_series_page`，指定該側 `artifact_id`，用 `manifest_row_count` 作為 `offset` 並設 `limit=1`，在空資料頁讀取完整 `manifest`。分頁不會縮小 `manifest`。若內容太大或無法取得，請工作區管理者直接查閱 `bundle.manifest`。自建分折的額外欄位可能使 MCP 逐列查詢回報 `series_unavailable`，核對分折界線仍須查閱原始資料列。
+
+在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
 ### 查閱標準分折預測
 
 標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請用 `store.rows_page(artifact_id, offset=0)` 沿 `next_offset` 續讀，或在[匯出上限](ml_research.md#saved-pointwise-evaluation-series)內用 `store.export(artifact_id)` 查看[原始分折預測](ml_research.md#fold-prediction-series)。
 
-自建產物請先核對[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
+自建產物請先核對[分折產物的配對契約](#分折產物的配對契約)。
 
 ## 選擇模式與解讀結果
 
@@ -232,9 +242,9 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
 
-### 分折產物的 Python 配對契約
+## 分折產物的配對契約
 
-若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
+MCP 與 Python 使用相同的配對條件。若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
 
 兩側都用 `kind="signal"` 選取時，只要符合配對條件，自建的分折產物也能與一般訊號評估配對。內嵌身分的 `kind` 只代表選擇器種類。解讀差值前，請從兩側的 `store.load(artifact_id).manifest.kind` 確認產物種類，另核對所選欄位的計算口徑。
 
@@ -248,6 +258,6 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 在同次 `compare(..., save_artifact=True)` 呼叫中可要求保存成功的比較。回覆的 `artifact`（Markdown）與 `html_artifact`（HTML）各有 ID、媒體類型及完整 SHA-256；比較不可用時不出版。兩檔記錄相同的完整來源、統計、共同時間戳的有效遮罩、排除明細、缺日期，以及實際送入統計的每列 UTC、A、B 與差額。單列差額溢位時保留 A、B，差額為空值。檔內的 `sources` 與 `audit` 是完整明細，兩個檔案引用仍為 `null`。請保留成功回覆中的 ID 與雜湊。
 
-啟用 JavaScript 後，離線 HTML 可依 UTC 日期篩選、排序、翻頁及下載 JSON。匯出一律保留 `audit.paired_observations` 的全部列、順序與數值。停用腳本仍可展開完整證據。分頁只限制顯示或單次回傳量，出版需在記憶體建立雙檔，互動表格也會載入全部有效觀察。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若原檔無法直接存取，用 `ArtifactService.get_artifact` 從字元 offset 0 開始，每頁傳 `include_content=True` 與該檔 `expected_sha256`，依 `content_page.next_offset` 讀完，照原文寫入 UTF-8 後核對副本雜湊。只讀 metadata 無法核驗檔案。這兩類檔案沒有簽署下載網址。[產物讀取契約](run_artifacts.md#reading-artifact-text)
+啟用 JavaScript 後，離線 HTML 可依 UTC 日期篩選、排序、翻頁及下載 JSON。匯出一律保留 `audit.paired_observations` 的全部列、順序與數值。停用腳本仍可展開完整證據。分頁只限制顯示或單次回傳量，出版需在記憶體建立雙檔，互動表格也會載入全部有效觀察。交付前用各檔的出版雜湊核對原始位元組及讀者可開啟的路徑。若原檔無法直接存取，用 MCP `get_artifact` 或 Python `ArtifactService.get_artifact` 從字元 offset 0 開始，每頁設 `include_content=true`（Python 用 `True`）並傳該檔 `expected_sha256`，依 `content_page.next_offset` 讀完，照原文寫入 UTF-8 後核對副本雜湊。只讀 metadata 無法核驗檔案。這兩類檔案沒有簽署下載網址。最終回覆須提供各份已核驗檔案可開啟的連結，並說明未能交付的檔案和失敗步驟。[產物讀取契約](run_artifacts.md#reading-artifact-text)
 
-出版需要目錄與資料庫寫入權限，新檔還需要硬連結。若捕捉到 `compare()` 拋出的 `PairedComparisonError`，且例外的 `code` 為 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。檔案可能已分別寫入或登錄；以 `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。重試會重新載入並計算。兩檔分別按[內容與登錄身分](../src/tradingdev/adapters/reporting/paired_publication.py)核對，相符可沿用，內容改變可能產生新 ID，衝突則失敗。
+出版需要目錄與資料庫寫入權限，新檔還需要硬連結。若捕捉到 `compare()` 拋出的 `PairedComparisonError`，且例外的 `code` 為 `artifact_publication_failed`，可用 `save_artifact=False` 取得統計。MCP 回報相同錯誤碼時，可將 `save_artifact` 設為 `false` 只取統計。檔案可能已分別寫入或登錄；用 MCP `list_artifacts` 或 Python `ArtifactService.list_artifacts_page` 分別查 `paired_comparison` 與 `paired_comparison_html`，省略 `run_id` 並循分頁找到各檔。核驗登錄雜湊後，對照兩側來源順序、設定、統計與完整稽核。檔案內容相符僅能確認同一分析，要指認特定呼叫須保留當次回覆。未登錄檔案請工作區管理者協助找回。重試會重新載入並計算。兩檔分別按[內容與登錄身分](../src/tradingdev/adapters/reporting/paired_publication.py)核對，相符可沿用，內容改變可能產生新 ID，衝突則失敗。

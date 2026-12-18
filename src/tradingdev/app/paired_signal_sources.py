@@ -126,6 +126,12 @@ def _signal_reference(
     if size <= MAX_INLINE_SIGNAL_SOURCE_BYTES:
         return None
     producer = manifest.producer_source
+    range_lookup = (
+        " For fold bounds ask the operator to inspect the first row with "
+        "bundle.frame.iloc[0]. Extra fold columns fail MCP row validation."
+        if manifest.kind == "fold_validation"
+        else ""
+    )
     return SignalSourceReference(
         metadata_utf8_bytes=size,
         label=identity["label"],
@@ -144,10 +150,12 @@ def _signal_reference(
         producer_tag_allows_inference=producer_tag_allows_inference(producer),
         manifest_row_count=manifest.row_count,
         next_step=(
-            "In the workspace used for this comparison, set "
-            "store = EvaluationSeriesStore(workspace.ml_evaluation_series), then read "
-            "bundle = store.load(artifact_id). Inspect bundle.manifest.settings and "
-            "bundle.manifest.producer_source for the full settings and producer tag."
+            "Read the full manifest with get_evaluation_series_page(artifact_id, "
+            "offset=manifest_row_count, limit=1). If unavailable or too large, ask "
+            "the operator to check the workspace used for this comparison. Set "
+            "store = EvaluationSeriesStore(workspace.ml_evaluation_series), then "
+            "bundle = store.load(artifact_id). Inspect bundle.manifest.settings "
+            f"and bundle.manifest.producer_source.{range_lookup}"
         ),
     ).model_dump(mode="json")
 
