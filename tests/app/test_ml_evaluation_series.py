@@ -156,25 +156,31 @@ def test_paired_realized_returns_ignore_opposite_signals(
     ]
     magnitude = [(1 + i % 5) / 5 for i in range(len(frame))]
 
-    def record(signal: list[float]) -> str:
+    def record(signal: list[float]) -> tuple[str, str]:
         response = service.evaluate_signal(
             signal, realized, dataset_id=dataset_id, window=20, record=True
         )
-        artifact_id = str(response["series_artifact_id"])
-        rows = service.evaluation_series_export(artifact_id)["rows"]
+        exported = service.evaluation_series_export(str(response["series_artifact_id"]))
+        manifest = exported["manifest"]
+        assert manifest["artifact_id"] == response["series_artifact_id"]
+        rows = exported["rows"]
         assert [row["signal"] for row in rows] == pytest.approx(signal)
         assert [row["timestamp"] for row in rows] == timestamps
         assert [row["realized_return"] for row in rows] == pytest.approx(realized)
-        return artifact_id
+        return manifest["artifact_id"], manifest["content_hash"]
 
-    a = record(magnitude)
-    b = record([-value for value in magnitude])
+    a, hash_a = record(magnitude)
+    b, hash_b = record([-value for value in magnitude])
     assert a != b
     result = PairedComparisonService(workspace=workspace).compare(
         {"kind": "signal", "artifact_id": a, "column": "realized_return"},
         {"kind": "signal", "artifact_id": b, "column": "realized_return"},
     )
     assert result["status"] == "available", result
+    assert [
+        (source["artifact_id"], source["column"], source["source_hash"])
+        for source in result["sources"]
+    ] == [(a, "realized_return", hash_a), (b, "realized_return", hash_b)]
     assert result["alignment"]["valid_observations"] == len(frame)
     assert result["result"]["estimate"] == 0.0
 

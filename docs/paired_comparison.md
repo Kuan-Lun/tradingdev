@@ -33,9 +33,9 @@ else:
 
 欄位驗證不會查閱產物。非空的訊號產物 ID 即使格式不符也可通過這一步。載入該側時，若儲存層無法接受或找不到該 ID，比較會回覆 `status="unavailable"` 和 `series_unavailable`。
 
-## 選擇回測或基準範圍
+## 選擇可比較的範圍
 
-用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。`list_runs_page()` 從最新的 run 開始。從 `page.items` 讀取 `item.run_id`；若要續查，沿用篩選條件，將 `page.next_offset` 傳給下一頁的 `offset`，直到找到目標或 `next_offset` 為 `None`。[分頁契約](run_artifacts.md#discovery-pages)
+訊號請直接[選擇兩份已保存的評估](#比較已保存的-ml-訊號)。比較回測或基準時，用原工作區的 `WorkspacePaths` 建立 [RunService(workspace=workspace)](../src/tradingdev/app/run_service.py)。`list_runs_page()` 從最新的 run 開始。從 `page.items` 讀取 `item.run_id`；若要續查，沿用篩選條件，將 `page.next_offset` 傳給下一頁的 `offset`，直到找到目標或 `next_offset` 為 `None`。[分頁契約](run_artifacts.md#discovery-pages)
 
 呼叫 `get_run(run_id)` 後先檢查 `response["success"]`。若為假，讀取 `code` 與 `error`；遇到 `run_not_found`，請確認工作區並重新查找 ID。成功時從 `response["run"]["available_scopes"]` 選取範圍，若清單為空，查看該 run 的 `detail_error`。
 
@@ -127,6 +127,7 @@ else:
 - 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，先確認 `manifest.kind == "signal_evaluation"`。可讀的分折產物不能證明排名所用的訊號。再對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄或已確認收錄該次評估的報告，無法確認的項目須註明。發現不符時請先釐清來源。
 - 查歷史版本時，用當次評估的 `series_artifact_id`，或查已確認收錄該次評估的[研究報告](reports.md#composable-offline-reports)。報告產生時讀取當時的排名紀錄。重新評估後產生的報告可能引用新版。若只確認了報告身分，查回的 ID 僅代表該報告引用的版本。僅憑 `entry_id` 或清單順序無法判定是哪一次報告。
 - 在工作區用[出版時的 HTML 雜湊核對原始檔案](reports.md#composable-offline-reports)。從已核驗的 HTML 內嵌的 `report-data` 查 `ml.scopes`，以 `entry_id` 比對 `scope_id`，取該列非空的 `metadata.series_artifact_id`。報告不含逐點序列。若沒有引用，無法從這份報告取得序列 ID。取得 ID 後仍須用 `store.load(artifact_id)` 核驗原件。
+- 核對報告引用時，先確認 `manifest.kind == "signal_evaluation"`。依[報告的 ML 欄位](../src/tradingdev/domain/ml/report.py)比對候選、參數及其型別、評估設定、資料集、來源、訊號指紋與列數，並比對 `manifest.dataset_hash` 和該列的 `metadata.data_fingerprint`。[標準錄製](../src/tradingdev/app/ml_service.py)與[排名資料](../src/tradingdev/app/ml_surface.py)都使用資料集的 `content_hash`。若資料不足或比對不符，將歷史對應標為未確認。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)使用 `EvaluationSeriesStore.page` 或 MCP 的 `get_evaluation_series_page`。可從摘要比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 透過 MCP 核對版本時，用 `artifact_id` 讀列，從回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。缺檔、缺欄與回覆格式錯誤都可能回報 `series_unavailable`。請讀取 `error` 並對照 `tools/list` 中 `get_evaluation_series_page` 的說明。若只收到工具錯誤或無法判明原因，請工作區管理者核對原件與讀取權限。核驗時機與快取限制見 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID，也無法確認哪份報告收錄該次評估，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
@@ -145,7 +146,7 @@ else:
 
 解讀報酬或 IC 前，請核對標的、報酬的起訖時間與成本口徑。標準資料集上的標準訊號錄製用 UTC 時間戳標示決策列，未必是收盤時刻。逐點產物不另存這類[標籤區間](ml_research.md#immutable-datasets)。原始終點在刪除不完整資料列前決定，請勿從保存序列往後數列推算。
 
-若有該標準評估的原資料集，請用 `bundle = store.load(artifact_id)` 取得評估，再從 [`tradingdev.adapters.storage.ml_datasets`](../src/tradingdev/adapters/storage/ml_datasets.py) 匯入 `MLDatasetStore`。呼叫 `frame, info = MLDatasetStore(workspace.ml_datasets).load(bundle.manifest.dataset_id)`，確認 `info["content_hash"]` 與 `bundle.manifest.dataset_hash` 相同，再按逐點產物的 `source_row` 取 `frame.iloc[source_row]`，核對 `label_start`、`label_end` 與行情標時方式。舊版資料集可能缺少起點。若無法核驗原資料集，仍可用合格的逐點產物配對，但實際區間應標為未核驗。
+若有該標準評估的原資料集，請用 `bundle = store.load(artifact_id)` 取得評估，再從 [`tradingdev.adapters.storage.ml_datasets`](../src/tradingdev/adapters/storage/ml_datasets.py) 匯入 `MLDatasetStore`。呼叫 `frame, info = MLDatasetStore(workspace.ml_datasets).load(bundle.manifest.dataset_id)`，確認 `info["content_hash"]` 與 `bundle.manifest.dataset_hash` 相同。按逐點產物的 `source_row` 取 `frame.iloc[source_row]`，先確認兩列的 `timestamp` 對應同一 UTC 時刻，並比對逐點列的 `realized_return` 和資料集該列的 `forward_return`。一致後再用 `label_start`、`label_end` 與行情標時方式核對報酬期間及 IC 可取得的時間。舊資料集可能缺少起點。缺證或比對不符時，即使能配對，也請將列的對應或無法確認的區間標為未核驗。
 
 配對使用保存的 `timestamp`，不核驗資料列與原資料集的對應。若使用自建資料集或自建產物（含分折），請先依產生端的紀錄核對列號對應、時間戳含義與標籤區間，再判讀報酬或 IC 的可取得時點。缺少原資料集或必要紀錄時，無法確認的時間與列號對應應註明未核驗。
 
