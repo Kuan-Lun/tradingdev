@@ -76,7 +76,8 @@ folds, training, execution costs and performance. After execution, `get_run_metr
 reports the observed range and counts for the selected scalar scope. For individual
 rows, use [historical observation queries](run_artifacts.md#historical-observation-queries).
 Approval launches immediately. If the cutoff is still in the future, market loading
-fails. Approve while the plan is valid and the source can supply the requested period.
+fails. For Binance Vision, wait until the UTC day containing the cutoff has ended.
+Approve while the plan is valid and the source can supply the requested period.
 To retry a failed job or replace an expired, unsubmitted plan, prepare and approve a new plan.
 
 Temporary requests, responses and tool caches live in an independent directory,

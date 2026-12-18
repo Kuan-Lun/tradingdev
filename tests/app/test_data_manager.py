@@ -651,6 +651,28 @@ def test_recent_price_revision_uses_a_new_path_only_when_stored_values_change(
     assert pd.read_parquet(revised)["open"].tolist() == [101.0, 101.0]
 
 
+def test_delayed_refresh_reads_clock_after_acquiring_the_annual_lock(
+    tmp_path: Path,
+) -> None:
+    published = datetime(2026, 1, 3, 12, 1, tzinfo=UTC)
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [published])
+    manager.load()
+    # Another caller began before this publication but acquired the lock afterwards.
+    started = published.replace(minute=0)
+    acquired = published.replace(minute=2)
+    lock = manager.cache.lock("2026")
+
+    def clock() -> datetime:
+        return acquired if lock.is_locked else started
+
+    manager._now_fn = clock
+    with patch.object(manager.cache, "lock", return_value=lock):
+        manager.load()
+    ends = [call.kwargs["end"] for call in crawler.fetch.call_args_list]
+    assert ends == [published, acquired]
+
+
 def test_future_request_fails_before_provider_or_cache_write(tmp_path: Path) -> None:
     crawler = _crawler()
     manager = _manager(tmp_path, crawler, [datetime(2026, 1, 1, tzinfo=UTC)])
