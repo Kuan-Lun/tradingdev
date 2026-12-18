@@ -205,11 +205,10 @@ def register(
 
     @mcp.tool(annotations=read_only)
     def get_report_sections() -> ReportSectionCatalog:
-        """Discover available report sections, their meanings and suggested recipes.
-
-        Recipes are optional. The client chooses sections and writes interpretation;
-        the backend renders saved evidence. Read section descriptions before choosing
-        ledger (order/account reconciliation) or trades (paired-trade PnL).
+        """Section IDs and optional recipes. Omit sections for full defaults unless
+        the user explicitly selects them. Topics and missing data do not count.
+        Read descriptions for ledger (order/account reconciliation) and trades
+        (paired-trade PnL). Client interprets. Server renders saved data.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -259,9 +258,10 @@ def register(
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.
 
-        Discover section IDs with get_report_sections. Omit sections for the complete
-        standard report plus selected ML evidence (ML alone defaults to ['ml']),
-        select detail order, or use [] to omit optional sections.
+        Omit sections unless the user explicitly selects them. Analysis topics
+        and missing data do not count. Default is full standard + selected ML
+        (['ml'] for ML alone). Use get_report_sections IDs in detail order or
+        [] to omit optional sections.
         Fixed candidates precede the selected overview. Switching requires a loaded
         result and a detail section.
         Every report embeds all loaded scopes/config/trades/equity even with []; section
