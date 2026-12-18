@@ -28,7 +28,7 @@ from tradingdev.domain.research import NewResearchSpec
 @pytest.mark.parametrize(
     ("start", "end", "first", "last", "rows"),
     [
-        ("2024-01-01", "2024-01-08", "2024-01-01", "2024-01-08", 169),
+        ("2024-01-01", "2024-01-08", "2024-01-01", "2024-01-08T23:00", 192),
         (
             "2024-01-01T08:00:00+08:00",
             "2024-01-08T08:00:00+08:00",
@@ -44,7 +44,7 @@ from tradingdev.domain.research import NewResearchSpec
             168,
         ),
     ],
-    ids=["date-only-midnight", "equivalent-offset", "no-exact-boundary-candle"],
+    ids=["complete-end-day", "explicit-offset", "no-exact-boundary-candle"],
 )
 def test_research_period_filters_candle_timestamps_inclusively(
     tmp_path: Path, start: str, end: str, first: str, last: str, rows: int
@@ -110,7 +110,7 @@ def _manager(
     now: list[datetime],
     *,
     start: str = "2026-01-01",
-    end: str = "2026-01-02",
+    end: str = "2026-01-02T00:00:00Z",
 ) -> DataManager:
     return DataManager(
         DataConfig(
@@ -156,6 +156,40 @@ def test_daily_cache_keeps_the_dated_close_and_leaves_other_days_missing(
     assert crawler.fetch.call_count == 1
 
 
+def test_entire_december_is_loaded_and_cached_without_querying_january(
+    tmp_path: Path,
+) -> None:
+    times = pd.to_datetime(
+        [
+            "2024-11-30T23:59:59.999999999Z",
+            "2024-12-01T00:00:00Z",
+            "2024-12-31T23:59:59.999999999Z",
+            "2025-01-01T00:00:00Z",
+        ],
+        format="ISO8601",
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = pd.DataFrame(
+        {
+            "timestamp": times,
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 100.0),
+        }
+    )
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2025, 2, 1, tzinfo=UTC)],
+        start="2024-12",
+        end="2024-12",
+    )
+    for _ in range(2):
+        selected, _path = manager.load()
+        assert selected.timestamp.tolist() == times[1:3].tolist()
+    crawler.fetch.assert_called_once()
+    assert crawler.fetch.call_args.kwargs["end"] == times[2]
+
+
 def test_extended_and_still_forming_intervals_refresh_until_settled(
     tmp_path: Path,
 ) -> None:
@@ -164,7 +198,7 @@ def test_extended_and_still_forming_intervals_refresh_until_settled(
     first, old_path = _manager(tmp_path, crawler, now).load()
     assert first.timestamp.max() == pd.Timestamp("2026-01-02", tz=UTC)
     now[0] = datetime(2026, 1, 3, tzinfo=UTC)
-    manager = _manager(tmp_path, crawler, now, end="2026-01-03")
+    manager = _manager(tmp_path, crawler, now, end="2026-01-03T00:00:00Z")
     later, path = manager.load()
     assert later.timestamp.max() == pd.Timestamp("2026-01-03", tz=UTC)
     assert crawler.fetch.call_count == 2 and path != old_path
@@ -181,7 +215,16 @@ def test_extended_and_still_forming_intervals_refresh_until_settled(
 
 @pytest.mark.parametrize(
     "failure",
-    ["fetch", "timeout", "process", "raw", "parquet", "publish", "receipt_only"],
+    [
+        "fetch",
+        "timeout",
+        "process",
+        "raw",
+        "parquet",
+        "publish",
+        "receipt_only",
+        "csv_read",
+    ],
 )
 def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
@@ -208,7 +251,7 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
 
     now[0] = (
         datetime(2026, 1, 2, 12, tzinfo=UTC)
-        if failure == "receipt_only"
+        if failure in {"receipt_only", "csv_read"}
         else datetime(2026, 1, 3, tzinfo=UTC)
     )
     if failure in {"fetch", "timeout"}:
@@ -219,6 +262,11 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
         monkeypatch.setattr(pd.DataFrame, "to_csv", fail)
     elif failure == "parquet":
         monkeypatch.setattr(pd.DataFrame, "to_parquet", fail)
+    elif failure == "csv_read":
+        monkeypatch.setattr(
+            "tradingdev.adapters.storage.data_cache.sha256_file",
+            Mock(side_effect=PermissionError("injected failure in /corrupt/raw.csv")),
+        )
     else:
         replace = Path.replace
 
@@ -228,7 +276,8 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
             return replace(file, target)
 
         monkeypatch.setattr(Path, "replace", fail_pointer)
-    with pytest.raises(OSError, match="injected failure"):
+    expected_error = PermissionError if failure == "csv_read" else OSError
+    with pytest.raises(expected_error, match="injected failure"):
         manager.load()
     assert {file: file.read_bytes() for file in before} == before
     assert set(tmp_path.rglob("*")) == files_before
@@ -341,8 +390,9 @@ def test_cache_access_error_preserves_the_generation_without_downloading(
     crawler = _crawler()
     manager = _manager(tmp_path, crawler, [datetime(2026, 2, 1, tzinfo=UTC)])
     _, path = manager.load()
+    error = PermissionError("read denied: /corrupt/cache")
     with (
-        patch("pandas.read_parquet", side_effect=PermissionError("read denied")),
+        patch("pandas.read_parquet", side_effect=error),
         pytest.raises(PermissionError, match="read denied"),
     ):
         manager.load()
@@ -416,12 +466,14 @@ def test_yearly_files_keep_the_last_nanosecond_and_own_their_midnight(
             }
         },
     )
-    for invalid in ("09:15:00+00:00", 20240101, "9999-12-31T23:01:00-02:00"):
+    for invalid, reason in (
+        ("09:15:00+00:00", "Receipt timestamps must include seconds and a timezone"),
+        (20240101, "calendar date"),
+        ("9999-12-31T23:01:00-02:00", "calendar year"),
+    ):
         receipt["query_end"] = invalid
         receipt_path.write_text(json.dumps(receipt))
-        with pytest.raises(
-            ValueError, match="fixed ISO date|calendar date|calendar year"
-        ):
+        with pytest.raises(ValueError, match=reason):
             manager.cache.receipt("2024")
 
 
@@ -440,7 +492,7 @@ def test_annual_query_uses_the_utc_year_of_acquisition(
         _crawler(),
         [datetime.fromisoformat(acquired)],
         start="2024-12-30",
-        end="2024-12-31",
+        end="2024-12-31T00:00:00Z",
     )
     manager.load()
     receipt = manager.cache.receipt("2024")
@@ -476,12 +528,47 @@ def test_cache_settlement_is_exact_near_the_nanosecond_limit() -> None:
         assert receipt.reusable(end, end) is settled
 
 
+def test_year_end_keeps_submicrosecond_bars_without_querying_january(
+    tmp_path: Path,
+) -> None:
+    end = "2024-12-31T23:59:59.999999999Z"
+    timestamps = pd.to_datetime(
+        ["2024-12-31T23:59:59.999999000Z", end, "2025-01-01T00:00:00Z"],
+        format="ISO8601",
+    )
+    bars = pd.DataFrame(
+        {
+            "timestamp": timestamps,
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = bars
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2025, 1, 10, tzinfo=UTC)],
+        start="2024-12-30",
+        end=end,
+    )
+    for _ in range(2):
+        selected, path = manager.load()
+        assert selected["timestamp"].tolist() == list(timestamps[:2])
+    assert pd.read_parquet(path)["timestamp"].tolist() == list(timestamps[:2])
+    crawler.fetch.assert_called_once()
+    assert crawler.fetch.call_args.kwargs["end"] == timestamps[1]
+    assert manager.cache.receipt("2025") is None
+
+
 def test_refresh_extends_annual_coverage_without_rewriting_equal_data(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = [datetime(2025, 12, 31, tzinfo=UTC)]
     crawler = _crawler()
-    manager = _manager(tmp_path, crawler, now, start="2025-01-01", end="2025-12-31")
+    manager = _manager(
+        tmp_path, crawler, now, start="2025-01-01", end="2025-12-31T00:00:00Z"
+    )
     _, old = manager.load()
     original = manager.cache.receipt("2025")
     assert original is not None
@@ -516,6 +603,26 @@ def test_identical_refresh_replaces_generation_with_missing_arrow_timestamp(
     assert current != original
     pd.testing.assert_frame_equal(actual, expected)
     assert pd.read_parquet(original).timestamp.isna().tolist() == [True, False]
+
+
+def test_refresh_replaces_changed_parquet_type_even_when_pandas_values_match(
+    tmp_path: Path,
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    crawler = _crawler()
+    crawler.fetch.return_value = crawler.fetch(
+        "BTC/USDT", "1d", datetime(2026, 1, 1, tzinfo=UTC), now[0]
+    ).assign(open=pd.Series([None, 100], dtype=object))
+    crawler.fetch.side_effect = None
+    manager = _manager(tmp_path, crawler, now)
+    expected, original = manager.load()
+    # Pandas reads the nullable integer as float, so a round trip changes its type.
+    expected.to_parquet(original, index=False)
+    actual, revised = manager.load()
+    assert revised != original
+    assert parquet.read_schema(original).field("open").type == pa.float64()
+    assert parquet.read_schema(revised).field("open").type == pa.int64()
+    pd.testing.assert_frame_equal(actual, pd.read_parquet(original))
 
 
 @pytest.mark.parametrize("opening", [[100.0, 100.0], [None, 100]])
@@ -599,11 +706,28 @@ def test_inspection_distinguishes_missing_observations_from_empty_query(
         manager._request, service._market_cache(manager._request, config)
     )
     assert before["rows"] is None and before["queries"] == []
-    manager.load()
+    _, path = manager.load()
     after = service._inspection.market(
         manager._request, service._market_cache(manager._request, config)
     )
     assert after["rows"] == 0 and len(after["queries"]) == 1
+
+    query = {
+        "symbol": "BTC/USDT",
+        "timeframe": "1d",
+        "start_date": "2026-01-01",
+        "end_date": "2026-01-02T00:00:00Z",
+    }
+    raw = {"data": config.model_dump(mode="json")}
+    assert service.data_available(**query, raw_config=raw)
+    with pytest.raises(
+        ValueError, match="no cached market data in the requested interval"
+    ):
+        service.load_cached(**query, raw_config=raw)
+    path.unlink()
+    assert not service.data_available(**query, raw_config=raw)
+    with pytest.raises(ValueError, match="missing data generation"):
+        service.load_cached(**query, raw_config=raw)
 
 
 def test_concurrent_requests_do_not_publish_out_of_order_or_lose_coverage(
@@ -623,7 +747,7 @@ def test_concurrent_requests_do_not_publish_out_of_order_or_lose_coverage(
 
     first.fetch.side_effect = blocked
     manager = _manager(tmp_path, first, now, end="2026-01-02")
-    later = _manager(tmp_path, second, now, end="2026-01-03")
+    later = _manager(tmp_path, second, now, end="2026-01-03T00:00:00Z")
 
     def load_later() -> tuple[pd.DataFrame, Path]:
         second_started.set()

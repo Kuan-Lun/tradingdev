@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import itertools
 import re
+from datetime import datetime, time
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
 from tradingdev.domain.backtest.schemas import BacktestConfig
+from tradingdev.domain.data.observation_dates import last_bar_instant, utc_instant
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.optimization.grid_search import (
     finite_metric_value,
@@ -26,8 +28,6 @@ from tradingdev.domain.validation.config import (
 from tradingdev.domain.validation.date_windows import inclusive_day_window
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from pydantic import JsonValue
 
     from tradingdev.domain.approved_research import ApprovedResearch
@@ -208,11 +208,12 @@ def _verify_walk_forward(
         test = observations.scopes[f"fold/{index}/test"].timestamps
         if not train or not test:
             raise ManifestError("Research walk-forward has no recorded timestamps")
-        if pd.Timestamp(train[-1]) >= pd.Timestamp(test[0]) or (
-            previous_test_end is not None and previous_test_end >= pd.Timestamp(test[0])
+        test_start = pd.to_datetime(test[0], utc=True)
+        if pd.to_datetime(train[-1], utc=True) >= test_start or (
+            previous_test_end is not None and previous_test_end >= test_start
         ):
             raise ManifestError("Research walk-forward windows overlap or are reversed")
-        previous_test_end = pd.Timestamp(test[-1])
+        previous_test_end = pd.to_datetime(test[-1], utc=True)
         for split in ("train", "test"):
             scope_id = f"fold/{index}/{split}"
             if performance.scopes[scope_id].kind != "backtest":
@@ -386,11 +387,17 @@ def optimization_backtest(
         raise ManifestError("Missing optimization policy")
     start = search.test_start if split == "test" else search.train_start
     end = search.test_end if split == "test" else search.train_end
+    # Read each saved result using the endpoint policy bound to its manifest.
+    cutoff = (
+        last_bar_instant(end).tz_localize(None)
+        if search.day_end == "last_bar_instant"
+        else datetime.combine(end, time.max)
+    )
     return BacktestConfig.model_validate(
         {
             **manifest.config_copy()["backtest"],
-            "start_date": start.isoformat(),
-            "end_date": f"{end.isoformat()}T23:59:59.999999",
+            "start_date": f"{start.isoformat()}T00:00:00",
+            "end_date": cutoff.isoformat(),
         }
     )
 
@@ -400,7 +407,7 @@ def optimization_date_bounds(
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     """The approved dates are complete UTC calendar days."""
     return (
-        pd.Timestamp(config.start_date, tz="UTC"),
+        utc_instant(config.start_date),
         pd.Timestamp(config.end_date.date(), tz="UTC") + pd.Timedelta(days=1),
     )
 
@@ -417,16 +424,9 @@ def _verify_dates(
 def _verify_observation_dates(scope: ScopeObservations, start: str, end: str) -> None:
     if not scope.timestamps:
         raise ManifestError("Research scope has no recorded timestamps")
-    first = pd.Timestamp(start)
-    last = pd.Timestamp(end)
-    first = (
-        first.tz_localize("UTC") if first.tzinfo is None else first.tz_convert("UTC")
-    )
-    last = last.tz_localize("UTC") if last.tzinfo is None else last.tz_convert("UTC")
-    if (
-        pd.Timestamp(scope.timestamps[0]) < first
-        or pd.Timestamp(scope.timestamps[-1]) > last
-    ):
+    if pd.to_datetime(scope.timestamps[0], utc=True) < pd.to_datetime(
+        start, utc=True
+    ) or pd.to_datetime(scope.timestamps[-1], utc=True) > pd.to_datetime(end, utc=True):
         raise ManifestError(
             "Research observations lie outside the approved scope range"
         )

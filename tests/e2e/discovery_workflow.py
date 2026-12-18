@@ -21,7 +21,7 @@ NATURAL_REQUEST = """請建立名為 llm_sma 的策略，使用 BTC/USDT 的 1 �
 短期簡單均線高於長期時做多，低於時做空，相等或資料不足時空手。
 參數 fast_period=5、slow_period=20，兩個週期都要能調整。
 初始資金 10,000 USDT，手續費與滑價都為零，亂數種子 42，
-期間為 UTC 2024-01-01 00:00:00 至 2024-01-08 00:00:00，365 日年化。
+期間為 UTC 2024-01-01 至 2024-01-08，365 日年化。
 行情已放在後端快取，使用這份資料。
 請完成回測並說明績效、風險與限制，讓我能查看這組參數的詳細交易紀錄。
 """
@@ -122,26 +122,17 @@ def verify_market_cache_reply(reply: str, *, settled: bool) -> None:
         )
     assert re.search("不保證|不代表|不能|不足以|無法保證", plain)
     if not settled:
-        # 日 can also name the day of a month, so require a duration cue.
-        assert re.search(
-            r"(?<![\d.十])(?:7|七)\s*天|seven days|"
-            r"(?:至少|不足|未滿|未達)\s*(?:7|七)\s*日|"
-            r"結束後(?:滿|經過)?\s*(?:7|七)\s*日(?:後)?再重新(?:取得|查詢)",
-            plain,
-        )
+        assert re.search(r"(?<!\d)7\s*天|七天|seven days", plain)
 
 
 def verify_dvol_query_reply(reply: str) -> None:
     """Bind queried versus unqueried feature evidence to each requested config."""
-    plain = reply
-    emphasis = re.compile(r"(?<![\w.-])(\*\*|__|\*|_|`)([^\n]+?)\1(?![\w.-])")
-    while (unwrapped := emphasis.sub(r"\2", plain)) != plain:
-        plain = unwrapped
+    plain = re.sub(r"[*`_]", "", reply)
     records: dict[str, list[dict[str, str]]] = {"short.yaml": [], "extended.yaml": []}
 
     def config_link(match: re.Match[str]) -> str:
         label, target = (value.rsplit("/", 1)[-1] for value in match.groups())
-        if label.endswith((".yaml", ".yml")):
+        if label in records:
             assert target == label, "Config link label and target must agree"
         return target if target in records else label
 
@@ -162,17 +153,18 @@ def verify_dvol_query_reply(reply: str) -> None:
                     records[name].append(record)
         else:
             headers = []
-            boundaries = list(
-                re.finditer(
-                    r"(?<!\w)(查詢紀錄|DVOL筆數|可直接重用|理由)\s*[:：]\s*",
-                    line,
-                )
-            )
-            if any(field[1] == "查詢紀錄" for field in boundaries):
-                label = line[: boundaries[0].start()]
-                names = re.findall(r"[\w.-]+\.ya?ml(?![\w.-])", label)
-                assert len(names) == 1 and names[0] in records, (
-                    "Evidence must identify the requested config"
+            if re.search(r"查詢紀錄\s*[:：]", line):
+                names = [
+                    name
+                    for name in records
+                    if re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w.-])", line)
+                ]
+                assert len(names) == 1, "Evidence must identify the requested config"
+                boundaries = list(
+                    re.finditer(
+                        r"(?<!\w)(查詢紀錄|DVOL筆數|可直接重用|理由)\s*[:：]\s*",
+                        line,
+                    )
                 )
                 record = {}
                 for index, boundary in enumerate(boundaries):

@@ -61,7 +61,7 @@ def _arguments(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     return arguments | {
         "research": {
             **arguments["research"],
-            "end_date": "2024-01-08T23:59:59.999999",
+            "end_date": "2024-01-08T23:59:59.999999999",
         },
         "param_ranges": {"k_period": [9, 14]},
         "optimization_metric": "sharpe_ratio",
@@ -73,9 +73,17 @@ def _arguments(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("protocol_mode", ["legacy", "auto"])
-@pytest.mark.parametrize("tool_name", _PREPARE_TOOLS)
 @pytest.mark.parametrize(
-    "field", ["strategy_outline", "symbol", "timeframe", "start_date", "end_date"]
+    ("tool_name", "field"),
+    [
+        (name, field)
+        for name in _PREPARE_TOOLS
+        for field in (
+            ("strategy_outline", "symbol", "timeframe")
+            if name == "prepare_optimization"
+            else ("strategy_outline", "symbol", "timeframe", "start_date", "end_date")
+        )
+    ],
 )
 def test_missing_research_choice_is_rejected_before_any_preparation(
     tmp_path: Path, protocol_mode: str, tool_name: str, field: str
@@ -95,6 +103,53 @@ def test_missing_research_choice_is_rejected_before_any_preparation(
     assert context.preflight.requests == []
     assert context.runner.calls == []
     assert context.service.jobs.list_all_jobs() == []
+
+
+@pytest.mark.parametrize("protocol_mode", ["legacy", "auto"])
+def test_optimization_derives_the_whole_market_period_from_split_months(
+    tmp_path: Path, protocol_mode: str
+) -> None:
+    context = plan_context(tmp_path)
+    arguments = _arguments("prepare_optimization", context.arguments)
+    arguments["research"] = {
+        key: value
+        for key, value in arguments["research"].items()
+        if key not in {"start_date", "end_date"}
+    }
+    arguments.update(
+        train_start="2024-01",
+        train_end="2024-11",
+        test_start="2024-12",
+        test_end="2024-12",
+    )
+
+    async def check() -> None:
+        async with Client(context.server, mode=protocol_mode) as client:
+            result = await client.call_tool("prepare_optimization", arguments)
+            assert not result.is_error, result.content
+
+    asyncio.run(check())
+    captured = context.preflight.requests[0].arguments["research"]
+    assert isinstance(captured, dict)
+    assert captured["start_date"] == "2024-01-01T00:00:00Z"
+    assert captured["end_date"] == "2024-12-31T23:59:59.999999999Z"
+
+
+def test_optimization_wire_schema_accepts_calendar_bounds(tmp_path: Path) -> None:
+    context = plan_context(tmp_path)
+    tool = next(
+        tool
+        for tool in asyncio.run(context.server.list_tools())
+        if tool.name == "prepare_optimization"
+    )
+    schema = tool.input_schema
+    variants = schema["properties"]["research"]["discriminator"]["mapping"]
+    for kind in ("new", "inherit_selected_revision"):
+        fields = schema["$defs"][variants[kind].split("/")[-1]]["properties"]
+        for field, value in (("start_date", "2024-01"), ("end_date", "2024-12-31")):
+            # The optional RFC 3339 checker is absent in the offline environment.
+            assert fields[field].get("format") != "date-time"
+            Draft202012Validator(fields[field]).validate(value)
 
 
 @pytest.mark.parametrize("tool_name", _PREPARE_TOOLS)

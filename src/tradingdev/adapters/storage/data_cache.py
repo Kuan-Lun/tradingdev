@@ -52,9 +52,11 @@ def _allow_cache_repair() -> Iterator[None]:
     except FileNotFoundError, LookupError, OverflowError, TypeError, ValueError:
         pass
     except OSError as error:
+        if isinstance(error, PermissionError) or error.errno is not None:
+            raise
         # Arrow can report damaged pages and codec failures as plain OSError.
         diagnostic = str(error).lower()
-        if error.errno is not None or not any(
+        if not any(
             marker in diagnostic
             for marker in (
                 "deserializ",
