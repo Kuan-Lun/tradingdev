@@ -54,7 +54,7 @@ _NEXT = {
         "Choose a saved product benchmark with returns or a capital basis."
     ),
     "no_common_timestamps": "Choose sources with overlapping UTC timestamps.",
-    "no_valid_observations": "Choose finite observations at shared timestamps.",
+    "no_valid_observations": "Choose sources with finite returns at shared timestamps.",
     "insufficient_observations": (
         f"Select at least {MIN_BOOTSTRAP_OBSERVATIONS} jointly valid observations."
     ),
@@ -77,6 +77,19 @@ _NEXT = {
     "scope_has_no_observations": "Choose an individual saved fold, e.g. fold/0/test.",
     "undefined_statistic": "Inspect the sample for nonfinite estimates.",
     "no_valid_resample": "Inspect the observations or choose an explicit block size.",
+}
+_SIGNAL_ALIGNMENT_NEXT = {
+    "no_valid_observations": (
+        "Choose two other saved signal evaluations or select the same eligible column "
+        f"on both sides. You need at least {MIN_BOOTSTRAP_OBSERVATIONS} paired finite "
+        "observations at shared timestamps."
+    ),
+    "cadence_gap_unsupported": (
+        "Check alignment.cadence_complete and alignment.excluded_counts. "
+        "For inference, choose signal artifacts or the same eligible column on both "
+        "sides with a complete UTC hourly or daily grid and no missing values after "
+        'warm-up. Otherwise use mode="descriptive".'
+    ),
 }
 
 
@@ -386,7 +399,9 @@ class PairedComparisonService:
             aligned = align_masked_pair(left.series, right.series, cadence=left.cadence)
             problem = _ineligible(aligned, mode)
             if problem:
-                return unavailable(*problem)
+                reason, detail = problem
+                next_step = _SIGNAL_ALIGNMENT_NEXT.get(reason) if has_signal else None
+                return unavailable(reason, detail, next_step)
             if mode == "inferential" and any(
                 not producer_tag_allows_inference(
                     source.identity.get("producer_source")
