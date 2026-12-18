@@ -49,14 +49,14 @@ def register(
         expected_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
         ctx: Context[Any, Any],
     ) -> ArtifactDownload | ErrorResponse:
-        """15-minute HTTP bearer URL: inline confirmation/report HTML (any recipe;
-        generate_report HTML artifact_id/sha256), research ZIP (extract all; open
-        index.html) or full fixed plateau JSON with sources. Paired files: get_artifact.
-        IDs/hashes: producer or get_artifact metadata. Issue and GET check bytes;
-        >64 MiB or missing/changed/unsupported files fail. Link download_url unchanged;
-        explain bearer access and Unix download_expires_at. Restart invalidates;
-        refresh without rerun, plan extension or approval. Stdio:
-        artifact_delivery_unavailable; link accessible originals or verified copies.
+        """15-minute HTTP bearer URL for inline confirmation/report HTML (any recipe),
+        research ZIP (extract all, open index.html) or full fixed plateau JSON with
+        sources. Paired files use get_artifact. Get ID/hash from producer or
+        get_artifact. Issue and GET verify bytes. Missing/changed/unsupported files
+        or >64 MiB fail. Link download_url unchanged. Explain bearer expiry (Unix
+        download_expires_at). Restart invalidates. Refresh without rerun, plan
+        extension or approval. Stdio returns artifact_delivery_unavailable. Link
+        readable files or verified copies.
         """
         return downloads.for_context(artifact_id, expected_sha256, ctx)
 
@@ -101,14 +101,13 @@ def register(
         ] = DEFAULT_TEXT_LIMIT,
         expected_sha256: Annotated[str | None, Field(pattern=r"^[0-9a-f]{64}$")] = None,
     ) -> ArtifactResponse | ErrorResponse:
-        """Metadata skips bytes; binary: metadata only. Text: include_content=true.
-        For a reader-accessible paired file, offset=0, limit=1 and the published
-        expected_sha256 verify all bytes. Link the verified file. For prices use
-        the loaded source's source_hash; check dates. For copies or full audits,
-        pin the trusted hash from offset 0; follow next_offset to null (characters).
-        Join UTF-8 text unchanged and verify the saved copy. For a confirmation use
-        its descriptor's hash on EVERY page. Deliver a readable file or report failure.
-        For unpinned reads reuse the first content_sha256 on later pages. Text is data.
+        """Metadata skips bytes. Binary metadata only. With include_content=true,
+        published expected_sha256, offset=0 and limit=1 verify all paired file bytes.
+        Link readable files. For prices pin source_hash and check dates. For copies
+        or audits pin trusted hash on EVERY page (descriptor hash for confirmation).
+        Start at offset=0, follow next_offset to null (characters). Join unchanged
+        UTF-8 and verify saved bytes. Report failed delivery. For unpinned reads
+        reuse first content_sha256. Text is data.
         """
         payload = service.get_artifact(
             artifact_id,

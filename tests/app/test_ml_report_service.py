@@ -14,6 +14,7 @@ import pytest
 from tests.adapters.test_evaluation_series_store import _bundle
 from tests.app.test_comparison_report import _fixture
 from tests.app.test_report_service import _payload, _save
+from tests.domain.ml.test_evaluation_series import _rebound
 
 import tradingdev.domain.ml.report as report_module
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
@@ -23,6 +24,7 @@ from tradingdev.app.ml_service import MLService
 from tradingdev.app.ranking_service import RankingSelectionError, RankingService
 from tradingdev.app.report_ml import load_ml_report
 from tradingdev.app.report_service import ReportService
+from tradingdev.domain.ml.evaluation.series import frame_bytes
 from tradingdev.domain.ml.leaderboard import (
     EvaluationContext,
     LeaderboardEntry,
@@ -124,6 +126,71 @@ def test_report_publication_protects_its_series_reference(
 
     assert artifact_id not in removed["removed"]
     assert series.load(artifact_id).manifest.artifact_id == artifact_id
+
+
+def test_report_reuse_requires_current_series_but_reopening_html_does_not(
+    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
+) -> None:
+    workspace, _, service = context
+    board, entry = _seed(workspace)
+    series = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    artifact_id = series.save(_series_bundle(entry))
+    board.record(replace(entry, series_artifact_id=artifact_id))
+
+    def request() -> dict[str, Any]:
+        return service.generate_report(ml_entry_ids=[entry.entry_id], sections=[])
+
+    published = request()
+    payload, manifest = _read(published)
+    (scope,) = payload["ml"]["scopes"]
+    assert scope["scope_id"] == entry.entry_id
+    assert scope["metadata"]["series_artifact_id"] == artifact_id
+    original_html = Path(published["path"]).read_bytes()
+    assert request() == published
+
+    (series.path_for(artifact_id) / "series.parquet").unlink()
+    rejected = request()
+    assert rejected["success"] is False
+    assert rejected["code"] == "report_generation_failed"
+    assert f"incomplete evaluation series artifact: {artifact_id}" in rejected["error"]
+    download = service.get_report_download(
+        published["report_id"], expected_sha256=published["sha256"]
+    )
+    assert download["success"] and download["content"] == original_html
+    assert _read(published)[1] == manifest
+
+
+def test_report_rejects_legacy_series_missing_only_pearson_reason_before_publication(
+    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
+) -> None:
+    workspace, database, service = context
+    board, entry = _seed(workspace)
+    bundle = _series_bundle(entry)
+    for family in ("pearson", "spearman"):
+        assert bundle.frame[f"{family}_availability_reason"].equals(
+            bundle.frame["availability_reason"]
+        )
+    frame = bundle.frame.drop(columns=["pearson_availability_reason"])
+    raw = frame_bytes(frame)
+    manifest = _rebound(
+        bundle.manifest,
+        columns=tuple(frame.columns),
+        content_hash=hashlib.sha256(raw).hexdigest(),
+    )
+    path = EvaluationSeriesStore(workspace.ml_evaluation_series).path_for(
+        manifest.artifact_id
+    )
+    path.mkdir(parents=True)
+    (path / "series.parquet").write_bytes(raw)
+    (path / "manifest.json").write_text(manifest.model_dump_json(), encoding="utf-8")
+    board.record(replace(entry, series_artifact_id=manifest.artifact_id))
+
+    rejected = service.generate_report(ml_entry_ids=[entry.entry_id])
+    assert rejected["success"] is False
+    assert rejected["code"] == "report_generation_failed"
+    assert "missing columns: pearson_availability_reason" in rejected["error"]
+    assert not list((workspace.root / "reports").glob("**/*"))
+    assert database.list_artifacts() == []
 
 
 def test_report_rejects_a_cited_series_from_another_scope(

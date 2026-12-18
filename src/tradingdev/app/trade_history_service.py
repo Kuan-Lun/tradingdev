@@ -18,6 +18,8 @@ from tradingdev.adapters.storage.performance import (
 )
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
+from tradingdev.domain.data.calendar_periods import calendar_bound
+from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.research_scope import (
     effective_scope_parameters,
@@ -122,7 +124,16 @@ class TradeHistoryService:
             performance = self._performance.load(run_id)
             observations = self._performance.load_observations(run_id)
         except PerformanceArtifactError as exc:
-            raise HistoryReadError(exc.code, str(exc)) from exc
+            detail = str(exc)
+            if exc.raw_observations is not None:
+                artifact_id, digest = exc.raw_observations
+                detail += (
+                    " All observation scopes are validated before scope selection. "
+                    "Inspect the registered UTF-8 text with "
+                    f"get_artifact(artifact_id='{artifact_id}', include_content=true, "
+                    f"expected_sha256='{digest}'). Use this digest on every page."
+                )
+            raise HistoryReadError(exc.code, detail) from exc
         manifest = None
         manifest_artifact = None
         if run.get("manifest_hash") is not None:
@@ -592,7 +603,7 @@ def _page(total: int, matched: int, offset: int, limit: int) -> dict[str, Any]:
     }
 
 
-def _parse_time(value: str, *, end: bool = False) -> pd.Timestamp:
+def _parse_time(value: str) -> pd.Timestamp:
     try:
         if not isinstance(value, str) or not re.match(
             r"^\d{4}-\d{2}-\d{2}(?:$|T| )", value
@@ -603,8 +614,6 @@ def _parse_time(value: str, *, end: bool = False) -> pd.Timestamp:
             raise ValueError("Missing date/time")
         if moment.tzinfo is None:
             moment = moment.tz_localize("UTC")
-        if end and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-            moment = moment + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
         return moment.tz_convert("UTC")
     except (TypeError, ValueError, OverflowError) as exc:
         raise HistoryReadError(
@@ -615,8 +624,15 @@ def _parse_time(value: str, *, end: bool = False) -> pd.Timestamp:
 def _bounds(
     start: str | None, end: str | None
 ) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
-    first = _parse_time(start) if start is not None else None
-    last = _parse_time(end, end=True) if end is not None else None
+    try:
+        first = (
+            utc_instant(calendar_bound(start, end=False)) if start is not None else None
+        )
+        last = utc_instant(calendar_bound(end, end=True)) if end is not None else None
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HistoryReadError(
+            "invalid_history_query", f"Invalid time filter: {exc}"
+        ) from exc
     if first is not None and last is not None and first > last:
         raise HistoryReadError("invalid_history_query", "start must not be after end")
     return first, last

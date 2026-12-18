@@ -111,12 +111,11 @@ def register(
         selections: list[RunScopeSelection],
         metric_ids: list[str] | None = None,
     ) -> CompareRunsResponse | MetricQueryError | ErrorResponse:
-        """Compare distinct saved run/scope measurements without ranking. Omit scope for
-        the run default; select two scopes of one run if needed. Omit metric_ids for
-        summaries. Rows include bundle/legacy_summary source, fold valid_count and
-        incompatible definitions, modes or settings. Present display_metrics; raw
-        values retain saved units. For rolling traces, follow artifact_id/json_pointer
-        with get_artifact(include_content=true).
+        """Compare distinct run/scopes unranked (same run OK). Defaults: saved scope,
+        summary metrics. Check definition/mode/settings compatibility, metric_source
+        (bundle/legacy_summary), fold valid_count. Present display_metrics. Raw units
+        unchanged. Rolling detail: artifact_id/json_pointer via get_artifact with
+        include_content=true.
         """
         payload = service.compare_runs(
             [(item.run_id, item.scope) for item in selections],
@@ -217,11 +216,10 @@ def register(
         metric_ids: list[str] | None = None,
         scope: str | None = None,
     ) -> RunMetricsResponse | MetricQueryError:
-        """Read saved metrics, definitions, settings and null reasons for one scope.
-        Omit scope for a run's default. Partial trials: job ID and scope from
-        get_optimization_trials. Unknown IDs/scopes return choices. Fold summaries
-        span folds. Use display_metrics. Only published rolling traces have
-        artifact_id/json_pointer for get_artifact.
+        """Saved metrics, definitions, settings, null reasons. Default scope or choices
+        on unknown IDs/scopes. Partial trials need get_optimization_trials job ID and
+        scope. Summaries span folds. Present display_metrics. Published rolling traces
+        link to get_artifact by artifact_id/json_pointer.
         """
         payload = service.get_run_metrics(run_id, metric_ids=metric_ids, scope=scope)
         if payload.get("success") is False:
@@ -282,10 +280,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Read summary, breakeven and Sharpe inference from a frozen run/scope.
-
-        Omit scope for the default. Use save_artifact=true only when the user
-        requests this run's separate statistics Markdown.
+        """Frozen summary, breakeven and Sharpe availability for default or named scope.
+        Save immutable Markdown only on request. For comparison children first match
+        run_id to a succeeded candidate in parent get_job_status or risk disrupting
+        recovery. Before parent success only read verified published child scopes.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

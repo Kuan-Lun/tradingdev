@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from jsonschema import Draft202012Validator, ValidationError, validate
 from mcp import ClientSession
+from mcp_types import TextContent
 
 from tests.integration.execution_fixtures import (
     research_arguments,
@@ -278,7 +279,9 @@ async def test_application_errors_follow_advertised_output_schemas(
                 "prepare_optimization",
                 {
                     **missing_strategy,
-                    "research": research_input(end_date="2024-01-08T23:59:59.999999"),
+                    "research": research_input(
+                        end_date="2024-01-08T23:59:59.999999999"
+                    ),
                     "param_ranges": {"fast_period": [3, 5]},
                     "optimization_metric": "sharpe_ratio",
                     "train_start": "2024-01-01",
@@ -399,15 +402,20 @@ async def test_paired_result_and_error_boundaries_over_stdio(
             "artifact_id_b": "b",
             "column_b": "pearson_ic",
         }
-        for invalid in (
-            {"artifact_id_a": ""},
-            {"confidence": "0.95"},
-            {"confidence": True},
+        for field, value in (
+            ("artifact_id_a", ""),
+            ("artifact_id_b", ""),
+            ("confidence", "0.95"),
+            ("confidence", True),
         ):
             response = await client.session.call_tool(
-                "compare_signal_series", {**signal, **invalid}
+                "compare_signal_series", {**signal, field: value}
             )
             assert response.is_error and response.structured_content is None
+            assert any(
+                isinstance(item, TextContent) and field in item.text
+                for item in response.content
+            ), response.content
 
         for out_of_range in ({"reps": 1}, {"confidence": 1}):
             rejected = await client.call(

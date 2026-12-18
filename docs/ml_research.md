@@ -35,7 +35,7 @@ metadata and participates in its identity.
 Each requested year slice requires a covering successful query acquired at least
 seven days after that slice ended. Missing coverage, unsettled acquisition or an
 empty selected period fails; success does not establish complete bar coverage.
-Use `ensure_data` with the same source/market when a download is needed. For recent
+Report missing or unsettled coverage. Use `ensure_data` with matching request inputs only when the user asks to download. For recent
 intervals, wait until the seven-day boundary before querying again: an immediate
 retry cannot make recent observations reusable. Legacy unidentified flat files
 are preserved but excluded. Builds never download, refresh or remove market data.
@@ -98,36 +98,14 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. Bounds without a timezone are interpreted as UTC;
-bounds with an offset are converted to UTC. Rows are selected with
-`start_date <= timestamp <= end_date`, including both endpoints. A date-only
-`end_date: "2024-01-31"` therefore stops at `2024-01-31T00:00:00Z`, not at the
-end of January 31. For all hourly bars dated within January, use explicit bounds,
-for example these `build_dataset` arguments:
-
-```json
-{
-  "symbol": "BTC/USDT",
-  "timeframe": "1h",
-  "start_date": "2024-01-01T00:00:00Z",
-  "end_date": "2024-01-31T23:59:59.999999Z",
-  "feature_set": "returns",
-  "horizon": 1
-}
-```
-
-The selected end bounds the source bars, so trailing rows whose forward label
-needs later prices are still dropped. Reversed bounds fail; the loader does not
-extend them to obtain missing labels. This timestamp contract differs from a
-strategy walk-forward's explicit date split and optimization's inclusive UTC
-calendar-day bounds. Explicit walk-forward dates first convert offsets to UTC,
-then discard the time of day; the range is
-`UTC midnight of start day <= timestamp < UTC midnight after end day`.
-For example, `2024-01-02T03:00:00+08:00` names the entire January 1 UTC day.
-The confirmation document displays these effective UTC boundaries, including
-the exclusive upper bound, alongside the original settings.
-Do not copy the ML timestamp example into optimization, which accepts only
-`YYYY-MM-DD` boundaries.
+`DataService.load_cached`. For all January bars, pass `"2024-01"` at both bounds.
+To read the original rows, use the saved dataset ID. To rebuild with a legacy date-only
+midnight cutoff, specify the instant, for example `2024-01-31T00:00:00Z`. A date alone
+now includes the rest of that day.
+Both builders clip each symbol's bars before computing features and forward labels.
+A label that needs a bar beyond the cutoff is dropped. Each symbol must retain a complete
+row before panel alignment. See [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy)
+or `get_strategy_contract(section="research")` for exact instants and offsets.
 
 `build_panel` requires at least two distinct symbols. It sorts symbol identity,
 builds each symbol's features and labels independently, then aligns the labelled
@@ -135,8 +113,7 @@ frames. `intersection` keeps common timestamps. `union` uses `missing_policy`:
 `drop` removes dates that any symbol cannot supply, `error` rejects gaps, and
 `forward_fill` carries prior observations up to `max_staleness` shared calendar
 positions (`null` leaves that carry unbounded). Leading gaps cannot be filled
-from future observations. Read the returned calendar coverage, dropped dates
-and filled-row counts; filled rows are carried observations, not new trades.
+from future observations. A retained panel date can use an earlier observation. Coverage and drops refer to labelled frames, after warm-up and unavailable forward labels have been removed.
 `calendar.dropped_dates` and each `calendar.coverage[].missing` list contain at
 most the first 50 dates; `n_dropped_dates` and each `n_missing` remain exact.
 The saved manifest uses the same bounded calendar summary.
@@ -525,7 +502,7 @@ warm-up rows, labelling or aligning panels. The SHA-256 input starts with
 UTF-8 `tradingdev.ml.raw_market.v1` and a NUL byte. Each row then contributes
 48 little-endian bytes in order: `timestamp` as signed 64-bit UTC epoch
 nanoseconds, then `open, high, low, close, volume` as IEEE-754 binary64.
-Naive times are interpreted as UTC; missing or duplicate timestamps fail.
+The request bounds may resolve at microsecond precision outside this range. Actual selected bar and label timestamps must fit signed 64-bit nanoseconds; an out-of-range selected timestamp fails the build. Naive times are interpreted as UTC; missing or duplicate timestamps fail.
 Missing numeric values use the bit pattern `0x7ff8000000000000`. The hash
 preserves bar order and excludes the DataFrame index, provider metadata and
 file encoding. Provider and market type are compared as separate identity
@@ -549,7 +526,9 @@ so candidates with different horizons can share the same row coordinates.
 
 `dataset_id` is `ds_` followed by the first 16 hexadecimal characters of the
 SHA-256 of the sorted JSON manifest, excluding `dataset_id` itself. Thus metadata,
-feature code and the saved data bytes all participate in identity. Rebuilding
+feature code and saved data bytes all participate in identity. The manifest keeps
+the original date strings: two equivalent UTC intervals can have different dataset IDs.
+Use the saved ID to retrieve the original rows and labels. Rebuilding
 after an input or feature-code change publishes a different version rather than
 replacing the previous dataset. Cache-hit status is response metadata only and
 does not change dataset identity.
@@ -782,17 +761,16 @@ substitute the evaluation dataset for a missing training one.
 
 #### Saved pointwise evaluation series
 
-Use `compare_signal_series` with two saved evaluation artifact IDs to compare the
-same IC column or the underlying asset’s forward return (`realized_return`) under matching evaluation settings. Standard fold predictions also appear in the inventory, but their `forward_return` column and fold settings do not qualify for a paired comparison. Each selector loads and verifies its own bundle. See the
-[paired comparison contract](paired_comparison.md) for eligibility and audit delivery.
-
 A recorded evaluation also publishes a separate versioned artifact under
 `ml_leaderboard/evaluation_series/artifacts/<artifact_id>/`. `series.parquet`
 holds one row per scored dataset row with its zero-based `source_row`, UTC
 `timestamp`, signal, realised return, rolling Pearson and Spearman IC, each
 family's own `pearson_availability_reason` / `spearman_availability_reason`,
-and a combined `availability_reason`. One IC family failing never erases the
-other; the combined reason is `partial` when they differ. IC warm-up and
+and a combined `availability_reason`. The standard writer keeps each IC
+independent and sets the combined reason to `partial` when the individual
+reasons differ. Interpret each IC from its own reason. Verification checks
+that its value is finite exactly when its reason is `ok`. It does not
+recompute the combined reason for custom data. IC warm-up and
 constant windows keep their original coordinates and reasons; their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
@@ -801,8 +779,10 @@ parameters under `settings.candidate`, method family, producer source, full
 signal fingerprint, training dataset ID and status, and a SHA-256 content hash.
 The signal-series writer passes the computed leaderboard `entry_id` into the
 manifest; fold-validation artifacts have no leaderboard row and leave it empty.
-The standard evaluation writers derive `training_status` as `fitted`,
-`no_fitting` or `unknown`. Caller arrays and unknown sources stay
+
+For standard recordings, `training_status` is `fitted`, `no_fitting` or
+`unknown`. Only backend model/rule execution can confirm a fitting state,
+so caller arrays and unknown sources stay
 `unknown` even when they name a model. For backend-model signal evaluations,
 `fitted` means the model artifact recorded a training dataset ID, while
 `no_fitting` is reserved for backend rules. A backend model
@@ -813,9 +793,24 @@ fitted on training subsets of the bound dataset; it does not assert that a model
 artifact was saved. See [Fold prediction series](#fold-prediction-series).
 `holdout_relationship` reports
 `in_sample`, `different_dataset`, `not_applicable` or `unknown` from the recorded
-pair alone. A low-level bundle writer can supply its own training and source
-declarations. File verification preserves those declarations without independently
-verifying the training procedure. Different IDs alone cannot establish a holdout.
+pair alone. Different IDs never assert a holdout, and a rule records
+`no_fitting` rather than pretending the evaluation dataset trained it.
+
+For MCP, call `get_evaluation_series_page` without an `artifact_id` to list recordings. Pass the two evaluation artifact IDs and matching columns to `compare_signal_series`. Ranking entry IDs and ordinary fold predictions cannot substitute for saved signal evaluations.
+
+To [compare two saved signals in workspace Python](paired_comparison.md#比較已保存的-ml-訊號),
+use each recording's `series_artifact_id` as the `artifact_id` of a `kind="signal"`
+selector. Select the same `column` for both in
+[`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py).
+
+**Recording identity.** A nonempty `series_artifact_id` on a ranking row
+locates its current reference. Pairing verifies the selected artifacts
+without checking the ranking. A current leaderboard record may have been
+rewritten and cannot establish what was saved at recording time. To identify
+a particular candidate and recording, use its original evaluation response
+or independent evidence linking both to the artifact ID. If that evidence
+is missing or conflicts, report only the comparison of the specified
+artifacts. See [version lookup in workspace Python](paired_comparison.md#比較已保存的-ml-訊號).
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
@@ -840,6 +835,36 @@ The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
 `evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
 semantics, row semantics and partial-publication/recovery limits without
 repository access.
+
+For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
+requires all `SIGNAL_COLUMNS` even for an older manifest with the same schema
+version. [EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
+checks the supplied bundle before publishing it or reusing an existing
+artifact, including on retry. A missing required column raises `ValueError`.
+Discovery can still list an incomplete series. When verification detects
+a missing column, the Python store and service raise `ValueError` on row
+paging and export. The corresponding MCP tools translate this failure
+to `series_unavailable`.
+
+Reducing the page size cannot fix that failure. A workspace operator can
+restore a damaged copy. If the original lacks the column, report its rows
+as unavailable. Do not reconstruct them or substitute a later evaluation.
+
+**Legacy signal columns.** The former reader could use the combined reason
+when the Pearson reason was absent. Both ICs had to be finite for `ok`
+and neither finite otherwise. Missing only the Spearman reason already
+blocked reads and could raise a missing-key error in reports. With both
+individual reasons present, a missing combined column could pass storage
+and report checks. MCP pages could return `series_unavailable` and export
+could raise a response validation error. The current verifier rejects
+all three cases before row conversion or report publication and reuse.
+See [ML series evidence](reports.md#composable-offline-reports).
+
+Both MCP tools require all three reason keys in
+[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+Old replies missing an individual key no longer parse. A blank reason may
+be an old default. Keep any recorded value and treat its reason as unknown.
+
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
 digest or the Parquet content. Artifact directories with no `manifest.json` are
@@ -868,26 +893,27 @@ signal-evaluation series, verification additionally requires `source_row` to be
 the original `0..row_count-1` sequence and UTC timestamps to be unique and
 increasing. Fold-validation series instead require unique `source_row`
 coordinates; chronological ordering is not imposed on fold rows. A failed
-publication leaves the previous artifact readable and attempts to remove its
+publication preserves the previous files. Reading them still requires
+successful verification. The writer attempts to remove its
 staging directory in `finally`; if that removal fails, the staging directory can
 remain for operator cleanup and never becomes a published artifact.
-The Python `MLService.protect_evaluation_series` method marks evaluation artifacts for retention; that marker
+`protect_evaluation_series` marks artifacts cited by saved reports; that marker
 is permanent through the documented API: neither the store nor `MLService`
 provides a removal operation, and pruning skips an artifact once the marker is
 visible. `protect()` takes the same lock as pruning and checks that the artifact
 still exists and verifies before writing the marker; a missing or corrupt
-artifact fails instead of reporting a false success. Standard report generation (`generate_report`) protects
+artifact fails instead of reporting a false success. Report generation protects
 the series IDs it cites before publication, and successful fold validation
 protects its fold series at publication. Report publication is not transactional
 with those markers: if a later artifact check or publication step fails, the
 markers already written remain even though no report was published, and default
 cleanup keeps those artifacts. A retry may protect additional cited artifacts.
-Publishing a paired analysis does not mark either original series for retention.
-With the default Python cleanup call, `MLService.cleanup_evaluation_series`
+With the default cleanup call, `cleanup_evaluation_series`
 removes only artifacts that are neither leaderboard-referenced nor protected.
 Passing an explicit `protected` set replaces the leaderboard-derived references,
 so callers must include every unmarked ID they want retained. Permanent protection
-markers remain effective with any set.
+markers remain effective regardless of that set; see
+[Reports](reports.md) for that explicit-set semantics.
 Cleanup is not transactional: each artifact is removed as it is visited, with no
 rollback, so a removal error can leave a partially completed cleanup. Re-run
 discovery to see what remains; a failed cleanup is not evidence that no artifact
@@ -933,6 +959,15 @@ not claim that individual fold predictions were in-sample. It does not use the
 final all-data model to reconstruct fold predictions. A historical validation
 summary with `fold_predictions_available=null` or no artifact ID reports no saved
 fold sequence; it is unavailable, not an empty set of predictions.
+
+Signal pairing selects one column shared by both artifacts. Standard fold
+predictions cannot be paired because they have no selectable column.
+Their `forward_return` cannot substitute for `realized_return`. For custom
+artifacts, check the selectors in [ComparisonColumn](../src/tradingdev/app/contracts/paired_comparison.py)
+and the [Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約)
+for eligibility and failure behavior. Python pairing does not guarantee that
+custom columns fit the MCP row schema. In the workspace, inspect the verified
+rows with `store.load(artifact_id).frame`.
 
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold

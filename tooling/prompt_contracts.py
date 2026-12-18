@@ -15,11 +15,15 @@ from tooling.context_budget import audit_environment, json_size, tool_context_re
 # Maintenance budgets, not model token limits or a client compatibility promise.
 BUDGETS = {
     "instructions": 11000,
-    # #326 measured 83923 bytes for the tree combining #311 and #323.
-    # The paired-series tree separately measured 87437 model-tool bytes.
-    # Detailed results stay in response schemas and saved artifacts.
-    "model_tools": 87500,
-    "initial_total": 98500,
+    # Includes typed inputs for saved-grid creation and continuation. Detailed
+    # score and evidence semantics live in the output schema and saved pages.
+    # Raised from 83500/94500 in #326: `uv run python -m tooling.prompt_contracts`
+    # measured 83059 on main and 83923 on the tree merging #311 and #323, so the
+    # old bound could not hold both artifact contracts at once. The remaining
+    # 3077 bytes are one revision round for wording, not proof that either pull
+    # request fits; each still rebases and remeasures on its own.
+    "model_tools": 87000,
+    "initial_total": 98000,
     "strategy_section": 16000,
     "indicator_reference": 10000,
     "discovery_response": 20000,

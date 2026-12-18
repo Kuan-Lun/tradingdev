@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from mcp_types import ToolAnnotations
-from pydantic import StrictFloat, StrictInt  # noqa: TC002
+from pydantic import Field, StrictFloat, StrictInt  # noqa: TC002
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.app.contracts.common import ErrorResponse
@@ -158,8 +158,10 @@ def register(
     ) -> BuildDatasetResponse | ErrorResponse:
         """Build a saved single-symbol feature/label dataset from cached bars.
 
-        Choose features via get_ml_contract; source/market via list_data_sources.
-        Requires queries acquired >=7 days after the interval ended; never downloads.
+        Use get_ml_contract for features, list_data_sources for markets and
+        get_strategy_contract(section="research") for calendar syntax. Equal exact
+        bounds cannot supply a forward label. Each UTC year slice needs cached
+        coverage fetched >=7 days after its end; never downloads.
         Returns dropped rows and dataset_id for training/evaluation.
         """
         try:
@@ -197,8 +199,10 @@ def register(
     ) -> BuildPanelResponse | ErrorResponse:
         """Build an immutable multi-symbol dataset on a shared calendar.
 
-        Read get_ml_contract guidance for calendar_mode, missing_policy and
-        max_staleness. Inspect returned coverage/drop/fill counts before training.
+        Each symbol uses build_dataset's per-year cache and label rules. No downloads.
+        Equal exact bounds cannot supply labels. For calendar syntax see
+        get_strategy_contract(section="research"); for alignment see get_ml_contract.
+        Inspect coverage/drop/fill counts before training.
         Evaluation of a panel-trained model requires a single-symbol dataset.
         """
         try:
@@ -344,9 +348,14 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> EvaluationSeriesReadResponse | ErrorResponse:
-        """Omit artifact_id to list, set it for rows. Across turns reuse it with
-        offset=next_offset until null. compare_signal_series uses series IDs;
-        analyze_parameter_plateau uses rank_candidates entry_id (signal metric).
+        """List series for compare_signal_series. For rows keep artifact_id, offset=0
+        then next_offset until null. Label sample ranges. For analyze_parameter_plateau
+        use rank_candidates signal entry_id even without series. Invalid old series
+        may appear. Missing files/required columns give series_unavailable on reads
+        and export. MCP row schema failures use that code here but export may raise
+        a tool error. Report missing rows. Retry only after operator restores same-ID
+        originals. Never rebuild/substitute. Old blank IC reasons are unknown.
+        For cached reads see get_ml_contract.guidance.evaluation_series_recovery.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -380,7 +389,11 @@ def register(
     def export_evaluation_series(
         artifact_id: str,
     ) -> EvaluationSeriesExportResponse | ErrorResponse:
-        """Read one verified series, or report it unavailable."""
+        """Export verified rows within get_ml_contract.evaluation_series_limits
+        (inclusive). On series_unavailable page the same artifact_id with
+        get_evaluation_series_page only for row/byte overflow. Otherwise follow
+        its recovery guidance.
+        """
         try:
             result = service.evaluation_series_export(artifact_id)
         except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:
@@ -400,9 +413,9 @@ def register(
         ),
     )
     def compare_signal_series(
-        artifact_id_a: str,
+        artifact_id_a: Annotated[str, Field(min_length=1)],
         column_a: ComparisonColumn,
-        artifact_id_b: str,
+        artifact_id_b: Annotated[str, Field(min_length=1)],
         column_b: ComparisonColumn,
         mode: PairedMode = "descriptive",
         reps: StrictInt = 1000,

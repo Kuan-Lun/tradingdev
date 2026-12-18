@@ -35,7 +35,7 @@ def load_signal_source(
         bundle = EvaluationSeriesStore(workspace.ml_evaluation_series).load(
             selection.artifact_id
         )
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, RecursionError) as exc:
         raise HistoryReadError("series_unavailable", str(exc)) from exc
     manifest = bundle.manifest
     if selection.column not in manifest.columns:
@@ -77,7 +77,7 @@ def load_signal_source(
         "settings": settings,
     }
     if column == "realized_return":
-        definition = "zero_cost_signal_simulation"
+        definition = "saved_forward_market_return"
         identity["cost_basis"] = "saved_forward_return_without_execution_costs"
     else:
         definition = f"signal_{column}"
@@ -126,6 +126,12 @@ def _signal_reference(
     if size <= MAX_INLINE_SIGNAL_SOURCE_BYTES:
         return None
     producer = manifest.producer_source
+    range_lookup = (
+        " For fold bounds ask the operator to inspect the first row with "
+        "bundle.frame.iloc[0]. Extra fold columns fail MCP row validation."
+        if manifest.kind == "fold_validation"
+        else ""
+    )
     return SignalSourceReference(
         metadata_utf8_bytes=size,
         label=identity["label"],
@@ -145,9 +151,11 @@ def _signal_reference(
         manifest_row_count=manifest.row_count,
         next_step=(
             "Read the full manifest with get_evaluation_series_page(artifact_id, "
-            "offset=manifest_row_count, limit=1). For fold ranges also read the "
-            "first row. If the tool or client capacity prevents this, ask the "
-            "operator to use EvaluationSeriesStore.load(artifact_id)."
+            "offset=manifest_row_count, limit=1). If unavailable or too large, ask "
+            "the operator to check the workspace used for this comparison. Set "
+            "store = EvaluationSeriesStore(workspace.ml_evaluation_series), then "
+            "bundle = store.load(artifact_id). Inspect bundle.manifest.settings "
+            f"and bundle.manifest.producer_source.{range_lookup}"
         ),
     ).model_dump(mode="json")
 

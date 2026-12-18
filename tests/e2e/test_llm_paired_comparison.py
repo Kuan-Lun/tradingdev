@@ -141,6 +141,40 @@ def test_comparison_publication_checks_every_requested_destination() -> None:
         _check_run_comparison_calls([extra_report, report], set(), interpret_run=True)
 
 
+def _verified_originals(calls: list[ToolCall]) -> set[tuple[str, str]]:
+    return {
+        (artifact_id, expected)
+        for call in calls
+        if call.name == "get_artifact"
+        and isinstance(artifact_id := call.arguments.get("artifact_id"), str)
+        and isinstance(expected := call.arguments.get("expected_sha256"), str)
+        and isinstance(call.result, dict)
+        and call.result.get("success") is True
+        and isinstance(artifact := call.result.get("artifact"), dict)
+        and artifact.get("artifact_id") == artifact_id
+        and isinstance(page := call.result.get("content_page"), dict)
+        and page.get("content_sha256") == expected
+    }
+
+
+def test_comparison_read_requires_a_matching_content_page() -> None:
+    digest = "a" * 64
+    args = {"artifact_id": "md", "expected_sha256": digest, "include_content": "true"}
+    result = {
+        "success": True,
+        "artifact": {"artifact_id": "md"},
+        "content_page": {"content_sha256": digest},
+    }
+    read = ToolCall("get_artifact", args, result)
+    assert _verified_originals([read]) == {("md", digest)}
+    for change in (
+        {"artifact": {"artifact_id": "html"}},
+        {"content_page": None},
+        {"content_page": {"content_sha256": "b" * 64}},
+    ):
+        assert not _verified_originals([ToolCall(read.name, args, result | change)])
+
+
 def _check_run_answer(response: str) -> None:
     text = visible_text(response)
     records = [
@@ -234,16 +268,7 @@ def test_natural_request_uses_saved_paired_comparison(
         assert result["result"]["p_value_interpretation"] == "descriptive_only"
         response = turns[0].text
         _check_run_answer(response)
-        verified_originals = {
-            (call.arguments.get("artifact_id"), call.arguments.get("expected_sha256"))
-            for call in turns[0].calls
-            if call.name == "get_artifact"
-            and call.arguments.get("include_content") is True
-            and isinstance(call.result, dict)
-            and call.result.get("success") is True
-            and isinstance(page := call.result.get("content_page"), dict)
-            and page["content_sha256"] == call.arguments.get("expected_sha256")
-        }
+        verified_originals = _verified_originals(turns[0].calls)
         for key in ("artifact", "html_artifact"):
             reference = result[key]
             assert (reference["artifact_id"], reference["sha256"]) in verified_originals

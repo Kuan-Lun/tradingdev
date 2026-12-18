@@ -63,7 +63,7 @@ def guidance_arguments(tool: str) -> dict[str, Any]:
     if tool == "prepare_backtest":
         return arguments
     if tool == "prepare_optimization":
-        arguments["research"]["end_date"] = "2024-01-08T23:59:59.999999"
+        arguments["research"]["end_date"] = "2024-01-08T23:59:59.999999999"
         return {
             **arguments,
             "param_ranges": {"horizon": [15, 30]},

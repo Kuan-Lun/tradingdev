@@ -18,7 +18,7 @@ restore the reference before authoring rather than guessing a partial contract.
 | --- | --- | --- |
 | Implement a strategy | [BaseStrategy](../src/tradingdev/domain/strategies/base.py), including optional hooks | `get_strategy_contract(section="core")` |
 | Select YAML fields, types and defaults | [BacktestRunConfig](../src/tradingdev/domain/backtest/schemas.py), including imported data and validation models | `get_strategy_contract(section="configuration")` |
-| Supply research choices and simulation assumptions | [ResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")` |
+| Supply research choices and simulation assumptions | [ResearchSpec and OptimizationResearchSpec](../src/tradingdev/domain/research.py) and [research_policy_payload](../src/tradingdev/domain/research_policy.py) | `get_strategy_contract(section="research")`; optimization also exposes its input schema via `tools/list` |
 | Start from a Python/YAML pair | [strategy_contract_payload](../src/tradingdev/domain/strategies/templates.py) | `get_strategy_contract(section="example")` |
 | Check permitted imports and calls | [static_policy_payload](../src/tradingdev/domain/strategies/validator.py) | `get_strategy_contract(section="core").content.static_policy` |
 | Understand generated execution limits and recovery | [RuntimeLimits](../src/tradingdev/domain/runtime.py) and [Security Model](#security-model) | `get_strategy_contract(section="runtime")` |
@@ -331,15 +331,15 @@ data prerequisites and execution-mode restrictions.
 
 ## Research Inputs and Simulation Policy
 
-MCP `save_strategy`, `prepare_backtest`, `prepare_comparison`, `prepare_walk_forward`, and
-`prepare_optimization` require `research: ResearchSpec`. The assistant must obtain
+MCP strategy creation and execution preparation require a research specification.
+For optimization, the training and test dates supply the period. The assistant must obtain
 four user choices: strategy outline, instrument, period, and bar timeframe. A vague
 outline is acceptable; missing choices must be requested rather than copied from
-examples or inferred from available data. The period occupies two input fields.
+examples or inferred from available data.
 The backend enforces completeness and revision binding, not whether a human
 actually supplied those choices.
 
-For new research, send `kind: "new"` and all five fields:
+For example, a new ordinary backtest uses:
 
 ```json
 {
@@ -352,9 +352,17 @@ For new research, send `kind: "new"` and all five fields:
 }
 ```
 
-Text must be nonempty. Dates accept ISO dates or timestamps, normalize to UTC,
-and interpret a missing timezone as UTC. A date without a time means midnight;
-ordinary backtest bounds do not automatically expand to cover the final day.
+For ordinary research, preserve the user's calendar unit at both bounds. For December 2024, supply
+`"2024-12"` as both start and end. The interval begins on December 1 and
+ends immediately before January 1. An unfinished unit can end in the future. For [managed market loading](run_artifacts.md#market-data-cache), agree on an elapsed exact cutoff to request part of it. A year, day, hour or minute works the
+same way. Ask for the year when the conversation leaves it ambiguous.
+A missing offset means UTC. Time-bearing inputs accept `Z` or a minute-aligned numeric offset.
+A timestamp through seconds names an exact instant; append `/PT1S` to select that
+whole second. To replay an earlier cutoff, include its seconds and saved fraction.
+[`calendar_bound`](../src/tradingdev/domain/data/calendar_periods.py) expands calendar
+labels and Python dates through the last representable instant of their unit. A datetime
+keeps its instant. Use Gregorian calendar dates for exact ISO timestamps, with up to nine fractional
+second digits. Convert ISO week dates to calendar dates first. Convert numeric epochs to calendar timestamps before submission.
 Rows are selected by candle timestamp with `start_date <= timestamp <= end_date`,
 including either endpoint when matching data exists; this does not define the
 final candle's close or execution time.
@@ -400,7 +408,7 @@ resolver requires an applicable market policy or an explicit new choice.
 Saving uses the shared builder to produce a complete YAML from authoring settings
 and research choices. Research owns its outline, symbol, timeframe, dates, capital,
 costs and annualization factor; duplicate owned fields in authoring YAML must
-agree. Strategy parameters, feature requirements, validation and other engine
+agree after dates resolve to UTC instants. During saving, duplicate YAML and research ends conflict if one resolves to midnight and the other to the end of that day. For ordinary research, when inheriting a selected revision and omitting `end_date`, its stored label expands through the named unit. A stored exact timestamp, including midnight with seconds, keeps its instant. An explicit request end takes precedence. Published results keep their saved bounds. Strategy parameters, feature requirements, validation and other engine
 controls remain authoring settings. Execution preparation uses the same resolver
 to replace template research values without modifying the base revision.
 `backtest_overrides` is for other engine controls; research-owned keys are rejected
@@ -411,15 +419,27 @@ to inherit it. Resolved values and their origins are frozen in the config;
 policy and selected revision without duplicating the effective values.
 
 The old top-level `symbol`, `timeframe`, `start_date`, and `end_date` arguments are
-not accepted by MCP preparation tools. Optimization still requires its separate
-training/test calendar dates, and the resolved research period must equal
-`train_start` at 00:00:00 UTC through `test_end` at 23:59:59.999999 UTC. A mismatch
-is rejected, not silently expanded. CLI and direct Python execution with a complete
+not accepted by MCP preparation tools. Supply the optimization splits once as `YYYY`,
+`YYYY-MM` or `YYYY-MM-DD`. Starts expand to the first day, ends to the last. After
+expansion `train_start < train_end < test_start < test_end`. Each split includes its
+final UTC day and excludes the following midnight.
+Python `OptimizationService.prepare_optimization` and `start_optimization` derive the market period from the splits, overriding
+the base YAML dates. `start_optimization` launches the search.
+In MCP `research`, you may omit either or both outer bounds, even when inheriting a revision.
+In Python, [`BacktestService.prepare_execution`](../src/tradingdev/app/backtest_service.py)
+with `kind="optimization"` and `optimization=spec` (an `OptimizationSpec`) accepts the same omissions in
+`raw_config["backtest"]`. Each supplied bound must match the first training midnight
+or the final test day's last representable instant in UTC. For a new search, omit the
+old `23:59:59.999999Z` cutoff when the day supports nanoseconds. Historical records
+retain their saved cutoff.
+`backtest_overrides` rejects date keys. See [saved optimization scopes](run_artifacts.md#optimization-trial-results)
+for how these bounds are recorded and verified. CLI and direct Python execution with a complete
 YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
 
+Quote year labels and fractional timestamps in YAML to preserve their text. A date-only end now includes bars after midnight on a fresh run. Specify `2024-01-31T00:00:00Z` to retain that midnight cutoff.
 The following is a complete execution example. MCP authoring may omit the
 research-owned fields that the builder supplies; if included, they must agree
 with the required `research` input.
@@ -519,8 +539,7 @@ Only MCP `prepare_walk_forward` accepts optional
 `validation_config: WalkForwardConfig`. When supplied, it replaces the complete
 validation mapping for that execution, using schema defaults for omitted settings;
 it does not merge with the selected configuration. Omission or `null` preserves
-the selected validation settings, including a bundled walk-forward template where
-applicable. `prepare_backtest` and `prepare_optimization` reject this argument.
+the selected validation settings. MCP research preparation selects the entire matching bundled walk-forward YAML when the main bundled YAML lacks validation, before applying any replacement validation mapping. Python `JobService.prepare_walk_forward` and `start_walk_forward` also select the bundled preset; they accept no `validation_config`. The direct CLI and `BacktestService.run_config` read their specified YAML. `prepare_backtest` and `prepare_optimization` reject this argument.
 The effective mapping is captured in the manifest without modifying the source
 revision, its validation evidence or current pointer.
 
@@ -539,7 +558,11 @@ In automatic and explicit modes, zero `label_horizon` disables the overlap audit
 a positive value declares how many source rows a training label looks ahead.
 New configurations require an explicit mode; the removed `purged_split` input is
 not accepted. Historical manifests remain readable without rewriting their settings
-or hashes, but execution requires valid new settings.
+or hashes. Execution revalidates the saved settings against the current runtime schema; freshly preparing a plan also checks its research bounds.
+
+In all three modes, `run_fold` requires nonmissing `datetime` values at the first and
+last `timestamp` of both training and test frames. It raises `ValueError` before fitting
+the fold if any endpoint fails this check.
 
 Automatic `train_ratio` means the initial training window divided by that window
 plus one test window, before integer rounding. For `n` rows, `k` folds and ratio
@@ -560,13 +583,13 @@ saved historical results are not rewritten.
 Explicit dates are converted to UTC (naive dates mean UTC), then their time of day
 is discarded. Their UTC days must satisfy
 `train_start <= train_end < test_start <= test_end`. All four dates are required.
-The complete UTC days must fit inside the requested research period; preparation
-rejects rather than clips or extends them. Bundled examples therefore end their
-backtest period at `23:59:59.999999`; a date-only research end still means midnight.
-The loaded frame must have ascending timestamps, nonempty windows and no shared
-train/test bars. Invalid data-dependent windows raise `WalkForwardSplitError`.
+Supply concrete dates or timestamps for these four fields. Calendar labels and the [whole-second `/PT1S` form](#research-inputs-and-simulation-policy) apply to the outer research bounds. Fresh CLI YAML, Python and MCP requests through `BacktestService.capture_execution` must cover the first training midnight through the last representable instant of the final test day. The day after the split must have a representable UTC midnight. An already captured execution uses its [fixed settings](execution_plans.md). Use the final UTC date when preparing again: an exact `23:59:59.999999Z` misses the end of a nanosecond-representable day. Each split excludes the following midnight.
+Insufficient coverage in the requested bounds raises `ValueError` during preparation.
+When splitting loaded data, unordered timestamps, empty windows or shared train/test
+bars raise `WalkForwardSplitError`. Fold results retain the
+actual endpoints of the frames, including nanoseconds.
 
-A positive horizon audits all selected windows before fitting or scoring any fold.
+With a positive horizon, validation checks window and label overlap before fitting.
 Overlapping labels raise `WalkForwardLeakageError`; automatic and explicit modes
 check without changing their windows. Adjacent windows with forward labels will
 therefore fail. To remove overlapping training labels automatically:

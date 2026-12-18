@@ -272,6 +272,7 @@ def test_partial_publication_can_be_verified_and_retried(
         with pytest.raises(PairedComparisonError) as failed:
             service.compare(_A, _B, save_artifact=True)
     assert failed.value.code == "artifact_publication_failed"
+    assert "save_artifact=False" in str(failed.value)
     assert (
         "registry offline" not in str(failed.value)
         and "registry offline" in caplog.text

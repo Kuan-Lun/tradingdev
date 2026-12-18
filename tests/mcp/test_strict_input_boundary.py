@@ -11,7 +11,7 @@ from mcp import Client
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context  # noqa: TC002 — SDK resolves tool annotations.
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_types import CallToolResult, TextContent
+from mcp_types import CallToolResult, TextContent, Tool
 from tests.mcp.execution_fixtures import plan_context
 
 from tradingdev.adapters.execution.process_runner import ProcessRunner
@@ -181,6 +181,7 @@ def test_all_advertised_argument_objects_are_closed_and_sdk_schema_unchanged(
             schema = tool.input_schema
             Draft202012Validator.check_schema(schema)
             assert schema["additionalProperties"] is False, tool.name
+            assert schema.get("title") != f"{tool.name}Arguments", tool.name
         backtest = next(tool for tool in tools if tool.name == "prepare_backtest")
         assert "revision_id" not in backtest.input_schema["required"]
         optimization = next(
@@ -199,6 +200,38 @@ def test_all_advertised_argument_objects_are_closed_and_sdk_schema_unchanged(
         )
 
     asyncio.run(check())
+
+
+def test_only_the_matching_input_schema_root_title_is_removed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    schema = {
+        "type": "object",
+        "properties": {
+            "title": {"title": "Title", "type": "string", "minLength": 1},
+            "details": {"title": "saveArguments", "type": "object"},
+        },
+        "required": ["title"],
+    }
+    titled = schema | {"title": "saveArguments"}
+    sdk_tools = [
+        Tool(name="save", input_schema=titled, output_schema=titled),
+        Tool(name="copy", input_schema=titled),
+        Tool(name="read", input_schema=schema),
+    ]
+    originals = [tool.model_copy(deep=True) for tool in sdk_tools]
+
+    async def list_tools(_server: MCPServer) -> list[Tool]:
+        return sdk_tools
+
+    monkeypatch.setattr(MCPServer, "list_tools", list_tools)
+    server = StrictMCPServer("schema-titles")
+    saved, copied, read = asyncio.run(server.list_tools())
+    assert sdk_tools == originals
+    closed = schema | {"additionalProperties": False}
+    assert saved.input_schema == read.input_schema == closed
+    assert saved.output_schema == titled
+    assert copied.input_schema == titled | {"additionalProperties": False}
 
 
 def test_dynamic_parameter_maps_and_late_tool_registration_remain_supported() -> None:
