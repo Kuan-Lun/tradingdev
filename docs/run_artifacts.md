@@ -522,24 +522,37 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-The application queries each requested UTC year through its end or the time captured before fetching, whichever is earlier. It records the acquisition time after fetching. A receipt is reusable only if it covers the requested
+Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered. A settled cache may still supply older rows.
+
+[Custom crawlers](../src/tradingdev/domain/data/crawlers/base.py) must decode numeric epochs and return UTC datetimes. The Binance API, Yahoo and Deribit adapters discard period strings such as `"2024"` before numeric conversion. Binance Vision treats digit-only CSV fields as epochs and skips month labels such as `2024-01`.
+
+The application queries each requested UTC year through its end or the time captured before fetching, whichever is earlier. It records the acquisition time after fetching.
+For Binance Vision the annual query ends no later than the last completed UTC day.
+If a requested slice includes today, retry after UTC midnight. Earlier annual
+publications remain available. Receipts covering their own acquisition day are
+invalid for this source. A 404 for a completed day can still yield a successful
+empty query. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
-cached-only loading fails. An earlier cutoff can still reuse the receipt. A missing file
-or invalid receipt can cause inventory or loading to fail. Stored v2 timestamps require
+cached-only loading fails. An earlier cutoff can still reuse the receipt. Formal acquisition refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate.
+
+Receipt bounds must match the key (both endpoints in the named UTC year for OHLCV, exact interval for managed DVOL). Before combining or filtering, formal and cached-only loads check each full file for required columns and unique, non-null timestamps within the receipt bounds. See `validate_cached_bars` and `CacheReceipt.validate_bars` in the cache contract.
+Inventory, sampling and cached-only reads do not repair files. Invalid receipts or missing referenced files can stop OHLCV inventory before filtering, including during configuration inspection. Stored v2 timestamps require
 seconds and a time zone. A legacy minute-only timestamp can fail validation before
 coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed loading and sampling reject future endpoints. Use an elapsed cutoff for part of an unfinished calendar unit. Successful
 queries do not prove complete observations or prevent later provider corrections.
-Inventory lists years with a current receipt and referenced Parquet. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
+Inventory lists years with a current receipt and referenced Parquet. Inspection counts decodable rows without verifying the full file against the receipt. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
 
-A per-identity/year file lock serializes refreshes. The storage adapter stages
-CSV, Parquet and metadata, publishes immutable files, then atomically replaces
-the receipt. Failures leave the previous receipt and generation readable and
-remove unpublished attempt files; older or narrower query evidence cannot
+A per-identity/year file lock serializes refreshes. A fresh query replaces only
+the receipt when the raw CSV bytes and processed bars match the current generation,
+including non-timestamp column types and normalized UTC instants. Otherwise the
+storage adapter publishes new immutable CSV and Parquet files before atomically
+replacing the receipt. Failures before replacement preserve the previous state, including any damage,
+and remove unpublished attempt files. Older or narrower query evidence cannot
 replace newer evidence. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -554,7 +567,7 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 or offsets select the same receipt; changing either instant selects a different one.
 The reader checks the selected receipt's coverage and settlement.
 Successful empty queries are recorded independently of observed timestamps.
-A reusable DVOL query was acquired at least seven days after its interval ended. An unreadable Parquet can still have reusable query evidence and an unknown row count. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
+A reusable DVOL query was acquired at least seven days after its interval ended. An unreadable Parquet can still have reusable query evidence and an unknown row count. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
 to cover any automatic query.
 
@@ -589,7 +602,8 @@ or provider intervals. An offset timestamp near New Year can therefore select
 the preceding or following UTC year. Direct market requests allow equal exact bounds;
 configured samples require a later end. Each window checks settled coverage only for
 the UTC-year slices it visits. A covered slice may be empty. A missing or unsettled
-slice can trigger a bounded fetch without changing the annual cache.
+slice can trigger a bounded fetch without changing the annual cache. An invalid
+receipt key or missing referenced file can instead stop sampling.
 An exact instant between the provider's timestamp ticks can return no bars.
 Cached Parquet data is read in batches, interpreting timezone-naive timestamps
 as UTC just like ordinary loading. Feature caches project only the timestamp
@@ -607,6 +621,8 @@ extra HTTP compression before body reads. Binance Vision prefers daily archives,
 falls back to monthly on missing daily files, and scans bounded CSV batches while
 retaining earliest requested bars even if stored rows are unordered. It stops
 before later-date archives once the row budget is satisfied.
+
+For Binance API, Yahoo and Deribit sampling, [`check_sample_row_count`](../src/tradingdev/domain/data/crawlers/sampling.py) allows extra period labels within `SAMPLE_BATCH_ROWS` while enforcing the requested limit on other rows. The returned sample must still fit `max_rows`. Binance API sampling retries a full page of only period labels at the same cursor with a larger limit. Ordinary acquisition starts at the ceiling. A full page of only labels at the ceiling fails both paths. A short page with no dated bars ends the scan. A short page with dated bars can advance until the requested end. Failure to advance the cursor raises an error.
 
 For exact streaming, expansion and per-call budgets, inspect the selected
 `fetch_sample` implementation through the [crawler modules](../src/tradingdev/domain/data/crawlers/)

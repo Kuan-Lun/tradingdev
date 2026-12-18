@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,11 +11,14 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import pandas as pd
+import pyarrow as pa
 import pytest
+from pyarrow import parquet
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.data_manager import DataManager
 from tradingdev.app.data_service import DataService
+from tradingdev.domain.data.cache import CacheReceipt, DataIdentity
 from tradingdev.domain.data.crawlers.base import BaseCrawler
 from tradingdev.domain.data.processor import DataProcessor
 from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
@@ -122,6 +126,36 @@ def _manager(
     )
 
 
+def test_daily_cache_keeps_the_dated_close_and_leaves_other_days_missing(
+    tmp_path: Path,
+) -> None:
+    crawler = _crawler()
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = pd.DataFrame(
+        {
+            "timestamp": ["2023-12", "2024-01", "2024-01-02"],
+            "open": [3, 7, 50],
+            "high": [3, 7, 52],
+            "low": [3, 7, 48],
+            "close": [3, 7, 51],
+            "volume": 1,
+        }
+    )
+    now = [datetime(2025, 1, 20, tzinfo=UTC)]
+    bars, path = _manager(
+        tmp_path, crawler, now, start="2024-01-02", end="2024-01-02"
+    ).load()
+    assert bars["close"].tolist() == [51]
+    assert pd.read_parquet(path)["timestamp"].tolist() == [
+        pd.Timestamp("2024-01-02", tz=UTC)
+    ]
+    missing, _ = _manager(
+        tmp_path, crawler, now, start="2024-01-01", end="2024-01-01"
+    ).load()
+    assert missing.empty
+    assert crawler.fetch.call_count == 1
+
+
 def test_entire_december_is_loaded_and_cached_without_querying_january(
     tmp_path: Path,
 ) -> None:
@@ -180,7 +214,17 @@ def test_extended_and_still_forming_intervals_refresh_until_settled(
 
 
 @pytest.mark.parametrize(
-    "failure", ["fetch", "timeout", "process", "raw", "parquet", "publish"]
+    "failure",
+    [
+        "fetch",
+        "timeout",
+        "process",
+        "raw",
+        "parquet",
+        "publish",
+        "receipt_only",
+        "csv_read",
+    ],
 )
 def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
@@ -205,15 +249,24 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
             else OSError("injected failure")
         )
 
-    now[0] = datetime(2026, 1, 3, tzinfo=UTC)
+    now[0] = (
+        datetime(2026, 1, 2, 12, tzinfo=UTC)
+        if failure in {"receipt_only", "csv_read"}
+        else datetime(2026, 1, 3, tzinfo=UTC)
+    )
     if failure in {"fetch", "timeout"}:
         crawler.fetch.side_effect = fail
     elif failure == "process":
         monkeypatch.setattr(DataProcessor, "process", fail)
     elif failure == "raw":
-        crawler.save_raw.side_effect = fail
+        monkeypatch.setattr(pd.DataFrame, "to_csv", fail)
     elif failure == "parquet":
         monkeypatch.setattr(pd.DataFrame, "to_parquet", fail)
+    elif failure == "csv_read":
+        monkeypatch.setattr(
+            "tradingdev.adapters.storage.data_cache.sha256_file",
+            Mock(side_effect=PermissionError("injected failure in /corrupt/raw.csv")),
+        )
     else:
         replace = Path.replace
 
@@ -223,12 +276,127 @@ def test_refresh_failure_preserves_previous_generation_and_cleans_attempt(
             return replace(file, target)
 
         monkeypatch.setattr(Path, "replace", fail_pointer)
-    with pytest.raises(OSError, match="injected failure"):
+    expected_error = PermissionError if failure == "csv_read" else OSError
+    with pytest.raises(expected_error, match="injected failure"):
         manager.load()
     assert {file: file.read_bytes() for file in before} == before
     assert set(tmp_path.rglob("*")) == files_before
     with manager.cache.lock("2026").acquire(timeout=0):
         pass
+
+
+@pytest.mark.parametrize("damage", ["missing_file", "invalid_receipt", "wrong_year"])
+def test_acquisition_rebuilds_damaged_cache_only_after_a_successful_fetch(
+    tmp_path: Path,
+    damage: str,
+) -> None:
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [datetime(2026, 2, 1, tzinfo=UTC)])
+    original, path = manager.load()
+    pointer = manager.cache.processed_dir / "2026.json"
+    if damage == "invalid_receipt":
+        pointer.write_text("{")
+    elif damage == "wrong_year":
+        receipt = json.loads(pointer.read_bytes())
+        for field in ("query_start", "query_end"):
+            receipt[field] = receipt[field].replace("2026-", "2025-")
+        pointer.write_text(json.dumps(receipt))
+    else:
+        path.unlink()
+    before = pointer.read_bytes()
+    fetch = crawler.fetch.side_effect
+    crawler.fetch.side_effect = TimeoutError("provider unavailable")
+    with pytest.raises(TimeoutError, match="provider unavailable"):
+        manager.load()
+    assert pointer.read_bytes() == before
+    crawler.fetch.side_effect = fetch
+    rebuilt, new_path = manager.load()
+    assert new_path != path and new_path.is_file()
+    pd.testing.assert_frame_equal(rebuilt, original)
+    _, reused = manager.load()
+    assert reused == new_path and crawler.fetch.call_count == 3
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "thrift_page",
+        "gzip_page",
+        "missing_close",
+        "duplicate_time",
+        "invalid_time",
+        "outside_receipt",
+        "index_hides_close",
+        "invalid_column_metadata",
+        "unreadable_attrs",
+    ],
+)
+def test_acquisition_rejects_damaged_parquet_with_an_existing_receipt(
+    tmp_path: Path,
+    damage: str,
+) -> None:
+    manager = _manager(tmp_path, _crawler(), [datetime(2026, 2, 1, tzinfo=UTC)])
+    original, path = manager.load()
+    if damage == "unreadable_attrs":
+        table = parquet.read_table(path)
+        metadata = dict(table.schema.metadata or {})
+        metadata[b"PANDAS_ATTRS"] = b"invalid JSON"
+        parquet.write_table(table.replace_schema_metadata(metadata), path)
+    elif damage in {"index_hides_close", "invalid_column_metadata"}:
+        table = parquet.read_table(path)
+        metadata = json.loads(table.schema.metadata[b"pandas"])
+        if damage == "index_hides_close":
+            metadata["index_columns"] = ["close"]
+        else:
+            metadata["columns"] = [None]
+        table = table.replace_schema_metadata(
+            {b"pandas": json.dumps(metadata).encode()}
+        )
+        parquet.write_table(table, path)
+    elif damage == "thrift_page":
+        encoded = path.read_bytes()
+        path.write_bytes(encoded[:4] + encoded[16:])
+    elif damage == "gzip_page":
+        original.to_parquet(path, index=False, compression="gzip")
+        encoded = path.read_bytes()
+        header = bytes.fromhex("1f 8b 08")
+        assert header in encoded
+        path.write_bytes(encoded.replace(header, b"bad", 1))
+    else:
+        if damage == "missing_close":
+            original = original.drop(columns="close")
+        elif damage == "duplicate_time":
+            original = pd.concat([original, original.iloc[:1]])
+        elif damage == "invalid_time":
+            original["timestamp"] = [[1]] * len(original)
+        else:
+            original["timestamp"] -= pd.Timedelta(days=365)
+        original.to_parquet(path, index=False)
+    assert (
+        manager.cache.load_for_acquisition(
+            "2026",
+            datetime(2026, 1, 1, tzinfo=UTC),
+            datetime(2026, 1, 2, tzinfo=UTC),
+        )
+        is None
+    )
+    rebuilt, replacement = manager.load()
+    assert replacement != path and rebuilt["close"].tolist() == [100.0, 100.0]
+
+
+def test_cache_access_error_preserves_the_generation_without_downloading(
+    tmp_path: Path,
+) -> None:
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [datetime(2026, 2, 1, tzinfo=UTC)])
+    _, path = manager.load()
+    error = PermissionError("read denied: /corrupt/cache")
+    with (
+        patch("pandas.read_parquet", side_effect=error),
+        pytest.raises(PermissionError, match="read denied"),
+    ):
+        manager.load()
+    assert path.is_file() and crawler.fetch.call_count == 1
 
 
 def test_empty_success_records_query_coverage_and_reuses_history(
@@ -249,6 +417,115 @@ def test_empty_success_records_query_coverage_and_reuses_history(
     )
     manager.load()
     assert crawler.fetch.call_count == 1
+
+
+def test_yearly_files_keep_the_last_nanosecond_and_own_their_midnight(
+    tmp_path: Path,
+) -> None:
+    midnight = pd.Timestamp("2025-01-01", tz="UTC")
+    bars = pd.DataFrame(
+        {
+            "timestamp": [midnight - pd.Timedelta(1, "ns"), midnight],
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
+    crawler = _crawler()
+    crawler.fetch.side_effect = lambda **args: bars.loc[
+        bars["timestamp"].between(args["start"], args["end"])
+    ]
+    manager = _manager(
+        tmp_path,
+        crawler,
+        [datetime(2026, 1, 10, tzinfo=UTC)],
+        start="2024-12-31",
+        end="2025-01-01",
+    )
+    selected, first_path = manager.load()
+    pd.testing.assert_frame_equal(selected, bars)
+    assert pd.read_parquet(first_path)["timestamp"].tolist() == [bars["timestamp"][0]]
+    again, _ = manager.load()
+    pd.testing.assert_frame_equal(again, bars)
+    assert crawler.fetch.call_count == 2
+
+    # A valid microsecond receipt cannot attest to the final 999 nanoseconds.
+    receipt_path = manager.cache.processed_dir / "2024.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    receipt["query_end"] = "2024-12-31T23:59:59.999999Z"
+    receipt_path.write_text(json.dumps(receipt))
+    service = DataService(WorkspacePaths(tmp_path / "workspace"))
+    assert not service.data_available(
+        "BTC/USDT",
+        "1d",
+        "2024-12-31",
+        "2025-01-01",
+        raw_config={
+            "data": {
+                "source": "binance_api",
+                "raw_dir": str(tmp_path / "raw"),
+                "processed_dir": str(tmp_path / "processed"),
+            }
+        },
+    )
+    for invalid, reason in (
+        ("09:15:00+00:00", "Receipt timestamps must include seconds and a timezone"),
+        (20240101, "calendar date"),
+        ("9999-12-31T23:01:00-02:00", "calendar year"),
+    ):
+        receipt["query_end"] = invalid
+        receipt_path.write_text(json.dumps(receipt))
+        with pytest.raises(ValueError, match=reason):
+            manager.cache.receipt("2024")
+
+
+@pytest.mark.parametrize(
+    ("acquired", "last"),
+    [
+        ("2025-01-01T00:30+01:00", "2024-12-31T23:30:00Z"),
+        ("2024-12-31T23:30-01:00", "2024-12-31T23:59:59.999999999Z"),
+    ],
+)
+def test_annual_query_uses_the_utc_year_of_acquisition(
+    tmp_path: Path, acquired: str, last: str
+) -> None:
+    manager = _manager(
+        tmp_path,
+        _crawler(),
+        [datetime.fromisoformat(acquired)],
+        start="2024-12-30",
+        end="2024-12-31T00:00:00Z",
+    )
+    manager.load()
+    receipt = manager.cache.receipt("2024")
+    assert receipt is not None and receipt.query_end == pd.Timestamp(last)
+
+
+def test_early_year_cache_receipt_keeps_its_representable_end(tmp_path: Path) -> None:
+    from tests.data_cache import seed_market_cache
+
+    frame = pd.DataFrame({"timestamp": [pd.Timestamp("1600-01-01", tz="UTC")]})
+    path = seed_market_cache(tmp_path, frame, year=1600)
+    receipt = CacheReceipt.model_validate_json((path.parent / "1600.json").read_bytes())
+    assert receipt.query_end == datetime(1600, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
+
+
+def test_cache_settlement_is_exact_near_the_nanosecond_limit() -> None:
+    end = pd.Timestamp("1677-09-22T00:00:00.000000001Z")
+    identity = DataIdentity(
+        source="binance_api", market_type="spot", symbol="BTC/USDT", timeframe="1d"
+    )
+    for age, settled in (
+        (pd.Timedelta(0), False),
+        (pd.Timedelta(days=7) - pd.Timedelta(1, "ns"), False),
+        (pd.Timedelta(days=7), True),
+    ):
+        receipt = CacheReceipt(
+            identity=identity,
+            generation="a" * 32,
+            query_start=end,
+            query_end=end,
+            fetched_at=end + age,
+        )
+        assert receipt.reusable(end, end) is settled
 
 
 def test_year_end_keeps_submicrosecond_bars_without_querying_january(
@@ -284,16 +561,116 @@ def test_year_end_keeps_submicrosecond_bars_without_querying_january(
     assert manager.cache.receipt("2025") is None
 
 
-def test_year_boundary_refresh_keeps_previous_readable_version(tmp_path: Path) -> None:
-    now = [datetime(2026, 1, 1, tzinfo=UTC)]
+def test_refresh_extends_annual_coverage_without_rewriting_equal_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [datetime(2025, 12, 31, tzinfo=UTC)]
     crawler = _crawler()
-    manager = _manager(tmp_path, crawler, now, start="2025-01-01", end="2025-12-31")
+    manager = _manager(
+        tmp_path, crawler, now, start="2025-01-01", end="2025-12-31T00:00:00Z"
+    )
     _, old = manager.load()
+    original = manager.cache.receipt("2025")
+    assert original is not None
+    raw = manager.cache.raw_path(original)
+    original_stats = [p.stat().st_mtime_ns for p in (raw, old)]
     now[0] = datetime(2026, 1, 8, tzinfo=UTC)
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", Mock(side_effect=AssertionError))
     _, latest = manager.load()
-    assert latest != old and latest.is_file() and old.is_file()
+    updated = manager.cache.receipt("2025")
+    assert updated is not None and updated.generation == original.generation
+    assert updated.query_end > original.query_end and updated.fetched_at == now[0]
+    assert latest == old
+    assert [p.stat().st_mtime_ns for p in (raw, old)] == original_stats
     manager.load()
     assert crawler.fetch.call_count == 2
+
+
+def test_identical_refresh_replaces_generation_with_missing_arrow_timestamp(
+    tmp_path: Path,
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    manager = _manager(tmp_path, _crawler(), now)
+    expected, original = manager.load()
+    broken = pd.read_parquet(original)
+    broken["timestamp"] = pd.Series(
+        [None, broken.timestamp.iloc[1]],
+        dtype=pd.ArrowDtype(pa.timestamp("us", tz="UTC")),
+    )
+    broken.to_parquet(original, index=False)
+    now[0] = now[0].replace(hour=12)
+    actual, current = manager.load()
+    assert current != original
+    pd.testing.assert_frame_equal(actual, expected)
+    assert pd.read_parquet(original).timestamp.isna().tolist() == [True, False]
+
+
+def test_refresh_replaces_changed_parquet_type_even_when_pandas_values_match(
+    tmp_path: Path,
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    crawler = _crawler()
+    crawler.fetch.return_value = crawler.fetch(
+        "BTC/USDT", "1d", datetime(2026, 1, 1, tzinfo=UTC), now[0]
+    ).assign(open=pd.Series([None, 100], dtype=object))
+    crawler.fetch.side_effect = None
+    manager = _manager(tmp_path, crawler, now)
+    expected, original = manager.load()
+    # Pandas reads the nullable integer as float, so a round trip changes its type.
+    expected.to_parquet(original, index=False)
+    actual, revised = manager.load()
+    assert revised != original
+    assert parquet.read_schema(original).field("open").type == pa.float64()
+    assert parquet.read_schema(revised).field("open").type == pa.int64()
+    pd.testing.assert_frame_equal(actual, pd.read_parquet(original))
+
+
+@pytest.mark.parametrize("opening", [[100.0, 100.0], [None, 100]])
+def test_recent_price_revision_uses_a_new_path_only_when_stored_values_change(
+    tmp_path: Path,
+    opening: list[float | None],
+) -> None:
+    now = [datetime(2026, 1, 2, tzinfo=UTC)]
+    crawler = _crawler()
+    bars = crawler.fetch(
+        "BTC/USDT", "1d", datetime(2026, 1, 1, tzinfo=UTC), now[0]
+    ).assign(open=pd.Series(opening, dtype=object))
+    crawler.fetch.side_effect = None
+    crawler.fetch.return_value = bars
+    manager = _manager(tmp_path, crawler, now)
+    _, original = manager.load()
+    now[0] = now[0].replace(hour=12)
+    _, repeated = manager.load()
+    assert repeated == original
+    crawler.fetch.return_value = bars.assign(open=101.0)
+    _, revised = manager.load()
+    assert revised != original
+    pd.testing.assert_series_equal(
+        pd.read_parquet(original)["open"], pd.Series(opening, dtype=float, name="open")
+    )
+    assert pd.read_parquet(revised)["open"].tolist() == [101.0, 101.0]
+
+
+def test_delayed_refresh_reads_clock_after_acquiring_the_annual_lock(
+    tmp_path: Path,
+) -> None:
+    published = datetime(2026, 1, 3, 12, 1, tzinfo=UTC)
+    crawler = _crawler()
+    manager = _manager(tmp_path, crawler, [published])
+    manager.load()
+    # Another caller began before this publication but acquired the lock afterwards.
+    started = published.replace(minute=0)
+    acquired = published.replace(minute=2)
+    lock = manager.cache.lock("2026")
+
+    def clock() -> datetime:
+        return acquired if lock.is_locked else started
+
+    manager._now_fn = clock
+    with patch.object(manager.cache, "lock", return_value=lock):
+        manager.load()
+    ends = [call.kwargs["end"] for call in crawler.fetch.call_args_list]
+    assert ends == [published, acquired]
 
 
 def test_future_request_fails_before_provider_or_cache_write(tmp_path: Path) -> None:

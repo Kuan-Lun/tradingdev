@@ -113,6 +113,8 @@ register_crawler(
         limitations=(
             "Select data.requirements.market.source=binance_vision and set "
             "data.market_type for USD-M futures or spot.",
+            "Managed downloads and backtests can request through yesterday UTC. "
+            "Retry requests ending today after the UTC day ends.",
             "Timeframe and historical coverage depend on available Binance archives; "
             "null timeframes means no exhaustive local capability list.",
         ),

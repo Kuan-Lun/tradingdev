@@ -25,9 +25,14 @@ from tradingdev.app.feature_data import FeatureData
 from tradingdev.app.market_sample import load_market_sample
 from tradingdev.app.pagination import paginate
 from tradingdev.domain.backtest.schemas import BacktestConfig
-from tradingdev.domain.data.cache import CacheReceipt, DataIdentity, year_query_end
+from tradingdev.domain.data.cache import (
+    CacheReceipt,
+    DataIdentity,
+    year_query_end,
+)
 from tradingdev.domain.data.crawlers.registry import create_crawler, describe_sources
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.domain.data.observation_dates import provider_bars_utc
 from tradingdev.domain.data.processor import DataProcessor
 from tradingdev.domain.data.requirements import (
     DataRequirement,
@@ -238,8 +243,8 @@ class DataService:
             timeframe=request.timeframe,
             start=request.start_date,
             end=request.end_date,
-        ).copy()
-        raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True)
+        )
+        raw = provider_bars_utc(raw)
         frame = DataProcessor().process(raw)
         return frame.loc[
             frame["timestamp"].between(request.start_date, request.end_date)
@@ -288,14 +293,17 @@ class DataService:
                 )
             path = cache.processed_path(receipt)
             paths.append(path)
-            frames.append(self._loader.load_parquet(path))
+            frame = self._loader.load_parquet(path)
+            receipt.validate_bars(frame)
+            frames.append(frame)
         frame = pd.concat(frames, ignore_index=True).sort_values("timestamp")
         frame = frame.loc[
             (frame["timestamp"] >= start) & (frame["timestamp"] <= end)
         ].reset_index(drop=True)
         if frame.empty:
             raise ValueError(
-                "no cached market data in the requested interval; run ensure_data first"
+                "no cached market data in the requested interval; "
+                "check the market and period"
             )
         if frame["timestamp"].duplicated().any():
             raise ValueError("cached market data has duplicate timestamps")
@@ -385,6 +393,7 @@ class DataService:
         grouped: dict[str, dict[str, Any]] = {}
         for path in sorted(directory.glob("cache-v2/*/[0-9][0-9][0-9][0-9].json")):
             receipt = CacheReceipt.model_validate_json(path.read_bytes())
+            receipt.validate_key(path.stem)
             identity = receipt.identity
             if identity.kind != "ohlcv" or path.parent.name != identity.key:
                 raise ValueError(f"Invalid market cache identity: {path}")
