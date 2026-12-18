@@ -91,7 +91,7 @@ else:
 
 ## 比較已保存的 ML 訊號
 
-先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
+MCP 可查閱逐點序列。請保留兩側原評估回覆的 `series_artifact_id`，交給能存取原始產物的工作區 Python 執行配對。只有 MCP 存取權時，無法直接執行下例。先確認[工作區與服務初始化](#工作區與服務初始化)的路徑與權限。選擇兩份除頂層 `candidate` 之外評估設定相同的產物。下例輸入存放兩份產物的工作區絕對路徑與各自的 ID，比較共同有效觀察上的平均 Pearson IC（A 減 B）。
 
 ```python
 from pathlib import Path
@@ -126,7 +126,7 @@ else:
 - 查目前版本時，依[訊號排名契約](ml_research.md#fold-validation-and-signal-interpretation)從 `get_ml_contract.ranking.sources` 選有方向的訊號指標，以含 `signal.` 前綴的完整指標 ID 作為 `metric` 呼叫 `rank_candidates`。遇到評估條件不一致時，請依提示縮小範圍，或僅為查找 ID 設 `allow_mixed=true`，不可將混合排名解讀為受控比較。沿共用的 `next_offset` 逐頁在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
 - 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，先確認 `manifest.kind == "signal_evaluation"`。可讀的分折產物不能證明排名所用的訊號。再對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄，註明無法確認的項目。發現不符時請先釐清來源。
 - 核對參數時，請用同一解析方式讀取排名回覆與 `manifest.json` 的原始 JSON，例如 Python 的 `json.loads` 搭配 `parse_float=decimal.Decimal`。逐層核對型別與值，區分布林、整數與小數，並以 `is_signed()` 核對十進位零的正負號。若只留下可能失真的轉存結果，參數一致性仍未確認。
-- 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。即使已[核驗原研究報告](reports.md#composable-offline-reports)，其中的引用也只能證明出版時選用的版本。同一 `entry_id` 重錄後出版的報告可能引用新版。
+- 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)使用 `EvaluationSeriesStore.page` 或 MCP 的 `get_evaluation_series_page`。可從摘要比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 透過 MCP 核對版本時，用 `artifact_id` 讀列，從回覆的 `manifest` 核對評估設定、來源標記與訊號指紋。缺檔、缺欄與回覆格式錯誤都可能回報 `series_unavailable`。請讀取 `error` 並對照 `tools/list` 中 `get_evaluation_series_page` 的說明。若已確認是列回覆格式問題，且只需核對 `manifest`，可將同一 ID 的探索摘要 `row_count` 當作 `offset` 呼叫 `get_evaluation_series_page`。成功時這個空頁仍提供 `manifest`，但不能取回失敗的列，也無法略過產物核驗。若只收到工具錯誤或無法判明原因，請工作區管理者核對原件與讀取權限。核驗時機與快取限制見 `get_ml_contract` 的 `guidance.evaluation_series_recovery`。實際配對或復原仍須能存取工作區的原始檔案。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID 或其他足以辨識該次錄製的證據，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
@@ -179,7 +179,7 @@ else:
 
 ### 核驗與復原訊號來源
 
-artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
+artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元組雜湊。比較只核驗這份逐點產物，沿用其中記錄的資料集、候選及訓練關係。`training_status` 和 `holdout_relationship` 是 manifest 記載的聲明。配對不會核對它們與 `producer_source`、訓練及評估資料集 ID 是否一致。自建產物請另查產生端的紀錄。即使模型、資料集或排名紀錄已移除，只要產物仍可核驗且其餘條件成立，仍可比較。成功不代表已獨立查證原始行情或訓練來源。
 
 遇到缺檔、雜湊不符或 `producer_source` 缺失、型別不是字串等預期讀取錯誤，兩種模式都回報 `series_unavailable`。[load_signal_source](../src/tradingdev/app/paired_signal_sources.py) 建立儲存介面或載入時遇到 `OSError` 或 `RecursionError` 時也會回報同一原因。請依 `detail` 核對路徑、權限或原始 manifest。已知有效的 ID 時，可用 `store.path_for(artifact_id)` 找到預期目錄，再用 `store.load(artifact_id)` 分別核驗兩份產物並檢查所選欄位。路徑本身無法證明檔案存在。若 ID 格式有誤，`path_for` 會引發 `ValueError`，請核對原評估回覆。副本受損或原件缺欄時，請按[逐點序列復原說明](ml_research.md#saved-pointwise-evaluation-series)處理。
 

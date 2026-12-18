@@ -800,8 +800,10 @@ parameters under `settings.candidate`, method family, producer source, full
 signal fingerprint, training dataset ID and status, and a SHA-256 content hash.
 The signal-series writer passes the computed leaderboard `entry_id` into the
 manifest; fold-validation artifacts have no leaderboard row and leave it empty.
-`training_status` is `fitted`, `no_fitting` or `unknown`; only backend model/rule
-execution can confirm a fitting state, so caller arrays and unknown sources stay
+
+For standard recordings, `training_status` is `fitted`, `no_fitting` or
+`unknown`. Only backend model/rule execution can confirm a fitting state,
+so caller arrays and unknown sources stay
 `unknown` even when they name a model. For backend-model signal evaluations,
 `fitted` means the model artifact recorded a training dataset ID, while
 `no_fitting` is reserved for backend rules. A backend model
