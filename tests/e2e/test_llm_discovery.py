@@ -310,7 +310,6 @@ def test_natural_request_distinguishes_queried_and_unqueried_dvol(
                 query_start=request.start_date,
                 query_end=request.end_date,
                 fetched_at=datetime(2024, 1, 10, tzinfo=UTC),
-                save_raw=lambda frame, path: frame.to_csv(path, index=False),
             )
         paths = []
         for label, end in (("short", "2024-01-02"), ("extended", "2024-01-03")):

@@ -94,7 +94,6 @@ class DataManager:
             query_start=start,
             query_end=end,
             fetched_at=self._now_fn(),
-            save_raw=self._crawler.save_raw,
         )
         return self.cache.processed_path(receipt)
 

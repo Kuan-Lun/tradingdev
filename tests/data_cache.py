@@ -47,7 +47,6 @@ def seed_market_cache(
             query_start=request.start_date,
             query_end=year_query_end(year, fetched_at),
             fetched_at=fetched_at,
-            save_raw=lambda data, path: data.to_csv(path, index=False),
         )
     return cache.processed_path(receipt)
 
