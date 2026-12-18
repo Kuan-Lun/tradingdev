@@ -50,10 +50,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
-        """Default cached OHLCV by source/market type/symbol/timeframe. Exact filters
-        precede paging. Listed years have receipts/files; reuse needs settled coverage.
-        Bad receipts or missing files can fail before filters. Follow next_offset;
-        restart at 0 on changes. Custom roots: inspect_dataset(config_path).
+        """Default cached OHLCV sorted by source/market type/symbol/timeframe.
+        Exact filters precede paging. Listed years have receipts/files; reuse needs
+        settled coverage. Bad receipts or missing files can fail before filters.
+        Follow next_offset; restart at 0 on changes.
+        Custom roots: inspect_dataset(config_path).
         """
         return service.list_available_data_page(
             symbol=symbol,

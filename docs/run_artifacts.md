@@ -48,6 +48,7 @@ result exists. Standard roots are resolved by
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
+| `paired_comparisons/` | Requested Markdown and offline HTML for a saved pair; each file has its own registration and SHA-256. See [paired publication and recovery](paired_comparison.md#出版閱讀與復原). |
 | `conversations/<export_id>/` | Fixed-version conversation HTML, JSON and manifest; see [recorded conversations](reports.md#recorded-conversations). |
 | `.conversation-clients/<conversation_id>/` | Native client state and logs used for live conversation resume, not sharing artifacts; see [Codex recording](reports.md#codex-cli-recording-adapter). The original Codex profile is also required for resume. |
 
@@ -260,6 +261,8 @@ does not prove the process stopped; resolve it before deleting its workspace.
 Dataset, feature-cache, model and leaderboard identities and retention are defined
 in [ML Research](ml_research.md#ml-research-artifacts). They use separate stores,
 not backtest run IDs or the SQLite artifact index.
+Use the recorded evaluation's `series_artifact_id` for
+[version lookup and workspace Python comparison with `PairedComparisonService.compare`](paired_comparison.md#比較已保存的-ml-訊號).
 
 ## Research Settings and Provenance
 
@@ -519,14 +522,18 @@ years are missing or unreadable. Callers must also inspect `exists` and `errors`
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-On fresh OHLCV and DVOL reads, [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) discards year- or month-only labels before selecting timestamps in the requested range. Crawlers decode numeric timestamps in the provider's declared unit first, including digit-only Binance Vision archive fields. Existing Parquet and explicit feature files bypass this provider filter.
+Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered. A settled cache may still supply older rows.
+
+[Custom crawlers](../src/tradingdev/domain/data/crawlers/base.py) must decode numeric epochs and return UTC datetimes. The Binance API, Yahoo and Deribit adapters discard period strings such as `"2024"` before numeric conversion. Binance Vision treats digit-only CSV fields as epochs and skips month labels such as `2024-01`.
 
 The application queries each requested UTC year through its end or the time captured before fetching, whichever is earlier. It records the acquisition time after fetching. A receipt is reusable only if it covers the requested
 year slice and was acquired at least seven days after that slice ended. Recent
 intervals refresh on every load; merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
-cached-only loading fails. An earlier cutoff can still reuse the receipt. Formal acquisition checks each year before combining bars and refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate. Inventory, sampling and cached-only reads do not repair files. Invalid receipts can cause inventory to fail. See `CacheReceipt` and
+cached-only loading fails. An earlier cutoff can still reuse the receipt. Formal acquisition checks each year before combining bars and refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate. Inventory, sampling and cached-only reads do not repair files. Invalid receipts can cause inventory to fail. Stored v2 timestamps require
+seconds and a time zone. A legacy minute-only timestamp can fail validation before
+coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed loading and sampling reject future endpoints. Use an elapsed cutoff for part of an unfinished calendar unit. Successful
 queries do not prove complete observations or prevent later provider corrections.
@@ -606,7 +613,7 @@ falls back to monthly on missing daily files, and scans bounded CSV batches whil
 retaining earliest requested bars even if stored rows are unordered. It stops
 before later-date archives once the row budget is satisfied.
 
-The dated-bar budget and [raw page ceiling](../src/tradingdev/domain/data/crawlers/sampling.py) are separate. Binance API can retry the same cursor with a larger page if every row lacks a date. If a full page at the ceiling still has no dated bars, both sampling and ordinary acquisition fail before a success receipt can be written.
+For Binance API, Yahoo and Deribit sampling, [`check_sample_row_count`](../src/tradingdev/domain/data/crawlers/sampling.py) allows extra period labels within `SAMPLE_BATCH_ROWS` while enforcing the requested limit on other rows. The returned sample must still fit `max_rows`. Binance API sampling retries a full page of only period labels at the same cursor with a larger limit. Ordinary acquisition starts at the ceiling. A full page of only labels at the ceiling fails both paths. A short page with no dated bars ends the scan. A short page with dated bars can advance until the requested end. Failure to advance the cursor raises an error.
 
 For exact streaming, expansion and per-call budgets, inspect the selected
 `fetch_sample` implementation through the [crawler modules](../src/tradingdev/domain/data/crawlers/)
