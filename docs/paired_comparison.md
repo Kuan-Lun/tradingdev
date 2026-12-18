@@ -57,7 +57,7 @@ else:
 
 ## 比較基準
 
-回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。這些未使用欄位可傳 `None`。交換選擇器時，只傳接收端支援的來源與所需欄位，例如 `{"kind": "run", "run_id": "run-a"}`。預設 `model_dump()` 會保留空值鍵，尚未宣告訊號欄位的嚴格讀取端會拒收。
+回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。這些未使用欄位可傳 `None`。交換選擇器時，請先確認接收端支援所選來源與欄位，再用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 省略空值。請保留已指定的 `scope` 等選項，以免選到預設範圍。預設 `model_dump()` 會保留空值鍵，尚未宣告訊號欄位的嚴格讀取端會拒收。
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
 
@@ -116,7 +116,7 @@ else:
     print(problem["reason"], problem["detail"], problem["next_step"])
 ```
 
-訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。使用 [`tradingdev.app.ml_service` 的 `MLService`](../src/tradingdev/app/ml_service.py) 時，模型查 `evaluate_prediction`，規則查 `evaluate_rule`，自行提供陣列則查 `evaluate_signal`。
+訊號不選 run 或 scope。請保留當次以 `record=True` 成功保存評估時回傳的 `series_artifact_id`，直接用作上述 Python 選擇器的 `artifact_id`。這個 ID 來自當時 [`MLService`](../src/tradingdev/app/ml_service.py) 的 `evaluate_prediction`、`evaluate_rule` 或 `evaluate_signal` 回覆。請用下述 `store.load(artifact_id)` 核驗原件。再次呼叫評估方法會重新計算，要求錄製還可能更新排名引用。
 
 同一候選重新評估後，排名可能已指向新版本。只有 `entry_id` 時，請先區分要查目前排名還是當次評估。標準分折預測無法用於本例，另見[查閱標準分折預測](#查閱標準分折預測)。
 

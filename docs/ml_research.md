@@ -835,8 +835,10 @@ linking that recording to the ID. Pairing by artifact ID needs no ranking row.
 
 For both [LeaderboardRow and LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py),
 compare the entry ID, method family, producer source, training dataset ID,
-scoring settings and method name. The scoring settings are in `manifest.settings`
-and the method name is under `candidate` there. For ranked rows also compare
+and method name (under `manifest.settings.candidate`). The ranking can confirm
+only `horizon`, `window` and `n_quantiles` among the scoring settings. Compare
+the two manifests for the full pairing settings, including `ic_methods` when
+present, excluding the top-level `candidate`. For ranked rows also compare
 the dataset ID, signal fingerprint, model ID, parameters and
 `n_observations` (compare with `manifest.row_count`).
 
