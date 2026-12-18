@@ -59,7 +59,7 @@ else:
 
 ## 比較基準
 
-回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。這些未使用欄位可傳 `None`。交換選擇器時，請先確認接收端支援所選來源與欄位，再用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 省略空值。請保留已指定的 `scope` 等選項，以免選到預設範圍。預設 `model_dump()` 會保留空值鍵，尚未宣告訊號欄位的嚴格讀取端會拒收。
+回測側請省略 `benchmark_mode`，只有零成本基準才指定 `price_artifact_id`。回測與基準都不指定訊號的 `artifact_id` 或 `column`。這些未使用欄位可傳 `None`。
 
 **保存的產品基準。** 傳入 `{"kind": "benchmark", "benchmark_mode": "product", "run_id": "run-a"}`，可加 `scope`。通過歷史核驗並選到有逐棒觀察的範圍後，該範圍若沒有基準紀錄會回報 `benchmark_unavailable`。若基準已記為不可用或未定義，`unavailable.reason` 會沿用保存的原因代碼，`unavailable.detail` 只說明基準不可用。
 
@@ -226,6 +226,8 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 若 `detail` 指出對齊前已停止，零計數與空明細都只是占位。對齊後，`overlap` 與 `common_period` 涵蓋所有共同時刻，包括缺值；`valid_observations` 是雙側皆有有限值的配對數；即使大於零，也要 `status` 為 `available` 才有估計值。`excluded_counts` 按原因及側別計數，同一時刻可能在兩側各計一次。明細限量，略過格點稽核時，零缺格數也不能證明格點完整。[PairedComparisonResponse、AlignmentRecord 與明細上限](../src/tradingdev/app/contracts/paired_comparison.py)
 
 ## Python 選擇器與回覆驗證
+
+交換選擇器時，請先確認接收端支援所選來源與欄位，再用 `SeriesSelection` 實例的 `model_dump(exclude_none=True)` 省略空值。請保留已指定的 `scope` 等選項，以免選到預設範圍。預設 `model_dump()` 會保留空值鍵，尚未宣告訊號欄位的嚴格讀取端會拒收。
 
 送出前可用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 驗證選擇器。要保留原始欄位，請直接保存 `compare()` 回傳的字典。讀取訊號比較時，請使用支援訊號的 `PairedComparisonResponse.model_validate`。若來源只含引用，請用 `artifact_id` [核驗完整訊號產物](#核驗與復原訊號來源)。
 
