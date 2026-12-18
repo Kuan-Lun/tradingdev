@@ -124,11 +124,10 @@ else:
 
 - 已知 ID 時，直接呼叫 `store.load(artifact_id)` 核驗該版本。找不到產物目錄時會引發 `FileNotFoundError`，副本不完整或雜湊不符時會引發 `ValueError`。若由 `service.compare()` 載入訊號，這些錯誤會轉成 `series_unavailable`。請按 `detail` 和 `next_step` [核驗訊號來源與所選欄位](#核驗與復原訊號來源)。
 - 查目前版本時，從 `tradingdev.app.ml_service` 匯入 `MLService`，建立 `ml = MLService(workspace=workspace)`。例如用 `ml.rank_signal_candidates("ic_mean", offset=0)` 查第一頁。這個 Python 方法直接使用訊號指標名稱。遇到評估條件不一致時，請縮小範圍，或僅為查找 ID 設 `allow_mixed=True`，不可將混合排名解讀為受控比較。在 `ranked` 與 `skipped` 比對 `entry_id`，取該列非空的 `series_artifact_id`。將共用的 `next_offset` 傳給下次呼叫的 `offset`，直到 `next_offset` 為 `None`。排名會變動，查詢期間若有更新請從頭查起。若排名因[原資料集核驗](ml_research.md#method-families)失敗而無法讀取，放寬排名條件也無法略過必要核驗，請改查當次紀錄。
-- 排名和配對都不核對排名引用是否指向正確候選。請用 `manifest = store.load(artifact_id).manifest`，先確認 `manifest.kind == "signal_evaluation"`。可讀的分折產物不能證明排名所用的訊號。再對照 [LeaderboardRow 與 LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py) 和 [MLService 的錄製方式](../src/tradingdev/app/ml_service.py)核對所有共有的候選、設定與來源欄位。兩種列都要核對 `entry_id`、方法家族、來源標記、訓練資料集、`manifest.settings` 的評估設定及其 `candidate` 下的方法名稱。`ranked` 列另核對資料集、訊號指紋、模型 ID 和參數，並確認 `n_observations` 等於 `manifest.row_count`。`skipped` 列缺少這些欄位。缺證時請查當次錄製紀錄，註明無法確認的項目。發現不符時請先釐清來源。
-- 核對參數時，請對照 Python 排名回覆與 `manifest.settings` 中的候選參數，逐層比對型別與值，區分布林、整數與浮點數，並核對浮點零的正負號。若從原始 JSON 核對，兩側請用同一解析方式，例如 `json.loads` 搭配 `parse_float=decimal.Decimal`，用 `is_signed()` 核對十進位零的正負號。若只留下可能失真的轉存結果，參數一致性仍未確認。
+- 排名和配對都不核對排名引用是否指向正確候選。要把結果歸給該候選，請取得 `manifest = store.load(artifact_id).manifest`，按[訊號引用核對方式](ml_research.md#checking-a-signal-reference)比對排名列。`skipped` 欄位較少，缺證時請查當次錄製紀錄。
 - 要查回先前配對的兩份訊號，請用當次比較回覆中 `sources` 兩側的 `artifact_id` 分別呼叫 `store.load(artifact_id)`。要指定某次錄製，請用原評估回覆的 `series_artifact_id`，或能獨立連結該次錄製與產物 ID 的紀錄。同一 `entry_id` 可重複錄製。僅憑目前排名或一份報告的引用，無法確認指定的錄製版本。
 - 若已[核驗原研究報告](reports.md#composable-offline-reports)，只想選用該報告引用的訊號，請在原 HTML 的 `report-data` 中按候選 `entry_id` 找到 `ml.scopes` 裡 `scope_id` 相同的項目，使用其 [`metadata.series_artifact_id`](../src/tradingdev/domain/ml/report.py)。缺少 ML 區塊、找不到該項或引用為空時，無法從這份報告取得 ID。核驗 HTML 不能核驗或補回逐點資料。請另用 `manifest = store.load(artifact_id).manifest` 核對原件。若要用已錄製的訊號評估，須確認 `manifest.kind == "signal_evaluation"`。若引用指向分折產物，請先核對[分折配對條件](#分折產物的-python-配對契約)。
-- 將比較結果歸給報告中的候選前，請依[報告與序列的共有欄位對照](../src/tradingdev/app/report_service.py)（`_validate_report_series_scope`）逐項比對原報告的 scope 與 manifest。另核對 `metadata.data_fingerprint` 是否等於 `manifest.dataset_hash`，兩者都應來自[評估資料集的內容雜湊](../src/tradingdev/app/ml_surface.py)。參數依上述原始 JSON 的型別、精度及零的正負號核對。出版時的相等比較可能把 `true` 和 `1` 或正負零視為相同。缺證或不符時，請保留報告實際引用的 ID，標明候選身分未確認。
+- 要把結果歸給報告中的候選，請按[訊號引用核對方式](ml_research.md#checking-a-signal-reference)比對報告與原件。缺證或不符時，請保留報告實際引用的 ID，標明候選身分未確認。
 - 要找可能的版本，請依[逐點序列的探索與讀取契約](ml_research.md#saved-pointwise-evaluation-series)呼叫 `store.page()`。從 `offset=0` 開始，將每頁非空的 `next_offset` 用作下一頁的 `offset`。每次查詢都會重建清單，錄製或清理可能讓項目重複或漏列。清單變動時請從頭核對，無法確認完整時請註明。已知 ID 時請直接讀取。可從 `items` 逐一比對 `entry_id`、`dataset_id` 或 `evaluation_id`。評估回覆與排名列都不含序列的 `created_at`，只有另行保留過建立時間才可比對。
 - 清單只供查找。請用 `store.load(artifact_id)` 逐一核驗，再對照當次紀錄。即使候選、資料集、評估 ID、設定與訊號指紋相同，重複錄製仍可能產生不同版本。若無當次產物 ID 或其他足以辨識該次錄製的證據，請將歷史版本標為未確認。即使只剩一筆，也可能是舊版或[序列已發布但排名更新失敗](ml_research.md#saved-pointwise-evaluation-series)的新版本。這類未登錄的合格產物仍可明確選用。
 
@@ -207,7 +206,7 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 有效配對數只反映輸入。即使樣本足夠，極端值仍可能使平均數或平均差溢位，回報 `undefined_statistic`。若點估計有限，但沒有任何有限的重抽差值，則回報 `no_valid_resample`。只用有限的重抽差值計算區間與 p 值。確認 `status="available"` 後，請比較 `result.valid_reps` 與 `result.reps`。僅一次有效時區間會縮成單點。尾端插值與重抽次數的限制見 [difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)。
 
 - 預設 `descriptive` 的區間與 p 值供描述，抽樣可將缺口兩端視為相鄰。推論只支援 UTC 日頻或小時格點。兩側保存的頻率都為四小時的回測或產品基準，以及兩條等距的四小時訊號，在各自符合其餘條件且共同有效樣本足夠時，都可作描述比較。此時 `alignment.cadence="unsupported"` 表示略過格點稽核，推論回報 `cadence_gap_unsupported`。若來源頻率無法核實，兩種模式都回報 `frequency_unknown`。
-- 要求推論時，在上述 `service.compare` 呼叫傳入 `mode="inferential"`。此模式稽核兩側共有的 UTC 時刻，日頻或小時格點須完整；額外的共有離格點也會失格。只出現在單側的時刻列入排除明細。暖機按各側完整序列判定；該側首次出現有限值後，共同時刻再出現該側缺值就無法推論。p 值從百分位區間反推，解讀依賴區塊與平穩性假設，未校正多重比較。
+- 要求推論時，在上述 `service.compare` 呼叫傳入 `mode="inferential"`。格點從兩側第一個共同的 UTC 時刻起，每日或每小時一個，直到最後一個共同時刻。少了格點或多了離格的共同時刻都會失格。例如兩條每小時都在第 30 分鐘取樣的訊號可以符合格點要求。零成本基準另有 UTC 午夜的標時規則。只出現在單側的時刻列入排除明細。暖機按各側完整序列判定；該側首次出現有限值後，共同時刻再出現該側缺值就無法推論。p 值從百分位區間反推，解讀依賴區塊與平穩性假設，未校正多重比較。
 
 日頻或小時序列至少有兩個共同時刻才會稽核格點；格點涵蓋整段，記憶體用量隨跨距增加。長序列可指定 `block_size` 省去逐筆留一估算。[align_masked_pair](../src/tradingdev/domain/statistics/alignment.py)、[difference_interval_outcome](../src/tradingdev/domain/statistics/comparison.py)
 

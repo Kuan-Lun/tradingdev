@@ -952,6 +952,35 @@ references, so the new orphan is eligible for removal; protect its artifact ID
 first if it is still needed. A failed recording therefore does not prove that no
 new series was published, nor that an existing candidate lost its old evidence.
 
+##### Checking a signal reference
+
+An artifact ID locates a version. Before attributing its observations to a
+candidate, load the series, check `manifest.kind == "signal_evaluation"` and
+compare the reference with the manifest. A matching candidate alone cannot
+identify a particular recording.
+
+- For [LeaderboardRow and LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py),
+  compare the entry ID, method family, producer source, training dataset ID,
+  scoring settings and method name. The scoring settings are in `manifest.settings`
+  and the method name is under `candidate` there. Only ranked rows also supply
+  the dataset ID, signal fingerprint, model ID, parameters and
+  `n_observations` (compare with `manifest.row_count`).
+- For a [report scope](reports.md#composable-offline-reports), use the field
+  mapping in [_validate_report_series_scope](../src/tradingdev/app/report_service.py).
+  Also compare `metadata.data_fingerprint` from
+  [ml_signal_scope](../src/tradingdev/domain/ml/report.py) with `manifest.dataset_hash`.
+  [dataset_context](../src/tradingdev/app/ml_surface.py) and
+  [MLService._record_evaluation](../src/tradingdev/app/ml_service.py) take these
+  values from the evaluation dataset's `content_hash`. Publication does not
+  perform this additional comparison.
+
+Compare parameters with `settings.candidate.parameters` recursively by type and
+value. Python equality at publication can equate `true` with `1`, integers with
+floats and positive with negative zero. For original JSON, parse both sides
+with `json.loads(..., parse_float=decimal.Decimal)` and check `is_signed()`
+on decimal zeros. If a copy lost precision or type information, leave the
+match unconfirmed.
+
 #### Fold prediction series
 
 When `train_model` runs `validation`, the typed MCP `ValidationSummary` exposes
