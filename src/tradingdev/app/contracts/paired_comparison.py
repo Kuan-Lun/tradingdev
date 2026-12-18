@@ -1,4 +1,24 @@
-"""Python contracts for comparing saved run, benchmark and signal observations."""
+"""Python contracts for comparing saved run, benchmark and signal observations.
+
+SeriesSelection.run_id changed from str to str | None. JSON Schema allows
+omission or null; use SeriesSelection.model_validate to enforce the rules for
+each kind. Runs and benchmarks still require a nonempty run_id: if the other
+fields are valid, omission, None or "" raises a model-level ValidationError.
+Checking kind alone does not narrow the type; check selection.run_id is not None
+before using it as a str.
+
+After PairedComparisonResponse.model_validate, each item in sources is a
+SourceIdentity or SignalSourceReference. Only signals use references. Check
+isinstance(source, SourceIdentity) before reading settings, run_id or scope;
+otherwise use store.load(source.artifact_id) to retrieve the full signal.
+
+schema_version remains 1. The previous benchmark-aware model accepts the raw
+dict from compare() for runs and benchmarks, including load-failure placeholders.
+The current model's default model_dump() adds absent keys such as column with a
+value of None; older strict models reject these extra keys even for runs and
+benchmarks. The earlier run-only model also rejects raw placeholders containing
+artifact_id, even when its value is None.
+"""
 
 from __future__ import annotations
 

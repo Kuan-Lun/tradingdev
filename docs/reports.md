@@ -63,13 +63,23 @@ rather than being reconstructed. A report snapshot copies the reference only
 when one exists and records an empty reference otherwise. Report generation
 protects every cited series artifact before publication: the artifact must exist
 and pass the series read checks described below. Its manifest must match the
-cited scope's entry, dataset, training dataset, fingerprint, producer source,
-row count, candidate identity
+cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
+producer source, row count and candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). A missing, corrupt or
-scope-mismatched artifact raises an error so the report is not published, even
-when leaderboard metrics remain readable. Protection is not
-rolled back if a later artifact check or publication fails, so a failed request
+settings (horizon, window and quantile count). A missing artifact, failed
+verification or mismatch in these checks blocks publication and reuse,
+even if ML is hidden or saved metrics remain readable. An absent reference
+on a historical entry does not itself block a report.
+
+If a currently cited `signal_evaluation` lacks any required column, including
+either individual IC reason, report generation returns `report_generation_failed`.
+The [CLI](../src/tradingdev/adapters/cli/reports.py) prints this failure as
+JSON and exits with status 1. Retrying against the same incomplete original
+cannot recover the rows. Read the published HTML independently using the
+artifact ID and trusted file SHA-256 returned at publication, as described
+below. This verifies the file only.
+
+Protection is not rolled back if a later check or publication fails. A failed request
 can leave some or all cited series protected without a published report.
 Generating a report does protect the artifacts it cites; MCP tools otherwise
 expose only discovery, row paging and export. Default cleanup protection,
@@ -85,9 +95,10 @@ reasons without the model file. Missing artifacts or failed integrity checks mak
 row paging and export report unavailability or fail; they never reconstruct series.
 Report verification, row paging and export share the
 [series verification and cache contract](ml_research.md#saved-pointwise-evaluation-series):
-content checks run on first read or when the saved file signature changes. An
-unchanged signature can reuse the previously verified snapshot, including after
-a rewrite that preserves that signature.
+each report request reaching verification opens a fresh series store.
+Within a store, content checks run on first read or when the saved file
+signature changes. An unchanged signature can reuse the previously verified
+snapshot, including after a rewrite that preserves that signature.
 The selected candidates must satisfy the
 [ML comparison rules](ml_research.md#recorded-signal-evaluations).
 `generate_report` and `tradingdev-report` expose the following ranking options.
@@ -413,17 +424,27 @@ The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
 For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract. `get_artifact` supports text
-retrieval for verified client copies; local paths require actual file access.
+short-lived link, verification and refresh contract.
 
-Publication prevents overwriting different content. Reuse of an intact registered
-report requires the same output and successful source checks. Even a repeat
-request checks any ML series references before reuse. A cited
-`signal_evaluation` artifact missing a
-[required signal column](ml_research.md#saved-pointwise-evaluation-series)
-blocks generation, including when the ML section is hidden. To read an earlier
-report, retrieve its registered HTML by artifact ID and verify it against the
-saved HTML SHA-256. Missing or modified registered files are errors.
+To retrieve a published report, see the `generate_report` description in MCP
+`tools/list`. Calling it again uses current records and can fail even when
+the original HTML is intact. If the HTML artifact ID is unknown, page
+`list_artifacts` by `artifact_type="research_report_html"` without a run ID.
+Inspect saved metadata with `get_artifact` to identify the original
+publication. If it remains ambiguous, ask for identifying details.
+
+Over stdio or HTTP, `get_artifact` supports
+[paged text retrieval and reassembly](run_artifacts.md#reading-artifact-text)
+for registered HTML. Use the original artifact ID and pass its publication
+file SHA-256 as `expected_sha256` from the first page onward. Pinning only
+the first page's observed digest checks consistency across pages. For delivery
+by text transfer, verify a readable client copy against the publication
+digest or report that delivery could not be verified. Local paths require
+actual file access.
+
+Publication prevents overwriting different content. Reuse of a registered
+report requires the current source checks to pass and the registered files
+to be intact. Missing or modified registered files are errors.
 Identical unregistered files may be registered on retry; conflicting registrations
 are rejected rather than overwritten.
 A per-report busy marker coordinates publishers. Handled write/registration

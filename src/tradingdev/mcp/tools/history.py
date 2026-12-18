@@ -233,17 +233,21 @@ def register(
         with a signal.<metric> or from recorded evaluate_signal results. For the
         same score, pass the bare name as ml_ranking_metric. Never infer model/run
         associations.
-        ML is cost-free signal research, not a backtest. Without a series reference,
-        saved metrics can be reported; the series cannot be reconstructed. An
-        invalid reference blocks a new report even if the ML section is omitted.
-        Repeated requests also verify current references: a signal_evaluation missing
-        either IC reason column blocks reuse (report_generation_failed) even if the
-        previously published HTML is intact.
-        See get_ml_contract: guidance.evaluation_series_recovery,
-        ml_ comparison options and frozen market checks.
-        To reopen registered HTML, pass its known artifact_id and saved HTML SHA-256
-        as expected_sha256 to get_artifact_download (HTTP) or on every get_artifact
-        text page (include_content=true; follow content_page.next_offset until null).
+        ML is cost-free signal research, not a backtest;
+        unsaved series stay unavailable.
+        If a currently referenced signal_evaluation fails validation for a missing
+        required column (including either IC reason), generation and reuse return
+        report_generation_failed even if ML is hidden. Do not recompute the rows.
+        For past results, verify the original file or a copy against the publication's
+        HTML sha256, not report_id. If the original artifact_id is unknown, page
+        list_artifacts(artifact_type="research_report_html") without run_id and use
+        get_artifact to match saved metadata to the original publication. If unclear,
+        neither assume the latest match nor rerun.
+        For registered HTML use its artifact_id and sha256
+        with get_artifact (pin expected_sha256 on every text page and verify the full
+        UTF-8 bytes) or HTTP get_artifact_download.
+        The HTML omits pointwise signal rows.
+        Read get_ml_contract for ml_ comparison options and frozen market checks.
         A comparison needs a terminal job and complete ledger; every candidate,
         including failed/cancelled/not_run reasons, remains visible with any sections.
         Use its parent job ID even when zero candidates succeeded.

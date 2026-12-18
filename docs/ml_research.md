@@ -787,8 +787,11 @@ A recorded evaluation also publishes a separate versioned artifact under
 holds one row per scored dataset row with its zero-based `source_row`, UTC
 `timestamp`, signal, realised return, rolling Pearson and Spearman IC, each
 family's own `pearson_availability_reason` / `spearman_availability_reason`,
-and a combined `availability_reason`. One IC family failing never erases the
-other; the combined reason is `partial` when they differ. IC warm-up and
+and a combined `availability_reason`. The standard writer keeps each IC
+independent and sets the combined reason to `partial` when the individual
+reasons differ. Interpret each IC from its own reason. Verification checks
+that its value is finite exactly when its reason is `ok`. It does not
+recompute the combined reason for custom data. IC warm-up and
 constant windows keep their original coordinates and reasons; their values are
 `null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
@@ -812,62 +815,20 @@ artifact was saved. See [Fold prediction series](#fold-prediction-series).
 pair alone. Different IDs never assert a holdout, and a rule records
 `no_fitting` rather than pretending the evaluation dataset trained it.
 
-For `signal_evaluation`, [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py)
-requires exactly `SIGNAL_COLUMNS` in order. In the same module, `verify_series`
-requires every one of those columns and checks the frame's column order against
-the manifest. [EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
-verifies a bundle before publishing it or reusing an existing ID. The same
-column checks apply on verified reads. Each IC must be finite exactly when
-its own reason is `ok`. Use `None` or floating-point `NaN` for missing ICs.
-A cell read back as `pd.NA` fails conversion to `float`.
-
-Earlier Python saves, reuse and reads selected the IC check by the presence
-of the Pearson reason column. Without it, the combined reason governed both
-ICs even if a Spearman reason was present. Both ICs had to be finite for
-`ok` or both unavailable otherwise. MCP paging and export could read either
-layout when the series was otherwise valid. With both individual reasons,
-Python could also accept a missing combined column.
-The old [EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py)
-required the combined reason but defaulted each omitted individual reason
-to an empty string. All three keys are now required. For current rows, inspect
-the `outputSchema` of `get_evaluation_series_page` and `export_evaluation_series`
-in `tools/list`. Interpret archived payloads with omitted keys using their
-original schema. The combined reason alone cannot recover the two reasons.
-
-Discovery can list a manifest even if a required column is missing.
-Neither `schema_version=1` nor a match in discovery proves the rows are
-readable. Signal ranking can return a candidate's current `series_artifact_id`
-without verifying the series. It does not inventory earlier or unreferenced
-versions. When verification detects a missing column, MCP row paging and
-export return `series_unavailable`. Python pairing reports the same reason
-even for `realized_return`. Verification also blocks new protection markers
-for that series and prevents publication or reuse of a
-[report](reports.md#composable-offline-reports) that cites it. Existing
-reports and protection markers remain intact.
-
-Restore the original files if a copy of a valid artifact is missing or damaged.
-If the original itself lacks a required column, restoring it cannot help.
-Select another verified evaluation or, with the necessary inputs and
-authorization, record a new evaluation. Its new artifact ID identifies new
-evidence. Keep the original ID when describing the earlier result.
-
-To [compare saved signals in workspace Python](paired_comparison.md#比較已保存的-ml-訊號),
-pass two `kind="signal"` selectors to
+To [compare two saved signals in workspace Python](paired_comparison.md#比較已保存的-ml-訊號),
+use each recording's `series_artifact_id` as the `artifact_id` of a `kind="signal"`
+selector. Select the same `column` for both in
 [`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py).
-Use each recording's `series_artifact_id` as that selector's `artifact_id`
-and select the same `column` on both sides. See the linked guide for
-eligibility, timing and interpretation.
+Missing required signal columns make the series unavailable for pairing
+(`series_unavailable`), even when selecting `realized_return`.
 
 A re-evaluation writes a new content-bound artifact instead of overwriting the
 old one; the leaderboard entry, its ranked/skipped responses, and the evaluation
-response carry `series_artifact_id`. In Python, `EvaluationSeriesStore.page`
-lists full manifests and `MLService.evaluation_series_page` lists summaries.
-Both accept `kind`, `dataset_id` and `entry_id` filters. MCP
-`get_evaluation_series_page` lists unfiltered summaries. Pass `artifact_id`
-to read one artifact's rows and manifest instead. Use `offset` and `limit`
-(default 50, maximum 200). Pass each non-null `next_offset` as the next
-`offset` with the same selection. Restart discovery if the inventory changes.
-MCP clients can read the page and export limits from
+response carry `series_artifact_id`. `MLService.evaluation_series_page`
+discovers artifacts with `kind`, `dataset_id` and `entry_id` filters. MCP
+`get_evaluation_series_page` pages artifact summaries; passing `artifact_id`
+instead pages that artifact's rows with bounded `offset`/`limit` (default 50,
+maximum 200). MCP clients can read the read/export ceilings from
 `get_ml_contract.evaluation_series_limits`; `get_evaluation_series_page` also
 echoes `max_page_size`, `max_export_rows` and `max_export_bytes`.
 `export_evaluation_series(artifact_id)` returns the full rows and manifest only
@@ -884,6 +845,36 @@ The client-accessible `get_ml_contract` guidance keys `evaluation_series`,
 `evaluation_series_rows` and `evaluation_series_recovery` carry the paging/export
 semantics, row semantics and partial-publication/recovery limits without
 repository access.
+
+For `signal_evaluation`, [verify_series](../src/tradingdev/domain/ml/evaluation/series.py)
+requires all `SIGNAL_COLUMNS` even for an older manifest with the same schema
+version. [EvaluationSeriesStore.save](../src/tradingdev/adapters/storage/evaluation_series.py)
+checks the supplied bundle before publishing it or reusing an existing
+artifact, including on retry. A missing required column raises `ValueError`.
+Discovery can still list an incomplete series. When verification detects
+a missing column, the Python store and service raise `ValueError` on row
+paging and export. The corresponding MCP tools translate this failure
+to `series_unavailable`.
+
+Reducing the page size cannot fix that failure. A workspace operator can
+restore a damaged copy. If the original lacks the column, report its rows
+as unavailable. Do not reconstruct them or substitute a later evaluation.
+
+**Legacy signal columns.** The former reader could use the combined reason
+when the Pearson reason was absent. Both ICs had to be finite for `ok`
+and neither finite otherwise. Missing only the Spearman reason already
+blocked reads and could raise a missing-key error in reports. With both
+individual reasons present, a missing combined column could pass storage
+and report checks. MCP pages could return `series_unavailable` and export
+could raise a response validation error. The current verifier rejects
+all three cases before row conversion or report publication and reuse.
+See [ML series evidence](reports.md#composable-offline-reports).
+
+Both MCP tools require all three reason keys in
+[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+Old replies missing an individual key no longer parse. A blank reason may
+be an old default. Keep any recorded value and treat its reason as unknown.
+
 Discovery is a summary lookup: it reads manifests and checks that each manifest
 `artifact_id` matches its directory, but it does not verify the manifest identity
 digest or the Parquet content. Artifact directories with no `manifest.json` are
@@ -912,7 +903,8 @@ signal-evaluation series, verification additionally requires `source_row` to be
 the original `0..row_count-1` sequence and UTC timestamps to be unique and
 increasing. Fold-validation series instead require unique `source_row`
 coordinates; chronological ordering is not imposed on fold rows. A failed
-publication leaves the previous artifact readable and attempts to remove its
+publication preserves the previous files. Reading them still requires
+successful verification. The writer attempts to remove its
 staging directory in `finally`; if that removal fails, the staging directory can
 remain for operator cleanup and never becomes a published artifact.
 `protect_evaluation_series` marks artifacts cited by saved reports; that marker
@@ -977,6 +969,11 @@ not claim that individual fold predictions were in-sample. It does not use the
 final all-data model to reconstruct fold predictions. A historical validation
 summary with `fold_predictions_available=null` or no artifact ID reports no saved
 fold sequence; it is unavailable, not an empty set of predictions.
+
+Standard fold predictions cannot be paired directly. They lack the IC columns
+and `realized_return` required for signal selection. Their `forward_return`
+is not a selectable column. See the
+[Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約).
 
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
