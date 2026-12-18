@@ -79,6 +79,33 @@ cannot recover the rows. Read the published HTML independently using the
 artifact ID and trusted file SHA-256 returned at publication, as described
 below. This verifies the file only.
 
+**Checking a published ML series reference.** Identify the original publication
+and verify the HTML against its publication SHA-256 as described below. In the
+original `report-data` JSON, match the candidate's `entry_id` to `ml.scopes[].scope_id`
+and read that scope's `metadata.series_artifact_id`. An empty reference supplies
+no series ID. When the ML section is visible and JavaScript is enabled, the
+[built-in ML JSON download](../src/tradingdev/adapters/reporting/ml.py) provides
+the server-encoded ML block with `scopes` at the top level. Otherwise
+use the embedded JSON. Parsing and reserializing it in JavaScript can lose
+integer precision and distinctions between numeric types.
+
+Load the referenced series with [EvaluationSeriesStore.load](../src/tradingdev/adapters/storage/evaluation_series.py).
+The HTML contains no pointwise rows. Independently check the shared fields
+listed above against [ml_signal_scope](../src/tradingdev/domain/ml/report.py),
+including manifest `entry_id` against `scope_id` and `training_dataset_id` against
+`metadata.training_dataset_id`. Also check that the manifest kind is
+`signal_evaluation` and that `dataset_hash` matches `metadata.data_fingerprint`.
+[Recording](../src/tradingdev/app/ml_service.py) and [dataset_context](../src/tradingdev/app/ml_surface.py)
+use the evaluation dataset content hash for these fields.
+For parameters, read the unchanged original JSON on both sides (including
+the series `manifest.json`) with the same precision-preserving parser, such as
+Python `json.loads` with `parse_float=decimal.Decimal`. Compare nested types and
+values, including the sign of decimal zeros with `is_signed()`. These reader
+checks go beyond the publication checks. If evidence is missing or inconsistent,
+leave the match unconfirmed. Even a match identifies the report's reference.
+Attributing it to a particular recording also requires independent evidence
+from that recording.
+
 Protection is not rolled back if a later check or publication fails. A failed request
 can leave some or all cited series protected without a published report.
 Generating a report does protect the artifacts it cites; MCP tools otherwise

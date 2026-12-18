@@ -184,7 +184,7 @@ def align_returns(
     *,
     min_overlap: int = MIN_BOOTSTRAP_OBSERVATIONS,
 ) -> AlignedReturns:
-    """Restrict finite numeric series to the index labels they all share.
+    """Restrict finite real-valued series to the index labels they all share.
 
     The intersection is taken on index labels, so a period missing from any
     series is dropped from all of them. Nothing is truncated silently: the
