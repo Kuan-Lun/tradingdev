@@ -180,7 +180,7 @@ def test_unpublished_new_year_stops_acquisition_and_can_be_retried(
         # A receipt claiming the day it was fetched must not block a corrected refresh.
         pointer = manager.cache.processed_dir / "2026.json"
         recorded = json.loads(pointer.read_text())
-        recorded["query_end"] = now.isoformat()
+        recorded["query_end"] = "2026-01-01T19:00:00-05:00"  # Jan 2 at 00:00 UTC
         pointer.write_text(json.dumps(recorded))
         with pytest.raises(ValueError, match="unpublished"):
             manager.cache.receipt("2026")
@@ -191,11 +191,11 @@ def test_unpublished_new_year_stops_acquisition_and_can_be_retried(
         assert receipt.query_end == pd.Timestamp("2026-01-01T23:59:59.999999999Z")
 
         # Even with yesterday cached, today's first instant is still unavailable.
-        request = request.model_copy(
-            update={
-                "end_date": pd.Timestamp("2026-01-02", tz=UTC),
-                "start_date": pd.Timestamp("2026-01-01", tz=UTC),
-            }
+        request = MarketDataRequest(
+            symbol=request.symbol,
+            timeframe=request.timeframe,
+            start_date="2026-01-01",
+            end_date="2026-01-01T19:00:00-05:00",
         )
         paths.clear()
         with pytest.raises(UnpublishedMarketDataError, match="2026-01-02 UTC.*Retry"):

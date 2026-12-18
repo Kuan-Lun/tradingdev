@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
+
+import pandas as pd
 
 from tradingdev.domain.strategies.signals import generate_checked_signals
 from tradingdev.domain.validation.config import PurgedWalkForwardConfig
@@ -17,10 +20,6 @@ from tradingdev.domain.validation.splitter import DataSplitter
 from tradingdev.shared.utils.logger import setup_logger
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
-    import pandas as pd
-
     from tradingdev.domain.backtest.base_engine import (
         BaseBacktestEngine,
     )
@@ -144,6 +143,11 @@ class WalkForwardValidator:
         train_end = train_df["timestamp"].iloc[-1]
         test_start = test_df["timestamp"].iloc[0]
         test_end = test_df["timestamp"].iloc[-1]
+        if not all(
+            isinstance(value, datetime) and not pd.isna(value)
+            for value in (train_start, train_end, test_start, test_end)
+        ):
+            raise ValueError("Walk-forward fold boundaries require datetime timestamps")
 
         logger.info(
             "Fold %d: train [%s ~ %s] -> test [%s ~ %s]",
@@ -179,10 +183,10 @@ class WalkForwardValidator:
 
         return WalkForwardResult(
             fold_index=fold_idx,
-            train_start=train_start.to_pydatetime(),
-            train_end=train_end.to_pydatetime(),
-            test_start=test_start.to_pydatetime(),
-            test_end=test_end.to_pydatetime(),
+            train_start=train_start,
+            train_end=train_end,
+            test_start=test_start,
+            test_end=test_end,
             train_metrics=train_metrics,
             test_metrics=test_metrics,
             strategy_params=deepcopy(strategy.get_parameters()),

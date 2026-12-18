@@ -23,6 +23,7 @@ from tradingdev.domain.backtest.schemas import (
     BacktestRunConfig,
     ParallelConfig,
 )
+from tradingdev.domain.data.observation_dates import last_bar_instant
 from tradingdev.domain.execution import (
     ExecutionManifest,
     ManifestError,
@@ -157,6 +158,8 @@ class BacktestService:
     ) -> CheckedExecution:
         """Return the same preparation with evidence from completed contract checks."""
         config = deepcopy(raw_config)
+        if optimization is not None:
+            config = optimization.resolve_data_config(config)
         run_config = BacktestRunConfig.model_validate(config)
         spec = self.prepare_strategy(config)
         ensure_execution_mode(spec.strategy_id, spec.execution_capabilities, kind)
@@ -206,11 +209,10 @@ class BacktestService:
         if isinstance(config, ExplicitWalkForwardConfig):
             train_lower, _ = inclusive_day_window(config.train_start, config.train_end)
             _, test_upper = inclusive_day_window(config.test_start, config.test_end)
+            last_test_bar = last_bar_instant(test_upper.date() - timedelta(days=1))
             if train_lower < research_datetime(
                 backtest.start_date
-            ) or test_upper - timedelta(microseconds=1) > research_datetime(
-                backtest.end_date
-            ):
+            ) or last_test_bar > research_datetime(backtest.end_date):
                 raise ValueError(
                     "Active walk-forward validation windows must fit inside the "
                     "research period, including each complete UTC calendar day. "

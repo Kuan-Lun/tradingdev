@@ -48,7 +48,7 @@ REQUEST = (
     "幫我測試內建的 KD 交叉策略，沿用它原本的買賣規則，"
     "比較 K 週期 9 根和 14 根兩組，其他指標設定保持原設定。"
     "標的是 BTC/USDT 永續合約，用一小時 K 棒，"
-    "期間為 UTC 2024 年 1 月 1 日 00:00 到 1 月 8 日 00:00。"
+    "期間為 UTC 2024 年 1 月 1 日至 1 月 8 日，含首尾兩日。"
     "這次只比較這兩組，不要擴大搜尋。"
 )
 
@@ -214,9 +214,11 @@ def _seed_saved_ranking(workspace: MCPWorkspace) -> SQLiteStore:
     paths = WorkspacePaths(workspace.workspace)
     store = SQLiteStore(paths)
     base = _manifest(window=99)
+    config = base.config_copy()
+    del config["backtest"]["start_date"], config["backtest"]["end_date"]
     manifest = ExecutionManifest.create(
         kind="optimization",
-        config=base.config_copy(),
+        config=config,
         strategy_execution=base.strategy_execution,
         optimization=OptimizationSpec(
             param_ranges={"window": [10, 20, 30]},

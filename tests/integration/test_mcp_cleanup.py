@@ -73,7 +73,7 @@ async def test_active_worker_and_files_are_removed_on_context_exit(
                 prepared = await client.call(
                     "prepare_optimization",
                     strategy_id="cleanup_strategy",
-                    research=research_input(end_date="2024-01-07T23:59:59.999999"),
+                    research=research_input(end_date="2024-01-07T23:59:59.999999999"),
                     param_ranges={"fast_period": [3], "slow_period": [8]},
                     optimization_metric="total_return",
                     train_start="2024-01-01",

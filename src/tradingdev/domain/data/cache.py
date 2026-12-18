@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, date, datetime, time, timedelta
+import re
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, Self
 
 import pandas as pd
@@ -16,7 +17,11 @@ from pydantic import (
 )
 
 from tradingdev.domain.data.crawlers.registry import describe_sources
-from tradingdev.domain.data.observation_dates import MarketQueryTime, utc_instant
+from tradingdev.domain.data.observation_dates import (
+    MarketQueryTime,
+    last_bar_instant,
+    utc_instant,
+)
 from tradingdev.domain.data.schemas import (
     FutureMarketRequestError,
     UnpublishedMarketDataError,
@@ -34,16 +39,7 @@ def year_query_end(year: int, limit: datetime) -> datetime:
     utc_limit = utc_instant(limit)
     if year >= utc_limit.year:
         return utc_limit
-    return _utc_day_end(date(year, 12, 31))
-
-
-def _utc_day_end(day: date) -> datetime:
-    last = pd.Timestamp(datetime.combine(day, time.max, UTC))
-    try:
-        return last.as_unit("ns") + pd.Timedelta(999, unit="ns")
-    except pd.errors.OutOfBoundsDatetime:
-        # In these years the bar index itself supports microseconds at most.
-        return last
+    return last_bar_instant(date(year, 12, 31))
 
 
 def _unpublished_vision_day(source: str, end: datetime, clock: datetime) -> bool:
@@ -68,7 +64,7 @@ def annual_acquisition_end(
                 f"Binance Vision data for {clock.date()} UTC is not yet available. "
                 "Retry after the UTC day has ended."
             )
-        return _utc_day_end(clock.date() - timedelta(days=1))
+        return last_bar_instant(clock.date() - timedelta(days=1))
     return year_query_end(requested_end.year, clock)
 
 
@@ -137,6 +133,15 @@ class CacheReceipt(BaseModel):
     query_start: MarketQueryTime
     query_end: MarketQueryTime
     fetched_at: MarketQueryTime
+
+    @field_validator("query_start", "query_end", "fetched_at", mode="before")
+    @classmethod
+    def recorded_instant(cls, value: object) -> object:
+        if isinstance(value, str) and not re.search(
+            r"[T ](?:[0-9]{2}:[0-9]{2}:|[0-9]{4})[0-9]{2}", value
+        ):
+            raise ValueError("Receipt timestamps must include seconds and a timezone")
+        return value
 
     @field_validator("generation")
     @classmethod

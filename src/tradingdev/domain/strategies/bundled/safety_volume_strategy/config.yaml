@@ -66,7 +66,7 @@ backtest:
   symbol: "BTC/USDT"
   timeframe: "1m"
   start_date: "2024-12-01"
-  end_date: "2025-01-15T23:59:59.999999"
+  end_date: "2025-01-15"
   fees: 0.0006
   monthly_max_loss: 1500.0
   slippage: 0.0005
