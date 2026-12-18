@@ -335,18 +335,33 @@ def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:
             assert result["status"] == "unavailable"
             assert result["unavailable"]["reason"] == "frequency_unknown"
 
-    left = signal("4h-a", 240)
-    right = signal("4h-b", 240)
+
+@pytest.mark.parametrize("missing_ic", [False, True], ids=["grid-only", "grid-and-gap"])
+def test_four_hour_signal_grid_cannot_be_fixed_by_switching_columns(
+    service: SignalContext, missing_ic: bool
+) -> None:
+    workspace, comparison = service
+    grid = pd.date_range("2024-01-01", periods=60, freq="4h", tz="UTC")
+    times = [t.isoformat() for t in grid]
+    ic: list[float | None] = [0.2] * 60
+    left = _select(_publish_series(workspace, "4h-a", ic=ic, timestamps=times))
+    if missing_ic:
+        ic[11] = None
+    right = _select(_publish_series(workspace, "4h-b", ic=ic, timestamps=times))
     assert left["artifact_id"] != right["artifact_id"]
     descriptive = comparison.compare(left, right, mode="descriptive")
     assert descriptive["status"] == "available"
     inferential = comparison.compare(left, right, mode="inferential")
     assert inferential["status"] == "unavailable"
     assert inferential["unavailable"]["reason"] == "cadence_gap_unsupported"
+    alignment = inferential["alignment"]
+    assert alignment["cadence_complete"] is False
+    assert alignment["excluded_counts"].get("interior_gap:b", 0) == int(missing_ic)
     guidance = inferential["unavailable"]["next_step"]
     assert "alignment.cadence_complete" in guidance
     assert "UTC hourly or daily" in guidance
     assert "changing columns cannot fix the grid" in guidance
+    assert "same eligible column" not in guidance
     assert 'mode="descriptive"' in guidance
 
 

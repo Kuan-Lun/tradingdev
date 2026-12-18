@@ -78,20 +78,30 @@ _NEXT = {
     "undefined_statistic": "Inspect the sample for nonfinite estimates.",
     "no_valid_resample": "Inspect the observations or choose an explicit block size.",
 }
-_SIGNAL_ALIGNMENT_NEXT = {
-    "no_valid_observations": (
-        "Choose two other saved signal evaluations or select the same eligible column "
-        f"on both sides. You need at least {MIN_BOOTSTRAP_OBSERVATIONS} paired finite "
-        "observations at shared timestamps."
-    ),
-    "cadence_gap_unsupported": (
-        "If alignment.cadence_complete is false, choose other signal artifacts "
-        "with a complete UTC hourly or daily grid; changing columns cannot fix "
-        "the grid. If alignment.excluded_counts shows gaps after warm-up, switch "
-        "both sides to the same eligible column with no missing values after "
-        'warm-up or choose other signal artifacts. Otherwise use mode="descriptive".'
-    ),
-}
+
+
+def _signal_alignment_next(reason: str, aligned: MaskedPairAlignment) -> str | None:
+    if reason == "cadence_gap_unsupported":
+        if not aligned.cadence_complete:
+            return (
+                "alignment.cadence_complete is false: the grid is unsupported or "
+                "incomplete; changing columns cannot fix the grid. Choose other "
+                "signal artifacts with a complete UTC hourly or daily grid or use "
+                'mode="descriptive".'
+            )
+        return (
+            "Check alignment.excluded_counts for gaps after warm-up: switch both "
+            "sides to the same eligible column with no missing values after warm-up, "
+            'choose other signal artifacts, or use mode="descriptive".'
+        )
+    if reason == "no_valid_observations":
+        return (
+            "Choose two other saved signal evaluations or select the same eligible "
+            "column on both sides. You need at least "
+            f"{MIN_BOOTSTRAP_OBSERVATIONS} paired finite observations at shared "
+            "timestamps."
+        )
+    return None
 
 
 class PairedComparisonError(ValueError):
@@ -401,7 +411,9 @@ class PairedComparisonService:
             problem = _ineligible(aligned, mode)
             if problem:
                 reason, detail = problem
-                next_step = _SIGNAL_ALIGNMENT_NEXT.get(reason) if has_signal else None
+                next_step = (
+                    _signal_alignment_next(reason, aligned) if has_signal else None
+                )
                 return unavailable(reason, detail, next_step)
             if mode == "inferential" and any(
                 not producer_tag_allows_inference(
