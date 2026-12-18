@@ -5,9 +5,9 @@
 ## FR-RES-001 歷史探索與執行設定
 
 - **需求**：以穩定身分查詢保存的策略、工作、run 與 artifact，提供摘要、篩選、分頁及明細入口；查詢依當次保存的設定與來源。
-- **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。歷史觀測的日曆篩選只展開查詢邊界，精確時刻沿用原精度，以 UTC 回傳同一時刻並保留列身分。時間篩選會略過個別缺進場時間的交易；已記錄的序列缺整組時間時，帶時間條件回報不可用。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
-- **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[歷史觀察值](../run_artifacts.md#historical-observation-queries)、[保存設定與來源](../run_artifacts.md#research-settings-and-provenance)、[提交研究說明](../run_artifacts.md#research-evidence-records)、[執行身分與固定設定](../run_artifacts.md#execution-manifest)。
-- **驗證**：[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[真實 MCP 分頁](../../tests/integration/test_list_pagination.py) 核對呼叫端與保存資料；[歷史篩選](../../tests/app/test_trade_history.py)檢查以月份、分鐘查詢與缺少時間的結果；[期間邊界](../../tests/domain/data/test_calendar_periods.py)核對月末與次月的分界。
+- **驗收**：目前 YAML 或預設值變更不改寫歷史解讀；缺少或損壞證據回報原因，不猜測或重跑策略補造。查詢歷史交易或權益明細時，須先驗證整份觀察檔，再選取範圍。任一範圍含相對日期時，即使查詢其他範圍也須拒絕。若已登錄的觀察檔通過完整性核對、但觀察內容未通過產物驗證且原文可讀，失敗回覆須提供查看該版本原文的方式。歷史觀測的日曆篩選只展開查詢邊界，精確時刻沿用原精度，以 UTC 回傳同一時刻並保留列身分。時間篩選會略過個別缺進場時間的交易；已記錄的序列缺整組時間時，帶時間條件回報不可用。分頁說明續讀方式及總量，不承諾跨寫入的一致快照；ML 身分與 run 不混用。
+- **契約**：[探索分頁](../run_artifacts.md#discovery-pages)、[歷史觀察值](../run_artifacts.md#historical-observation-queries)、[觀察檔的固定日期與驗證範圍](../performance_artifacts.md#performance-scopes-and-provenance)、[保存設定與來源](../run_artifacts.md#research-settings-and-provenance)、[提交研究說明](../run_artifacts.md#research-evidence-records)、[執行身分與固定設定](../run_artifacts.md#execution-manifest)。
+- **驗證**：[MCP 歷史契約](../../tests/mcp/test_history_contracts.py)、[真實 MCP 分頁](../../tests/integration/test_list_pagination.py) 核對呼叫端與保存資料；[保存分折查詢](../../tests/app/test_saved_walk_forward.py) 驗證未選取範圍含相對日期時查詢會失敗，並核對原文查看條件與版本；[歷史篩選](../../tests/app/test_trade_history.py)檢查以月份、分鐘查詢與缺少時間的結果；[期間邊界](../../tests/domain/data/test_calendar_periods.py)核對月末與次月的分界。
 
 ## FR-RES-002 績效與基準解讀
 
@@ -19,14 +19,14 @@
 ## FR-RES-003 紀錄查詢與可離線報告
 
 - **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
-- **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。報告生成前須驗證引用的 ML series artifact；若引用 artifact 缺失、損毀或與引用 scope 不符，報告生成失敗且不出版，即使 leaderboard 證據仍可用。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
+- **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。出版或重用報告前須依報告契約核對目前引用的 ML 序列。若序列缺失、驗證失敗、與所核對的候選欄位不符，或訊號序列缺少任一 IC 原因欄，即使排行榜可讀也須拒絕請求。此失敗不改變已出版的 HTML。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)。
-- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 是報告保護與引用 series scope 不符時拒絕出版的檢查入口，列為入口不代表測試已通過；瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
+- **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[ML 報告 service](../../tests/app/test_ml_report_service.py) 核對序列保護、範圍不符或缺欄時拒絕出版、缺檔時拒絕重用且原 HTML 仍可核對。另以能通過舊版讀取驗證、僅有合併 IC 原因欄的固定序列人工核對，原可重用同一報告的請求，在相同證據及引用下須因缺欄失敗，原 HTML 的檔案雜湊不變。瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
 
 ## FR-RES-004 研究解讀與最終交付
 
 - **需求**：要求完成研究並解讀績效時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要摘要；建議不自動授權下一次實驗。
-- **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告失敗可沿用已保存結果重試。HTTP 可提供綁定已保存確認單、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
+- **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告暫時中斷時可沿用已通過驗證的結果重試；來源驗證失敗時須回報原因。HTTP 可提供綁定已保存確認單、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
 - **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
 - **驗證**：[交付證據檢查](../../tests/e2e/test_report_delivery.py) 為離線驗證器測試；[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
 
@@ -71,6 +71,13 @@
 - **驗收**：保留中間缺值及整層 undefined 格點，區分無有效指標、選定集合沒有紀錄與不完整搜尋；來源條件不相容或歷史證據不足時說明原因。同一或不同 horizon 的訊號候選均須有同版原始行情與一致評估列的保存證據；重複座標不靜默聚合。最小化保留原始值與單位，算法 score 分開呈現；摘要、分頁與 artifact 綁定同一固定集合，平臺穩定不冒充樣本外或獲利證明。
 - **契約**：[保存的參數平臺分析](../parameter_plateau.md)。
 - **驗證**：[保存集合與缺值回歸](../../tests/app/test_parameter_plateau.py)、[MCP 合約](../../tests/mcp/test_plateau_tools.py)、[自然需求驗收](../../tests/e2e/test_llm_plateau.py)；自然需求須另啟模型測試，入口不代表已通過。
+
+## FR-RES-011 保存序列的配對比較
+
+- **需求**：研究者可用工作區 Python 比較已發布的 signal 回測、保存的產品基準或有登錄價格的零成本基準，取得共同有效觀察的平均報酬差（A 減 B）與區間，並保留原始結果。
+- **驗收**：回測與產品基準可選同一或不同 run／scope，各自核驗保存設定。零成本基準忽略 scope，核驗指定 run 與登錄價格。兩側共用同一價格版本時仍須核驗各自指定的 run。產品基準與零成本基準不能互配。核驗兩側來源及配對契約所列的設定相容性後，按 UTC 精確配對，揭露對齊後的配對與排除數。預設區間供描述比較；條件推論另須滿足格點與逐側暖機規則。合格且樣本足量的四小時配對可描述，推論回報 `cadence_gap_unsupported`。只有兩側都選回測且都是已核驗的核准研究測試範圍才可標記樣本外。選擇器格式或統計選項錯誤應在讀取前拒絕；找不到範圍、資料不足或設定不相容時，提供原因及下一步。
+- **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)。
+- **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[保存產品基準與登錄零成本價格](../../tests/app/test_paired_benchmarks.py)（含執行並發布 walk-forward 後，比對指定分折的回測與基準報酬差及基準設定）、[核准研究的測試與訓練範圍，以及從未宣告核准研究證據的 run](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。另以同一對合格的四小時範圍呼叫兩種模式，核對上述驗收條件。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 

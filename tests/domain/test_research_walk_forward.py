@@ -53,7 +53,11 @@ def _artifacts(
                 init_cash=10000,
                 equity_curve=[10000],
                 returns=[0],
-                timestamps=[f"2024-{month:02}-01T00:00:00+00:00"],
+                timestamps=[
+                    f"2024-{month:02}-01"
+                    if split == "train"
+                    else f"2024-{month:02}-01T08:00:00+08:00"
+                ],
                 trades=[],
             )
     scopes["test_summary"] = PerformanceScope(

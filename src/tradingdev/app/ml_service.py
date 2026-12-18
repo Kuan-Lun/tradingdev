@@ -168,16 +168,15 @@ _ML_GUIDANCE = {
         "fails. Report errors; ensure_data on request. Bounds echo input. "
         "raw_market: pre-label cached UTC ISO span/count/hash. Bars/labels fit "
         "int64 ns. Clip per symbol, build features/labels sign(close[t+h]/close[t]-1), "
-        "align. dropped_rows: incomplete; rows: retained incl. fills. Empty "
+        "align. dropped_rows: incomplete; rows include fills. Empty "
         "symbols fail. dataset_id binds literal bounds/data/feature code. Panels: "
         "fit/predict; evaluate_signal: one symbol."
     ),
     "panels": (
-        "Intersection: shared labelled dates. Union: drop, error or forward_fill "
-        "to max_staleness calendar positions (None: unlimited). Check calendar "
-        "coverage, "
-        "drops and fills. Dates absent for all go uncounted. Retained fills "
-        "block purged validation; rebuild with intersection or drop."
+        "Intersection: shared labelled dates. Union: drop/error/forward_fill "
+        "to max_staleness calendar slots (None: no cap). Check calendar "
+        "coverage/drops/fills. All-absent dates uncounted. Retained fills "
+        "block purged validation. Rebuild: intersection or drop."
     ),
     "training": (
         "Model parameters override the selected kind's declared defaults; unknown "
@@ -227,14 +226,16 @@ _ML_GUIDANCE = {
         "The discovery page reports max_page_size, max_export_rows and "
         "max_export_bytes; pass an artifact_id to the same tool to page rows "
         "with bounded offset/limit. export_evaluation_series returns all rows "
-        "only below both export bounds and fails explicitly above them; use "
+        "at or below both export bounds and fails explicitly above them; use "
         "row paging instead. The ledger/ranked and skipped rows carry the "
         "current series_artifact_id."
     ),
     "evaluation_series_rows": (
         "source_row is the original dataset coordinate; signal series keep the "
-        "0..row_count-1 order and UTC ISO timestamps. Each IC keeps its own "
-        "availability_reason so one family's failure does not erase the other. "
+        "0..row_count-1 order and UTC ISO timestamps. "
+        "Each IC is finite iff its own reason is ok. "
+        "With combined reason partial, one IC may be valid. "
+        "Reasons are not cross-checked. "
         "Fold rows carry the actual fold prediction, the dataset symbol when "
         "one was saved, and inclusive first/last train/eval row and time "
         "endpoints; these are bounds, not complete membership. Manifest "
