@@ -958,8 +958,10 @@ When selecting a signal evaluation from a Python ranking row, use the
 `store` from the [workspace example](paired_comparison.md#比較已保存的-ml-訊號).
 Compare the row returned by `MLService.rank_signal_candidates` with
 `manifest = store.load(artifact_id).manifest`. Check that
-`manifest.kind == "signal_evaluation"`. A matching candidate alone cannot
-identify a particular recording. Pairing by artifact ID needs no ranking row.
+the row’s nonempty `series_artifact_id` equals `manifest.artifact_id` and
+that `manifest.kind == "signal_evaluation"`. To identify a past recording,
+use the ID in its original evaluation response or independent evidence
+linking that recording to the ID. Pairing by artifact ID needs no ranking row.
 
 For both [LeaderboardRow and LeaderboardSkipped](../src/tradingdev/app/contracts/ml.py),
 compare the entry ID, method family, producer source, training dataset ID,
@@ -968,12 +970,14 @@ and the method name is under `candidate` there. Only ranked rows also supply
 the dataset ID, signal fingerprint, model ID, parameters and
 `n_observations` (compare with `manifest.row_count`).
 
-Compare parameters with `settings.candidate.parameters` recursively by type and
-value. Python equality can equate booleans with integers, integers with floats
-and positive with negative zero. For original JSON, parse both sides with
-`json.loads(..., parse_float=decimal.Decimal)` and check `is_signed()` on
-decimal zeros. If a copy lost precision or type information, leave the match
-unconfirmed.
+For an exact parameter check, read the corresponding original record in
+`ml_leaderboard/leaderboard.jsonl` and the selected artifact's `manifest.json`.
+The record must still point to that same artifact ID for that entry.
+Ordinary JSON decoding can round distinct numbers to the same float. Parse
+both originals with `json.loads(..., parse_float=decimal.Decimal)`. Compare
+the record's `parameters` to `settings.candidate.parameters` recursively by
+type and value, checking `is_signed()` for decimal zeros. Without both
+originals, leave exact agreement unconfirmed.
 
 #### Fold prediction series
 
