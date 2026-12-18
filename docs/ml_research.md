@@ -1012,7 +1012,9 @@ predictions cannot be paired because they have no selectable column.
 Their `forward_return` cannot substitute for `realized_return`. For custom
 artifacts, check the selectors in [ComparisonColumn](../src/tradingdev/app/contracts/paired_comparison.py)
 and the [Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約)
-for eligibility and failure behavior.
+for eligibility and failure behavior. Python pairing does not guarantee that
+custom columns fit the MCP row schema. In the workspace, inspect the verified
+rows with `store.load(artifact_id).frame`.
 
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
