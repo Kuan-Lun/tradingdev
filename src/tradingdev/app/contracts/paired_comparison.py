@@ -16,8 +16,7 @@ schema_version remains 1. The previous benchmark-aware model accepts the raw
 dict from compare() for runs and benchmarks, including load-failure placeholders.
 The current model's default model_dump() adds absent keys such as column with a
 value of None; older strict models reject these extra keys even for runs and
-benchmarks. The earlier run-only model also rejects raw placeholders containing
-artifact_id, even when its value is None.
+benchmarks.
 """
 
 from __future__ import annotations

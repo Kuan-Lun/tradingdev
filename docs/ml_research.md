@@ -821,8 +821,6 @@ To [compare two saved signals in workspace Python](paired_comparison.md#比較�
 use each recording's `series_artifact_id` as the `artifact_id` of a `kind="signal"`
 selector. Select the same `column` for both in
 [`PairedComparisonService.compare`](../src/tradingdev/app/paired_comparison_service.py).
-Missing required signal columns make the series unavailable for pairing
-(`series_unavailable`), even when selecting `realized_return`.
 
 **Recording identity.** A nonempty `series_artifact_id` on a ranking row
 locates its current reference. Pairing verifies the selected artifacts
