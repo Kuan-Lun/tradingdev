@@ -1,8 +1,10 @@
-"""Paired bootstrap comparison of strategies evaluated on the same data.
+"""Compute bootstrap intervals for paired differences and per-series statistics.
 
-All functions take return series supplied by the caller, such as the daily
-returns from :func:`tradingdev.domain.statistics.periods.period_returns`,
-and never read runs, artifacts, or caches.
+Callers supply the series; this module never reads runs, artifacts, or caches.
+Return comparisons use series such as daily returns from
+:func:`tradingdev.domain.statistics.periods.period_returns`. Paired differences
+also compare mean rolling information coefficients (ICs) when both saved
+signals use the same field: Pearson IC on both sides or Spearman IC on both.
 
 Why paired: :func:`difference_interval` aligns both series on one timeline
 and draws the same block indices for both. Let ``T_a`` and ``T_b`` be the
@@ -10,7 +12,7 @@ statistic estimates across paired resamples. The variance of their difference
 is ``var(T_a) + var(T_b) - 2 * cov(T_a, T_b)``. With the marginal variances
 held fixed, positive covariance reduces this variance and negative covariance
 increases it. The percentile bounds depend on the distribution of the paired
-differences. The Pearson correlation of the original returns alone cannot
+differences. The Pearson correlation of the aligned input series alone cannot
 determine the width of that interval.
 
 Reading the results:
@@ -20,20 +22,28 @@ Reading the results:
   coverage. The overlap or separation of those intervals does not settle
   whether the statistics differ. Use :func:`difference_interval` for
   inference on their paired difference.
-* Compare out-of-sample returns only, such as walk-forward test folds.
-  In-sample returns of tuned parameters measure which strategy overfits
-  more thoroughly, not which one is better.
-* Strategies run over different periods, instruments, or cost assumptions
-  are not comparable. That is an experimental design problem that no
-  statistic can repair; this module only guarantees the common period.
+* Base strategy performance claims on out-of-sample returns, such as
+  walk-forward test folds. In-sample returns of tuned parameters are not
+  evidence that one strategy generalizes better than another.
+* Alignment over the common period uses only shared index labels and does
+  not require matching dataset IDs. A shared label does not prove that
+  the instruments match or that the two forward returns start and end at
+  the same times. Callers must check that the experimental design and
+  cost assumptions are comparable; no statistic can repair an unsuitable
+  comparison.
+* For saved signals, ``PairedComparisonService.compare`` checks that both
+  sources use the same column and compatible evaluation settings, determines
+  eligibility, and reports how to interpret the result. See ``比較已保存的 ML 訊號``
+  in ``docs/paired_comparison.md``. The functions here take caller-supplied
+  series; they neither read saved sources nor determine their eligibility.
 * Statistical significance is not economic significance. A tiny but
   precisely estimated edge may not survive costs or capacity, so the
   difference itself is always reported together with its interval.
 
 Conventions:
 
-* ``statistic`` maps a one-dimensional array of returns to a float, or
-  ``None`` when undefined; for example
+* ``statistic`` maps a one-dimensional array of observations to a float, or
+  ``None`` when undefined; for example, a return comparison can use
   ``functools.partial(sharpe_ratio, periods_per_year=365)``.
 * Undefined results (insufficient overlap, undefined statistic, no valid
   resample) are ``None``. :func:`difference_interval_outcome` and
@@ -41,8 +51,11 @@ Conventions:
   :class:`~tradingdev.domain.statistics.sharpe.IntervalUnavailable`
   instead, with the reason and the point estimate. The overlap threshold
   counts periods, so monthly returns need 20 common months.
-* Non-finite returns or duplicate index labels raise ``ValueError``; the
-  caller decides how to treat missing periods before calling.
+* Non-finite input observations or duplicate index labels raise ``ValueError``;
+  the caller decides how to treat missing periods before calling. A non-finite
+  point estimate is unavailable. Each interval discards non-finite resample
+  results; if none remain, only the ``*_outcome`` functions report
+  ``no_valid_resample``.
 """
 
 from __future__ import annotations
@@ -85,7 +98,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class AlignedReturns:
-    """Return series restricted to the periods they all cover.
+    """Input series restricted to the periods they all cover.
 
     Attributes:
         frame: One column per series, indexed by the common periods in
@@ -110,7 +123,7 @@ class StatisticInterval:
     """Bootstrap percentile interval of one strategy's statistic.
 
     Attributes:
-        estimate: Statistic of the aligned returns.
+        estimate: Statistic computed on the aligned observations.
         lower: Lower percentile bound of the bootstrap distribution.
         upper: Upper percentile bound of the bootstrap distribution.
         confidence: Two-sided confidence level of ``[lower, upper]``.
@@ -137,19 +150,19 @@ class DifferenceInterval:
     """Paired bootstrap inference on ``statistic(a) - statistic(b)``.
 
     Attributes:
-        difference: ``estimate_a - estimate_b`` on the aligned returns.
+        difference: ``estimate_a - estimate_b`` on the common periods.
         lower: Lower percentile bound of the bootstrap differences.
         upper: Upper percentile bound of the bootstrap differences.
         p_value: Two-sided bootstrap p-value of a zero difference, from
             inverting the percentile interval: ``[lower, upper]`` excludes
             zero exactly when ``p_value < 1 - confidence`` in exact arithmetic.
-        estimate_a: Statistic of ``a`` on the aligned returns.
-        estimate_b: Statistic of ``b`` on the aligned returns.
+        estimate_a: Statistic of ``a`` on the common periods.
+        estimate_b: Statistic of ``b`` on the common periods.
         confidence: Two-sided confidence level of ``[lower, upper]``.
         block_size: Mean block length of the stationary bootstrap, either
             given by the caller or estimated from the difference.
-        correlation: Pearson correlation of the aligned returns; ``None``
-            when either series is constant.
+        correlation: Pearson correlation between the aligned input series,
+            even when both contain Spearman ICs; ``None`` if either is constant.
         overlap: Number of aligned observations.
         reps: Number of bootstrap resamples drawn.
         valid_reps: Resamples with a finite statistic difference.
@@ -174,7 +187,7 @@ def align_returns(
     *,
     min_overlap: int = MIN_BOOTSTRAP_OBSERVATIONS,
 ) -> AlignedReturns:
-    """Restrict return series to the index labels they all share.
+    """Restrict finite real-valued series to the index labels they all share.
 
     The intersection is taken on index labels, so a period missing from any
     series is dropped from all of them. Nothing is truncated silently: the
@@ -190,8 +203,8 @@ def align_returns(
     Raises:
         ValueError: If no series is given, a value is not a
             ``pd.Series``, ``min_overlap`` is not a positive integer, an
-            index has duplicate labels, a return is
-            not a finite number (booleans and strings are not numbers), or
+            index has duplicate labels, an observation is not a finite
+            number (booleans and strings are not numbers), or
             timezone-naive and timezone-aware datetime indexes are mixed.
     """
     if not series_by_name:
@@ -276,16 +289,19 @@ def difference_interval_outcome(
 ) -> DifferenceInterval | IntervalUnavailable:
     """Paired stationary-bootstrap interval of ``statistic(a) - statistic(b)``.
 
-    Both series are aligned with :func:`align_returns`, then resampled with
+    The two statistic estimates must be comparable. When comparing means
+    directly, both input series must measure the same quantity in the same units.
+    The series are aligned with :func:`align_returns`, then resampled with
     one :class:`arch.bootstrap.StationaryBootstrap` so every resample draws
     the same period indices for ``a`` and ``b``, preserving the pairing of
     the two statistic estimates. The bounds are percentiles of their
     differences across resamples. :attr:`DifferenceInterval.correlation`
-    describes the aligned input returns. For example, if ``b = -a``,
-    return correlation can be -1 while the standard deviations are equal
-    in every paired resample, giving a zero-width difference interval.
+    describes the aligned inputs, not the resampled estimates. For example,
+    if the returns satisfy ``b = -a``, their correlation can be -1 while
+    their standard deviations are equal in every paired resample, giving a
+    zero-width difference interval.
     Block resampling preserves local order and pairing, but does not make
-    inference valid for an arbitrary non-stationary return process.
+    inference valid for an arbitrary non-stationary process.
 
     Block size: the blocks must preserve the dependence of the estimator
     of the difference, which is not the dependence of either series. When
@@ -345,8 +361,8 @@ def difference_interval_outcome(
         ValueError: If ``reps`` or a given ``block_size`` is not a positive
             integer, ``seed`` is neither ``None`` nor a non-negative int,
             ``confidence`` is not strictly between 0 and 1, ``a`` or ``b``
-            is not a ``pd.Series``, an index has duplicate labels, or a
-            return is not a finite number.
+            is not a ``pd.Series``, an index has duplicate labels, or an
+            observation is not a finite number.
     """
     positive_int(reps, "reps")
     tail = _tail(confidence)
