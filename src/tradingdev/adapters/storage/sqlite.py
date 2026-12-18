@@ -341,9 +341,29 @@ class SQLiteStore:
         path: Path,
         sha256: str | None = None,
         metadata: dict[str, Any] | None = None,
+        require_match: bool = False,
     ) -> None:
-        """Insert or replace artifact metadata."""
+        """Register an artifact, optionally requiring an identical existing record."""
+        identity = (run_id, artifact_type, str(path), sha256)
+        metadata_json = json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True)
         with self.connection() as conn:
+            if require_match:
+                # Serialize the identity check and registration across publishers.
+                conn.execute("begin immediate")
+                existing = conn.execute(
+                    "select run_id, artifact_type, path, sha256, metadata "
+                    "from artifacts where artifact_id = ?",
+                    (artifact_id,),
+                ).fetchone()
+                if existing is not None:
+                    stored_metadata = json.dumps(
+                        json.loads(existing["metadata"]),
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                    if existing[:4] != identity or stored_metadata != metadata_json:
+                        raise ValueError("registered artifact identity differs")
+                    return
             conn.execute(
                 """
                 insert into artifacts (
@@ -359,11 +379,8 @@ class SQLiteStore:
                 """,
                 (
                     artifact_id,
-                    run_id,
-                    artifact_type,
-                    str(path),
-                    sha256,
-                    json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
+                    *identity,
+                    metadata_json,
                     now_iso(),
                 ),
             )

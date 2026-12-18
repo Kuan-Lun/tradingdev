@@ -237,9 +237,9 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Use frozen settings and the default or requested scope. Each block reports
         availability. save_artifact=true saves immutable Markdown. For a comparison
-        child, match run_id to a succeeded candidate in parent get_job_status before
-        saving: early registration can disrupt recovery. Read-only analysis can
-        use any published child.
+        child, match run_id to a succeeded candidate in the parent get_job_status
+        ledger before saving: early registration can disrupt recovery. Before parent
+        success, only verified, published child scopes can be analyzed read-only.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:
