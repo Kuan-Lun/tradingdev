@@ -314,7 +314,8 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
     workspace = WorkspacePaths(tmp_path / "study")
     store = SQLiteStore(workspace)
     _publish_run(workspace, store, "saved-run", returns=[0.01] * 30)
-    artifact = _publish_series(workspace, "saved-signal", ic=[0.1] * 30)
+    left = _publish_series(workspace, "left", ic=[0.2] * 30)
+    right = _publish_series(workspace, "right", ic=[0.1] * 30)
     run_server = StrictMCPServer("run-only")
     runs.register(run_server, RunService(workspace=workspace, store=store))
     ml_server = StrictMCPServer("ml-only")
@@ -355,16 +356,25 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
         run = {"kind": "run", "run_id": "saved-run", "scope": "full"}
         pair = await _call(run_server, "compare_saved_series", {"a": run, "b": run})
         assert pair["status"] == "available"
-        pointwise = {"kind": "signal", "artifact_id": artifact, "column": "pearson_ic"}
+        pointwise = {"kind": "signal", "column": "pearson_ic"}
+        options = {"reps": 100, "seed": 42, "block_size": 3}
         signal_pair = await _call(
-            run_server, "compare_saved_series", {"a": pointwise, "b": pointwise}
+            run_server,
+            "compare_saved_series",
+            {
+                "a": {**pointwise, "artifact_id": left},
+                "b": {**pointwise, "artifact_id": right},
+                **options,
+            },
         )
         assert signal_pair["status"] == "available"
+        assert signal_pair["result"]["estimate"] == pytest.approx(0.1)
         selection: dict[str, object] = {
-            "artifact_id_a": artifact,
+            "artifact_id_a": left,
             "column_a": "pearson_ic",
-            "artifact_id_b": artifact,
+            "artifact_id_b": right,
             "column_b": "pearson_ic",
+            **options,
         }
         (workspace.root / "paired_comparisons").write_text("Occupied output path")
         failure = await _call(
@@ -375,7 +385,7 @@ def test_direct_tool_registration_reads_only_the_injected_workspace(
         assert "hard-link" in failure["error"]
         assert "operator" in failure["error"]
         signal = await _call(ml_server, "compare_signal_series", selection)
-        assert signal["status"] == "available"
+        assert signal == signal_pair
 
     asyncio.run(check())
     assert not default.exists()

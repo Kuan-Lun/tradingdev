@@ -105,10 +105,10 @@ Strategy development workflow
      candidates with reasons. Never infer zero returns.
    - Use supplied IDs with compare_saved_series or compare_signal_series. Missing
      signal IDs: get_evaluation_series_page(); ask only if still unclear.
-     save_artifact=true on request. Published file IDs: list_artifacts. Verify hashes
-     locally or via get_artifact. In the final reply link each readable verified file;
+     Give results and limits, or explain why unavailable.
+     save_artifact=true on request. Published file IDs: list_artifacts.
+     In the final reply link each readable verified file;
      name failed lookup/verify/save/share steps per file. Pair only: stop.
-     Notes on request.
 
 8. Deliver the result report.
    - Deliver offline HTML for risk/performance interpretation unless declined or
@@ -143,7 +143,7 @@ Strategy development workflow
    - Use save_research_note for requested note edits, new notes or a new archive
      needing one. Reports end at delivery. Read/export existing notes without writing.
      Record needs, decisions, findings, limits and next steps in the user's language.
-     Attach report HTML by artifact_id. Cite existing paired IDs in text. Share
+     Attach report HTML by artifact_id. Cite paired IDs in text. Deliver requested
      paired files separately.
      Append changed needs as pending. Keep executed facts. Editable client notes
      are neither transcripts nor execution evidence.

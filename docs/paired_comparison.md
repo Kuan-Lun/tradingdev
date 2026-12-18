@@ -10,7 +10,7 @@
 
 兩側都是訊號時，也可用 `compare_signal_series`。以 `get_evaluation_series_page` 省略 `artifact_id` 列出序列，指定 ID 查閱內容，依 `next_offset` 續讀到 `null`。核對[評估版本](#比較已保存的-ml-訊號)後，將兩份序列的 ID 傳給 `artifact_id_a`、`artifact_id_b`，以 `column_a` 和 `column_b` 選同一欄。若客戶端未提供查找工具，請取得已知的 ID 和範圍，或改用提供完整工具的主機。
 
-格式不符會收到工具錯誤。服務拒絕設定或出版失敗時，依回覆的 `code` 和 `error` 處理。有效的比較請求仍可能因證據不足而[無法比較](#處理不可用的結果)。只有明確要求保存才傳 `save_artifact=true`。
+格式不符會收到工具錯誤。兩個工具的[結構化回覆](../ARCHITECTURE.md#mcp-回覆契約)都從 `structuredContent.result` 讀取。若 `success=false`，依 `code` 和 `error` 處理。若 `success=true`，仍須查看 `status`。`unavailable` 表示[無法比較](#處理不可用的結果)。只有明確要求保存才傳 `save_artifact=true`。
 
 ## 工作區與服務初始化
 
@@ -199,15 +199,15 @@ artifact ID 綁定 manifest，`source_hash` 是經核驗的 Parquet 原始位元
 
 已[出版](#出版閱讀與復原)時，可從任一核驗過的檔案查閱當次完整來源身分。要重新核驗來源或查閱配對以外的資料，請保留原始產物。比較不會替產物加上清理保護，單存回覆無法復原已刪除的來源。
 
-MCP 取得大型來源引用時，可呼叫 `get_evaluation_series_page`，指定該側 `artifact_id`，用 `manifest_row_count` 作為 `offset` 並設 `limit=1`，在空資料頁讀取完整 `manifest`。自建分折的額外欄位可能使 MCP 逐列查詢回報 `series_unavailable`。請由工作區管理者依下方步驟核對首列的分折界線。
+MCP 取得大型來源引用時，可呼叫 `get_evaluation_series_page`，指定該側 `artifact_id`，用 `manifest_row_count` 作為 `offset` 並設 `limit=1`，在空資料頁讀取完整 `manifest`。分頁不會縮小 `manifest`。若內容太大或無法取得，請工作區管理者直接查閱 `bundle.manifest`。自建分折的額外欄位可能使 MCP 逐列查詢回報 `series_unavailable`，核對分折界線仍須查閱原始資料列。
 
-在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的-python-配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
+在此次比較所用的工作區，依該側 `next_step` 取得 `bundle = store.load(artifact_id)`，從 `bundle.manifest` 查完整設定與 producer 標記。自建分折的 `fold_range` 取自資料列，精簡引用和 `manifest` 都不提供這組界線。要核對[分折界線](#分折產物的配對契約)，請查看 `bundle.frame`。各欄都能轉成 JSON 資料列時，可用 `store.rows_page(artifact_id, offset=...)` 沿 `next_offset` 續讀。若自建欄位無法轉換，請直接查閱 `bundle.frame`。
 
 ### 查閱標準分折預測
 
 標準分折預測的 [build_bundle](../src/tradingdev/domain/ml/evaluation/series.py) 只接受 `FOLD_COLUMNS`，其中的 `forward_return` 不能代替 `realized_return`，也沒有可選的 IC 欄。請用 `store.rows_page(artifact_id, offset=0)` 沿 `next_offset` 續讀，或在[匯出上限](ml_research.md#saved-pointwise-evaluation-series)內用 `store.export(artifact_id)` 查看[原始分折預測](ml_research.md#fold-prediction-series)。
 
-自建產物請先核對[分折產物的 Python 配對契約](#分折產物的-python-配對契約)。
+自建產物請先核對[分折產物的配對契約](#分折產物的配對契約)。
 
 ## 選擇模式與解讀結果
 
@@ -242,9 +242,9 @@ MCP 取得大型來源引用時，可呼叫 `get_evaluation_series_page`，指�
 
 與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
 
-### 分折產物的 Python 配對契約
+## 分折產物的配對契約
 
-若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
+MCP 與 Python 使用相同的配對條件。若已有自建的 `fold_validation` 產物，請先核對是否保存了兩側選用的數值欄，並確認符合[訊號設定比對條件](#核對訊號設定與時間)。標準 [train_model 分折設定](../src/tradingdev/app/ml_training.py) 中的 `label_horizon` 無法代替 `horizon`，也沒有 `window`。若保留頂層 `model_kind` 及 `parameters`，這些值也須相同。
 
 兩側都用 `kind="signal"` 選取時，只要符合配對條件，自建的分折產物也能與一般訊號評估配對。內嵌身分的 `kind` 只代表選擇器種類。解讀差值前，請從兩側的 `store.load(artifact_id).manifest.kind` 確認產物種類，另核對所選欄位的計算口徑。
 

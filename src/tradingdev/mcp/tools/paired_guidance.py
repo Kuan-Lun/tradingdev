@@ -14,8 +14,8 @@ PairedMode = Annotated[
     Field(
         description=(
             f"Equal verified frequency, >={MIN_BOOTSTRAP_OBSERVATIONS} finite pairs. "
-            "Gaps only in descriptive mode. Infer on full shared UTC days/hours, "
-            "each side finite there after its warm-up. "
+            "Descriptive spans gaps in aligned pairs. Infer on full shared UTC "
+            "days/hours, each side finite after its warm-up. "
             f"reps {MIN_REPS}..{MAX_REPS}, seed>=0, block_size null or >=1 (finite "
             "as float), 0<confidence<1."
         )
@@ -25,17 +25,17 @@ PublishPairedFiles = Annotated[
     StrictBool,
     Field(
         description=(
-            "Markdown + offline HTML on request only. No signed URL. Match each "
-            "original or saved copy to its published SHA-256 via get_artifact or "
-            "operator. Lost IDs via list_artifacts. Name failed files/steps."
+            "Markdown + offline HTML by request. No signed URL. Check each published "
+            "SHA-256 via get_artifact (original) or host/operator (saved copy). "
+            "Lost IDs via list_artifacts. Name failed files/steps."
         )
     ),
 ]
 
 SAVED_SERIES_DESCRIPTION = """\
 Mean(A)-mean(B). Use known IDs/scopes or full server.
-Run/product scope defaults on omission/null. "" is literal. Match saved frequency,
-init_cash, periods_per_year and risk_free_rate.
+Run/product scope defaults on omission/null. "" is literal. Between runs/products
+match init_cash, periods_per_year and risk_free_rate.
 zero_cost ignores scope. Find raw_price_series via list_artifacts or operator.
 Check source/dates. Intraday closes yield daily returns labeled at UTC midnight.
 Pair with a run or another zero_cost."""
