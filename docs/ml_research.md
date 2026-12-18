@@ -973,9 +973,11 @@ summary with `fold_predictions_available=null` or no artifact ID reports no save
 fold sequence; it is unavailable, not an empty set of predictions.
 
 Signal pairing selects one column shared by both artifacts. Standard fold
-predictions have none of the selectable columns (`pearson_ic`, `spearman_ic`,
-`realized_return`). Their `forward_return` cannot be selected. For custom
-artifacts, see the [Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約).
+predictions cannot be paired because they have no selectable column.
+Their `forward_return` cannot substitute for `realized_return`. For custom
+artifacts, check the selectors in [ComparisonColumn](../src/tradingdev/app/contracts/paired_comparison.py)
+and the [Python pairing contract for fold artifacts](paired_comparison.md#分折產物的-python-配對契約)
+for eligibility and failure behavior.
 
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
