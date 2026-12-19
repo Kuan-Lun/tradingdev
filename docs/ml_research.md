@@ -808,7 +808,10 @@ locates its current reference. Pairing verifies the selected artifacts
 without checking the ranking. A current leaderboard record may have been
 rewritten and cannot establish what was saved at recording time. To identify
 a particular candidate and recording, use its original evaluation response
-or independent evidence linking both to the artifact ID. If that evidence
+or independent evidence linking both to the artifact ID. In an HTML report
+verified against its publication hash, find the candidate's `scope_id` in
+`report-data` → `ml.scopes` and use its `metadata.series_artifact_id`.
+An empty reference cannot be replaced by the current ranking. If that evidence
 is missing or conflicts, report only the comparison of the specified
 artifacts. See [version lookup in workspace Python](paired_comparison.md#比較已保存的-ml-訊號).
 
@@ -865,16 +868,19 @@ Both MCP tools require all three reason keys in
 Old replies missing an individual key no longer parse. A blank reason may
 be an old default. Keep any recorded value and treat its reason as unknown.
 
-Discovery is a summary lookup: it reads manifests and checks that each manifest
-`artifact_id` matches its directory, but it does not verify the manifest identity
-digest or the Parquet content. Artifact directories with no `manifest.json` are
-silently skipped, so a discovery page does not prove that every artifact
-directory is complete. A present but unreadable or schema-invalid manifest, or a
-manifest whose `artifact_id` does not match its directory, raises `ValueError`
-and fails the whole discovery page: one corrupt manifest can prevent the page
-from returning. That failure is distinct from a skipped directory without a
-manifest and from full content verification. Reading a known `artifact_id` still
-reports the artifact unavailable or invalid. Row paging and export verify a
+Discovery rescans manifests on each call, ordered by creation time and artifact
+ID. For a complete list, start at offset zero and follow `next_offset` to
+`null`. Additions and removals can duplicate or skip entries across pages.
+Restart after known changes and flag any uncertainty about completeness.
+For a sample, read and label only the requested range.
+
+Discovery checks directory IDs but does not verify identity digests or Parquet
+content. It skips missing manifests and may also skip paths where a directory
+or existence check returns false due to permissions. Absence from the list
+cannot establish that an artifact is missing. Once `manifest.json` is found,
+a read failure, invalid schema or mismatched directory ID raises `ValueError`
+and fails the entire discovery page. To check a known ID, read its rows.
+Row paging and export verify a
 manifest/Parquet pair on first read or when its file signature changes; a
 verified bundle is cached by `(mtime_ns, size, inode)` for both files, with an
 LRU eviction bound, and detached copies are returned while the signature is
@@ -972,12 +978,15 @@ rows with `store.load(artifact_id).frame`.
 Validation publishes the fold series before fitting and saving the final
 all-data model. If that later step fails, `train_model` can fail after the fold
 artifact was published, so the caller receives no model ID or validation summary
-with its `fold_series_artifact_id`. Publication is not rolled back. MCP clients can recover the evidence by paging
-unfiltered summaries with `get_evaluation_series_page` and matching `kind` and
-`dataset_id` in each returned item, then passing that `artifact_id` to row paging
-or export; only the Python `MLService.evaluation_series_page` accepts those
-fields as query filters. The manifest records
-`evaluation_id="fold_<dataset_id>"` and `training_status="fitted"`. Successful
+with its `fold_series_artifact_id`. Publication is not rolled back.
+Page unfiltered `get_evaluation_series_page` summaries for `kind="fold_validation"`
+and the requested `dataset_id`. Only Python `MLService.evaluation_series_page`
+accepts these filters directly. Read or export each candidate by `artifact_id`.
+Use the verified manifest's `settings` to exclude inconsistent model parameters
+or split settings. Repeated attempts can share all settings, the same
+`evaluation_id="fold_<dataset_id>"` and `training_status="fitted"`.
+Even a sole or latest match leaves attribution unconfirmed unless independent
+evidence links its ID to the failed attempt. Successful
 fold publication marks its series protected, so default cleanup keeps it even
 though no leaderboard row references it. A failed `train_model` call therefore
 does not prove that no fold evidence exists.
