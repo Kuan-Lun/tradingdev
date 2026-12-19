@@ -85,6 +85,7 @@ def probe(name):
 environment.require_strategy_runtime = lambda: probe("runtime")
 environment.require_codex = lambda: probe("codex")
 environment.require_local_service = lambda _url: probe("local")
+environment.require_codebuddy = lambda _model: probe("codebuddy")
 """)
     (tmp_path / "pytest.ini").write_text(
         "[pytest]\nmarkers =\n    live_llm: offline launcher fixture\n",
@@ -536,3 +537,46 @@ def test_codebuddy_launcher_rejects_provider_override(
     assert result.returncode == 2, result.stdout + result.stderr
     assert "already selects the codebuddy provider" in result.stderr
     assert not (script_workspace / "environment.ran").exists()
+
+
+@pytest.mark.parametrize("source", ["arguments", "response_file"])
+@pytest.mark.parametrize(
+    ("provider", "override"),
+    [
+        ("local", "codebuddy"),
+        ("codex", "codebuddy"),
+        ("local", "codex"),
+        ("codex", "local"),
+        ("local", "gemini"),
+    ],
+)
+def test_live_launcher_rejects_cross_provider_selection_before_probes(
+    script_workspace: Path, provider: str, override: str, source: str
+) -> None:
+    environment = _script_environment(script_workspace)
+    # Use a supported CodeBuddy scenario so its selection filter cannot hide a
+    # launcher routing failure. All environment checks are local recorders.
+    scenario = "test_natural_request_recovers_saved_report_version"
+    (script_workspace / "tests/e2e/test_llm_research_delivery.py").write_text(
+        "from pathlib import Path\nimport pytest\n@pytest.mark.live_llm\n"
+        f"def {scenario}():\n    Path('model.ran').touch()\n",
+        encoding="utf-8",
+    )
+    options = ["--llm-provider", override]
+    if source == "response_file":
+        path = script_workspace / "options"
+        path.write_text(f"--llm-provider={override}\n", encoding="utf-8")
+        options = [f"@{path}"]
+    result = run_captured(
+        ["bash", "scripts/check-llm.sh", provider, *options, "-k", scenario],
+        cwd=script_workspace,
+        env=environment,
+        timeout=20,
+    )
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR, (
+        result.stdout + result.stderr
+    )
+    assert f"fixed to {provider}" in result.stderr
+    assert f"got --llm-provider {override!r}" in result.stderr
+    assert not (script_workspace / "environment.ran").exists()
+    assert not (script_workspace / "model.ran").exists()

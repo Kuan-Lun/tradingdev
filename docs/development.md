@@ -582,6 +582,8 @@ uv run --locked --extra dashboard streamlit run research/mae_analysis.py
 GEMINI_API_KEY=... ./scripts/check-llm-gemini.sh --llm-model gemini-3.5-flash-lite --llm-timeout 1800
 ```
 
+`check-llm.sh` 的第一個參數固定選擇 `codex` 或 `local`。pytest 展開 `@檔案` 後，
+若 `--llm-provider` 與入口選擇不符，腳本會在環境探測與模型呼叫前拒絕執行。
 Codex 需要已登入的 CLI 與所選模型存取權；Local 需要已啟動且支援工具呼叫的本機
 服務，預設 `http://localhost:11434/v1`，以 `--llm-base-url` 指定其他 loopback 位址；
 Gemini 需要環境變數 `GEMINI_API_KEY` 與明確指定的 `--llm-model`（或 `TRADINGDEV_GEMINI_MODEL`），
