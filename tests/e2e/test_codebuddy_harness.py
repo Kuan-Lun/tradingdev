@@ -98,6 +98,55 @@ def test_internal_discovery_tools_are_not_reported_as_mcp_calls() -> None:
     assert codebuddy_harness.codebuddy_calls(events) == []
 
 
+def test_deferred_calls_match_reordered_results_without_inventing_arguments() -> None:
+    tool = {"toolName": "mcp__tradingdev__list_strategies"}
+    events = [
+        _tool_use("a", "DeferExecuteTool", tool),
+        _tool_use("b", "DeferExecuteTool", {**tool, "params": {"offset": 1}}),
+        _tool_result("b", {"items": [2]}),
+        _tool_result("a", {"items": [1]}),
+    ]
+    calls = codebuddy_harness.codebuddy_calls(events)
+    assert [(call.arguments, call.result) for call in calls] == [
+        ({}, {"items": [1]}),
+        ({"offset": 1}, {"items": [2]}),
+    ]
+
+
+@pytest.mark.parametrize("params", [None, [], False, 0, "", "invalid"])
+def test_deferred_call_refuses_non_object_params(params: object) -> None:
+    tool = {"toolName": "mcp__tradingdev__list_strategies", "params": params}
+    events = [_tool_use("a", "DeferExecuteTool", tool), _tool_result("a", {})]
+    with pytest.raises(AssertionError, match="Invalid MCP tool arguments"):
+        codebuddy_harness.codebuddy_calls(events)
+
+
+@pytest.mark.parametrize(
+    "issue", ["blank_call", "blank_result", "call", "result", "pair"]
+)
+def test_deferred_calls_reject_ambiguous_evidence(issue: str) -> None:
+    tool = {"toolName": "mcp__tradingdev__list_strategies"}
+    use = _tool_use("a", "DeferExecuteTool", tool)
+    result = _tool_result("a", {"items": [1]})
+    other = _tool_result("a", {"items": [2]})
+    if issue == "blank_call":
+        events = [_tool_use("  ", "DeferExecuteTool", tool), result]
+        reason = "Invalid CodeBuddy tool_use ID"
+    elif issue == "blank_result":
+        events = [use, _tool_result("", {})]
+        reason = "Invalid CodeBuddy tool_result ID"
+    elif issue == "result":
+        events = [use, result, other]
+        reason = "Duplicate CodeBuddy tool_result ID"
+    else:
+        events = [use, result, use]
+        if issue == "pair":
+            events.append(other)
+        reason = "Duplicate CodeBuddy tool_use ID"
+    with pytest.raises(AssertionError, match=reason):
+        codebuddy_harness.codebuddy_calls(events)
+
+
 def test_tools_outside_the_scenario_allowlist_are_rejected() -> None:
     events = [
         _tool_use(

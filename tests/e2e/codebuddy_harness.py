@@ -270,56 +270,57 @@ def codebuddy_calls(
     only fail the scenario after the call. The CLI has no verified server-side
     tool allowlist; this guard keeps the shared assertion contract explicit.
     """
+    uses: dict[str, dict[str, Any]] = {}
     results: dict[str, dict[str, Any]] = {}
     for event in events:
-        message = event.get("message") or {}
+        message = event.get("message")
         if not isinstance(message, dict):
             continue
         for block in message.get("content", []):
-            if (
-                isinstance(block, dict)
-                and block.get("type") == "tool_result"
-                and isinstance(block.get("tool_use_id"), str)
-            ):
-                results[block["tool_use_id"]] = block
+            if not isinstance(block, dict):
+                continue
+            kind = block.get("type")
+            if kind == "tool_use":
+                by_id, block_id = uses, block.get("id")
+            elif kind == "tool_result":
+                by_id, block_id = results, block.get("tool_use_id")
+            else:
+                continue
+            if not isinstance(block_id, str) or not block_id.strip():
+                raise AssertionError(f"Invalid CodeBuddy {kind} ID")
+            if block_id in by_id:
+                raise AssertionError(f"Duplicate CodeBuddy {kind} ID")
+            by_id[block_id] = block
 
+    # Results can arrive out of order. Preserve the original order of tool calls.
     calls: list[ToolCall] = []
-    for event in events:
-        message = event.get("message") or {}
-        if not isinstance(message, dict):
+    for block_id, block in uses.items():
+        name = block.get("name")
+        arguments = block.get("input")
+        if name in DISCOVERY_TOOLS:
             continue
-        for block in message.get("content", []):
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
-                continue
-            name = block.get("name")
-            arguments = block.get("input")
-            if name in DISCOVERY_TOOLS:
-                continue
-            if name != "DeferExecuteTool" or not isinstance(arguments, dict):
-                raise AssertionError(f"CodeBuddy used a non-MCP tool: {name}")
-            tool_name = arguments.get("toolName")
-            if not isinstance(tool_name, str) or not tool_name.startswith(MCP_PREFIX):
-                raise AssertionError(f"Unexpected deferred tool name: {tool_name}")
-            actual_name = tool_name.removeprefix(MCP_PREFIX)
-            if allowed_tools is not None and actual_name not in allowed_tools:
-                raise AssertionError(
-                    f"CodeBuddy called disallowed MCP tool: {actual_name}"
-                )
-            params = arguments.get("params") or {}
-            if not isinstance(params, dict):
-                raise AssertionError(f"Invalid MCP tool arguments: {params}")
-            block_id = block.get("id")
-            result = results.get(block_id) if isinstance(block_id, str) else None
-            if result is None:
-                raise AssertionError(f"Missing tool result for {actual_name}")
-            content = result.get("content")
-            payload = tool_payload(
-                {
-                    "content": content if isinstance(content, list) else [],
-                    "structuredContent": result.get("structuredContent"),
-                }
-            )
-            calls.append(ToolCall(actual_name, params, payload))
+        if name != "DeferExecuteTool" or not isinstance(arguments, dict):
+            raise AssertionError(f"CodeBuddy used a non-MCP tool: {name}")
+        tool_name = arguments.get("toolName")
+        if not isinstance(tool_name, str) or not tool_name.startswith(MCP_PREFIX):
+            raise AssertionError(f"Unexpected deferred tool name: {tool_name}")
+        actual_name = tool_name.removeprefix(MCP_PREFIX)
+        if allowed_tools is not None and actual_name not in allowed_tools:
+            raise AssertionError(f"CodeBuddy called disallowed MCP tool: {actual_name}")
+        params = arguments.get("params", {})
+        if not isinstance(params, dict):
+            raise AssertionError(f"Invalid MCP tool arguments for {actual_name}")
+        result = results.get(block_id)
+        if result is None:
+            raise AssertionError(f"Missing tool result for {actual_name}")
+        content = result.get("content")
+        payload = tool_payload(
+            {
+                "content": content if isinstance(content, list) else [],
+                "structuredContent": result.get("structuredContent"),
+            }
+        )
+        calls.append(ToolCall(actual_name, params, payload))
     return calls
 
 
