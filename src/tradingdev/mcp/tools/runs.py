@@ -280,7 +280,7 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
     def analyze_run_statistics(
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
-        """Frozen summary, breakeven and Sharpe availability for default or named scope.
+        """Frozen scope summary, breakeven, Sharpe. DSR: selected grid training only.
         Save immutable Markdown only on request. For comparison children first match
         run_id to a succeeded candidate in parent get_job_status or risk disrupting
         recovery. Before parent success only read verified published child scopes.
