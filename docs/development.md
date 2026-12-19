@@ -23,6 +23,7 @@ Python 簡報 build／watch 命令未加 `--ensure-toolchain` 時，以及 check
 完整 pytest 套件與 `tests/tooling` 包含真實圖表渲染測試，需要 Node.js、已初始化的工具鏈與瀏覽器。
 備妥環境後可離線測試，不呼叫模型或下載依賴；唯一的外部版本查詢見[執行離線測試](#執行離線測試)。
 初始化操作與替代瀏覽器設定見[簡報的編輯與輸出](#簡報的編輯與輸出)。
+`scripts/check-full.sh` 另需初始化[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)。
 安裝器調整的 Git 設定及
 執行環境限制見[注意事項](#注意事項)。
 
@@ -33,7 +34,7 @@ Python 簡報 build／watch 命令未加 `--ensure-toolchain` 時，以及 check
 | `scripts/check-docs.sh` | Markdown、連結及 SRS 結構與追溯引用。 | 改檢查器時維護 `tests/tooling/test_documentation.py`、`test_srs_requirements.py`；不執行引用的測試。 |
 | `scripts/check-presentations.sh` | 文件品質、簡報來源建置、頁碼及離線資源。 | 改建置／檢查行為時維護 `tests/tooling/test_presentations.py`；打包與發布 staging 維護 `tests/tooling/test_presentation_bundle.py`；視覺與瀏覽器操作另行確認。 |
 | `scripts/check-fast.sh` | Ruff、格式、strict Mypy、文件品質與 MCP 契約探索／上下文預算。 | 改工具契約時維護對應 MCP 測試；改機械檢查時維護 `tests/tooling/`。 |
-| `scripts/check-full.sh` | 快速品質檢查與完整預設 pytest 套件；不呼叫模型。 | 行為變更補對應模組及使用端回歸，修復問題須能重現原本失敗。 |
+| `scripts/check-full.sh` | 快速品質檢查、離線 ML 報告瀏覽器與完整預設 pytest 套件，不呼叫模型。 | 行為變更補對應模組及使用端回歸，修復問題須能重現原本失敗。 |
 | `scripts/check-tooling.sh` | 快速品質檢查與完整 `tests/tooling`；不呼叫模型。 | 修改已登錄工具或其 Markdown 指引時，依[分流表](#2-在-github-建立-pr交由審閱者檢查)確認適用範圍。 |
 | `uv run --no-sync python -m tooling.sharpe_calibration --output /tmp/tradingdev-sharpe-calibration.json` | 離線執行固定 Sharpe 推論校準矩陣，輸出 JSON 至 checkout 外。 | 改程序生成公式、seed、block size 或判讀規則時維護 `tests/domain/statistics/test_statistics_sharpe_calibration.py`。 |
 | `scripts/check-llm.sh codex\|local` | 模型實際使用 MCP 的探索、互動、確認及成果交付。 | 改模型可見契約或流程時維護受影響的 `tests/e2e/` 情境。 |
@@ -118,6 +119,40 @@ uv tree --locked --outdated --depth 0 --package quantstats --package seaborn --p
 有新版時，視需要更新 `pyproject.toml` 與 `uv.lock`，以新版執行原生圖表測試並保留原始警告。
 移除上游已修正的警告所對應的例外；只有測試確認已知警告仍會出現時，才將實測的依賴版本組合記入
 [tests/quantstats_warnings.py](../tests/quantstats_warnings.py) 的 `_VERIFIED`。
+
+### 離線 ML 報告瀏覽器
+
+完整分流在快速檢查後、平行測試前執行
+[ML 報告互動案例](../tests/browser/ml_report.py)。單獨執行 pytest 的預設套件、
+tooling 分流、文件與簡報專項均不會啟動這組案例。
+
+初次使用時連網初始化。已安裝且符合 lock 的簡報工具鏈可略過第一行。
+
+```bash
+scripts/presentations.sh setup
+node tooling/report_browser.mjs setup
+```
+
+[檢查程式](../tooling/report_browser.mjs) 使用簡報工具鏈鎖定的 Puppeteer 與
+該版本指定的 Chrome Headless Shell build，僅適用於可安裝及執行此 build 的桌面環境。
+Linux 須備妥瀏覽器系統函式庫及 sandbox。預設快取位置是
+`~/.cache/tradingdev/report-browser`，自訂時在初始化與檢查使用相同的
+`TRADINGDEV_REPORT_BROWSER_CACHE` 絕對路徑。簡報瀏覽器設定不會取代這個 build。
+缺少工具或版本不符時檢查失敗，請核對路徑、修復快取後重新初始化。
+
+單獨離線驗證使用以下命令，不下載依賴、不呼叫模型。
+
+```bash
+uv run --no-sync pytest -qs tests/browser/ml_report.py
+```
+
+終端顯示案例、runtime 版本與失敗原因。檢查以 1440 × 960 視窗開啟固定合成資料
+產生的 ML 報告，封鎖外部資源，實際操作導覽、展開內容並比較下載的 JSON 位元組。
+負例會向暫存副本注入錯誤，確認腳本、資源、下載及逾時故障可被偵測。
+每個案例使用獨立的資料、瀏覽器設定與下載目錄，確認程序停止後清理。
+單獨驗證時可將 `TRADINGDEV_REPORT_DIAGNOSTICS` 設為尚未建立的目錄，
+保留原始案例的 `browser.log` 與已取得的 `initial.png`、`expanded.png`，
+再人工查看兩個狀態的排版。完整分流不匯出診斷。
 
 ### 平行執行離線測試
 
@@ -810,7 +845,8 @@ Git common directory 下的 `tradingdev-checks/` 保存[測試紀錄](../tooling
 修正文件後只需補驗證文件。逾時、中斷或清理未確認則不恢復該紀錄。紀錄綁定實際
 通過的 tree、指令、檢查工具內容及環境指紋。環境包含 Python 與已安裝套件、作業系統、
 可用 CPU、Git／uv／Node、已安裝的簡報套件與瀏覽器；完整分流另核對 Docker CLI、
-daemon 身分／版本／資源及容器映像。Python 與 Node 套件核對已安裝清單及檔案的
+daemon 身分／版本／資源、容器映像及 ML 報告瀏覽器的版本和安裝檔案資訊。
+未包含該瀏覽器檢查的舊版紀錄無法沿用。Python 與 Node 套件核對已安裝清單及檔案的
 路徑、mode、大小與修改時間；不接受無檔案清單的 Python 套件或連結的 Node 套件目錄。
 環境變數只保存雜湊，不把憑證內容寫入紀錄；runner 管理的工作目錄、暫存路徑及
 主機的呼叫／工作階段追蹤身分不參與比較。權限、sandbox 與未知設定仍參與比較。

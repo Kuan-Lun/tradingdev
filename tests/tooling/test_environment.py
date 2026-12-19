@@ -55,6 +55,15 @@ def test_suite_launcher_checks_environment_before_quality_and_pytest(
             raise subprocess.CalledProcessError(preflight_exit, ["environment"])
 
     def run(command: list[str], **kwargs: object) -> None:
+        if command == [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-qs",
+            "tests/browser/ml_report.py",
+        ]:
+            events.append("browser")
+            return
         pytest_command = command[:3] == [sys.executable, "-m", "pytest"]
         events.append("pytest" if pytest_command else "fast")
         if pytest_command:
@@ -81,7 +90,24 @@ def test_suite_launcher_checks_environment_before_quality_and_pytest(
         assert error.value.returncode == expected_exit
     else:
         suite.run_suite(profile, 30)
+    if profile == "full" and "pytest" in expected:
+        expected = ["environment", "fast", "browser", "pytest"]
     assert events == expected
+
+
+def test_browser_failure_blocks_full_evidence(monkeypatch: MonkeyPatch) -> None:
+    from tooling.git import suite
+
+    def run(command: list[str], **kwargs: object) -> None:
+        if command == ["bash", "scripts/check-fast.sh"]:
+            return
+        assert command[-1] == "tests/browser/ml_report.py"
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(suite, "check_environment", lambda _: None)
+    monkeypatch.setattr(suite, "run_checked", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        suite.run_suite("full", 30)
 
 
 @pytest.mark.parametrize("profile", ["full", "tooling"])
