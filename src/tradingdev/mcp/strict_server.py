@@ -27,6 +27,17 @@ class StrictMCPServer(MCPServer):
             schema = tool.input_schema | {"additionalProperties": False}
             if schema.get("title") == f"{tool.name}Arguments":
                 del schema["title"]
+            if "properties" in schema:
+                properties = schema["properties"].copy()
+                for name, field in properties.items():
+                    if (
+                        isinstance(field, dict)
+                        and field.get("title") == name.replace("_", " ").title()
+                    ):
+                        properties[name] = {
+                            k: v for k, v in field.items() if k != "title"
+                        }
+                schema["properties"] = properties
             tools.append(tool.model_copy(update={"input_schema": schema}))
         return tools
 

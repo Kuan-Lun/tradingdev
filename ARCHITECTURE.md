@@ -490,7 +490,7 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 [開發指南](docs/development.md#量測模型上下文)。
 
 `StrictMCPServer` 拒絕未知頂層參數，application DTO 驗證回覆。動態策略參數仍保有明確 JSON 邊界。
-客戶端以 `tools/list` 的 `name` 識別工具。若 `inputSchema` 根層的 `title` 等於 `<工具名稱>Arguments`，伺服器會在回覆中省略該標題。
+客戶端以 `tools/list` 的 `name` 識別工具。若 `inputSchema` 根層的 `title` 等於 `<工具名稱>Arguments`，伺服器會在回覆中省略該標題。頂層參數標題若等於將欄位名稱的底線換成空格後的英文標題式大小寫，也會省略。欄位名稱、其他標題、巢狀結構與輸出契約保留。
 客戶端按 `outputSchema` 讀取 `structuredContent`。
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 

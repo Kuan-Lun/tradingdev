@@ -202,7 +202,7 @@ def test_all_advertised_argument_objects_are_closed_and_sdk_schema_unchanged(
     asyncio.run(check())
 
 
-def test_only_the_matching_input_schema_root_title_is_removed(
+def test_redundant_input_titles_are_removed_only_on_public_copies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     schema = {
@@ -229,9 +229,13 @@ def test_only_the_matching_input_schema_root_title_is_removed(
     saved, copied, read = asyncio.run(server.list_tools())
     assert sdk_tools == originals
     closed = schema | {"additionalProperties": False}
+    closed["properties"] = {
+        "title": {"type": "string", "minLength": 1},
+        "details": {"title": "saveArguments", "type": "object"},
+    }
     assert saved.input_schema == read.input_schema == closed
     assert saved.output_schema == titled
-    assert copied.input_schema == titled | {"additionalProperties": False}
+    assert copied.input_schema == closed | {"title": "saveArguments"}
 
 
 def test_dynamic_parameter_maps_and_late_tool_registration_remain_supported() -> None:
