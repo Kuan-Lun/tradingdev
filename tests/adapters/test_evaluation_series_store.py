@@ -442,7 +442,10 @@ def test_nested_columns_are_detached_after_parquet_roundtrip(
     store = EvaluationSeriesStore(tmp_path)
     original = _bundle()
     frame = original.frame.assign(
-        extra=pd.Series([{"value": i} for i in range(len(_SIGNAL))], dtype=object)
+        extra=pd.Series([{"value": i} for i in range(len(_SIGNAL))], dtype=object),
+        singleton=pd.Series(
+            [[{"value": i}] for i in range(len(_SIGNAL))], dtype=object
+        ),
     )
     manifest = _rebound(
         original.manifest,
@@ -450,16 +453,22 @@ def test_nested_columns_are_detached_after_parquet_roundtrip(
         content_hash=hashlib.sha256(frame_bytes(frame)).hexdigest(),
     )
     artifact_id = store.save(EvaluationSeriesBundle(manifest, frame))
-    value: Any
     if mode == "load":
-        value = store.load(artifact_id).frame.at[0, "extra"]
+        loaded = store.load(artifact_id).frame.iloc[0]
+        value = loaded["extra"]
+        nested = loaded["singleton"][0]
     else:
-        value = getattr(store, mode)(artifact_id)["rows"][0]["extra"]
-    assert value == {"value": 0}
+        row = getattr(store, mode)(artifact_id)["rows"][0]
+        value = row["extra"]
+        # The row projection unwraps a one-element array into its Python value.
+        nested = row["singleton"]
+    assert value == nested == {"value": 0}
     value["value"] = 999
+    nested["value"] = 888
 
     fresh = EvaluationSeriesStore(tmp_path).export(artifact_id)
     assert fresh["rows"][0]["extra"] == {"value": 0}
+    assert fresh["rows"][0]["singleton"] == {"value": 0}
     assert store.rows_page(artifact_id)["rows"] == fresh["rows"]
     assert store.export(artifact_id) == fresh
 

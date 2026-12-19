@@ -222,15 +222,21 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
             assert field not in fold["properties"]
 
 
-@pytest.mark.parametrize("fault", ["extra", "manifest", "permission", "missing"])
+@pytest.mark.parametrize(
+    "fault", ["extra", "nested", "manifest", "permission", "missing"]
+)
 def test_mcp_page_and_export_agree_on_unavailable_rows(
     tmp_path: Path, server: MCPServer, fault: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workspace = WorkspacePaths(tmp_path)
     store = EvaluationSeriesStore(workspace.ml_evaluation_series)
     bundle = _bundle()
-    if fault == "extra":
-        frame = bundle.frame.assign(extra=7)
+    if fault in {"extra", "nested"}:
+        frame = bundle.frame.assign(
+            extra=7
+            if fault == "extra"
+            else pd.Series([[{"value": 7}] for _ in bundle.frame.index], dtype=object)
+        )
         bundle = EvaluationSeriesBundle(
             _rebound(
                 bundle.manifest,
@@ -252,8 +258,10 @@ def test_mcp_page_and_export_agree_on_unavailable_rows(
         assert artifact_id in discovery["error"]
     elif fault == "missing":
         parquet.unlink()
-    elif fault == "extra":
-        assert store.export(artifact_id)["rows"][0]["extra"] == 7
+    elif fault in {"extra", "nested"}:
+        expected_extra = 7 if fault == "extra" else {"value": 7}
+        extra = store.export(artifact_id)["rows"][0]["extra"]
+        assert extra == expected_extra and type(extra) is type(expected_extra)
 
     mode = parquet.stat().st_mode if fault == "permission" else None
     try:
@@ -278,6 +286,7 @@ def test_mcp_page_and_export_agree_on_unavailable_rows(
                     "manifest": artifact_id,
                     "permission": "permission",
                     "extra": "schema",
+                    "nested": "schema",
                     "missing": "incomplete",
                 }
                 assert expected[fault] in rejected["error"]
