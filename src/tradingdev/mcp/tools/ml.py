@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from mcp_types import ToolAnnotations
-from pydantic import Field, StrictFloat, StrictInt  # noqa: TC002
+from pydantic import Field, StrictFloat, StrictInt, ValidationError
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.app.contracts.common import ErrorResponse
@@ -42,6 +42,23 @@ if TYPE_CHECKING:
 
     from tradingdev.app.ml_service import MLService
     from tradingdev.app.paired_comparison_service import PairedComparisonService
+
+
+_SERIES_ERRORS = (ValueError, TypeError, KeyError, FileNotFoundError, PermissionError)
+
+
+def _series_failure(exc: Exception) -> ErrorResponse:
+    if isinstance(exc, PermissionError):
+        message = "Read permission denied. Ask the workspace operator to check access."
+    elif isinstance(exc, ValidationError):
+        # A union validation failure can otherwise include every row and value.
+        message = (
+            "Saved data does not match the MCP series schema. Ask the workspace "
+            "operator to inspect the verified artifact in Python."
+        )
+    else:
+        message = str(exc)
+    return ErrorResponse(success=False, error=message, code="series_unavailable")
 
 
 def register(
@@ -351,11 +368,11 @@ def register(
         """List series for compare_signal_series. For rows keep artifact_id, offset=0
         then next_offset until null. Label sample ranges. For analyze_parameter_plateau
         use rank_candidates signal entry_id even without series. Invalid old series
-        may appear. Missing files/required columns give series_unavailable on reads
-        and export. MCP row schema failures use that code here but export may raise
-        a tool error. Report missing rows. Retry only after operator restores same-ID
-        originals. Never rebuild/substitute. Old blank IC reasons are unknown.
-        For cached reads see get_ml_contract.guidance.evaluation_series_recovery.
+        may appear. Missing files/columns, denied reads or MCP row schema errors
+        give series_unavailable on reads and export. Report gaps. Restore access
+        or same-ID originals before retry. Never rebuild/substitute. Old blank
+        IC reasons are unknown.
+        See get_ml_contract guidance for discovery, IC reasons and recovery.
         """
         limits = {
             "max_page_size": EvaluationSeriesStore.MAX_PAGE_SIZE,
@@ -380,10 +397,8 @@ def register(
                     **limits,
                 }
             )
-        except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:
-            return ErrorResponse(
-                success=False, error=str(exc), code="series_unavailable"
-            )
+        except _SERIES_ERRORS as exc:
+            return _series_failure(exc)
 
     @mcp.tool(annotations=read_only)
     def export_evaluation_series(
@@ -396,13 +411,11 @@ def register(
         """
         try:
             result = service.evaluation_series_export(artifact_id)
-        except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:
-            return ErrorResponse(
-                success=False, error=str(exc), code="series_unavailable"
+            return EvaluationSeriesExportResponse.model_validate(
+                {"success": True, **result}
             )
-        return EvaluationSeriesExportResponse.model_validate(
-            {"success": True, **result}
-        )
+        except _SERIES_ERRORS as exc:
+            return _series_failure(exc)
 
     @mcp.tool(
         annotations=ToolAnnotations(

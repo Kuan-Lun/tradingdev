@@ -844,7 +844,11 @@ artifact, including on retry. A missing required column raises `ValueError`.
 Discovery can still list an incomplete series. When verification detects
 a missing column, the Python store and service raise `ValueError` on row
 paging and export. The corresponding MCP tools translate this failure
-to `series_unavailable`.
+to `series_unavailable`. Both tools use the same code for rows that
+cannot be delivered under the MCP schema, including custom extra fields.
+Inspect the verified frame in Python to retain those fields. If a read
+reports a permission error, ask the workspace operator to check access
+to the original files before retrying the same ID.
 
 Reducing the page size cannot fix that failure. A workspace operator can
 restore a damaged copy. If the original lacks the column, report its rows
@@ -891,7 +895,8 @@ hash and identity, and a signature-preserving rewrite can leave the cached
 snapshot in place, so workspace access control remains outside this contract. For
 signal-evaluation series, verification additionally requires `source_row` to be
 the original `0..row_count-1` sequence and UTC timestamps to be unique and
-increasing. Fold-validation series instead require unique `source_row`
+increasing. UTC times may mix whole and fractional seconds in either order.
+Fold-validation series instead require unique `source_row`
 coordinates; chronological ordering is not imposed on fold rows. A failed
 publication preserves the previous files. Reading them still requires
 successful verification. The writer attempts to remove its
