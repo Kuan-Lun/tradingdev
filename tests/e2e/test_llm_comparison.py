@@ -40,6 +40,8 @@ from tradingdev.domain.execution import ExecutionManifest, OptimizationSpec
 from tradingdev.domain.presentation.reports import REPORT_RECIPES
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tests.e2e.conversation import UserReply
     from tests.integration.mcp_harness import MCPClient, MCPWorkspace
 
@@ -59,7 +61,14 @@ async def _run(
     user: UserReply,
     calls: list[ToolCall],
     request: str = REQUEST,
+    *,
+    on_completed: Callable[[ToolCall], None] | None = None,
 ) -> set[str]:
+    def observe(call: ToolCall) -> None:
+        calls.append(call)
+        if on_completed is not None:
+            on_completed(call)
+
     provider = pytestconfig.getoption("llm_provider")
     assert provider in {"codex", "local"}
     options: dict[str, Any] = {
@@ -67,7 +76,7 @@ async def _run(
         "model": pytestconfig.getoption("llm_model"),
         "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
         "user_reply": user,
-        "on_tool_call": calls.append,
+        "on_tool_call": observe,
     }
     async with workspace.connect() as client:
         names = list(client.output_schemas)
