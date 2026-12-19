@@ -98,6 +98,9 @@ class PreflightService:
                     "TMP": str(temporary_directory),
                     "TEMP": str(temporary_directory),
                     "NUMBA_CACHE_DIR": str(directory / "numba-cache"),
+                    # A cold JIT exceeds the optional simulation budget for
+                    # just 240 bars. Keep formal execution workers unchanged.
+                    "NUMBA_DISABLE_JIT": "1",
                     "MPLCONFIGDIR": str(directory / "matplotlib"),
                     "MYPY_CACHE_DIR": str(directory / "mypy-cache"),
                     "PYTHONDONTWRITEBYTECODE": "1",

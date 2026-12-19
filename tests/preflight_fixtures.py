@@ -53,6 +53,7 @@ def make_preflight_fixture(
     monkeypatch: pytest.MonkeyPatch,
     *,
     kind: str = "backtest",
+    mode: str = "volume",
     threshold: float = 0.0,
     failure: str | None = None,
     validation: dict[str, Any] | None = None,
@@ -85,7 +86,7 @@ def make_preflight_fixture(
             "timeframe": "1h",
             "start_date": "2024-01-01",
             "end_date": "2024-02-01",
-            "mode": "volume",
+            "mode": mode,
             "position_size": 1000.0,
         },
     }

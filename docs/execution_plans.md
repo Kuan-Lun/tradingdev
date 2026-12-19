@@ -168,8 +168,10 @@ resources; publication rolls back its new directory on handled failure.
 strategy, preparation captures the checked 240-row synthetic frame and attempts
 to build bounded K-bar cases; viewing the saved cases is optional. The worker
 publishes the required program receipt first, with an explicit unavailable-case
-reason in place of cases. Optional simulation then runs under its own short
-budget; if it is interrupted or the worker's hard deadline expires, the earlier
+reason in place of cases. The preflight worker disables Numba JIT to avoid
+compiling the engine for only 240 bars in a fresh workspace. This setting
+does not carry over to formal execution. Optional simulation has a separate
+short deadline. If it is interrupted or the worker's deadline expires, the earlier
 receipt remains valid and confirmation continues with that reason. Bundled plans
 save unavailable-case documents with a reason instead of simulated cases;
 comparison plans generate neither cases nor descriptors. A strategy whose

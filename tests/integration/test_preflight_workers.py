@@ -110,6 +110,7 @@ def test_real_preflight_parent_removes_validation_workspace_after_worker_exit(
         tmp_path,
         monkeypatch,
         kind="backtest" if kind == "comparison" else kind,
+        mode="signal" if kind == "walk_forward" else "volume",
         failure=None if outcome == "success" else outcome,
     )
     if kind == "comparison":
@@ -144,6 +145,10 @@ def test_real_preflight_parent_removes_validation_workspace_after_worker_exit(
         else:
             assert isinstance(result.receipt, PreflightReceipt)
             assert result.receipt.synthetic_fixture_rows == [80, 240]
+            if kind == "walk_forward":
+                # The real worker always starts with an empty compilation cache.
+                assert result.cases is not None
+                assert result.cases.available, result.cases.unavailable
         assert result.prepared.manifest.manifest_hash == result.receipt.manifest_hash
     else:
         with pytest.raises(PreflightError) as caught:
