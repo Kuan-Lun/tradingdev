@@ -139,6 +139,30 @@ def test_metadata_lookup_does_not_require_a_readable_file(tmp_path: Path) -> Non
     )
 
 
+def test_first_read_digest_cannot_authenticate_the_published_file(
+    tmp_path: Path,
+) -> None:
+    original = "原始證據".encode()
+    published = hashlib.sha256(original).hexdigest()
+    service, path = _service(tmp_path, original)
+    path.write_bytes("替換證據".encode())
+
+    rejected = service.get_artifact(
+        "text", include_content=True, limit=2, expected_sha256=published
+    )
+    assert rejected["code"] == "artifact_content_changed" and "content" not in rejected
+    first = service.get_artifact("text", include_content=True, limit=2)
+    page = first["content_page"]
+    assert page["content_sha256"] != published
+    last = service.get_artifact(
+        "text",
+        include_content=True,
+        offset=page["next_offset"],
+        expected_sha256=page["content_sha256"],
+    )
+    assert first["content"] + last["content"] == "替換證據"
+
+
 def test_changed_content_rejects_a_continuation_without_returning_bytes(
     tmp_path: Path,
 ) -> None:

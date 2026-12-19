@@ -251,9 +251,9 @@ that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
 `legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
-reasons and `context_differences` identify a selection as `run_id` when its default
-scope was used and as `run_id#scope` when a scope was named, so two scopes of one
-run stay distinct instead of collapsing into one entry. Comparison reads stored
+reasons and `context_differences` identify a selection as `run_id` when `scope` is omitted
+or `None`, and as `run_id#scope` whenever it is named. For run A with default
+`full`, explicitly selecting `full` yields `A#full`, while omitting it yields `A`. Comparison reads stored
 values only.
 
 To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)

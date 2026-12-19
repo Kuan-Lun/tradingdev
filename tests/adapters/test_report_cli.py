@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.app.test_ml_report_service import _bad_candidate
 
 from tradingdev.adapters.cli.reports import main
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
@@ -250,3 +251,15 @@ def test_report_cli_keeps_runs_and_comparison_mutually_exclusive(
     captured = capsys.readouterr()
     assert not captured.out
     assert "not allowed with argument" in captured.err
+
+
+def test_bad_series_candidate_returns_cli_diagnostic(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _bad_candidate(WorkspacePaths(tmp_path))
+    with pytest.raises(SystemExit) as exit_status:
+        main(["--workspace", str(tmp_path), "--ml-entry-id", "first"])
+    assert exit_status.value.code == 1
+    response = json.loads(capsys.readouterr().out)
+    assert response["code"] == "report_generation_failed"
+    assert "candidate" in response["error"]

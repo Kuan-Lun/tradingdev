@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import math
+from copy import deepcopy
 from dataclasses import dataclass
 from statistics import correlation
 from typing import TYPE_CHECKING, Any, Literal
@@ -259,7 +260,7 @@ def build_signal_series(
         raise ValueError(
             f"not enough rows for an IC window of {window}: got {len(signal)}"
         )
-    utc = pd.to_datetime(pd.Series(list(timestamps)), utc=True)
+    utc = pd.to_datetime(pd.Series(list(timestamps)), utc=True, format="mixed")
     if utc.isna().any():
         raise ValueError("evaluation timestamps must all be parseable")
 
@@ -373,7 +374,7 @@ def to_json_records(frame: pd.DataFrame) -> list[dict[str, Any]]:
                 if pd.isna(value)
                 else value.item()
                 if hasattr(value, "item")
-                else value
+                else deepcopy(value)
                 for name, value in zip(frame.columns, values, strict=True)
             }
         )
@@ -414,8 +415,12 @@ def verify_series(
             raise ValueError(
                 "evaluation series source rows are not in their original order"
             )
-        stamps = pd.to_datetime(bundle.frame["timestamp"], utc=True)
-        if not stamps.is_unique or not stamps.is_monotonic_increasing:
+        stamps = pd.to_datetime(bundle.frame["timestamp"], utc=True, format="mixed")
+        if (
+            stamps.isna().any()
+            or not stamps.is_unique
+            or not stamps.is_monotonic_increasing
+        ):
             raise ValueError(
                 "evaluation series timestamps are not in chronological order"
             )
@@ -425,7 +430,12 @@ def verify_series(
                 bundle.frame[f"{family}_ic"],
                 strict=True,
             ):
-                available = _finite(value) is not None
+                try:
+                    available = _finite(value) is not None
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError(
+                        f"invalid {family}_ic in series {manifest.artifact_id}"
+                    ) from exc
                 if reason == "ok" and not available:
                     raise ValueError("an available IC cell is missing its value")
                 if reason != "ok" and available:

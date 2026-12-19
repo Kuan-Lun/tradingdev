@@ -30,6 +30,13 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
+For each successful child, compare the `full` timestamp list in
+[observations.json](performance_artifacts.md#performance-scopes-and-provenance)
+with the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
+The report converts snapshot timestamps to UTC with `timestamp_index` and
+compares their `isoformat()` strings in order. A child label ending in `Z`
+can pass observation validation yet fail this exact check against `+00:00`
+for the same instant, yielding `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -69,7 +76,12 @@ and pass the series read checks described below. Its manifest must match the
 cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
 producer source, row count and candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). A missing artifact, failed
+settings (horizon, window and quantile count). Only `signal_evaluation`
+artifacts with a candidate object qualify. Comparisons preserve JSON types
+inside nested parameters. When both the candidate's `data_fingerprint` and
+the series' `dataset_hash` are recorded they must agree. A missing hash
+leaves the content match unknown and the dataset ID must still match.
+A missing artifact, failed
 verification or mismatch in these checks blocks publication and reuse,
 even if ML is hidden or saved metrics remain readable. An absent reference
 on a historical entry does not itself block a report.
@@ -163,7 +175,10 @@ workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 Preserve the saved sources after a failure. Retry a transient generation or
 delivery failure using verified results. If source validation fails, report the
 reason to the user.
-Without `overview`, a result chooser links to the selected detail sections.
+When detail sections are selected without `overview`, use the `選擇結果`
+list for ordinary run reports. In a fixed comparison, open the link on
+a successful candidate in the candidate table. If no child succeeded,
+there is no equity detail to open.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
 The overview, if selected, stays first; other sections keep their requested order.

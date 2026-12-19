@@ -703,9 +703,13 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+claim that the file still matches the registered `artifact.sha256`. To verify
+the original, supply the trusted publication digest as `expected_sha256` on
+every page starting at offset zero. Save the joined UTF-8 bytes unchanged and
+compare the copy's digest with that same value before delivery. If only the
+first page's `content_sha256` is available, pin it on later pages to detect
+changes between reads. This cannot detect changes before the first read.
+Report any inability to verify the original or deliver a readable copy.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -824,14 +828,18 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+With a ledger, `list_jobs` derives completed and total counts from verified
+trial records. A record hash failure suppresses those counts. The list does
+not verify the observation contents, so even a full count can accompany
+unreadable metrics.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
-reports `detail_error`; a completed job still exposes its published run when that
-run verifies.
+For terminal jobs, `get_job_status` also checks the saved observations.
+A record or observation hash mismatch yields `detail_error` with
+`optimization_evidence_invalid`. A completed job still exposes its published
+run when that run verifies.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -951,7 +959,7 @@ Queries validate the [saved observations](performance_artifacts.md#performance-s
 before selecting a scope.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity, executions and account history filter by bar time. These filters apply to detail pages. Single-scope statistics uses all saved observations of the selected scope. All four detail tools accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Saved times keep their instant. Missing offsets mean UTC and date-only records denote midnight. When the scope has a timestamp array, individual trades with an
+time; equity, executions and account history filter by bar time. These filters apply to detail pages. Single-scope statistics uses all saved observations of the selected scope. All four detail tools accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Exact bounds accept up to nine fractional digits. Saved times keep their instant, including basic ISO dates such as `20240101`. Missing offsets mean UTC and date-only records denote midnight. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 a time bound on a recorded series returns `timestamps_unavailable`, rather than an

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import pytest
 from filelock import FileLock, Timeout
+from tests.adapters.test_evaluation_series_store import _fail_manifest_decode
 
 from tradingdev.adapters.storage import ml_datasets
 from tradingdev.adapters.storage.filesystem import write_json
@@ -243,3 +244,13 @@ def test_lock_timeout_creates_no_staging_and_leaves_existing_data_intact(
         _stop_workers(started)
     _, manifest = store.save(_frame(), changed)
     assert store.load(manifest["dataset_id"])[1]["horizon"] == 2
+
+
+def test_deep_dataset_manifest_identifies_unreadable_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = MLDatasetStore(tmp_path)
+    path, manifest = store.save(_frame(), _metadata())
+    _fail_manifest_decode(path.parent / "manifest.json", monkeypatch)
+    with pytest.raises(ValueError, match=manifest["dataset_id"]):
+        store.load(manifest["dataset_id"])

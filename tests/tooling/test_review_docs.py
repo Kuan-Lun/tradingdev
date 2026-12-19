@@ -162,13 +162,6 @@ def fake_codex(monkeypatch: MonkeyPatch) -> Iterator[Path]:
         {},
         {"findings": False},
         {"findings": [None]},
-        {"findings": [{"file": "README.md", "explanation": "  "}]},
-        {"findings": [{"file": 1, "explanation": "Update the changed command."}]},
-        {
-            "findings": [
-                {"file": "README.md", "explanation": "Update it.", "passed": True}
-            ]
-        },
     ],
 )
 def test_invalid_finding_payload_cannot_be_treated_as_an_empty_review(
@@ -176,6 +169,22 @@ def test_invalid_finding_payload_cannot_be_treated_as_an_empty_review(
 ) -> None:
     with pytest.raises(review_docs.ReviewError, match="malformed documentation"):
         review_docs._validate_verdict(json.dumps(verdict))
+
+
+def test_missing_evidence_finding_requires_exact_fields_and_nonblank_text() -> None:
+    finding = {
+        "file": "src/defaults.py",
+        "kind": "missing_evidence",
+        "citation": None,
+        "explanation": "Check the command default.",
+    }
+    with pytest.raises(review_docs.ReviewError, match="Missing evidence src/defaults"):
+        review_docs._validate_verdict(json.dumps({"findings": [finding]}))
+    for change in ({"explanation": "  "}, {"file": 1}, {"passed": True}):
+        with pytest.raises(
+            review_docs.ReviewError, match="malformed documentation finding"
+        ):
+            review_docs._validate_verdict(json.dumps({"findings": [finding | change]}))
 
 
 @pytest.mark.parametrize(
@@ -316,6 +325,48 @@ def test_fixed_candidate_separates_existing_advice_from_changed_reader_contract(
     regression["citation"]["hunk"] = "@@ -98 +99 @@"
     with pytest.raises(review_docs.ReviewError, match="Missing cited Git change"):
         run([regression])
+
+
+def test_citation_accepts_only_short_or_exact_git_hunk_header_for_the_changed_path(
+    repository: tuple[Path, str, str],
+) -> None:
+    repo, _, _ = repository
+    for name in ("app", "other"):
+        (repo / f"src/{name}.py").write_text(
+            f"def {name}():\n" + "    # context\n" * 8 + "    return 1\n"
+        )
+    _git(repo, "add", ".")
+    base = _git(repo, "write-tree")
+    for path in (repo / "src").glob("*.py"):
+        path.write_text(path.read_text().replace("return 1", "return 2"))
+    _git(repo, "add", ".")
+    plan = review_docs.prepare_review(base, _git(repo, "write-tree"), repo=repo)
+    batch = plan.batch_content(0)
+
+    def header(name: str) -> str:
+        diff: str = batch["path_diffs"][f"src/{name}.py"]
+        return next(line for line in diff.splitlines() if line.startswith("@@ "))
+
+    def cite(hunk: str, quote: str = "return 2") -> str:
+        path = "src/app.py"
+        finding = {
+            "kind": "regression",
+            "file": path,
+            "explanation": "Check the return value.",
+            "citation": {"quote": quote, "hunk": hunk, "change_path": path},
+        }
+        return review_docs._cited_change(finding, batch, {})
+
+    full = header("app")
+    short, suffix = full.split(" def ")
+    assert suffix == "app():"
+    for hunk in (short, full):
+        assert "Check the return value" in cite(hunk)
+    for invalid in (header("other"), full + " extra", "@@ -1 +2 @@ def app():"):
+        with pytest.raises(review_docs.ReviewError, match="Missing cited Git change"):
+            cite(invalid)
+    with pytest.raises(review_docs.ReviewError, match="Missing quoted passage"):
+        cite(full, "return 3")
 
 
 def test_citation_uses_immutable_originals_including_crlf_and_edits(

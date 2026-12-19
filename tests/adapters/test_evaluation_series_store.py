@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import pytest
+from tests.domain.ml.test_evaluation_series import _manifest_fields, _rebound
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.domain.ml.evaluation.series import (
@@ -406,3 +408,86 @@ def test_prune_ignores_non_directory_entries(tmp_path: Path) -> None:
 
     assert store.prune(protected={artifact_id}) == []
     assert stray.exists()
+
+
+@pytest.mark.parametrize("first_fraction", [True, False])
+def test_mixed_timestamp_precision_roundtrips_in_utc(
+    tmp_path: Path, first_fraction: bool
+) -> None:
+    stamps = list(_TIMESTAMPS)
+    stamps[0 if first_fraction else 1] += pd.Timedelta(milliseconds=1)
+    stamps[-1] += pd.Timedelta(nanoseconds=1)
+    frame = build_signal_series(_SIGNAL, _FORWARD, stamps, window=3)
+    bundle = build_bundle(frame, **_manifest_fields())
+    store = EvaluationSeriesStore(tmp_path)
+    artifact_id = store.save(bundle)
+
+    assert store.load(artifact_id).frame["timestamp"].tolist() == [
+        stamp.isoformat() for stamp in stamps
+    ]
+
+
+@pytest.mark.parametrize("stamp", [_TIMESTAMPS[0].isoformat(), "invalid", "NaT"])
+def test_invalid_saved_time_is_rejected(tmp_path: Path, stamp: str) -> None:
+    frame = _bundle().frame
+    frame.loc[1, "timestamp"] = stamp
+    with pytest.raises(ValueError):
+        EvaluationSeriesStore(tmp_path).save(build_bundle(frame, **_manifest_fields()))
+
+
+@pytest.mark.parametrize("mode", ["rows_page", "export", "load"])
+def test_nested_columns_are_detached_after_parquet_roundtrip(
+    tmp_path: Path, mode: str
+) -> None:
+    store = EvaluationSeriesStore(tmp_path)
+    original = _bundle()
+    frame = original.frame.assign(
+        extra=pd.Series([{"value": i} for i in range(len(_SIGNAL))], dtype=object)
+    )
+    manifest = _rebound(
+        original.manifest,
+        columns=tuple(frame.columns),
+        content_hash=hashlib.sha256(frame_bytes(frame)).hexdigest(),
+    )
+    artifact_id = store.save(EvaluationSeriesBundle(manifest, frame))
+    value: Any
+    if mode == "load":
+        value = store.load(artifact_id).frame.at[0, "extra"]
+    else:
+        value = getattr(store, mode)(artifact_id)["rows"][0]["extra"]
+    assert value == {"value": 0}
+    value["value"] = 999
+
+    fresh = EvaluationSeriesStore(tmp_path).export(artifact_id)
+    assert fresh["rows"][0]["extra"] == {"value": 0}
+    assert store.rows_page(artifact_id)["rows"] == fresh["rows"]
+    assert store.export(artifact_id) == fresh
+
+
+def _fail_manifest_decode(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = path.read_text(encoding="utf-8")
+    decode = json.loads
+
+    def selective_decode(text: str, *args: Any, **kwargs: Any) -> Any:
+        if text == saved:
+            raise RecursionError("JSON decoder recursion")
+        return decode(text, *args, **kwargs)
+
+    monkeypatch.setattr(json, "loads", selective_decode)
+
+
+def test_deep_manifest_breaks_discovery_and_only_the_selected_artifact(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = EvaluationSeriesStore(tmp_path)
+    bad = store.save(_bundle())
+    good = store.save(_bundle(entry_id="second"))
+    _fail_manifest_decode(store.path_for(bad) / "manifest.json", monkeypatch)
+    reader = EvaluationSeriesStore(tmp_path)
+    with pytest.raises(ValueError, match=bad):
+        reader.page()
+    for read in (reader.load, reader.rows_page, reader.export):
+        with pytest.raises(ValueError, match=bad):
+            read(bad)
+    assert reader.rows_page(good)["rows"] == reader.export(good)["rows"]
