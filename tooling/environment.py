@@ -250,7 +250,7 @@ def require_codebuddy(model: str | None = None) -> str:
             f"The CodeBuddy login probe failed with status {result.returncode}; "
             f"check the selected model {probe_model!r} and the CLI installation."
         )
-    if "OK" not in result.stdout:
+    if not any(line.strip() == "OK" for line in result.stdout.splitlines()):
         raise EnvironmentCheckError(
             "The CodeBuddy login probe did not return the expected response; "
             f"the selected model {probe_model!r} may be unavailable for this account."

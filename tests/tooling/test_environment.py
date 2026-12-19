@@ -568,6 +568,20 @@ def test_codebuddy_probe_rejects_output_over_the_capture_limit(
         environment.require_codebuddy()
 
 
+@pytest.mark.parametrize("stdout", ["NOT OK\n", "TOKEN", "OK: unavailable", ""])
+def test_codebuddy_probe_requires_a_standalone_ok_on_stdout(
+    monkeypatch: MonkeyPatch, stdout: str
+) -> None:
+    monkeypatch.setattr(environment, "resolve_codebuddy_binary", lambda: "fixture")
+    monkeypatch.setattr(
+        process_guard,
+        "run_captured",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, stdout, "OK\n"),
+    )
+    with pytest.raises(environment.EnvironmentCheckError, match="expected response"):
+        environment.require_codebuddy()
+
+
 def test_codebuddy_probe_uses_selected_model(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
@@ -576,7 +590,7 @@ def test_codebuddy_probe_uses_selected_model(
     binary.write_text(
         f"#!{sys.executable}\nimport json, sys\nfrom pathlib import Path\n"
         f"Path({str(record)!r}).write_text(json.dumps(sys.argv[1:]))\n"
-        "print('OK')\n",
+        "print('CLI ready\\nOK')\n",
         encoding="utf-8",
     )
     binary.chmod(0o755)
