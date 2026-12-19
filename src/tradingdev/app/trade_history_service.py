@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from tradingdev.domain.performance.trade_cases import (
         TradeCase,
         TradeCaseArtifacts,
+        TradeCaseBundle,
     )
     from tradingdev.domain.research_evidence import BoundParameterProvenance
 
@@ -499,8 +500,8 @@ class TradeHistoryService:
 
         A run published before case evidence existed states that it has none.
         Selecting a trade that the bounded rule did not keep is ``not_selected``,
-        which never means the trade did not happen. ``case_id`` selects a saved
-        case that has no trade reference, such as a rejected order attempt.
+        which never means the trade did not happen. ``case_id`` selects any saved
+        case, including a rejected order attempt with no trade reference.
         """
         # Reject an impossible selector pair before any read, so the answer does
         # not depend on whether this run happens to have case evidence.
@@ -578,9 +579,7 @@ class TradeHistoryService:
                     "reason": "case_not_found",
                     "detail": "此案例不在已保存的有限節選內。",
                     "selection": selection,
-                    "case_count": len(bundle.cases),
-                    "cases": [_case_summary(case) for case in bundle.cases],
-                    "next_step": "改以 cases 內的 case_id 或 trade_id 查詢已保存案例。",
+                    **_case_listing(bundle),
                 }
             return {
                 **base,
@@ -618,9 +617,7 @@ class TradeHistoryService:
                         "這不代表它沒有成交。"
                     ),
                     "selection": selection,
-                    "case_count": len(bundle.cases),
-                    "cases": [_case_summary(case) for case in bundle.cases],
-                    "next_step": "改以 cases 內的 trade_id 或 case_id 查詢已保存案例。",
+                    **_case_listing(bundle),
                 }
             return {
                 **base,
@@ -629,19 +626,7 @@ class TradeHistoryService:
                 "cases": [_case_summary(match)],
                 "case": {"case_id": match.case_id, "bars": _case_bars(match)},
             }
-        return {
-            **base,
-            "selection": selection,
-            "case_count": len(bundle.cases),
-            "empty_reason": bundle.empty_reason,
-            "cases": [_case_summary(case) for case in bundle.cases],
-            "next_step": (
-                "案例是固定規則選出的節選，不是完整行為或績效代表；"
-                "以 trade_id 取得單一案例的 K 棒、訊號與成交明細。"
-                if bundle.cases
-                else "此執行沒有可保存的案例；原因見 empty_reason。"
-            ),
-        }
+        return {**base, "selection": selection, **_case_listing(bundle)}
 
     def get_run_account_history(
         self,
@@ -690,6 +675,21 @@ def _identity(scope: LoadedHistoryScope) -> dict[str, Any]:
         "parameter_provenance": scope.parameter_provenance,
         "parameters_complete": scope.parameters_complete,
         "calendar_timezone": "UTC",
+    }
+
+
+def _case_listing(bundle: TradeCaseBundle) -> dict[str, Any]:
+    """Only case_id identifies a specific excerpt even when there was no fill."""
+    return {
+        "case_count": len(bundle.cases),
+        "empty_reason": bundle.empty_reason,
+        "cases": [_case_summary(case) for case in bundle.cases],
+        "next_step": (
+            "案例是依固定規則挑選的節選，無法代表完整行為或績效。"
+            "請用 cases 中的 case_id 查詢該案例的 K 棒、訊號與執行明細。"
+            if bundle.cases
+            else "此執行沒有可保存的案例，原因見 empty_reason。"
+        ),
     }
 
 

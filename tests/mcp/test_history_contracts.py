@@ -18,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp_types import CallToolResult
 from pydantic import ValidationError
 from tests.strategy_fixtures import GENERATED_PROGRAM
+from tests.trade_case_fixtures import publish_case_run
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
@@ -743,6 +744,31 @@ def test_statistics_output_schema_documents_result_semantics(tmp_path: Path) -> 
         "selected training scope",
     ):
         assert phrase in text
+
+
+def test_run_cases_guidance_reaches_a_rejection_without_a_trade(
+    tmp_path: Path,
+    context: tuple[
+        WorkspacePaths, SQLiteStore, MCPServer, TradeHistoryService, ReportService
+    ],
+) -> None:
+    _, _, server, _, _ = context
+    published = publish_case_run(tmp_path, kind="rejected", run_id="rejections")
+
+    async def check() -> None:
+        args = {"run_id": published.run_id}
+        listing = await _call(server, "get_run_cases", args)
+        (case,) = listing["cases"]
+        assert case["trade_id"] is None
+        assert "case_id" in listing["next_step"]
+        assert "trade_id" not in listing["next_step"]
+        selected = await _call(
+            server, "get_run_cases", {**args, "case_id": case["case_id"]}
+        )
+        assert selected["case"]["case_id"] == case["case_id"]
+        assert any(bar["rejections"] for bar in selected["case"]["bars"])
+
+    asyncio.run(check())
 
 
 def test_run_cases_tool_states_its_source_and_unavailable_reason(
