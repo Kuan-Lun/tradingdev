@@ -1063,8 +1063,9 @@ still saves a bundle, which reports `unsupported_volume_accounting`. A scope
 missing a captured observation reports `missing_market_bars`,
 `missing_timestamps`, `missing_execution_records` or `missing_account_history`.
 
-Bars and signals are withheld together when the strategy's own signal is missing,
-boolean, non-integral, or outside `-1`/`0`/`1` on any bar; that reports
+For a completed simulation, bars and signals are withheld together when the
+strategy's own signal is missing, boolean, a duration, non-integral, or outside
+`-1`/`0`/`1` on any bar. The case query reports
 `missing_market_bars` even when OHLC bars exist. Because the arrays are withheld
 as one unit, the detail names the bars rather than the signal, so it does not by
 itself say which input was unusable.

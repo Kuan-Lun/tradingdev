@@ -533,6 +533,20 @@ def test_boolean_signals_in_an_object_column_capture_no_case_bars() -> None:
     assert result.bar_signals is None
 
 
+def test_object_duration_suppresses_evidence_even_if_conversion_succeeds() -> None:
+    """A one-nanosecond interval can be cast to 1 but is not a direction."""
+    engine = SignalBacktestEngine(init_cash=1000.0, fees=0.0, slippage=0.0, freq="1h")
+    market = _market([0, 1, 1, 0, 0])
+    market["signal"] = pd.Series(
+        [0, np.timedelta64(1, "ns"), 1, 0, 0], index=market.index, dtype=object
+    )
+    result = engine.run(market)
+    assert result.execution_records
+    assert result.market_bars is None
+    assert result.bar_signals is None
+    assert result.bar_targets is None
+
+
 def test_a_frame_without_ohlc_captures_no_case_bars() -> None:
     engine = SignalBacktestEngine(init_cash=1000.0, fees=0.0, slippage=0.0, freq="1h")
     market = _market([0, 1, 1, 0, 0]).drop(columns=["high", "low"])

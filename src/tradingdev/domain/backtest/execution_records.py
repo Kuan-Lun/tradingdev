@@ -36,7 +36,10 @@ def captured_signal_values(values: npt.NDArray[Any]) -> npt.NDArray[np.int64]:
         return values.astype(np.int64)
     converted: list[int] = []
     for value in values:
-        if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        # NumPy durations are Real and may compare equal to their tick counts.
+        if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(
+            value, Real
+        ):
             raise ValueError("Captured signal is not an integer direction")
         if value == -1:
             converted.append(-1)
