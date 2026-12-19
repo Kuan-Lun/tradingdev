@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -76,8 +76,13 @@ class VolumeBacktestEngine(BaseBacktestEngine):
         )
         self._monthly_max_loss = monthly_max_loss
 
-    def run(self, df: pd.DataFrame) -> BacktestResult:
+    def run(
+        self, df: pd.DataFrame, *, record_fill_reasons: bool = False
+    ) -> BacktestResult:
         """Run volume-mode backtest.
+
+        Synthetic previews can request entry and exit reasons without adding
+        fields to the trade records persisted by ordinary backtests.
 
         Execution model:
         - Signal from bar *t* is acted upon at bar *t+1* (``shift(1)``).
@@ -126,8 +131,31 @@ class VolumeBacktestEngine(BaseBacktestEngine):
         pos_dir = 0
         entry_price = 0.0
         entry_idx = 0
+        entry_reason: Literal["signal", "stop_reentry"] = "signal"
         pos_qty = 0.0
         blocked_signal: int | None = None
+
+        def close_trade(
+            price: float,
+            index: int,
+            reason: Literal["signal", "stop", "monthly_loss", "terminal_liquidation"],
+        ) -> None:
+            nonlocal cash
+            trade = _close_position(
+                pos_dir,
+                pos_qty,
+                entry_price,
+                price,
+                self._fees,
+                self._slippage,
+                entry_idx,
+                index,
+            )
+            if record_fill_reasons:
+                trade["entry_reason"] = entry_reason
+                trade["exit_reason"] = reason
+            trades.append(trade)
+            cash += trade["net_pnl"] + trade["entry_fees"] + trade["entry_slippage"]
 
         # Monthly circuit breaker state
         month_start_equity = 0.0
@@ -189,20 +217,7 @@ class VolumeBacktestEngine(BaseBacktestEngine):
                     tp,
                 )
                 if exit_price is not None:
-                    trade = _close_position(
-                        pos_dir,
-                        pos_qty,
-                        entry_price,
-                        exit_price,
-                        self._fees,
-                        self._slippage,
-                        entry_idx,
-                        i,
-                    )
-                    trades.append(trade)
-                    cash += (
-                        trade["net_pnl"] + trade["entry_fees"] + trade["entry_slippage"]
-                    )
+                    close_trade(exit_price, i, "stop")
                     pos_dir = 0
                     pos_qty = 0.0
 
@@ -219,6 +234,7 @@ class VolumeBacktestEngine(BaseBacktestEngine):
                         entry_price = c
                         pos_qty = eff / c
                         entry_idx = i
+                        entry_reason = "stop_reentry"
                         cash -= eff * fee_rate
                         pos_dir = sig
 
@@ -235,39 +251,18 @@ class VolumeBacktestEngine(BaseBacktestEngine):
 
             # --- signal_as_position: signal=0 → close at open ---
             if sig_as_pos and pos_dir != 0 and sig == 0:
-                trade = _close_position(
-                    pos_dir,
-                    pos_qty,
-                    entry_price,
-                    o,
-                    self._fees,
-                    self._slippage,
-                    entry_idx,
-                    i,
-                )
-                trades.append(trade)
-                cash += trade["net_pnl"] + trade["entry_fees"] + trade["entry_slippage"]
+                close_trade(o, i, "signal")
                 pos_dir = 0
                 pos_qty = 0.0
 
             # --- reversal at open ---
             if pos_dir != 0 and sig != 0 and sig != pos_dir:
-                trade = _close_position(
-                    pos_dir,
-                    pos_qty,
-                    entry_price,
-                    o,
-                    self._fees,
-                    self._slippage,
-                    entry_idx,
-                    i,
-                )
-                trades.append(trade)
-                cash += trade["net_pnl"] + trade["entry_fees"] + trade["entry_slippage"]
+                close_trade(o, i, "signal")
                 eff = size_quote * weights[i]
                 entry_price = o
                 pos_qty = eff / o
                 entry_idx = i
+                entry_reason = "signal"
                 cash -= eff * fee_rate
                 pos_dir = sig
 
@@ -279,6 +274,7 @@ class VolumeBacktestEngine(BaseBacktestEngine):
                 entry_price = o
                 pos_qty = eff / o
                 entry_idx = i
+                entry_reason = "signal"
                 cash -= eff * fee_rate
                 pos_dir = sig
 
@@ -300,37 +296,13 @@ class VolumeBacktestEngine(BaseBacktestEngine):
             ):
                 circuit_breaker_active = True
                 if pos_dir != 0:
-                    trade = _close_position(
-                        pos_dir,
-                        pos_qty,
-                        entry_price,
-                        c,
-                        self._fees,
-                        self._slippage,
-                        entry_idx,
-                        i,
-                    )
-                    trades.append(trade)
-                    cash += (
-                        trade["net_pnl"] + trade["entry_fees"] + trade["entry_slippage"]
-                    )
+                    close_trade(c, i, "monthly_loss")
                     pos_dir = 0
                     pos_qty = 0.0
                     equity[i] = cash
 
         if pos_dir != 0:
-            trade = _close_position(
-                pos_dir,
-                pos_qty,
-                entry_price,
-                float(close[-1]),
-                self._fees,
-                self._slippage,
-                entry_idx,
-                n - 1,
-            )
-            trades.append(trade)
-            cash += trade["net_pnl"] + trade["entry_fees"] + trade["entry_slippage"]
+            close_trade(float(close[-1]), n - 1, "terminal_liquidation")
             equity[-1] = cash
 
         analysis = calculate_metrics_from_simulation(

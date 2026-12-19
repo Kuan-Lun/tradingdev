@@ -15,12 +15,17 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from vectorbt.portfolio.nb import get_stop_price_nb
 
-from tradingdev.domain.backtest.engines import create_backtest_engine
+from tradingdev.domain.backtest.engines import (
+    VolumeBacktestEngine,
+    create_backtest_engine,
+)
 from tradingdev.domain.backtest.execution_policy import EXECUTION_POLICY_VERSION
 from tradingdev.domain.backtest.schemas import BacktestConfig
 
 if TYPE_CHECKING:
+    from tradingdev.domain.backtest.execution_records import ExecutionRecord
     from tradingdev.domain.backtest.result import BacktestResult
     from tradingdev.domain.execution import ExecutionManifest
 
@@ -390,7 +395,11 @@ def build_case_evidence(
         )
     config = BacktestConfig.model_validate(manifest.config_for_execution()["backtest"])
     try:
-        result = create_backtest_engine(config).run(frame.copy())
+        engine = create_backtest_engine(config)
+        if isinstance(engine, VolumeBacktestEngine):
+            result = engine.run(frame.copy(), record_fill_reasons=True)
+        else:
+            result = engine.run(frame.copy())
     except Exception as exc:  # noqa: BLE001 - presentation must not block approval
         return unavailable_case_evidence(
             manifest,
@@ -621,8 +630,7 @@ def _position_series(
         direction = int(trade["direction"])
         start = int(trade["entry_idx"])
         end = int(trade["exit_idx"])
-        # The exit fill happens at this bar's open, so the position at the end of
-        # that bar is flat unless a later trade re-enters on the same bar.
+        # An exit leaves the bar flat unless a later trade re-enters on that bar.
         for index in range(start, min(end, rows)):
             positions[index] = direction
     return positions
@@ -632,17 +640,16 @@ def _outcomes(
     result: BacktestResult, frame: pd.DataFrame, config: BacktestConfig
 ) -> tuple[dict[int, list[CaseFill]], dict[int, CaseRejection]]:
     if config.mode == "signal":
-        return _signal_outcomes(result, frame)
-    return _volume_outcomes(result, frame, config)
+        return _signal_outcomes(result, frame, config)
+    return _volume_outcomes(result)
 
 
 def _signal_outcomes(
-    result: BacktestResult, frame: pd.DataFrame
+    result: BacktestResult, frame: pd.DataFrame, config: BacktestConfig
 ) -> tuple[dict[int, list[CaseFill]], dict[int, CaseRejection]]:
     fills: dict[int, list[CaseFill]] = {}
     rejections: dict[int, CaseRejection] = {}
-    last = len(frame) - 1
-    close = float(frame["close"].iloc[last])
+    entry_close: float | None = None
     for record in result.execution_records or []:
         if record.status == "filled":
             assert record.filled_price is not None
@@ -654,22 +661,18 @@ def _signal_outcomes(
             reason: CaseFillReason = "signal"
             candidate = record.bar_index - 1
             signal_bar: int | None = candidate
-            direction = 1 if record.before.position > 0 else -1
-            if (
-                record.bar_index == last
-                and candidate >= 0
-                and int(frame["signal"].iloc[candidate]) == direction
-                and math.isclose(requested, close, rel_tol=0, abs_tol=1e-9)
-            ):
-                # The engine liquidates a remaining position at the final close;
-                # no signal requested this exit.
+            if record.execution_id == result.terminal_liquidation_execution_id:
                 reason = "terminal_liquidation"
                 signal_bar = None
             elif candidate < 0 or not _signal_requested(
-                frame, candidate, record.before.position, record.after.position
+                record, int(frame["signal"].iloc[candidate]), entry_close, config
             ):
                 reason = "engine"
                 signal_bar = None
+            if record.after.position == 0:
+                entry_close = None
+            elif record.before.position * record.after.position <= 0:
+                entry_close = record.market.close
             fills.setdefault(record.bar_index, []).append(
                 CaseFill(
                     side=side,
@@ -691,11 +694,15 @@ def _signal_outcomes(
 
 
 def _signal_requested(
-    frame: pd.DataFrame, signal_bar: int, before: float, after: float
+    record: ExecutionRecord,
+    signal: int,
+    entry_close: float | None,
+    config: BacktestConfig,
 ) -> bool:
-    if signal_bar >= len(frame):
+    price = record.requested_price
+    if price != record.market.open:
         return False
-    signal = int(frame["signal"].iloc[signal_bar])
+    before, after = record.before.position, record.after.position
     if before > 0 and after < 0:
         return signal < 0
     if before < 0 and after > 0:
@@ -703,37 +710,34 @@ def _signal_requested(
     if before == 0 and after != 0:
         return signal == (1 if after > 0 else -1)
     if after == 0 and before != 0:
-        return signal == 0
+        if signal != 0 or entry_close is None:
+            return False
+        # A stop at the open takes priority over a simultaneous signal exit,
+        # even with identical prices and zero slippage. Use VectorBT's native
+        # stop check on the open alone and its configured close entry basis.
+        return not any(
+            stop is not None
+            and math.isfinite(
+                get_stop_price_nb(before, entry_close, stop, price, price, price, below)
+            )
+            for stop, below in ((config.stop_loss, True), (config.take_profit, False))
+        )
     return False
 
 
 def _volume_outcomes(
-    result: BacktestResult, frame: pd.DataFrame, config: BacktestConfig
+    result: BacktestResult,
 ) -> tuple[dict[int, list[CaseFill]], dict[int, CaseRejection]]:
     fills: dict[int, list[CaseFill]] = {}
-    last = len(frame) - 1
-    closes = [float(value) for value in frame["close"]]
-    last_close = closes[last]
-    shifted = frame["signal"].shift(1).fillna(0).astype(int).tolist()
-    exit_directions = {
-        int(trade["exit_idx"]): int(trade["direction"]) for trade in result.trades or []
-    }
     for trade in result.trades or []:
         direction = int(trade["direction"])
         entry = int(trade["entry_idx"])
         exit_index = int(trade["exit_idx"])
-        entry_price = float(trade["entry_price"])
-        # The shared volume engine re-enters after a stop at that bar's close,
-        # not at the next open after a signal. A same-bar reversal enters at
-        # the open, so the close price and unchanged direction identify it.
-        re_entry = exit_directions.get(entry) == direction and math.isclose(
-            entry_price, closes[entry], rel_tol=0.0, abs_tol=1e-9
-        )
-        signal_entry = not re_entry and shifted[entry] != 0
+        signal_entry = trade["entry_reason"] == "signal"
         fills.setdefault(entry, []).append(
             CaseFill(
                 side="buy" if direction > 0 else "sell",
-                price=entry_price,
+                price=float(trade["entry_price"]),
                 size=float(trade["size"]),
                 fees=float(trade["entry_fees"]),
                 slippage_cost=float(trade["entry_slippage"]),
@@ -741,14 +745,8 @@ def _volume_outcomes(
                 signal_bar_index=entry - 1 if signal_entry else None,
             )
         )
-        signal_exit = shifted[exit_index] != 0 and shifted[exit_index] != direction
-        if config.signal_as_position and shifted[exit_index] == 0:
-            signal_exit = True
-        terminal = (
-            exit_index == last
-            and not signal_exit
-            and float(trade["exit_price"]) == last_close
-        )
+        signal_exit = trade["exit_reason"] == "signal"
+        terminal = trade["exit_reason"] == "terminal_liquidation"
         fills.setdefault(exit_index, []).append(
             CaseFill(
                 side="sell" if direction > 0 else "buy",
@@ -837,34 +835,17 @@ def _behaviors(bars: tuple[CaseBar, ...], initial_position: int) -> set[CaseBeha
     for bar in bars:
         after = bar.position_after
         if bar.fills:
-            # A terminal liquidation can close a position opened earlier in the
-            # same bar, so pre/post bar positions alone miss both events.
-            if (
-                previous == 0
-                and after == 0
-                and bar.fills[-1].reason == "terminal_liquidation"
-            ):
-                if bar.fills[-1].side == "sell":
-                    behaviors.add("long_entry")
-                elif bar.fills[-1].side == "buy":
-                    behaviors.add("short_entry")
+            active = after
+            if after == 0:
                 behaviors.add("exit_to_flat")
-            if (
-                previous <= 0
-                and after > 0
-                and any(fill.side == "buy" for fill in bar.fills)
-            ):
-                behaviors.add("long_entry")
-            if (
-                previous >= 0
-                and after < 0
-                and any(fill.side == "sell" for fill in bar.fills)
-            ):
-                behaviors.add("short_entry")
-            if previous * after < 0:
+                if len(bar.fills) > 1:
+                    # A forced close can follow an entry or reversal on this
+                    # same bar. Its side identifies the position it closed.
+                    active = 1 if bar.fills[-1].side == "sell" else -1
+            if active != 0 and (active != previous or len(bar.fills) > 1):
+                behaviors.add("long_entry" if active > 0 else "short_entry")
+            if previous * active < 0:
                 behaviors.add("reversal")
-            if previous != 0 and after == 0:
-                behaviors.add("exit_to_flat")
             if any(fill.reason == "terminal_liquidation" for fill in bar.fills):
                 behaviors.add("terminal_liquidation")
             if any(
