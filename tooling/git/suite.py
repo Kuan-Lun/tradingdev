@@ -32,6 +32,16 @@ def run_suite(profile: str, timeout_seconds: int) -> None:
         env=environment,
         timeout=max(0, deadline - time.monotonic()),
     )
+    if profile == "full":
+        # Isolate the browser's subprocess tree from the parallel suite. The
+        # module has no test_ prefix, so default collection cannot run it twice.
+        environment.pop("TRADINGDEV_REPORT_DIAGNOSTICS", None)
+        run_checked(
+            [sys.executable, "-m", "pytest", "-qs", "tests/browser/ml_report.py"],
+            cwd=Path.cwd(),
+            env=environment,
+            timeout=max(0, deadline - time.monotonic()),
+        )
     run_checked(
         [
             sys.executable,
