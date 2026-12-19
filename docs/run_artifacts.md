@@ -703,9 +703,13 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+claim that the file still matches the registered `artifact.sha256`. To verify
+the original, supply the trusted publication digest as `expected_sha256` on
+every page starting at offset zero. Save the joined UTF-8 bytes unchanged and
+compare the copy's digest with that same value before delivery. If only the
+first page's `content_sha256` is available, pin it on later pages to detect
+changes between reads. This cannot detect changes before the first read.
+Report any inability to verify the original or deliver a readable copy.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
