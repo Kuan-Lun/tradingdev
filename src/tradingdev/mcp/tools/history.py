@@ -21,7 +21,7 @@ from tradingdev.app.contracts.reports import (
     ReportResponse,
     ReportSectionCatalog,
 )
-from tradingdev.app.diagnostic_service import DiagnosticService, RunDiagnostics
+from tradingdev.app.diagnostic_service import RunDiagnostics  # noqa: TC001
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -45,14 +45,13 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Inspect bounded heuristic findings with saved metric evidence and limits.
-
-        Omitted scope selects the saved default; aggregate scopes are explicitly
-        unavailable. Suggestions are untested experiments, not causes or approval.
-        Market regimes/volatility sensitivity are not measured by this provider.
-        Read relevant trades/equity before making more specific claims.
+        """Saved thresholds and drawdowns (default scope; no aggregates).
+        At most three segments, eight related trade references each. Check gap flag
+        and residuals. Only closed trades whose entry and exit bars fall within
+        peak-to-trough contribute; open-position reason is for contained trades.
+        No causal/regime claims or authorization. Verify trades/equity.
         """
-        return DiagnosticService(history).get(run_id, scope)
+        return reports.diagnostics.get(run_id, scope)
 
     @mcp.tool(annotations=read_only)
     def find_runs(
@@ -63,11 +62,9 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
-        """Find saved run/scopes by historical effective parameter subsets.
-
-        Each optimization trial is a separate match. Select a run_id and scope
-        before requesting trades; the same parameters can have different dates,
-        costs, revisions, and datasets. limit is 1..500. No strategy is rerun.
+        """Find saved scopes by effective parameter subset (limit 1..500).
+        Trials match separately. Select run_id and scope before trades:
+        dates, costs, revisions and datasets may vary. No rerun.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
