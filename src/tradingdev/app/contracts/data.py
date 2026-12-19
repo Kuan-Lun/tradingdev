@@ -94,6 +94,7 @@ class FeatureInspection(ContractModel):
     missing_values: int | None
     query: QueryEvidence | None
     query_reusable: bool | None
+    errors: list[str]
 
 
 class DatasetFingerprint(ContractModel):

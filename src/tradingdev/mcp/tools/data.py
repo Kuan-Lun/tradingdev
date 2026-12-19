@@ -55,10 +55,11 @@ def register(mcp: MCPServer, service: DataService) -> None:
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[CachedDataset]:
         """Default OHLCV sorted by source/market_type/symbol/timeframe.
-        Exact filters before paging. Use next_offset. Restart at 0 on changes.
-        Listed years have receipts/files. Reuse needs settled coverage.
-        Bad receipts/missing files can fail before filters. For Vision repair see
-        list_data_sources. Custom roots use inspect_dataset(config_path).
+        Exact filters then next_offset. Restart at 0 on change.
+        Excludes legacy files without a content fingerprint. No bar check.
+        Reuse also requires settled coverage.
+        Bad receipts/files can fail before filters. Vision: list_data_sources.
+        Custom roots: inspect_dataset(config_path).
         """
         return service.list_available_data_page(
             symbol=symbol,
@@ -98,9 +99,9 @@ def register(mcp: MCPServer, service: DataService) -> None:
     )
     def inspect_dataset(config_path: str | None = None) -> DatasetInspection:
         """Default OHLCV inventory. Server YAML checks UTC range and roots.
-        Bad receipts/missing files can fail. For Vision repair see list_data_sources.
-        market_available tests reuse even with zero bars. market.rows sums bars
-        in readable yearly files. Check market.exists/errors.
+        Bad receipts/files can fail. Vision repair: list_data_sources.
+        market_available checks settled receipts, not bars. market.rows sums
+        verified yearly files, even zero. Check market.exists/errors.
         """
         path = Path(config_path) if config_path else None
         if path is not None and not path.is_file():

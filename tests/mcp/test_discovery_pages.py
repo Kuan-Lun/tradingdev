@@ -106,7 +106,14 @@ def _seed(
         else:
             seed_market_cache(
                 workspace.processed_data,
-                pd.DataFrame({"timestamp": pd.to_datetime([], utc=True)}),
+                pd.DataFrame(
+                    {
+                        "timestamp": pd.to_datetime([], utc=True),
+                        **dict.fromkeys(
+                            ("open", "high", "low", "close", "volume"), 1.0
+                        ),
+                    }
+                ),
                 symbol=f"MARKET{index:03d}",
             )
     if tool == "list_strategies":

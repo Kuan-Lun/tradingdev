@@ -81,6 +81,7 @@ def test_calendar_labels_cannot_supply_a_saved_receipt_timestamp(label: str) -> 
             "timeframe": "1h",
         },
         "generation": "0" * 32,
+        "bars_sha256": "0" * 64,
         "query_start": "2024-12-01T00:00:00Z",
         "query_end": "2024-12-31T23:59:59.999999999Z",
         "fetched_at": "2025-01-08T00:00:00Z",
