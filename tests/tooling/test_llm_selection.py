@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 from tooling import environment as tooling_environment
-from tooling import llm_check
 from tooling.llm_check import CODEBUDDY_SCENARIOS, unsupported_codebuddy_selection
 
 _SUITE = """\
@@ -1031,53 +1030,6 @@ def test_codebuddy_script_forwards_invalid_timeout_to_argparse() -> None:
     assert result.returncode == pytest.ExitCode.USAGE_ERROR
     assert "argument --llm-timeout" in result.stderr
     assert "invalid float value" in result.stderr
-
-
-def test_codebuddy_require_provider_rejects_later_override() -> None:
-    config = SimpleNamespace(
-        getoption=lambda name: "codex" if name == "llm_provider" else None
-    )
-
-    with pytest.raises(pytest.UsageError, match="fixed to codebuddy"):
-        llm_check.require_codebuddy_provider(config)
-
-
-def test_codebuddy_require_provider_accepts_codebuddy() -> None:
-    config = SimpleNamespace(getoption=lambda name: "codebuddy")
-
-    llm_check.require_codebuddy_provider(config)
-
-
-def test_codebuddy_main_installs_fixed_provider_hook(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured: dict[str, Any] = {}
-
-    def fake_pytest_main(arguments: list[str], plugins: list[Any] | None = None) -> int:
-        captured["arguments"] = arguments
-        captured["plugins"] = plugins
-        return 0
-
-    monkeypatch.setattr(tooling_environment, "require_packages", lambda name: None)
-    monkeypatch.setattr(pytest, "main", fake_pytest_main)
-    monkeypatch.setattr(sys, "argv", ["llm_check", "codebuddy", "--collect-only"])
-
-    assert llm_check.main() == 0
-    assert len(captured["plugins"]) == 3
-    guard = captured["plugins"][-1]
-    codex = SimpleNamespace(getoption=lambda name: "codex")
-    with pytest.raises(pytest.UsageError, match="fixed to codebuddy"):
-        next(guard.pytest_cmdline_main(codex))
-    accepted = guard.pytest_cmdline_main(
-        SimpleNamespace(getoption=lambda name: "codebuddy")
-    )
-    next(accepted)
-    with pytest.raises(StopIteration):
-        next(accepted)
-
-    monkeypatch.setattr(sys, "argv", ["llm_check", "codex"])
-    assert llm_check.main() == 0
-    assert len(captured["plugins"]) == 2
 
 
 def test_codebuddy_script_rejects_provider_override_from_response_file(

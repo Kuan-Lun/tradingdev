@@ -62,18 +62,6 @@ def unsupported_codebuddy_selection(items: Any) -> list[str]:
     )
 
 
-def require_codebuddy_provider(config: Any) -> None:
-    """Keep the launcher's provider fixed after pytest expands response files."""
-    import pytest
-
-    provider = config.getoption("llm_provider")
-    if provider != "codebuddy":
-        raise pytest.UsageError(
-            "scripts/check-llm-codebuddy.sh is fixed to codebuddy; "
-            f"got --llm-provider {provider!r}"
-        )
-
-
 class _Prerequisites:
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         import pytest
@@ -152,11 +140,25 @@ def main() -> int:
         return 1
     import pytest
 
-    class SerialExecution:
+    provider = arguments[0]
+
+    class LaunchOptions:
         @pytest.hookimpl(wrapper=True, tryfirst=True)
         def pytest_cmdline_main(
             self, config: pytest.Config
         ) -> Generator[None, int, int]:
+            # Check the effective value after pytest expands @response files.
+            selected = config.getoption("llm_provider")
+            if selected != provider:
+                launcher = (
+                    "scripts/check-llm-codebuddy.sh"
+                    if provider == "codebuddy"
+                    else f"scripts/check-llm.sh {provider}"
+                )
+                raise pytest.UsageError(
+                    f"{launcher} is fixed to {provider}; "
+                    f"got --llm-provider {selected!r}"
+                )
             if any(
                 config.getoption(option, default=False)
                 for option in ("numprocesses", "tx", "looponfail")
@@ -168,24 +170,12 @@ def main() -> int:
                 )
             return (yield)
 
-    class FixedCodeBuddyProvider:
-        @pytest.hookimpl(wrapper=True, tryfirst=True)
-        def pytest_cmdline_main(
-            self, config: pytest.Config
-        ) -> Generator[None, int, int]:
-            require_codebuddy_provider(config)
-            return (yield)
-
-    plugins: list[Any] = [_Prerequisites(), SerialExecution()]
-    if arguments[0] == "codebuddy":
-        plugins.append(FixedCodeBuddyProvider())
-
     return int(
         pytest.main(
             [
                 *(f"tests/e2e/test_llm_{name}.py" for name in _SCENARIOS),
                 "--llm-provider",
-                arguments[0],
+                provider,
                 "-m",
                 "live_llm",
                 "-x",
@@ -195,7 +185,7 @@ def main() -> int:
                 "--durations=3",
                 *arguments[1:],
             ],
-            plugins=plugins,
+            plugins=[_Prerequisites(), LaunchOptions()],
         )
     )
 
