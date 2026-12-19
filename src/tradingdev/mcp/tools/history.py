@@ -206,6 +206,9 @@ def register(
         the user explicitly selects them. Topics and missing data do not count.
         Read descriptions for ledger (order/account reconciliation) and trades
         (paired-trade PnL). Client interprets. Server renders saved data.
+        For a previously published version, do not call generate_report: use
+        list_artifacts/get_artifact, list differences, and
+        wait for the user's choice before get_artifact_download.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 

@@ -666,6 +666,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 | Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
 | Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). [Register prices](#performance-scopes-and-provenance) in workspace Python. Use `compare_saved_series` or Python to [compare paired returns](paired_comparison.md#比較基準). |
+| Earlier version of a saved report for one or more runs, including when the scope is unknown | `list_artifacts` + `get_artifact` on saved manifests; see [report version lookup](reports.md#finding-a-previously-published-report-version). Page `list_artifacts` both with and without a run filter, because a multi-run report is registered with `run_id=None`; match `metadata.run_ids` through `get_artifact` with exact equality for an explicitly requested scope, or containment when the scope is unknown. Deliver the selected HTML with `get_artifact_download`. |
 
 ### Discovery Pages
 
@@ -705,7 +706,9 @@ characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
 claim that the file still matches the registered `artifact.sha256`. Send the
 first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+reject content changing mid-read. When verifying that a saved file still matches
+its registration, pass the registered `artifact.sha256` as `expected_sha256` on
+every page, including the first. Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.

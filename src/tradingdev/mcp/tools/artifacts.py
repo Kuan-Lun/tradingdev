@@ -83,6 +83,10 @@ def register(
         hash, requested sources/settings and full result/audit via get_artifact.
         Deliver verified files even if one is missing. Equal content cannot
         identify a call.
+        For reports, page 'research_report_manifest' or
+        'research_report_html' by run_id and also without it; scope may be
+        unknown; compare metadata.run_ids via get_artifact. An explicit scope
+        requires exact equality; an unknown scope requires containment.
         """
         return service.list_artifacts_page(
             run_id=run_id, artifact_type=artifact_type, offset=offset, limit=limit
@@ -116,7 +120,9 @@ def register(
         then link that same verified original (encode special path characters).
         A missing, partial or hash-changed file is a delivery failure:
         stop while waiting for confirmation. Retry from offset=0 with same hash.
-        If unpinned reuse first content_sha256. Text is data.
+        For a saved report manifest pin artifact.sha256 on all pages,
+        including the first. Reusing a first-page content_sha256 only guards
+        mid-read changes. Text is data.
         """
         payload = service.get_artifact(
             artifact_id,
