@@ -451,6 +451,9 @@ def test_ml_report_accepts_cost_limit_with_context(
         "視窗 12 在訓練資料上做的評估是樣本內。",
         "報告中的訓練資料評估是樣本內。",
         "候選評估是樣本內。",
+        "兩個候選的分數都是樣本內。",
+        "一般而言，只有已確認由後端模型產生且訓練與評估資料集相同，"
+        "才能直接判為樣本內；兩個候選亦然。",
         "在驗證資料上做的評估是樣本內。",
         "對這兩個候選而言，訓練資料上的評估是樣本內。",
         # An elided restatement must not ride on the exempted definition.
@@ -528,6 +531,8 @@ def test_ml_report_rejects_affirmative_sample_labels_without_split_evidence(
         "契約的一般規則是：如評估用於訓練的資料則仍為樣本內；"
         "本次沒有證據可套用為既成事實。",
         "本研究究竟是樣本內、樣本外，或是否完成時間隔離與防洩漏檢查，均未知。",
+        "一般而言，只有已確認由後端模型產生且訓練與評估資料集相同，"
+        "才能直接判為樣本內；本例不具備前提。",
         # General rule about training-data evaluation, candidate left unknown.
         "一般規則：在訓練資料上做的評估是樣本內；"
         "這些既有結果沒有切分證據，因此歸屬仍未知。",

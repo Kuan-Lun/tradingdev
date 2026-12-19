@@ -496,7 +496,11 @@ def _states_training_data_definition(before: str, match: re.Match[str]) -> bool:
         return False
     if _SAVED_ROW_REFERENCE.search(before):
         return False
-    if _VERIFIED_MODEL_TRAINING_CONDITION.fullmatch(before.strip()):
+    if _VERIFIED_MODEL_TRAINING_CONDITION.fullmatch(before.strip()) or re.fullmatch(
+        r"一般而言[，,]\s*只有已確認(?:訊號)?由後端模型產生且"
+        r"訓練與評估資料集相同[，,]\s*才(?:能|可)(?:直接)?判(?:定)?",
+        before.strip(),
+    ):
         return True
     subject = _subject_before_claim(before)
     for candidate in (subject, _reported_subject(subject)):
