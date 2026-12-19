@@ -430,7 +430,12 @@ def verify_series(
                 bundle.frame[f"{family}_ic"],
                 strict=True,
             ):
-                available = _finite(value) is not None
+                try:
+                    available = _finite(value) is not None
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError(
+                        f"invalid {family}_ic in series {manifest.artifact_id}"
+                    ) from exc
                 if reason == "ok" and not available:
                     raise ValueError("an available IC cell is missing its value")
                 if reason != "ok" and available:

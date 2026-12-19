@@ -68,7 +68,12 @@ and pass the series read checks described below. Its manifest must match the
 cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
 producer source, row count and candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). A missing artifact, failed
+settings (horizon, window and quantile count). Only `signal_evaluation`
+artifacts with a candidate object qualify. Comparisons preserve JSON types
+inside nested parameters. When both the candidate's `data_fingerprint` and
+the series' `dataset_hash` are recorded they must agree. A missing hash
+leaves the content match unknown and the dataset ID must still match.
+A missing artifact, failed
 verification or mismatch in these checks blocks publication and reuse,
 even if ML is hidden or saved metrics remain readable. An absent reference
 on a historical entry does not itself block a report.

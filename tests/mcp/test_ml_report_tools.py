@@ -14,6 +14,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp_types import CallToolResult
+from tests.app.test_ml_report_service import _bad_candidate
 from tests.data_cache import seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
@@ -409,3 +410,13 @@ def test_rank_candidates_and_report_agree_on_the_same_saved_set(
         assert ranking["n_candidates"] == len(block["scopes"])
 
     asyncio.run(workflow())
+
+
+def test_bad_series_candidate_returns_mcp_diagnostic(
+    context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
+) -> None:
+    workspace, _, server, _ = context
+    _bad_candidate(workspace)
+    result = asyncio.run(_call(server, {"ml_entry_ids": ["first"]}))
+    assert result["code"] == "report_generation_failed"
+    assert "candidate" in result["error"]
