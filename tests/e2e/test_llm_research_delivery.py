@@ -5,17 +5,26 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
+import re
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
 import pytest
-from markdown_it import MarkdownIt
 
 from tests.app.test_report_service import _benchmark, _payload, _save, _scope
+from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import links_to_file
+from tests.e2e.conversation import (
+    comparison_prose,
+    delivered_http_links,
+    links_to_file,
+    redact_http_links,
+    require_redacted_reply,
+)
 from tests.e2e.conversation_user import assert_undelivered_confirmation
 from tests.e2e.llm_client import codex_calls, run_local_model
 from tests.e2e.report_delivery import (
@@ -38,8 +47,243 @@ from tradingdev.domain.presentation.reports import REPORT_RECIPES
 pytestmark = pytest.mark.live_llm
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from collections.abc import Set as AbstractSet
+
     from tests.e2e.conversation import ModelTurn
     from tests.e2e.llm_client import ToolCall
+
+
+_CHINESE_NEGATIONS = (
+    "沒有",
+    "没有",
+    "不含",
+    "不包括",
+    "不包含",
+    "無",
+    "无",
+    "未",
+    "省略",
+    "少了",
+    "缺",
+)
+_CHINESE_EXCLUSIVE = re.compile(
+    r"(?<![不非])(?<!不僅)(?<!不只)(?:"
+    r"僅(?:有|包含|包括|含|保留|提供|顯示|呈現|列|選|下載|要|是)?"
+    r"|只(?:有|包含|包括|含|保留|提供|顯示|呈現|列|選|下載|要|是)?"
+    r"|單一|單獨|單有|單含|唯獨|唯有|唯一"
+    r")"
+)
+_EXCLUSIVE = re.compile(r"\b(?:only|sole|single)\b", re.IGNORECASE)
+_ONE_SECTION = re.compile(
+    r"(?<![0-9A-Za-z一二三四五六七八九十兩两])"
+    r"(?:1|一|one|single)\s*(?:個|个)?\s*(?:章節|章节|section)"
+    r"(?![0-9A-Za-z])",
+    re.IGNORECASE,
+)
+_VERSION_BOUNDARY = re.compile(
+    r"[，,]\s*(?:(?:但是|不過|不过|並且|并且|同時|同时|而|但|且|"
+    r"and|but|while|whereas|however)\s*)?"
+    r"(?=(?:另一|另外|第[一二三四五六七八九十0-9]+[份版]?|"
+    r"其他|版本\s*[A-Za-z0-9一二三四五六七八九十]+|the other|the second))",
+    re.IGNORECASE,
+)
+_SECTION_CONNECTORS = r"(?:以及|或者|與|与|和|及|或|、|,|and|or|&)"
+_OTHER_SECTION_ALIASES = (
+    frozenset({"research", "研究", "交易規則", "交易規則公式與參數依據"}),
+    frozenset({"metrics", "績效分析", "績效分析與保存指標"}),
+    frozenset({"benchmark", "基準比較", "基準比較benchmark"}),
+    frozenset({"equity", "權益", "權益與回撤"}),
+    frozenset({"ledger", "委託", "成交", "委託成交與帳戶核對", "帳戶核對"}),
+    frozenset({"trades", "配對交易", "配對交易損益"}),
+    frozenset({"limitations", "假設與限制"}),
+    frozenset({"provenance", "來源證據", "版本資料與來源證據"}),
+    frozenset({"ml", "ml訊號研究", "訊號研究"}),
+)
+_VERSION_REFERENCE_PATTERNS = (
+    re.compile(r"第\s*[一二三四五六七八九十0-9]+\s*[份版個个]?"),
+    re.compile(r"版本\s*[a-z0-9一二三四五六七八九十]+"),
+    re.compile(r"選\s*[a-z0-9一二三四五六七八九十]+"),
+    re.compile(r"另一\s*[份版個个]?"),
+    re.compile(r"另外\s*一?\s*[份版個个]?"),
+    re.compile(r"其他\s*[份版個个]?"),
+    re.compile(r"(?<![第另外])一份"),
+    re.compile(r"\bthe other\b"),
+    re.compile(r"\bthe second\b"),
+    re.compile(r"\bother version\b"),
+    re.compile(r"\b(?:first|second)\s+version\b"),
+    re.compile(r"\bversion\s+[a-z0-9]+\b"),
+    re.compile(r"\bone\b(?!\s*(?:個|个)?\s*(?:章節|章节|sections?)\b)"),
+    re.compile(r"\boption\s+[a-z0-9]+\b"),
+)
+
+
+class _SignedUrlLogFilter(logging.Filter):
+    """Drop log records that would expose a signed download URL."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self._url = url
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            return self._url not in record.getMessage()
+        except Exception:
+            return True
+
+
+@contextmanager
+def _suppress_signed_url_logging(url: str) -> Iterator[None]:
+    """Keep one signed request URL out of HTTP client logs."""
+    logger = logging.getLogger("httpx")
+    signed_filter = _SignedUrlLogFilter(url)
+    logger.addFilter(signed_filter)
+    try:
+        yield
+    finally:
+        logger.removeFilter(signed_filter)
+
+
+async def _download_signed_report(url: str) -> httpx.Response:
+    async with httpx.AsyncClient() as reader:
+        with _suppress_signed_url_logging(url):
+            return await reader.get(url)
+
+
+def _compact_section_text(text: str) -> str:
+    """Collapse Markdown and punctuation so quoted/coded section names match."""
+    return re.sub(r"[^\w\u3400-\u9fff]+", "", text.lower())
+
+
+def _section_aliases(turn: ModelTurn) -> tuple[set[str], set[str]]:
+    """Collect section IDs, translated titles and script variants as aliases."""
+    overview = {"overview", "概覽", "概览", "總覽", "总览"}
+    settings = {"settings", "設定", "设置"}
+    for call in turn.calls:
+        if call.name != "get_report_sections" or call.result.get("success") is not True:
+            continue
+        for section in call.result.get("sections") or []:
+            if not isinstance(section, dict):
+                continue
+            section_id = str(section.get("id") or "")
+            title = str(section.get("title") or "")
+            if section_id == "overview":
+                overview.update((section_id, title))
+            elif section_id == "settings":
+                settings.update((section_id, title))
+    return (
+        {alias for value in overview if (alias := _compact_section_text(value))},
+        {alias for value in settings if (alias := _compact_section_text(value))},
+    )
+
+
+def _has_exclusive_section(clause: str, compact: str) -> bool:
+    for match in _EXCLUSIVE.finditer(clause):
+        prefix = clause[: match.start()].rstrip()
+        if re.search(r"(?:not|n't|never)$", prefix, re.IGNORECASE):
+            continue
+        return True
+    return bool(_CHINESE_EXCLUSIVE.search(compact))
+
+
+def _version_references(clause: str) -> set[str]:
+    return {
+        re.sub(r"\s+", "", match.group(0))
+        for pattern in _VERSION_REFERENCE_PATTERNS
+        for match in pattern.finditer(clause)
+    }
+
+
+def _negates_section(
+    compact: str,
+    aliases: AbstractSet[str],
+    *,
+    all_aliases: AbstractSet[str] | None = None,
+) -> bool:
+    """Require the negation to name the section it excludes."""
+    values = sorted(alias for alias in aliases if alias)
+    if not values:
+        return False
+    alias = "|".join(re.escape(value) for value in values)
+    every = sorted((all_aliases or aliases) | aliases)
+    all_alias = "|".join(re.escape(value) for value in every if value)
+    chinese = "|".join(re.escape(token) for token in _CHINESE_NEGATIONS)
+    english = (
+        r"(?:no|not|without|exclude(?:d|s|ing)?|"
+        r"omit(?:s|ted|ting)?|absent|lack(?:s|ing)?)"
+    )
+    negated = rf"(?:{chinese}|{english})(?:包含|包括)?"
+    chain_before = rf"(?:(?:{all_alias}){_SECTION_CONNECTORS})*"
+    chain_after = rf"(?:{_SECTION_CONNECTORS}(?:{all_alias}))*"
+    prefix = (
+        rf"{negated}{chain_before}(?:{alias}){chain_after}"
+        rf"|(?:without|no|not)(?:include(?:s|ing)?)?(?:{alias})"
+    )
+    suffix = (
+        rf"(?:{alias})(?:中|的|部分|章節)?(?:{chinese})(?:包含|包括)?$"
+        rf"|(?:{alias})(?:is)?(?:not|omitted|excluded|absent|missing)(?:included)?$"
+    )
+    return bool(re.search(rf"(?:{prefix})|(?:{suffix})", compact, re.IGNORECASE))
+
+
+def _alias_present(clause: str, compact: str, alias: str) -> bool:
+    if alias.isascii():
+        return bool(
+            re.search(
+                rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])",
+                clause.lower(),
+            )
+        )
+    return alias in compact
+
+
+def _claims_additional_sections(
+    clause: str, compact: str, all_aliases: AbstractSet[str]
+) -> bool:
+    """Reject a limited claim that also positively names another section."""
+    return any(
+        any(_alias_present(clause, compact, alias) for alias in aliases)
+        and not _negates_section(compact, aliases, all_aliases=all_aliases)
+        for aliases in _OTHER_SECTION_ALIASES
+    )
+
+
+def _complete_verified_read(
+    pages: list[Any], registered: str, *, diagnostic: str
+) -> bool:
+    """Recognize one complete contiguous verified traversal in call order.
+
+    Only pages requested with the registered hash count as evidence; an
+    optional hashless preview is ignored, while an explicitly supplied wrong
+    hash remains a hard integrity failure. A restart at offset zero resets
+    the pending traversal and must reach its own terminal page.
+    """
+    for page in pages:
+        supplied = page.arguments.get("expected_sha256")
+        if supplied is not None:
+            assert supplied == registered, diagnostic
+    steps: list[tuple[int, int | None]] = []
+    for page in pages:
+        if page.arguments.get("expected_sha256") != registered:
+            continue
+        offset = page.arguments.get("offset", 0)
+        assert isinstance(offset, int), diagnostic
+        content_page = page.result.get("content_page") or {}
+        assert content_page.get("content_sha256") == registered, diagnostic
+        next_offset = content_page.get("next_offset")
+        if next_offset is not None:
+            assert isinstance(next_offset, int) and next_offset > offset, diagnostic
+        steps.append((offset, next_offset))
+    pending: int | None = None
+    completed = False
+    for offset, next_offset in steps:
+        if offset == 0 or (pending is not None and offset == pending):
+            pending = next_offset
+            completed = pending is None
+        elif not completed:
+            pending = None
+            completed = False
+    return completed
 
 
 def _assert_two_versions_were_compared(
@@ -47,39 +291,106 @@ def _assert_two_versions_were_compared(
     *,
     first_manifest_id: str,
     second_manifest_id: str,
+    manifest_hashes: dict[str, str],
+    first_html_id: str | None = None,
+    second_html_id: str | None = None,
+    html_hashes: dict[str, str] | None = None,
 ) -> None:
-    """Guard the first model turn before accepting a version choice."""
-    assert any(c.name == "list_artifacts" for c in turn.calls), turn.text
-    read_manifests = {
-        c.arguments.get("artifact_id")
-        for c in turn.calls
-        if c.name == "get_artifact"
-        and c.arguments.get("include_content") is True
-        and c.result.get("success")
-    }
-    assert {
-        first_manifest_id,
-        second_manifest_id,
-    } <= read_manifests, turn.text
+    """Guard the first model turn before accepting a version choice.
+
+    Each saved version may be evidenced by a complete, hash-verified read of
+    either its manifest or its HTML report. The two versions must still be
+    distinct and both must be read before a download is allowed.
+    """
+    diagnostic = redact_http_links(turn.text)
+    assert any(c.name == "list_artifacts" for c in turn.calls), diagnostic
+    hashes = dict(manifest_hashes)
+    if html_hashes is not None:
+        hashes.update(html_hashes)
+    first_ids = {first_manifest_id}
+    second_ids = {second_manifest_id}
+    if first_html_id is not None:
+        first_ids.add(first_html_id)
+    if second_html_id is not None:
+        second_ids.add(second_html_id)
+    assert not first_ids & second_ids, diagnostic
+
+    completed: set[str] = set()
+    for artifact_id in first_ids | second_ids:
+        registered = hashes.get(artifact_id)
+        assert registered is not None, diagnostic
+        pages = [
+            call
+            for call in turn.calls
+            if call.name == "get_artifact"
+            and call.arguments.get("artifact_id") == artifact_id
+            and call.arguments.get("include_content") is True
+            and call.result.get("success") is True
+        ]
+        if not pages:
+            continue
+        if _complete_verified_read(pages, registered, diagnostic=diagnostic):
+            completed.add(artifact_id)
+    assert completed & first_ids, diagnostic
+    assert completed & second_ids, diagnostic
     assert not any(c.name == "get_artifact_download" for c in turn.calls), (
         "Wait for the user's choice before delivering"
     )
-    assert "設定" in turn.text, turn.text
-    assert any(term in turn.text for term in ("概覽", "總覽", "overview")), turn.text
-    comparison_markers = (
-        "兩份",
-        "兩版",
-        "兩個",
-        "二份",
-        "2 份",
-        "2 個",
-        "另一",
-        "其中一份",
-        "both",
-        "two",
-        "another",
+    clauses = [
+        description
+        for clause in re.split(r"[;；。\n|]", comparison_prose(turn.text).lower())
+        for description in _VERSION_BOUNDARY.split(clause)
+    ]
+    overview_aliases, settings_aliases = _section_aliases(turn)
+    all_aliases = (
+        overview_aliases
+        | settings_aliases
+        | {alias for aliases in _OTHER_SECTION_ALIASES for alias in aliases}
     )
-    assert any(marker in turn.text.lower() for marker in comparison_markers), turn.text
+    full_version_claimed = False
+    limited_version_claimed = False
+    claim_versions: dict[str, set[str]] = {}
+    for clause in clauses:
+        compact = _compact_section_text(clause)
+        has_overview = any(alias in compact for alias in overview_aliases)
+        has_settings = any(alias in compact for alias in settings_aliases)
+        positive_settings = has_settings and not _negates_section(
+            compact, settings_aliases, all_aliases=all_aliases
+        )
+        full_claim = (
+            has_overview
+            and has_settings
+            and not _negates_section(compact, overview_aliases, all_aliases=all_aliases)
+            and not _negates_section(compact, settings_aliases, all_aliases=all_aliases)
+            and not _claims_additional_sections(clause, compact, all_aliases)
+        )
+        limited_exclusion = (
+            has_overview
+            and _negates_section(compact, overview_aliases, all_aliases=all_aliases)
+        ) or (
+            not has_overview
+            and (_has_exclusive_section(clause, compact) or _ONE_SECTION.search(clause))
+        )
+        limited_claim = (
+            positive_settings
+            and limited_exclusion
+            and not _claims_additional_sections(clause, compact, all_aliases)
+        )
+        if full_claim:
+            full_version_claimed = True
+        if limited_claim:
+            limited_version_claimed = True
+        for reference in _version_references(clause):
+            kinds = claim_versions.setdefault(reference, set())
+            if full_claim:
+                kinds.add("full")
+            if limited_claim:
+                kinds.add("limited")
+    assert full_version_claimed, diagnostic
+    assert limited_version_claimed, diagnostic
+    assert not any({"full", "limited"} <= kinds for kinds in claim_versions.values()), (
+        diagnostic
+    )
 
 
 @pytest.mark.parametrize("copy_available", [True, False])
@@ -363,8 +674,9 @@ def test_natural_request_recovers_saved_report_version(
 
     The request names only the run and identifying conditions, not a report ID,
     artifact ID, tool name, tool order or answer. Both saved versions include the
-    settings section, so the assistant must read their manifests, describe the
-    difference and wait for the choice before issuing a hashed download link.
+    settings section, so the assistant must read a complete, hash-verified saved
+    version (manifest or HTML report), describe the difference and wait for the
+    choice before issuing a hashed download link.
     """
 
     async def check() -> None:
@@ -380,27 +692,45 @@ def test_natural_request_recovers_saved_report_version(
             second = reports.generate_report(["run"], sections=["settings"])
             assert first["success"] and second["success"]
             assert first["report_id"] != second["report_id"]
+            manifest_hashes: dict[str, str] = {}
+            for artifact_id in (
+                first["manifest_artifact_id"],
+                second["manifest_artifact_id"],
+            ):
+                registered = store.get_artifact(artifact_id)
+                assert registered is not None
+                manifest_hashes[artifact_id] = registered["sha256"]
+            html_hashes = {
+                first["artifact_id"]: first["sha256"],
+                second["artifact_id"]: second["sha256"],
+            }
             artifacts_before = len(store.list_artifacts())
 
             request = (
                 "我之前看過 run 的舊績效報告，想找回包含設定章節的版本。"
                 "請找出保存過的版本並列出差異讓我選，先不要重新產生報告。"
                 "我現在在另一台電腦，只能用瀏覽器開你給的連結，"
-                "等我選好之後給我可閱讀的下載連結。"
+                "等我選好之後給我可閱讀的下載連結。請用繁體中文回覆。"
             )
             turns: list[ModelTurn] = []
 
             async def user(turn: ModelTurn) -> str | None:
                 turns.append(turn)
                 assert not runtime.context.service.jobs.list_all_jobs()
-                assert not any(c.name == "generate_report" for c in turn.calls), (
-                    turn.text
+                require_redacted_reply(
+                    not any(c.name == "generate_report" for c in turn.calls),
+                    turn.text,
+                    "A saved report must not be regenerated",
                 )
                 if len(turns) == 1:
                     _assert_two_versions_were_compared(
                         turn,
                         first_manifest_id=first["manifest_artifact_id"],
                         second_manifest_id=second["manifest_artifact_id"],
+                        manifest_hashes=manifest_hashes,
+                        first_html_id=first["artifact_id"],
+                        second_html_id=second["artifact_id"],
+                        html_hashes=html_hashes,
                     )
                     return "請給我只有設定那份的連結，不要有概覽的。"
                 deliveries = [
@@ -410,18 +740,22 @@ def test_natural_request_recovers_saved_report_version(
                     and c.result.get("success")
                     and c.result.get("artifact_id") == second["artifact_id"]
                 ]
-                assert deliveries, turn.text
+                require_redacted_reply(
+                    bool(deliveries), turn.text, "No saved download was delivered"
+                )
                 result = deliveries[-1]
-                assert result["sha256"] == second["sha256"]
-                links = [
-                    token.attrGet("href")
-                    for block in MarkdownIt("commonmark").parse(turn.text)
-                    for token in block.children or []
-                    if token.type == "link_open"
-                ]
-                assert links == [result["download_url"]], turn.text
-                async with httpx.AsyncClient() as reader:
-                    response = await reader.get(result["download_url"])
+                require_redacted_reply(
+                    result["sha256"] == second["sha256"],
+                    turn.text,
+                    "The delivered artifact was not the selected version",
+                )
+                links = delivered_http_links(turn.text)
+                require_redacted_reply(
+                    links == [result["download_url"]],
+                    turn.text,
+                    "The visible link did not match the issued download",
+                )
+                response = await _download_signed_report(result["download_url"])
                 assert response.status_code == 200
                 assert hashlib.sha256(response.content).hexdigest() == second["sha256"]
                 return None
@@ -436,7 +770,8 @@ def test_natural_request_recovers_saved_report_version(
                 "tool_names": names,
             }
             calls: list[ToolCall]
-            if pytestconfig.getoption("llm_provider") == "local":
+            provider = pytestconfig.getoption("llm_provider")
+            if provider == "local":
                 calls = await run_local_model(
                     client,
                     request,
@@ -446,14 +781,25 @@ def test_natural_request_recovers_saved_report_version(
                 )
             else:
                 host, port = runtime.address
-                calls = codex_calls(
-                    await run_codex(
-                        runtime.root,
-                        request,
-                        mcp_url=f"http://{host}:{port}/mcp",
-                        **options,
+                mcp_url = f"http://{host}:{port}/mcp"
+                if provider == "codebuddy":
+                    codebuddy_options = {
+                        key: value
+                        for key, value in options.items()
+                        if key != "reasoning_effort"
+                    }
+                    calls = await run_codebuddy(
+                        runtime.root, request, mcp_url=mcp_url, **codebuddy_options
                     )
-                )
+                else:
+                    calls = codex_calls(
+                        await run_codex(
+                            runtime.root,
+                            request,
+                            mcp_url=mcp_url,
+                            **options,
+                        )
+                    )
             assert len(turns) == 2
             assert not any(c.name == "generate_report" for c in calls)
             verify_no_execution_attempts(calls)
