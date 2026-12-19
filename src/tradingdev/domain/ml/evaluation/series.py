@@ -365,16 +365,15 @@ def build_fold_series(records: Sequence[Mapping[str, Any]]) -> pd.DataFrame:
 
 
 def to_json_records(frame: pd.DataFrame) -> list[dict[str, Any]]:
-    """Project NaNs to null so a reader never sees a fabricated zero."""
+    """Return detached values and preserve missing observations as nulls."""
     records: list[dict[str, Any]] = []
     for values in frame.itertuples(index=False, name=None):
+        # A singleton object array's item() can itself be a cached dict.
         records.append(
             {
                 name: None
                 if pd.isna(value)
-                else value.item()
-                if hasattr(value, "item")
-                else deepcopy(value)
+                else deepcopy(value.item() if hasattr(value, "item") else value)
                 for name, value in zip(frame.columns, values, strict=True)
             }
         )
