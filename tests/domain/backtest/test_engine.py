@@ -155,6 +155,25 @@ class TestVolumeBacktestEngine:
         assert len(result.equity_curve) == 20
         assert result.timestamps is not None
 
+    def test_fill_reasons_are_local_to_the_preview(self) -> None:
+        df = _make_ohlcv_df(
+            [100.0] * 3 + [90.0] * 6,
+            [0, 1, -1, 1, 1, 0, 0, 0, 0],
+        )
+        engine = VolumeBacktestEngine(stop_loss=0.01, signal_as_position=True)
+        preview = engine.run(df, record_fill_reasons=True)
+        ordinary = engine.run(df)
+        assert [
+            (trade.pop("entry_reason"), trade.pop("exit_reason"))
+            for trade in preview.trades
+        ] == [
+            ("signal", "stop"),
+            ("stop_reentry", "signal"),
+            ("signal", "signal"),
+        ]
+        assert preview.trades == ordinary.trades
+        np.testing.assert_array_equal(preview.equity_curve, ordinary.equity_curve)
+
     def test_reentry_after_sl(self) -> None:
         prices = [100.0] * 5 + [95.0] + [100.0] * 14
         signals = [1] * 20

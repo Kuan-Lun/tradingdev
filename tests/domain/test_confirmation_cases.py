@@ -304,6 +304,87 @@ def test_late_first_signal_still_produces_a_minimum_case_window() -> None:
     assert "exit_to_flat" not in window.untriggered
 
 
+@pytest.mark.parametrize("mode", ["signal", "volume"])
+def test_last_open_reversal_precedes_final_liquidation(mode: str) -> None:
+    frame = current_case_frame()
+    frame["signal"] = [0] * 234 + [1] * 4 + [-1, -1]
+    manifest = _manifest(backtest={"mode": mode, "position_size": 200.0})
+    evidence = build_case_evidence(manifest, frame)
+    assert evidence.available, evidence.unavailable
+    case = evidence.cases[0]
+    previous, last = case.bars[-2:]
+    assert previous.position_after == 1
+    assert last.position_after == 0
+    # Signal mode reverses in one order, volume mode closes and opens separately.
+    sales = 1 if mode == "signal" else 2
+    assert [(f.side, f.reason, f.signal_bar_index) for f in last.fills] == [
+        *[("sell", "signal", 238)] * sales,
+        ("buy", "terminal_liquidation", None),
+    ]
+    assert {"short_entry", "reversal", "exit_to_flat", "terminal_liquidation"} <= set(
+        case.behaviors
+    )
+    assert "open_position_at_window_end" in case.untriggered
+
+
+def test_final_short_entry_and_exit_at_same_price_are_distinct() -> None:
+    frame = _frame([0] * 10 + [-1, -1])
+    frame["open"] = frame["close"]
+    evidence = build_case_evidence(_manifest(), frame)
+    assert evidence.available, evidence.unavailable
+    assert [fill.reason for fill in evidence.cases[0].bars[-1].fills] == [
+        "signal",
+        "terminal_liquidation",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("last_signal", "last_open", "last_close", "slippage"),
+    [
+        (1, 100.0, 99.0, 0.0),  # Stop at the closing price.
+        (0, 100.0, 90.0, 0.0),  # Stop takes precedence over a signal exit.
+        (0, 99.0, 90.0, 0.0),  # Same opening price and no slippage.
+        (0, 99.0, 90.0, 0.001),  # Stop-limit skips signal slippage.
+    ],
+)
+def test_signal_stop_is_distinct_from_last_open_and_liquidation(
+    last_signal: int, last_open: float, last_close: float, slippage: float
+) -> None:
+    frame = _frame([0] + [1] * 9 + [last_signal] * 2)
+    frame["close"] = [100.0] * 11 + [last_close]
+    frame["open"] = [100.0] * 11 + [last_open]
+    frame["high"] = frame["open"]
+    frame["low"] = frame["close"]
+    manifest = _manifest(backtest={"stop_loss": 0.01, "slippage": slippage})
+    evidence = build_case_evidence(manifest, frame)
+    assert evidence.available, evidence.unavailable
+    case = evidence.cases[0]
+    (stop,) = case.bars[-1].fills
+    assert stop.price == pytest.approx(99.0)
+    assert stop.reason == "engine"
+    assert stop.signal_bar_index is None
+    assert "terminal_liquidation" in case.untriggered
+
+
+@pytest.mark.parametrize(
+    ("last_open", "reason"), [(101.0, "signal"), (100.0, "engine")]
+)
+def test_signal_short_exit_before_or_at_take_profit(
+    last_open: float, reason: str
+) -> None:
+    frame = _frame([0, -1, -1, -1, -1, -1, 0, 0])
+    frame.loc[7, "open"] = last_open
+    frame.loc[7, "low"] = last_open
+    # The short opened on bar 2, whose close of 102 sets the target at 100.98.
+    manifest = _manifest(backtest={"take_profit": 0.01, "slippage": 0.0})
+    evidence = build_case_evidence(manifest, frame)
+    assert evidence.available, evidence.unavailable
+    (exit_fill,) = evidence.cases[0].bars[-1].fills
+    assert exit_fill.price == last_open
+    assert exit_fill.reason == reason
+    assert exit_fill.signal_bar_index == (6 if reason == "signal" else None)
+
+
 def test_volume_reversal_keeps_both_same_bar_fills() -> None:
     # Volume mode closes and re-opens at the same open price on a reversal.
     evidence = _evidence(
@@ -316,6 +397,9 @@ def test_volume_reversal_keeps_both_same_bar_fills() -> None:
     reversal = bars[4].fills
     # Closing the long and opening the short are both sells at the same open.
     assert [fill.side for fill in reversal] == ["sell", "sell"]
+    assert all(
+        fill.reason == "signal" and fill.signal_bar_index == 3 for fill in reversal
+    )
     assert reversal[0].price == pytest.approx(103.5)
     assert reversal[1].price == pytest.approx(103.5)
     assert bars[4].position_after == -1
@@ -326,23 +410,14 @@ def test_volume_reversal_keeps_both_same_bar_fills() -> None:
     assert bars[-1].position_after == 0
 
 
-def test_volume_stop_reentry_keeps_engine_reason() -> None:
-    # A small stop on a persistent long signal triggers an intra-bar stop and
-    # the shared engine re-enters at that bar's close (re_entry_after_sl=True).
-    close = [100.0, 100.0, 100.0, 90.0] + [90.0] * 8
-    frame = pd.DataFrame(
-        {
-            "timestamp": pd.date_range(
-                "2024-01-01T00:00:00Z", periods=len(close), freq="h"
-            ),
-            "open": [value - 0.5 for value in close],
-            "high": [value + 1.0 for value in close],
-            "low": [value - 1.0 for value in close],
-            "close": close,
-            "volume": [1000.0] * len(close),
-            "signal": [0, 1] + [1] * 10,
-        }
-    )
+@pytest.mark.parametrize("direction", [1, -1])
+def test_volume_stop_reentry_keeps_engine_reason(direction: int) -> None:
+    # Stops take precedence even if the shifted signal would reverse the position.
+    frame = _frame([0, 1] + [direction] * 10)
+    frame["close"] = [100.0] * 3 + [90.0] * 9
+    frame["open"] = frame["close"] - 0.5
+    frame["high"] = frame["close"] + 1.0
+    frame["low"] = frame["close"] - 1.0
     manifest = _manifest(
         backtest={
             "mode": "volume",
@@ -354,15 +429,34 @@ def test_volume_stop_reentry_keeps_engine_reason() -> None:
     )
     evidence = build_case_evidence(manifest, frame)
     assert evidence.available, evidence.unavailable
-    fills = [fill for bar in evidence.cases[0].bars for fill in bar.fills]
-    reentry = [
-        fill
-        for fill in fills
-        if fill.side == "buy" and fill.price == pytest.approx(90.0)
-    ]
-    assert reentry, "The engine must re-enter at the stop bar's close"
-    assert reentry[0].reason == "engine"
-    assert reentry[0].signal_bar_index is None
+    bar = evidence.cases[0].bars[3]
+    assert bar.position_after == direction
+    stop, reentry = bar.fills
+    assert stop.price == pytest.approx(99.5 * 0.99)
+    assert reentry.price == 90.0
+    assert reentry.side == ("buy" if direction > 0 else "sell")
+    assert all(
+        fill.reason == "engine" and fill.signal_bar_index is None for fill in bar.fills
+    )
+
+
+def test_last_bar_monthly_loss_exit_is_not_terminal_liquidation() -> None:
+    evidence = _evidence(
+        [0] * 10 + [-1, -1],
+        mode="volume",
+        position_size=200.0,
+        monthly_max_loss=0.1,
+        fees=0.0,
+        slippage=0.0,
+    )
+    assert evidence.available, evidence.unavailable
+    case = evidence.cases[0]
+    entry, forced_exit = case.bars[-1].fills
+    assert entry.reason == "signal"
+    assert forced_exit.reason == "engine"
+    assert forced_exit.signal_bar_index is None
+    assert {"short_entry", "exit_to_flat"} <= set(case.behaviors)
+    assert "terminal_liquidation" in case.untriggered
 
 
 def test_html_and_text_are_offline_and_bounded() -> None:
@@ -407,6 +501,8 @@ def test_volume_signal_as_position_exit_clears_the_position() -> None:
     assert bars[3].position_after == 1
     assert bars[4].position_after == 0
     assert bars[4].fills[0].side == "sell"
+    assert bars[4].fills[0].reason == "signal"
+    assert bars[4].fills[0].signal_bar_index == 3
     assert "exit_to_flat" in evidence.cases[0].behaviors
 
 

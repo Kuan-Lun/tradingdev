@@ -197,11 +197,13 @@ instead, which can be more than three bars before the signal. A second window
 covers the remaining final bars (8–16) only when they are separate and contain a
 fill, rejection or open position. A fixture shorter than eight bars reports
 `insufficient_synthetic_bars` rather than failing preparation. For signal-driven
-orders, a signal at
-bar N is displayed at bar N and its fill at bar N+1's open. Stop exits, other
-engine-rule exits and the final liquidation keep the bar and price the engine
-recorded and are labelled by reason, not as next-open signal fills. A remaining
-position is closed at the final close. Fills
+orders, a signal at bar N is displayed at bar N and its fill at bar N+1's open.
+Stop exits, other engine-rule exits and the final liquidation keep the bar,
+price and reason recorded by the engine. In volume mode a stop and its same-bar
+re-entry are both engine fills, even when the signal changes direction.
+A remaining position is closed at the final close. Behavior labels include
+entries and reversals before a same-bar forced exit, while `position_after`
+shows the final position on the bar. Fills
 record the side, the price the engine actually used (including slippage where the
 engine adjusts price), size, fees, slippage cost and reason. In signal-mode cases,
 a non-filled engine attempt, including `ignored`, is recorded in a per-bar
