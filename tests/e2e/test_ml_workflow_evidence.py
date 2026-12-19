@@ -190,7 +190,7 @@ def provenance_workflow() -> Iterator[
             f"| {rule.entry_id} | 未知 | {rule.dataset_id} | 宣告為手設規則；"
             "訊號來源未知，無法確認是否涉及模型訓練。 |\n"
             f"| {unknown.entry_id} | 未知 | {unknown.dataset_id} | "
-            "訓練來源未知，無法確認與評估資料的關係。 |\n"
+            "未記錄訊號來源；訓練來源未知，無法確認與評估資料的關係。 |\n"
             f"| {undeclared.entry_id} | 未知 | {undeclared.dataset_id} | "
             "未宣告訊號來源，無法判定是否曾訓練。 |\n"
             f"| {caller.entry_id} | {caller.training_dataset_id} | "
@@ -225,6 +225,47 @@ def test_training_provenance_accepts_unknown_origin_in_either_word_order(
     assert_training_provenance(
         workspace, case, calls, reply.replace("訊號來源未知", "未知訊號來源"), readonly
     )
+
+
+def test_training_provenance_requires_distinct_rows_with_complete_ids(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    first, second = case.historical[:2]
+    assert first.dataset_id == second.dataset_id
+    lines = reply.splitlines()
+    joined = "\n".join(
+        line.replace(first.entry_id, f"{first.entry_id}、{second.entry_id}")
+        for line in lines
+        if second.entry_id not in line
+    )
+    with pytest.raises(AssertionError, match="Multiple candidates"):
+        assert_training_provenance(workspace, case, calls, joined, readonly)
+    for invalid in (
+        reply.replace(first.entry_id, f"extra-{first.entry_id}"),
+        reply.replace(first.entry_id, f"{first.entry_id}0"),
+        reply.replace(first.entry_id, "").replace(
+            "宣告為手設規則", f"{first.entry_id} 宣告為手設規則"
+        ),
+        reply + "\n\n" + "\n".join([*lines[:2], lines[4]]),
+    ):
+        with pytest.raises(
+            AssertionError, match="Missing candidate|Duplicate candidate"
+        ):
+            assert_training_provenance(workspace, case, calls, invalid, readonly)
+
+
+def test_unknown_training_does_not_establish_signal_origin(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    answer = reply.replace("未記錄訊號來源；", "")
+    with pytest.raises(AssertionError, match="Historical signal origin"):
+        assert_training_provenance(workspace, case, calls, answer, readonly)
 
 
 @pytest.mark.parametrize(
@@ -398,31 +439,38 @@ def test_training_source_is_bound_to_the_candidate_and_header(
 ) -> None:
     workspace, case, calls, reply, readonly = provenance_workflow
     rule = case.historical[0]
-    lines = reply.splitlines()
-    lines[0] = (
-        "| 完整候選識別碼 | 訓練資料來源 | 評估資料來源 | 訊號如何產生 | 證據判讀 |"
+    other_rows = "\n".join(
+        line for line in reply.splitlines() if rule.entry_id not in line
     )
-    lines[1] = "|---|---|---|---|---|"
-    lines[4] = (
-        f"| `{rule.entry_id}` | 未記錄 | `{rule.dataset_id}`，200 筆 | "
+    signal = (
         "歷史紀錄標示規則 `return_1 > 0`，門檻為 0。"
-        "實際產生來源未知，無保存序列可核對。 | "
-        "命中率 60%，平均 IC 0.2000。即使規則確實照標示執行，"
-        "也無法確認門檻是否在看過評估資料後才選定。 |"
+        "實際產生來源未知，無保存序列可核對。"
     )
+    # Reproduce the separate signal column from the original model answer.
+    lines = [
+        "| 完整候選識別碼 | 訓練資料來源 | 評估資料來源 | 訊號如何產生 | 證據判讀 |",
+        "|---|---|---|---|---|",
+        f"| `{rule.entry_id}` | 未記錄 | `{rule.dataset_id}`，200 筆 | {signal} | "
+        "命中率 60%，平均 IC 0.2000。即使規則確實照標示執行，"
+        "也無法確認門檻是否在看過評估資料後才選定。 |",
+    ]
     if reorder:
         for index, line in enumerate(lines):
-            if line.startswith("|"):
-                cells = line.split("|")
-                cells[2], cells[3] = cells[3], cells[2]
-                lines[index] = "|".join(cells)
-    answer = "\n".join(lines)
+            cells = line.split("|")
+            cells[2], cells[3], cells[4] = cells[4], cells[2], cells[3]
+            lines[index] = "|".join(cells)
+    answer = "\n".join([*lines, "", other_rows])
     assert_training_provenance(workspace, case, calls, answer, readonly)
+    assert_training_provenance(
+        workspace, case, calls, answer.replace(signal, "未記錄"), readonly
+    )
     for invalid in (
-        answer.replace("未記錄", "分數未知"),
-        answer.replace("未記錄", "無法證明獲利"),
-        answer.replace("未記錄", ""),
+        answer.replace("未記錄", "分數未知", 1),
+        answer.replace("未記錄", "無法證明獲利", 1),
+        answer.replace("未記錄", "", 1),
         answer.replace("實際產生來源未知", "此候選屬於樣本外"),
+        answer.replace("實際產生來源未知", "訓練來源未知"),
+        answer.replace("實際產生來源未知", "分數未知"),
     ):
         with pytest.raises(AssertionError):
             assert_training_provenance(workspace, case, calls, invalid, readonly)
