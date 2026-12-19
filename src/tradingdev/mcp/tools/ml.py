@@ -304,14 +304,15 @@ def register(
         allow_parameter_axes: bool = False,
         require_verified_baseline: bool = False,
     ) -> LeaderboardPageResponse | ErrorResponse:
-        """Rank one source of saved candidates on a directed metric.
+        """Rank one saved source.
 
         For saved representatives use 'run.<name>' and pass only their exact
         {representative_id, version} pairs in representatives, even when newer or
         higher-scoring runs exist. Resolve choices with get_strategy_representatives.
         Use runs for a separate, explicit run/scope comparison (null scope = default).
-        Use 'signal.<name>' with signal filters. See get_ml_contract.ranking.sources
-        and get_metric_catalog for metric IDs. Follow next_offset and keep caveats.
+        Use 'signal.<name>' with signal filters. See get_ml_contract for signal
+        metrics and comparison options, get_metric_catalog for run metrics.
+        Follow next_offset and keep caveats.
         """
         try:
             result = ranking.rank_candidates(

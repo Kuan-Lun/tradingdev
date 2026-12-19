@@ -14,6 +14,8 @@ import pytest
 from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp_types import CallToolResult
+from tests.app.test_ml_leaderboard import _build, _write_bars
+from tests.app.test_ml_leaderboard import _record as record_signal
 from tests.data_cache import seed_market_cache
 
 from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
@@ -203,6 +205,41 @@ def test_ml_report_tool_preserves_service_failures(
 
     monkeypatch.setattr(context[3], "generate_report", generate)
     assert asyncio.run(_call(context[2], {"ml_entry_ids": ["missing"]})) == response
+
+
+def test_verified_html_retains_the_original_series_after_rerecording(
+    context: tuple[WorkspacePaths, SQLiteStore, MCPServer, ReportService],
+) -> None:
+    workspace, _, server, _ = context
+    _write_bars(workspace, "BTC/USDT")
+    service = MLService(workspace)
+    dataset_id = _build(service)
+
+    def record(quality: float) -> dict[str, Any]:
+        return record_signal(
+            service,
+            workspace,
+            dataset_id=dataset_id,
+            model_id="a" * 16,
+            quality=quality,
+        )
+
+    original = record(1.0)
+    entry_id = original["recorded"]["entry_id"]
+    report = asyncio.run(_call(server, {"ml_entry_ids": [entry_id]}))
+    updated = record(-1.0)
+    assert updated["recorded"]["entry_id"] == entry_id
+    assert original["series_artifact_id"] != updated["series_artifact_id"]
+    (current,) = service.rank_signal_candidates("ic_mean")["ranked"]
+    assert current["series_artifact_id"] == updated["series_artifact_id"]
+
+    path = Path(report["path"])
+    assert sha256_file(path) == report["sha256"]
+    html = path.read_text(encoding="utf-8")
+    encoded = html.split("<script id='report-data' type='application/json'>", 1)[1]
+    scopes = json.loads(encoded.split("</script>", 1)[0])["ml"]["scopes"]
+    (scope,) = [item for item in scopes if item["scope_id"] == entry_id]
+    assert scope["metadata"]["series_artifact_id"] == original["series_artifact_id"]
 
 
 def test_ml_only_report_is_a_registered_artifact_through_mcp(
