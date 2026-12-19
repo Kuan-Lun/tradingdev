@@ -351,8 +351,15 @@ def _cited_change(
     path, quote = finding["file"], citation["quote"]
     change_path, hunk = citation["change_path"], citation["hunk"]
     diff = batch["path_diffs"].get(change_path, "")
-    headers = re.findall(r"^(@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@)", diff, re.MULTILINE)
-    headers.extend(
+    # Accept either the range alone or the exact line, including Git's context.
+    headers = {
+        match.group(group)
+        for match in re.finditer(
+            r"^(@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@).*", diff, re.MULTILINE
+        )
+        for group in (0, 1)
+    }
+    headers.update(
         re.findall(
             r"^(?:old|new|new file|deleted file) mode [0-7]+$", diff, re.MULTILINE
         )
