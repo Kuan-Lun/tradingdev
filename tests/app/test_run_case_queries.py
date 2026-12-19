@@ -83,6 +83,7 @@ def test_query_reports_a_trade_outside_the_saved_selection(tmp_path: Path) -> No
     assert response.reason == "trade_outside_saved_cases"
     assert response.case is None
     assert response.case_count == len(listing.cases)
+    assert "case_id" in (response.next_step or "")
 
 
 def test_query_by_case_id_reaches_a_rejected_attempt(tmp_path: Path) -> None:
@@ -107,6 +108,7 @@ def test_query_reports_a_case_outside_the_saved_selection(tmp_path: Path) -> Non
     )
     assert response.availability == "not_selected"
     assert response.reason == "case_not_found"
+    assert "case_id" in (response.next_step or "")
 
 
 def test_query_refuses_two_selectors(tmp_path: Path) -> None:
@@ -204,12 +206,18 @@ def test_legacy_run_without_cases_is_explicitly_unavailable(tmp_path: Path) -> N
 
 def test_zero_trade_scope_reports_no_cases_and_its_reason(tmp_path: Path) -> None:
     published = publish_case_run(tmp_path, kind="flat")
-    response = RunCasesResponse.model_validate(
-        _service(published).get_run_cases(published.run_id)
-    )
+    service = _service(published)
+    response = RunCasesResponse.model_validate(service.get_run_cases(published.run_id))
     assert response.availability == "available"
     assert response.empty_reason == "no_trades"
     assert response.cases == []
+    missing = RunCasesResponse.model_validate(
+        service.get_run_cases(published.run_id, case_id="rejected_order-0")
+    )
+    assert missing.reason == "case_not_found"
+    assert missing.empty_reason == response.empty_reason
+    assert missing.next_step == response.next_step
+    assert "empty_reason" in (missing.next_step or "")
 
 
 def test_tampered_case_file_is_rejected_by_the_query(tmp_path: Path) -> None:

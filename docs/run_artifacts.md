@@ -1109,11 +1109,11 @@ boolean, non-integral, or outside `-1`/`0`/`1` on any bar; that reports
 `missing_market_bars` even when OHLC bars exist. Because the arrays are withheld
 as one unit, the detail names the bars rather than the signal, so it does not by
 itself say which input was unusable.
-The check runs on the recorded values, so a fractional signal is not truncated
-into a valid one. An `object` column holding integral values is accepted, because
-the signal contract allows finite real values. A captured signal that still
-reaches case construction outside that vocabulary is rejected as
-`case_evidence_failed`.
+The check compares recorded values before conversion, so rounding and integer
+overflow cannot turn an invalid direction into a valid one. An `object` column
+holding integral values is accepted because the signal contract allows finite
+real values. If a captured signal or applied target reaches case construction
+outside that vocabulary, the scope reports `case_evidence_failed`.
 
 A scope whose captured bars or records cannot form a consistent case, such as an
 incoherent OHLC bar, reports `case_evidence_failed` with the reason, and the

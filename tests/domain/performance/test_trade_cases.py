@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, cast
 
+import numpy as np
 import pytest
 from tests.trade_case_fixtures import (
     BARS,
@@ -37,6 +39,8 @@ from tradingdev.domain.performance.trade_cases import (
 )
 
 if TYPE_CHECKING:
+    import numpy.typing as npt
+
     from tradingdev.domain.backtest.result import BacktestResult
 
 
@@ -897,7 +901,6 @@ def test_artifacts_reject_a_bundle_keyed_by_another_scope() -> None:
 
 def test_numeric_observation_indices_are_not_timestamps() -> None:
     result = fixture_result("mixed")
-    import numpy as np
 
     numeric = replace(result, timestamps=np.arange(len(result.equity_curve)))
     with pytest.raises(ValueError, match="Numeric observation indices"):
@@ -1002,15 +1005,9 @@ def test_verify_rejects_a_rejection_recorded_on_another_bar() -> None:
         _verified(tampered, result)
 
 
-def test_a_scope_that_cannot_be_captured_keeps_the_run_publishable() -> None:
+def _assert_unavailable_capture(result: BacktestResult) -> None:
     """Supplementary evidence must never abort an already completed backtest."""
-    result = fixture_result("mixed")
-    assert result.market_bars is not None
-    broken = result.market_bars.copy()
-    broken[4] = (broken[4][0], broken[4][2], broken[4][1], broken[4][3])
-    pipeline = PipelineResult(
-        mode="simple", backtest_result=replace(result, market_bars=broken)
-    )
+    pipeline = PipelineResult(mode="simple", backtest_result=result)
     artifacts = cases_from_pipeline(
         "run",
         pipeline,
@@ -1026,11 +1023,55 @@ def test_a_scope_that_cannot_be_captured_keeps_the_run_publishable() -> None:
     assert bundle.status == "unavailable"
     assert bundle.reason == "case_evidence_failed"
     assert bundle.cases == ()
+    _verified(bundle, result)
+
+
+def test_a_scope_that_cannot_be_captured_keeps_the_run_publishable() -> None:
+    result = fixture_result("mixed")
+    assert result.market_bars is not None
+    broken = result.market_bars.copy()
+    broken[4] = (broken[4][0], broken[4][2], broken[4][1], broken[4][3])
+    _assert_unavailable_capture(replace(result, market_bars=broken))
+
+
+@pytest.mark.parametrize(
+    ("value", "dtype"),
+    [
+        pytest.param(2**64 - 1, np.uint64, id="unsigned-wrap"),
+        pytest.param(Fraction(2**90 + 1, 2**90), object, id="round-to-one"),
+        pytest.param(Fraction(1, 10**400), object, id="round-to-zero"),
+        pytest.param(10**400, object, id="float-overflow"),
+    ],
+)
+@pytest.mark.parametrize("field", ["bar_signals", "bar_targets"])
+def test_inexact_directions_cannot_be_published_as_case_evidence(
+    field: str, value: int | Fraction, dtype: type
+) -> None:
+    base = fixture_result("rejected")
+    values: npt.NDArray[Any] = np.full(len(base.equity_curve), value, dtype=dtype)
+    result = (
+        replace(base, bar_signals=values)
+        if field == "bar_signals"
+        else replace(base, bar_targets=values)
+    )
+    with pytest.raises(ValueError, match="outside -1/0/1"):
+        _bundle(result)
+    _assert_unavailable_capture(result)
+
+
+def test_exact_object_signals_and_unsigned_targets_remain_available() -> None:
+    base = fixture_result("open")
+    assert base.bar_signals is not None and base.bar_targets is not None
+    signals = np.array([Fraction(int(s)) for s in base.bar_signals], dtype=object)
+    result = replace(
+        base, bar_signals=signals, bar_targets=base.bar_targets.astype(np.uint64)
+    )
+    bundle = _bundle(result)
+    assert bundle == _bundle(base)
+    _verified(bundle, result)
 
 
 def test_timestamps_without_a_value_are_rejected() -> None:
-    import numpy as np
-
     base = fixture_result("mixed")
     assert base.timestamps is not None
     missing = np.full(
