@@ -17,6 +17,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp_types import CallToolResult
 from pydantic import ValidationError
+from tests.quantstats_warnings import native_plot_warnings
 from tests.strategy_fixtures import GENERATED_PROGRAM
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
@@ -51,7 +52,7 @@ from tradingdev.mcp.strict_server import StrictMCPServer
 from tradingdev.mcp.tools import history, runs
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 
 @pytest.fixture(params=[MCPServer, StrictMCPServer], ids=["sdk", "strict"])
@@ -368,6 +369,7 @@ def test_report_catalogue_and_composition_are_real_reusable_artifacts(
     context: tuple[
         WorkspacePaths, SQLiteStore, MCPServer, TradeHistoryService, ReportService
     ],
+    verified_quantstats_versions: Callable[[], bool],
 ) -> None:
     workspace, store, server, _, _ = context
     before = {
@@ -409,9 +411,15 @@ def test_report_catalogue_and_composition_are_real_reusable_artifacts(
                 {"title": "使用者觀察", "text": "<script>unsafe()</script> 僅為解讀"}
             ],
         }
-        report = ReportResponse.model_validate(
-            await _call(server, "generate_report", args)
-        )
+
+        async def render() -> ReportResponse:
+            # Even an idempotent publication renders the requested metrics.
+            with native_plot_warnings(verified_quantstats_versions()):
+                return ReportResponse.model_validate(
+                    await _call(server, "generate_report", args)
+                )
+
+        report = await render()
         assert report.scope_count == 1 and report.run_ids == ["run"]
         path = Path(report.path)
         assert path.is_relative_to(workspace.root / "reports")
@@ -445,9 +453,7 @@ def test_report_catalogue_and_composition_are_real_reusable_artifacts(
         assert "href='#overview'" in path.read_text()
         assert store.get_artifact(report.artifact_id) is not None
         assert store.get_artifact(report.manifest_artifact_id) is not None
-        again = ReportResponse.model_validate(
-            await _call(server, "generate_report", args)
-        )
+        again = await render()
         assert again == report
         commentary_only = ReportResponse.model_validate(
             await _call(server, "generate_report", {"run_ids": ["run"], "sections": []})
