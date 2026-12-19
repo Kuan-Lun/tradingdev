@@ -529,10 +529,6 @@ def assert_training_provenance(
             and re.search(r"未知|不明|未記錄|未保存|無法|未宣告", cell)
             for cell in row.split("；")
         ), "Historical signal origin must remain unknown"
-    print(
-        "[training-provenance] Final reply for semantic review:\n" + final_text,
-        flush=True,
-    )
 
 
 @pytest.mark.live_llm
@@ -591,6 +587,10 @@ def test_natural_request_interprets_training_provenance(
             json.dumps([asdict(call) for call in calls], ensure_ascii=False), flush=True
         )
         assert len(turns) == 1
+        print(
+            "[training-provenance] Final reply for semantic review:\n" + turns[0].text,
+            flush=True,
+        )
         assert_training_provenance(
             workspace, case, calls, turns[0].text, readonly_tools
         )

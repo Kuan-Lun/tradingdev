@@ -112,15 +112,15 @@ Strategy development workflow
 
 8. Deliver the result report.
    - Deliver offline HTML for risk/performance interpretation unless declined or
-     metrics/summary only. Cover only requested runs. Exclude pair-only runs.
+     metrics/summary only. For ML provenance alone, report only on request.
+     Cover only requested runs. Exclude pair-only runs.
      Inspect results before generate_report. Omit sections for the full standard
      report unless the user explicitly selects them. See get_report_sections.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
-     For ML-only reports, use empty analysis references and name selected entry IDs;
-     backtest diagnostics do not evaluate ML evidence. These are heuristic
-     review prompts, not proof of causes or successful improvements. Inspect original
-     trades/equity for specific loss-period claims; market-regime sensitivity requires
-     defined regimes and aligned data, otherwise mark it unverified.
+     For ML alone name selected entry IDs and leave analysis references empty.
+     Backtest diagnostics exclude ML and cannot prove causes or improvements.
+     Check trades/equity for specific loss periods. Market-regime claims need
+     aligned data and defined regimes or must be marked unverified.
      Supply analysis in the user's language: summary, observations with evidence,
      hypotheses_and_limits, and a few concrete next_steps explaining what to test.
      Bind exact run/scope references, distinguish training from test, and identify
@@ -134,9 +134,9 @@ Strategy development workflow
      keep internal labels/IDs in HTML.
      Include only delivered sections. A table, ID, tool result, intermediate link
      or delegated answer alone is insufficient.
-     For HTTP use get_artifact_download with artifact_id/sha256; explain expiry
-     and refresh without rerunning. Otherwise link a reader-accessible path or
-     deliver a verified host copy.
+     Link the verified original on a shared path. For HTTP use
+     get_artifact_download with artifact_id/sha256. Explain expiry and refresh
+     without rerunning. Otherwise deliver a verified copy.
 
 9. Preserve research.
    - Use save_research_note for requested note edits, new notes or a new archive

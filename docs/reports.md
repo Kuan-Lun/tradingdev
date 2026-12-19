@@ -441,6 +441,11 @@ by text transfer, verify a readable client copy against the publication
 digest or report that delivery could not be verified. Local paths require
 actual file access.
 
+When the reader can open the original report in the shared workspace, verify its
+registered HTML using `get_artifact` with `include_content=true`, `offset=0`,
+`limit=1` and the publication's `expected_sha256`. The server checks the whole file.
+Link the verified original directly. Transferring a copy still requires every page.
+
 Publication prevents overwriting different content. Reuse of a registered
 report requires the current source checks to pass and the registered files
 to be intact. Missing or modified registered files are errors.
@@ -494,6 +499,8 @@ every comparison candidate, including failures. CLI accepts `--analysis-json`.
 These references bind backtest scopes only. An ML-only report uses empty references
 and names the selected entry IDs in its prose; it retains complete ML identities in
 the ML evidence block. The backtest diagnostic provider is not an ML evaluator.
+A table of ML training and evaluation sources alone can be answered from saved
+evidence without producing a report.
 
 The opening HTML section shows this interpretation, followed by inspectable
 provider evidence. Analysis and per-scope diagnostics are saved in the manifest

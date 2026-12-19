@@ -208,6 +208,11 @@ def test_real_mcp_training_provenance_evidence(
     ],
 ) -> None:
     assert_training_provenance(*provenance_workflow)
+    workspace, case, calls, reply, readonly = provenance_workflow
+    # Source assessment is complete before any optional HTML publication.
+    evidence = [call for call in calls if call.name != "generate_report"]
+    table = "\n".join(line for line in reply.splitlines() if line.startswith("|"))
+    assert_training_provenance(workspace, case, evidence, table, readonly)
 
 
 def test_training_provenance_accepts_unknown_origin_in_either_word_order(
