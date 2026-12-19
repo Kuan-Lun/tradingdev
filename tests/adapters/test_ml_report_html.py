@@ -370,27 +370,14 @@ def test_untrusted_ml_fields_are_escaped_in_html_and_embedded_json() -> None:
     assert attack in unescape(_body(document))
 
 
-def test_report_without_ml_keeps_template_25_html_bytes_unchanged() -> None:
-    # Captured from template 25 after adding typed drawdown evidence rendering.
-    # This also protects the unselected-sections list when the catalogue grows.
+def test_report_without_ml_pins_the_unselected_section_list() -> None:
+    # Template 26 includes the cases section. It is unselected here, so it appears
+    # only in the unselected list; this hash protects that list as it grows.
     payload = {"runs": [], "sections": ["limitations"], "commentary": []}
     document = render_report(payload, "legacy-report")
-    assert REPORT_TEMPLATE_VERSION == "25"
+    assert REPORT_TEMPLATE_VERSION == "26"
     assert hashlib.sha256(document.encode()).hexdigest() == (
-        "67bbff8a25d4ff878c778939d85fd75ada067a3cd82ed3bc42597fff9a6ffd02"
-    )
-    assert "data-ml-download" not in document
-    assert "#ml .ml-candidate" not in document
-
-
-def test_report_without_ml_pins_interpretation_template_bytes() -> None:
-    # Template 25 combines the benchmark section with typed drawdown evidence,
-    # interpretation and diagnostics rendering; ML remains optional and absent.
-    payload = {"runs": [], "sections": ["limitations"], "commentary": []}
-    document = render_report(payload, "legacy-report")
-    assert REPORT_TEMPLATE_VERSION == "25"
-    assert hashlib.sha256(document.encode()).hexdigest() == (
-        "67bbff8a25d4ff878c778939d85fd75ada067a3cd82ed3bc42597fff9a6ffd02"
+        "a740e5531ee5327f8606c3143318a83230ae9ecc4cc3cbeefa12ba916c403867"
     )
     assert "data-ml-download" not in document
     assert "#ml .ml-candidate" not in document

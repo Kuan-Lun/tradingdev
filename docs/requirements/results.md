@@ -18,8 +18,8 @@
 
 ## FR-RES-003 紀錄查詢與可離線報告
 
-- **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易及適用的委託／帳戶明細；計算結果、模型解讀與診斷限制分開標示。
-- **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視，匯出保留完整紀錄，不受畫面篩選限制。固定比較保留失敗候選；無相應證據的章節明示缺少。出版或重用報告前須依報告契約核對目前引用的 ML 序列。若序列缺失、驗證失敗、與所核對的候選欄位不符，或訊號序列缺少任一 IC 原因欄，即使排行榜可讀也須拒絕請求。此失敗不改變已出版的 HTML。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。同一 run 已出版多份報告時，依回測與 manifest 的保存章節等條件找回既有 HTML；多份相符須列出差異並等候使用者選擇，不重新產生報告。即使使用者只提到單一 run，也不能從請求推斷已保存報告的範圍；查找時一律同時查未帶 run_id 的成果清單，並以 `metadata.run_ids` 比對，不能漏掉以 `run_id=None` 登錄的多 run 報告。使用者明確限定範圍時，保存的完整 `run_ids` 須與請求集合完全相等，不得以包含比對接受多了其他 run 的報告；範圍未知時才用包含比對，並把完整 `run_ids` 列入比對條件。交付以登錄身分與 SHA-256 核對實際檔案；來源稍後不可讀但 HTML 完整時仍可交付，HTML 更動則明確失敗。
+- **需求**：以已保存證據產生可離線閱讀的 HTML，提供設定、績效、交易、適用的委託／帳戶明細及歷史成交案例；計算結果、模型解讀與診斷限制分開標示。
+- **驗收**：生成報告不重跑或下載行情；明細保存原值，回測表格可切換完整精度檢視；提供匯出的表格保留完整紀錄，不受畫面篩選限制，案例節選只以圖表與表格呈現、不另提供匯出。固定比較保留失敗候選；無相應證據的章節明示缺少。選取案例章節時，有保存案例的 scope 呈現節選案例，缺少案例時明示不可取得，不以重跑或推論補造；未選取時不顯示案例圖表，已載入的證據仍留在報告內。出版或重用報告前須依報告契約核對目前引用的 ML 序列。若序列缺失、驗證失敗、與所核對的候選欄位不符，或訊號序列缺少任一 IC 原因欄，即使排行榜可讀也須拒絕請求。此失敗不改變已出版的 HTML。ML 附加章節不宣稱其模型曾用於旁邊的回測；隱藏章節不移除內嵌資料。同一 run 已出版多份報告時，依回測與 manifest 的保存章節等條件找回既有 HTML；多份相符須列出差異並等候使用者選擇，不重新產生報告。即使使用者只提到單一 run，也不能從請求推斷已保存報告的範圍；查找時一律同時查未帶 run_id 的成果清單，並以 `metadata.run_ids` 比對，不能漏掉以 `run_id=None` 登錄的多 run 報告。使用者明確限定範圍時，保存的完整 `run_ids` 須與請求集合完全相等，不得以包含比對接受多了其他 run 的報告；範圍未知時才用包含比對，並把完整 `run_ids` 列入比對條件。交付以登錄身分與 SHA-256 核對實際檔案；來源稍後不可讀但 HTML 完整時仍可交付，HTML 更動則明確失敗。
 - **契約**：[報告組裝與呈現](../reports.md#composable-offline-reports)、[找回已出版版本](../reports.md#finding-a-previously-published-report-version)。
 - **驗證**：[報告 service](../../tests/app/test_report_service.py)、[精度與匯出](../../tests/adapters/test_report_precision.py)、[ML 報告 HTML](../../tests/adapters/test_ml_report_html.py) 核對內容；[版本查找與交付](../../tests/mcp/test_report_version_lookup.py) 核對既有成果查找、身分雜湊與不重新出版；[ML 報告 service](../../tests/app/test_ml_report_service.py) 核對序列保護、範圍不符或缺欄時拒絕出版、缺檔時拒絕重用且原 HTML 仍可核對。另以能通過舊版讀取驗證、僅有合併 IC 原因欄的固定序列人工核對，原可重用同一報告的請求，在相同證據及引用下須因缺欄失敗，原 HTML 的檔案雜湊不變。瀏覽器互動另需人工操作，離線測試不代表所有瀏覽器相容。
 
@@ -80,6 +80,13 @@
 - **契約**：[來源資格、模式與回覆解讀](../paired_comparison.md)、[核對訊號評估的報酬口徑](../paired_comparison.md#比較已保存的-ml-訊號)、[訊號來源的核驗、復原與保留](../paired_comparison.md#核驗與復原訊號來源)、[出版、閱讀與復原](../paired_comparison.md#出版閱讀與復原)。
 - **驗證**：[保存回測與失敗回覆](../../tests/app/test_paired_runs.py)、[保存產品基準與登錄零成本價格](../../tests/app/test_paired_benchmarks.py)（含使用替代行情執行並發布 walk-forward，再從歷史紀錄比對同一分折的報酬差與基準設定）、[訊號設定、產物核驗與復原指引](../../tests/app/test_paired_signals.py)（`test_signal_guidance_in_restored_workspace` 核對完整及缺檔副本，`test_partially_overlapping_daily_signals_use_shared_utc_dates` 核對部分重疊的 UTC 日期、逐側排除數、差值與缺口對推論的限制）、[同一資料集的相反訊號](../../tests/app/test_ml_evaluation_series.py)（`test_paired_realized_returns_ignore_opposite_signals` 核對描述模式的來源引用及平均前瞻報酬差為零。同檔 `test_saved_series_matches_the_dataset_rows_independently` 核對單份錄製的來源列，`test_manifest_binds_candidate_identity_and_declared_settings` 核對候選設定）、[雙檔內容與復原](../../tests/app/test_paired_publication.py)、[核准研究的測試與訓練範圍，以及從未宣告核准研究證據的 run](../../tests/app/test_saved_walk_forward.py)、[UTC 格點與排除](../../tests/domain/statistics/test_statistics_alignment.py)、[範圍末日界線](../../tests/domain/test_research_walk_forward.py)。另以同一對合格的四小時回測範圍呼叫兩種模式，核對上述驗收條件。四小時訊號則由 `test_four_hour_signal_grid_cannot_be_fixed_by_switching_columns` 以同一對保存產物核對描述可用、推論回報 `cadence_gap_unsupported`。
   - [兩個 MCP 工具的結果比對與分頁讀回](../../tests/mcp/test_paired_comparison_contracts.py)、[stdio 契約](../../tests/integration/test_mcp_contracts.py)、[對話驗收](../../tests/e2e/test_llm_paired_comparison.py)。以目標客戶端核對同機連結或遠端完整副本，以及部分交付失敗的回報。
+
+## FR-RES-012 已完成回測的歷史成交案例
+
+- **需求**：經授權、且保存了執行 pipeline 的 signal 模式回測在執行期間保存有容量上限的案例證據，讓使用者從完成結果取得離線 K 棒圖與文字表；最佳化結果只有績效產物，不提供案例。查詢與報告只讀已保存案例，不重新下載行情、不重跑策略。
+- **驗收**：案例只在正式執行期間產生，事後不得以可變快取、現行策略或今天的模型補算；移除可變行情快取與 pipeline pickle 後仍可讀取。圖上的 K 棒取自執行時複製的行情，成交價與手續費取自保存的執行紀錄，滑價成本由兩者推導；都不重新取得行情或重播執行。選例固定可重現、有例數與窗口上限並明示是節選；只呈現有證據的類型，沒有證據不編造，沒有成交也沒有拒單時回覆沒有案例及原因。舊 run 沒有案例時明示不可取得；指定交易不在節選內時明示未選取，不代表沒有成交。與已保存觀察不一致的已交叉核對欄位（時間戳、收盤、持倉、成交價與手續費、案例內拒單的身分、交易引用）或檔案摘要不符的案例須被拒絕，報告不得出版不一致案例。不支援或缺少紀錄的 scope 明示 unavailable。保存失敗不得留下宣稱完整的引用，既有結果不被覆寫。欄位、選例規則、完整性檢查與受摘要保護的欄位由契約維護。
+- **契約**：[保存案例格式](../run_artifacts.md#saved-trade-cases)、[歷史案例查詢](../run_artifacts.md#historical-observation-queries)、[離線報告章節](../reports.md#composable-offline-reports)。
+- **驗證**：[案例模型與選例](../../tests/domain/performance/test_trade_cases.py)、[案例 artifact](../../tests/adapters/test_trade_case_store.py)、[查詢與報告](../../tests/app/test_run_case_queries.py)、[發布與回滾](../../tests/app/test_run_publisher.py)、[執行期擷取](../../tests/domain/backtest/test_execution_records.py)、[MCP 契約](../../tests/mcp/test_history_contracts.py) 為離線檢查入口，列為入口不代表測試已通過。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 
