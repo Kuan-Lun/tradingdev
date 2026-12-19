@@ -50,6 +50,7 @@ def register(
         ctx: Context[Any, Any],
     ) -> ArtifactDownload | ErrorResponse:
         """15-minute HTTP bearer URL for inline confirmation/report HTML (any recipe),
+        synthetic case HTML/text/JSON,
         research ZIP (extract all, open index.html) or full fixed plateau JSON with
         sources. Paired files use get_artifact. Get ID/hash from producer or
         get_artifact. Issue and GET verify bytes. Missing/changed/unsupported files

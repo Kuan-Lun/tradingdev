@@ -25,7 +25,7 @@ Strategy development workflow
 2. Discover capabilities and parameter proposals.
    - Call list_strategies before coding; get_strategy reads source/configuration.
      execution_capabilities describes requirements and modes, not fitted state or
-     proven execution. For separate ML research and reports, read get_ml_contract;
+     execution. For ML research/reports, read get_ml_contract;
      train_model does not fit a bundled strategy and fit() is not a tool.
    - Read get_strategy_contract(section="evidence") for rules, formulas and parameter
      origins. Preserve explicit parameters; otherwise propose a small fixed set.
@@ -74,11 +74,11 @@ Strategy development workflow
    - If delivery is unavailable, explain and stop; do not claim the user can read
      the HTML or ask for approval before delivery. Retry with the same
      ID/hash; delivery retries do not change plan state or expiry.
+   - Offer get_execution_plan_cases for optional synthetic examples.
    - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
      blockquote. Preserve every label, value, unit and train/test role; do not
-     recalculate or shorten the execution assumptions needed for approval.
-     End the turn and wait for their response.
-     The initial request does not approve an unseen plan.
+     recalculate or shorten approval assumptions.
+     Wait for a reply. The initial request never approves an unseen plan.
 
 6. Relay the user's later decision for that exact plan.
    - Only explicit approval permits submit_execution_decision(..., decision="approve").

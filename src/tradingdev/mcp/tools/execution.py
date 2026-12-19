@@ -18,6 +18,7 @@ from tradingdev.app.contracts.execution_requests import (
     WalkForwardInput,
 )
 from tradingdev.app.contracts.plans import (
+    CaseResponse,  # noqa: TC001
     ExecutionDecision,  # noqa: TC001
     PlanRejected,
     PlanResponse,  # noqa: TC001
@@ -233,6 +234,24 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
             "backtest_overrides": backtest_overrides,
         }
         return await prepare("optimization", args, evidence_id)
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=True,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        )
+    )
+    def get_execution_plan_cases(plan_id: str) -> CaseResponse | PlanRejected:
+        """Read optional synthetic cases; never approval or execution.
+
+        Returns bounded case summaries and offline HTML/text/JSON descriptors.
+        Cases are fixed synthetic illustrations, not history or performance.
+        Viewing changes no state. Explain missing cases and continue confirmation.
+        Deliver only returned descriptors via get_artifact_download with ID/hash.
+        Without HTTP, verify and deliver readable copies via get_artifact."""
+        return service.get_cases(plan_id)
 
     @mcp.tool(
         annotations=ToolAnnotations(
