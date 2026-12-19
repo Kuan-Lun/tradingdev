@@ -433,13 +433,19 @@ def _benchmark_chart(
             "<p class='muted'>此結果沒有初始本金或時間戳，無法把策略與基準換算成"
             "相同的成長倍數；對照表仍為保存值。</p>"
         )
-    baseline = dict(
-        zip(
-            observation_time_index(benchmark.get("timestamps") or []),
-            benchmark.get("equity_curve") or [],
-            strict=True,
+    try:
+        strategy_index = observation_time_index(stamps)
+        reference_index = observation_time_index(benchmark.get("timestamps") or [])
+        if not strategy_index.is_unique or not reference_index.is_unique:
+            raise ValueError("Duplicate UTC timestamp")
+        baseline = dict(
+            zip(reference_index, benchmark.get("equity_curve") or [], strict=True)
         )
-    )
+    except ValueError, OverflowError:
+        return (
+            "<p class='muted'>時間戳無效、重複或與權益筆數不符，無法唯一對齊，"
+            "因此不繪製基準疊圖。對照表仍為保存值。</p>"
+        )
     capital = init_cash
     strategy = [
         None if value is None else value / capital
@@ -447,7 +453,7 @@ def _benchmark_chart(
     ]
     reference = [
         None if baseline.get(stamp) is None else baseline[stamp] / capital
-        for stamp in observation_time_index(stamps)
+        for stamp in strategy_index
     ]
     note = (
         "<p class='muted'>基準缺少對應值的時點留白，不代表零報酬。</p>"
@@ -626,11 +632,15 @@ def _chart(
             current.append(f"{x:.3f},{y:.3f}")
         if current:
             segments.append(" ".join(current))
-        paths += "".join(
-            f'<polyline points="{segment}" fill="none" '
-            f'stroke="{stroke}" stroke-width="1.6"/>'
-            for segment in segments
-        )
+        for segment in segments:
+            if " " not in segment:
+                cx, cy = segment.split(",")
+                paths += f'<circle cx="{cx}" cy="{cy}" r="2.5" fill="{stroke}"/>'
+            else:
+                paths += (
+                    f'<polyline points="{segment}" fill="none" '
+                    f'stroke="{stroke}" stroke-width="1.6"/>'
+                )
     legend = ""
     if overlay is not None:
         legend = (

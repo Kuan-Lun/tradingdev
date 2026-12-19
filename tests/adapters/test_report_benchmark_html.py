@@ -249,10 +249,23 @@ def test_saved_benchmark_matches_utc_instants_and_explains_missing_values() -> N
     scope["benchmark"]["timestamps"] = _bars(3)
     assert _benchmark(scope).count("<polyline") == 2
     scope["benchmark"]["equity_curve"][1] = None
-    assert "缺少對應值" in _benchmark(scope)
+    fragment = _benchmark(scope)
+    assert "缺少對應值" in fragment
+    assert fragment.count("<polyline") == 1
+    assert fragment.count("<circle") == 2
     observations["timestamps"] = None
     assert "沒有初始本金或時間戳" in _benchmark(scope)
     assert "<polyline" not in _benchmark(scope)
     scope["benchmark"]["capital_basis"] = "normalized_unit"
     fragment = _benchmark(scope)
     assert "期末估值" in fragment and "實際成交金額" not in fragment
+
+
+@pytest.mark.parametrize("middle", ["today", "2024-01-01T00:00:00+00:00"])
+def test_ambiguous_baseline_preserves_table_and_omits_overlay(middle: str) -> None:
+    stamps = _bars(3)
+    stamps[1] = middle
+    fragment = _benchmark(_scope(benchmark=_available(timestamps=stamps)))
+    assert "無法唯一對齊" in fragment
+    assert "策略與基準對照" in fragment
+    assert "<svg" not in fragment
