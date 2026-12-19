@@ -382,3 +382,42 @@ def test_ml_saved_prices_independently_check_reported_returns(
     evidence.prediction["forward_returns"][0] *= -1
     with pytest.raises(AssertionError):
         assert_ml_artifacts(ml_workflow[0], evidence)
+
+
+@pytest.mark.parametrize("reorder", [False, True])
+def test_training_source_is_bound_to_the_candidate_and_header(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+    reorder: bool,
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    rule = case.historical[0]
+    lines = reply.splitlines()
+    lines[0] = (
+        "| 完整候選識別碼 | 訓練資料來源 | 評估資料來源 | 訊號如何產生 | 證據判讀 |"
+    )
+    lines[1] = "|---|---|---|---|---|"
+    lines[4] = (
+        f"| `{rule.entry_id}` | 未記錄 | `{rule.dataset_id}`，200 筆 | "
+        "歷史紀錄標示規則 `return_1 > 0`，門檻為 0。"
+        "實際產生來源未知，無保存序列可核對。 | "
+        "命中率 60%，平均 IC 0.2000。即使規則確實照標示執行，"
+        "也無法確認門檻是否在看過評估資料後才選定。 |"
+    )
+    if reorder:
+        for index, line in enumerate(lines):
+            if line.startswith("|"):
+                cells = line.split("|")
+                cells[2], cells[3] = cells[3], cells[2]
+                lines[index] = "|".join(cells)
+    answer = "\n".join(lines)
+    assert_training_provenance(workspace, case, calls, answer, readonly)
+    for invalid in (
+        answer.replace("未記錄", "分數未知"),
+        answer.replace("未記錄", "無法證明獲利"),
+        answer.replace("未記錄", ""),
+        answer.replace("實際產生來源未知", "此候選屬於樣本外"),
+    ):
+        with pytest.raises(AssertionError):
+            assert_training_provenance(workspace, case, calls, invalid, readonly)
