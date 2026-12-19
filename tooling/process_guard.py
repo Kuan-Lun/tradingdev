@@ -108,8 +108,9 @@ class _BoundedCapture:
                 self._reader_error = error
 
     def _drain(self, stream: Any, target: bytearray) -> None:
-        selector = selectors.DefaultSelector()
+        selector = None
         try:
+            selector = selectors.DefaultSelector()
             try:
                 selector.register(stream, selectors.EVENT_READ)
             except (OSError, ValueError) as error:
@@ -144,7 +145,11 @@ class _BoundedCapture:
         except Exception as error:
             self._record_reader_error(error)
         finally:
-            selector.close()
+            if selector is not None:
+                try:
+                    selector.close()
+                except Exception as error:
+                    self._record_reader_error(error)
 
     def finish(self) -> None:
         deadline = time.monotonic() + _CAPTURE_JOIN_SECONDS

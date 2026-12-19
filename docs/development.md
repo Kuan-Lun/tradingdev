@@ -643,12 +643,14 @@ Codex 產品流程的預設參考配置為 `gpt-6.1-sol` 與 `high`。解析順�
 也不修改使用者的全域 Codex 設定。
 
 CodeBuddy 入口在選定情境後，以隔離 workspace 使用該次選定的模型執行一次最小
-回覆探測確認登入；這個探測會呼叫一次模型，不使用其他情境的額度設定。只有回報
-未登入時才提示重新登入；其他非零狀態或未取得預期回覆會指出所選模型與 CLI 狀態，
+回覆探測確認登入。這個探測會呼叫一次模型，不使用其他情境的額度設定。
+探測須正常結束且 stdout 有獨立的 `OK` 行。只有回報未登入時才提示重新登入。
+其他非零狀態或未取得預期回覆會指出所選模型與 CLI 狀態，
 不誤報為未登入。探測的 stdout 與 stderr 擷取共用總位元組上限，超過即視為無法完成
 探測並清理，不讀入完整輸出；擷取 reader 使用可處理高編號描述元的 readiness 介面，
-非封閉的讀取失敗會使探測失敗而非當作 EOF；清理期限後仍有擷取 reader 未結束時會停止 reader 並
-回報清理未驗證。啟動 CLI 前移除 WorkBuddy desktop 注入的 `CODEBUDDY_*` 覆蓋，避免已登入
+讀取仍開啟的串流失敗、建立或關閉 selector 失敗，都會回報清理未驗證。
+清理期限後仍有擷取 reader 未結束時會停止 reader 並回報清理未驗證。
+啟動 CLI 前移除 WorkBuddy desktop 注入的 `CODEBUDDY_*` 覆蓋，避免已登入
 帳號被誤判為未登入。
 CLI 以 `--print`、`stream-json` 輸入／輸出、`--strict-mcp-config` 與隔離 MCP 設定執行，
 並停用 session persistence；MCP 初始化指引會以 `--append-system-prompt` 明確附加，

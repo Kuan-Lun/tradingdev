@@ -508,6 +508,41 @@ def test_bounded_capture_propagates_reader_error() -> None:
         thread.join(1)
 
 
+@pytest.mark.parametrize("phase", ["construction", "close"])
+def test_bounded_capture_reports_selector_failure_despite_successful_stdout(
+    monkeypatch: MonkeyPatch, phase: str
+) -> None:
+    failure = OSError(f"selector {phase} failed")
+
+    class FailingSelector:
+        def __init__(self) -> None:
+            if phase == "construction":
+                raise failure
+
+        def register(self, stream: object, events: int) -> None:
+            pass
+
+        def select(self, timeout: float) -> list[object]:
+            return [object()]
+
+        def close(self) -> None:
+            raise failure
+
+    capture = process_guard._BoundedCapture(1024)
+    capture._stdout.extend(b"OK\n")
+    monkeypatch.setattr(
+        "tooling.process_guard.selectors.DefaultSelector", FailingSelector
+    )
+    stderr = SimpleNamespace(read=lambda size: b"")
+    reader = threading.Thread(target=capture._drain, args=(stderr, capture._stderr))
+    capture._threads.append(reader)
+    reader.start()
+    with pytest.raises(ProcessCleanupError, match="reader failed") as error:
+        capture.finish()
+    assert not reader.is_alive()
+    assert error.value.__cause__ is failure
+
+
 def test_bounded_capture_keeps_first_reader_error() -> None:
     capture = process_guard._BoundedCapture(1024)
     first = OSError("first")
