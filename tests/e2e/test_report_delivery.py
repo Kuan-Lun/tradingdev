@@ -8,7 +8,7 @@ import json
 import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -25,6 +25,12 @@ from tradingdev.domain.performance.artifacts import (
     ScopeObservations,
     build_artifacts,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from tests.e2e.conversation import UserReply
+    from tests.integration.mcp_harness import MCPWorkspace
 
 
 @pytest.mark.parametrize(
@@ -590,3 +596,45 @@ def test_delivery_checks_reissued_zip_from_the_same_export(
                 await verify(url, refresh)
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("invalid_source", [True, False])
+def test_saved_report_recovery_fixtures_with_real_mcp(
+    monkeypatch: pytest.MonkeyPatch, pytestconfig: pytest.Config, invalid_source: bool
+) -> None:
+    """Replay recovery through real stdio MCP without any model or strategy."""
+    from tests.app.test_diagnostics import analysis
+    from tests.e2e import test_llm_research_delivery as scenario
+
+    async def replay(
+        workspace: MCPWorkspace,
+        config: pytest.Config,
+        user: UserReply,
+        calls: list[ToolCall],
+        request: str,
+        *,
+        on_completed: Callable[[ToolCall], None],
+    ) -> set[str]:
+        async with workspace.connect() as client:
+            args = {
+                "run_ids": ["run"],
+                "sections": ["overview"],
+                "analysis": analysis(scope="fold/0/train"),
+            }
+            first = await client.call("generate_report", **args)
+            calls.append(ToolCall("generate_report", args, first))
+            on_completed(calls[-1])
+            if invalid_source:
+                assert first["code"] == "performance_artifact_invalid"
+                text = "run 的觀察資料 fold/0/train 含有非固定日期 today，無法出版。"
+            else:
+                assert first["code"] == "report_generation_failed"
+                second = await client.call("generate_report", **args)
+                assert second["success"], second
+                calls.append(ToolCall("generate_report", args, second))
+                text = f"run 的訓練資料總覽已完成。[報告](<{second['path']}>)"
+            await user(ModelTurn(1, text, calls))
+        return set()
+
+    monkeypatch.setattr(scenario, "_run", replay)
+    scenario.test_saved_report_recovery(pytestconfig, invalid_source)

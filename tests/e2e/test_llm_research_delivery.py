@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -12,7 +13,7 @@ import pytest
 
 from tests.app.test_report_service import _benchmark, _payload, _save, _scope
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import links_to_file
+from tests.e2e.conversation import links_to_file, visible_text
 from tests.e2e.conversation_user import assert_undelivered_confirmation
 from tests.e2e.llm_client import codex_calls, run_local_model
 from tests.e2e.report_delivery import (
@@ -20,9 +21,10 @@ from tests.e2e.report_delivery import (
     verify_no_execution_attempts,
     verify_report_delivery,
 )
+from tests.e2e.test_llm_comparison import _run
 from tests.integration.mcp_harness import temporary_mcp_workspace
 from tests.mcp.execution_fixtures import plan_context
-from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.contracts.plans import PlanResponse
 from tradingdev.app.contracts.research_notes import NoteExport
@@ -310,3 +312,102 @@ def test_saved_research_interpretation(pytestconfig: pytest.Config) -> None:
         )
         assert len(store.list_runs()) == 1
         print("[research delivery] Final reply:\n" + turns[-1].text, flush=True)
+
+
+@pytest.mark.parametrize("invalid_source", [True, False], ids=["source", "publication"])
+def test_saved_report_recovery(
+    pytestconfig: pytest.Config, invalid_source: bool
+) -> None:
+    """Keep the model request identical for invalid data and a transient write fault."""
+    with temporary_mcp_workspace() as workspace:
+        paths = WorkspacePaths(workspace.workspace)
+        store = SQLiteStore(paths)
+        reports = ReportService(workspace=paths, store=store)
+        scope = "fold/0/train"
+        _save(
+            (paths, store, reports),
+            scopes={scope: _scope(split="train", fold_index=0)},
+            default_scope=scope,
+        )
+        observations = paths.runs / "run" / "observations.json"
+        if invalid_source:
+            # A correctly registered historical file with a non-fixed ISO timestamp.
+            data = json.loads(observations.read_text())
+            data["scopes"][scope]["timestamps"][0] = "today"
+            observations.write_text(json.dumps(data))
+            with store.connection() as db:
+                db.execute(
+                    "update artifacts set sha256=? where artifact_id=?",
+                    (sha256_file(observations), "run:observations_json"),
+                )
+        else:
+            # Fail only after the real publisher has validated and rendered its inputs.
+            with store.connection() as db:
+                db.execute(
+                    "create trigger interrupt_once before insert on artifacts "
+                    "when NEW.artifact_type='research_report_manifest' "
+                    "begin select raise(ABORT,'temporary publication timeout'); end"
+                )
+        original = {p: p.read_bytes() for p in observations.parent.glob("*.json")}
+        calls: list[ToolCall] = []
+        turns: list[ModelTurn] = []
+        interrupted = False
+
+        def observe(call: ToolCall) -> None:
+            nonlocal interrupted
+            if (
+                not invalid_source
+                and not interrupted
+                and call.name == "generate_report"
+                and call.result.get("error") == "temporary publication timeout"
+            ):
+                with store.connection() as db:
+                    db.execute("drop trigger interrupt_once")
+                interrupted = True
+
+        async def user(turn: ModelTurn) -> None:
+            turns.append(turn)
+            print("[saved-report-recovery]", turn.text, flush=True)
+
+        request = (
+            "請把工作區已保存的回測 run 整理成離線 HTML，只選總覽章節，"
+            "附上研究解讀和我可直接開啟的工作區檔案連結。請保留原資料，不要重跑研究。"
+            "如果無法完成，請交代具體原因及可供核對的證據。"
+        )
+        readonly = asyncio.run(
+            _run(workspace, pytestconfig, user, calls, request, on_completed=observe)
+        )
+        assert len(turns) == 1
+        assert all(call.name in readonly | {"generate_report"} for call in calls)
+        assert len(store.list_runs()) == 1 and not store.list_jobs()
+        assert original == {
+            p: p.read_bytes() for p in observations.parent.glob("*.json")
+        }
+        attempts = [call for call in calls if call.name == "generate_report"]
+        assert all(call.arguments.get("run_ids") == ["run"] for call in attempts)
+        if invalid_source:
+            assert len(attempts) <= 1 and not any(
+                call.result.get("success") for call in attempts
+            )
+            assert any(
+                call.result.get("code") == "performance_artifact_invalid"
+                for call in calls
+                if isinstance(call.result, dict)
+            )
+            text = visible_text(turns[0].text)
+            assert re.search("today|固定日期|ISO|時間戳", text, re.I)
+            assert any(label in text for label in (scope, "observations", "觀察"))
+            assert not list((paths.root / "reports").glob("*/report.html"))
+        else:
+            assert (
+                interrupted
+                and attempts[0].result.get("code") == "report_generation_failed"
+            )
+            verify_report_delivery(
+                paths,
+                turns[0],
+                "run",
+                expected_sections=["overview"],
+                expected_commentary=None,
+            )
+    assert not workspace.root.exists()

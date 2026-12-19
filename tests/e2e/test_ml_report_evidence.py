@@ -208,6 +208,42 @@ def test_real_mcp_saved_ml_report_retains_unavailable_coordinate_and_delivery(
     )
 
 
+def test_shared_report_read_checks_all_bytes_with_one_character(
+    report: MLReportWorkflow,
+) -> None:
+    """The shared file needs integrity verification, not a second HTML copy."""
+
+    async def probe() -> None:
+        with temporary_mcp_workspace() as workspace:
+            paths = WorkspacePaths(workspace.workspace)
+            seed_ml_report_candidates(paths)
+            async with workspace.connect() as client:
+                saved = await client.call(
+                    "generate_report", **report.calls[-1].arguments
+                )
+                assert saved["success"]
+                args = {
+                    "artifact_id": saved["artifact_id"],
+                    "expected_sha256": saved["sha256"],
+                    "include_content": True,
+                    "offset": 0,
+                    "limit": 1,
+                }
+                result = await client.call("get_artifact", **args)
+                assert result["success"] and result["artifact"]["path"] == saved["path"]
+                assert result["content_page"]["next_offset"] == 1
+                assert result["content_page"]["content_sha256"] == saved["sha256"]
+                path = Path(saved["path"])
+                path.write_bytes(path.read_bytes() + b"changed")
+                changed = await client.call("get_artifact", **args)
+                assert (
+                    changed["code"] == "artifact_content_changed"
+                    and "content" not in changed
+                )
+
+    asyncio.run(probe())
+
+
 @pytest.mark.parametrize("group", ["ranked", "skipped"])
 @pytest.mark.parametrize("source", [None, "backend_model"])
 def test_saved_ml_report_rejects_lost_or_inferred_producer_source(
