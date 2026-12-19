@@ -98,7 +98,10 @@ the model. Rolling retraining retains its previous model when the available
 window has fewer than 10 complete labelled rows.
 
 Both `build_dataset` and `build_panel` pass their date bounds to
-`DataService.load_cached`. For all January bars, pass `"2024-01"` at both bounds.
+`DataService.load_cached`. Each annual generation must match its
+[published content fingerprint](run_artifacts.md#market-data-cache).
+Missing fingerprints and changed bars fail the build without downloading.
+For all January bars, pass `"2024-01"` at both bounds.
 To read the original rows, use the saved dataset ID. To rebuild with a legacy date-only
 midnight cutoff, specify the instant, for example `2024-01-31T00:00:00Z`. A date alone
 now includes the rest of that day.
