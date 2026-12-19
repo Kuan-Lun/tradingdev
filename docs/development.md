@@ -657,6 +657,12 @@ uv run --no-sync python -m tooling.prompt_contracts
 超量須檢查內容歸屬，不以截斷內容通過檢查。
 Local 真實模型測試另記錄 request 增量與峰值；Codex 完整上下文及內部壓縮不在此量測範圍。
 
+診斷序列欄位不符時，請從 MCP `tools/list` 取得 `get_evaluation_series_page` 或
+`export_evaluation_series` 的 `outputSchema`，沿 `rows` 的參照查訊號與分折列必填鍵、型別及可空值。
+[Local 轉接器](../tests/e2e/llm_client.py) 只將工具名稱、說明和輸入 schema 送給模型。
+若客戶端沒有另行提供輸出契約，模型應明示無法核對，交由工作區操作者查閱同一版本的
+[EvaluationSeriesSignalRow 與 EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py)。
+
 ## 開發階段的程式碼審查
 
 依 [AGENTS.md](../AGENTS.md#開發階段的程式碼審查) 安排獨立唯讀 reviewer，提供任務目的、
@@ -794,6 +800,14 @@ PR snapshot 仍使用 PR 命令自己的期限。
 PR 與本機候選會重新規劃文件審查。`Reused batch` 列出適用的先前審查與來源 tree，`Submitting` 顯示本次送審量。審查政策或裁決契約改版會讓舊批次重新送審。
 跨範圍與具名題每次實審。批次沒有問題，或僅有 `Pre-existing suggestion`，皆可通過。工具核對引文與差異位置；認定為既存建議仍須比對變更前後的行為，即使引文所在檔案沒有修改。沿用時不重印先前的建議。發現本次變更造成的不一致，須依引文與差異修正；必要原文不足，須[補件](#規劃證據與補充來源)後重查。[引文核對與日誌分享](#檢查失敗與程序清理)適用於當次審查輸出。
 
+估算補件時請先用 [`--plan-only`](#規劃證據與補充來源)，它不動用沿用紀錄。
+正式審查取得同一序列的鎖後，就先清空磁碟紀錄，舊紀錄只供當次比對。
+若規劃失敗或在新紀錄保存前中斷，即使尚未呼叫模型，下次也要重送全部批次。
+若所有批次都取得有效裁決，即使部分有阻擋，其他獨立通過的範圍仍可保存。
+轉交具名題的範圍沒有獨立通過紀錄，即使專題通過也要重送。
+所有具名題的原文身分都參與每個範圍的比對，任一來源改變都會影響沿用。
+這些紀錄與下方的 pytest 證據分開核對。
+
 隨後由[候選檢查](../tooling/git/candidates.py) 核對所需測試分流的最新紀錄：
 
 - 測試輸入的路徑、Git blob 與 mode 全部相同，只有已登錄的一般文件改變時，
@@ -863,6 +877,17 @@ uv run --no-sync python -m tooling.review_docs --repo . --base origin/main --tre
 ```
 
 `planned_not_reviewed` 表示尚待實審。在計畫的 `batches` 依批號或題目查看實際收到的檔案與章節。
+將每項缺證理由對到 `scope` 或 `question_id`，逐批核對 `candidate_file_blobs` 與
+`document_sections`。別批已收到的檔案不會自動轉送。相同問題可交給一個含所有必讀原文的
+具名題，不同問題即使引用同檔也須各自補齊。以相同版本和容量分別預檢補件方案，
+比較 `prompt_utf8_bytes` 和整份計畫的 `total_prompt_utf8_bytes`。這些是未扣除沿用的
+UTF-8 位元組，實際送審量看正式審查的 `Submitting`。
+
+核對跨介面變更時，從需求及讀者的操作入口追到實際變更，指出哪一步或哪項承諾失效。
+同一產物可供新介面使用，未必影響原介面的操作。若須查早於 base 的行為，記明所需的
+commit、路徑及理由，可在本機用 `git show COMMIT:PATH` 對照。現有補件只讀候選版本，
+不能將舊版原文提供給無工具 reviewer。與變更相關且缺乏必要證據時，仍須停止合併判定。
+
 若超量，移除無關補件，將可分開判斷的問題拆題。各題都需要的完整 diff 或單題必讀原文若仍放不下，須縮小 PR，或先核實模型容量與輸出空間再調整預算。
 可用範圍、容量與期限選項見 `./scripts/check-pr.sh --help`，範圍名稱可用 `uv run --no-sync python -m tooling.review_docs --list-scopes` 查詢。
 
