@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, JsonValue
 
+from tradingdev.adapters.storage.artifact_delivery import MimeType
 from tradingdev.app.contracts.common import ContractModel, ErrorResponse
 from tradingdev.domain.performance.artifacts import MetricDefinitionSnapshot
 
@@ -208,7 +209,7 @@ class ArtifactDownload(ContractModel):
     success: Literal[True] = True
     artifact_id: str
     sha256: str
-    mime_type: Literal["text/html", "application/zip", "application/json"]
+    mime_type: MimeType
     download_url: str
     download_expires_at: int
 
