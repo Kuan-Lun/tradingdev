@@ -3,7 +3,9 @@
 [`StatisticsService.analyze`](../src/tradingdev/app/statistics_service.py) 用已核驗的原始觀察值分析單一保存結果。
 MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務。分析無須重跑策略或下載行情；
 原始報告、引擎指標、排名及最佳化目標均保持原樣。要比較兩份已保存的逐期報酬，見[配對比較](paired_comparison.md)。
-MCP 用戶端可透過 `tools/list` 取得 `analyze_run_statistics` 的 `outputSchema`，查閱回覆結構與主要指標。開發者可查閱完整摘要與損益兩平欄位，見[回覆契約](../src/tradingdev/app/contracts/statistics.py)的 `PerformanceSummaryRecord` 與 `BreakevenSummaryRecord`。
+MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到各結果區塊的欄位、可為 `null` 的值
+及重要計算口徑；這些定義直接取自[回覆契約](../src/tradingdev/app/contracts/statistics.py)的型別，
+開發者查同一份契約，不另維護欄位清單。
 方法選擇與證據邊界見[Sharpe 推論方法](statistics_bootstrap_methods.md)；
 排名與報告結果的接線邊界，以及 `RankingService.rank_candidates`、`RunService.compare_runs` 的適用範圍見[整合開發者導覽](statistics_leaderboard_integration.md)。
 兩份導覽不重複本契約的欄位與錯誤碼。
@@ -40,6 +42,8 @@ MCP 用戶端可透過 `tools/list` 取得 `analyze_run_statistics` 的 `outputS
 - 通用的 `period_pnl` 與 `period_returns` 都從首筆觀測權益起算。保存結果的 Sharpe 從原始本金起算，
   採用日超額報酬、`ddof=1` 與執行時固定的年化及無風險利率。推論的序列入口是
   [`daily_excess_returns`](../src/tradingdev/domain/statistics/performance.py)。
+  `return_information_ratio` 使用同一組日報酬但不扣無風險利率，因此無風險利率非零時與
+  `sharpe_ratio` 不同；兩者的差異由回覆契約的欄位說明公開，用戶端不必讀取原始碼。
 - 損益兩平分析可獨立於報酬推論使用。成本取自已保存的成交費，未平倉交易只計進場金額。
   周轉率與成本拖累使用原始本金及觀察起訖的實際經過時間（每年 365.25 天），volume 模式
   缺少本金時不提供這兩項比率。交易損益、名目金額與成本的計算見
@@ -144,6 +148,8 @@ DSR 是機率，不是均勻分布的 p 值；表中的判準是零真實 Sharpe
 
 個別指標為 `null` 時，從所在結果或交易群組的
 `unavailable[指標名]` 取得原因碼，再查同一回覆的 `metric_guidance[原因碼]`。
+`init_cash` 與 `periods_per_year` 是凍結輸入而非計算指標，可能為 `null` 而沒有原因碼
+（volume 模式沒有本金基準；未宣告年化時年化為 `null`）。
 例如零交易時，損益兩平勝率是 `null`（`no_trades`），交易成本仍可為零。
 成交金額或其衍生比率溢位時，只有損益兩平區塊回報 `non_finite_result`。DSR 的年化門檻溢位時，
 僅 `hurdle_annualised` 為 `null`，以每期門檻算出的機率仍可用。
