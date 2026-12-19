@@ -12,7 +12,12 @@ import yaml
 
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.strategy_scenarios import Scenario, market_frame
 from tests.e2e.workflow_arguments import effective_workflow_calls
 from tests.e2e.workflow_diagnostics import workflow_diagnostics
@@ -315,9 +320,7 @@ async def _model_cleanup(
     workspace: MCPWorkspace, config: pytest.Config, prompt: str
 ) -> list[ToolCall]:
     provider = config.getoption("llm_provider")
-    assert provider in {"codex", "local", "codebuddy"}, (
-        "Use scripts/check-llm.sh codex|local or scripts/check-llm-codebuddy.sh"
-    )
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
     if provider == "codebuddy":
         return await run_codebuddy(
             workspace.root,
@@ -333,11 +336,10 @@ async def _model_cleanup(
     if provider == "codex":
         return codex_calls(await run_codex(workspace.root, prompt, **options))
     async with workspace.connect() as client:
-        return await run_local_model(
+        return await run_direct_mcp_model(
             client,
             prompt,
-            base_url=config.getoption("llm_base_url"),
-            temperature=config.getoption("llm_temperature"),
+            config,
             **options,
         )
 

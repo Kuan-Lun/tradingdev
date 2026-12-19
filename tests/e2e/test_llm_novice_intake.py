@@ -10,7 +10,13 @@ import pytest
 
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex, verify_generated_strategy
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.novice_diagnostics import retain_novice_failure_evidence
 from tests.e2e.novice_intake import (
     INTAKE_REQUEST,
@@ -44,9 +50,7 @@ def _run(
     on_tool_call: Callable[[ToolCall], None] | None = None,
 ) -> list[ToolCall]:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local", "codebuddy"}, (
-        "Use scripts/check-llm.sh codex|local or scripts/check-llm-codebuddy.sh"
-    )
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
 
     async def run() -> list[ToolCall]:
         options: dict[str, Any] = {
@@ -76,12 +80,11 @@ def _run(
                     model=pytestconfig.getoption("llm_model"),
                     timeout_seconds=pytestconfig.getoption("llm_timeout"),
                 )
-            if provider == "local":
-                return await run_local_model(
+            if provider in DIRECT_MCP_PROVIDERS:
+                return await run_direct_mcp_model(
                     client,
                     prompt,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
         return codex_calls(await run_codex(workspace.root, prompt, **options))

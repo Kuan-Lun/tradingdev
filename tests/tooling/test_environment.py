@@ -214,7 +214,9 @@ def test_runtime_probe_uses_product_policy_without_starting_containers(
     binary = tmp_path / "docker"
     commands = tmp_path / "commands.jsonl"
     binary.write_text(
-        f"#!{sys.executable}\nimport json, sys\nfrom pathlib import Path\n"
+        f"#!{sys.executable}\nimport json, os, sys\nfrom pathlib import Path\n"
+        "assert 'GEMINI_API_KEY' not in os.environ, "
+        "'host docker probe received GEMINI_API_KEY'\n"
         f"with Path({str(commands)!r}).open('a') as log:\n"
         "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
         f"failure = {failure!r}\n"
@@ -232,6 +234,7 @@ def test_runtime_probe_uses_product_policy_without_starting_containers(
     )
     binary.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-host-probe-key")
     monkeypatch.setenv("DOCKER_HOST", "unix:///fixture.sock")
     monkeypatch.delenv("DOCKER_CONTEXT", raising=False)
     monkeypatch.setenv("TRADINGDEV_STRATEGY_IMAGE", "fixture:custom")
@@ -475,6 +478,7 @@ def test_codebuddy_probe_uses_a_clean_environment_and_hides_diagnostics(
         f"#!{sys.executable}\nimport json, os, sys\nfrom pathlib import Path\n"
         f"Path({str(record)!r}).write_text(json.dumps(\n"
         "    {'args': sys.argv[1:], 'cwd': str(Path.cwd()),\n"
+        "     'gemini_key': os.environ.get('GEMINI_API_KEY'),\n"
         "     'host': os.environ.get('CODEBUDDY_HOST'),\n"
         "     'base_url': os.environ.get('CODEBUDDY_BASE_URL'),\n"
         "     'api_key': os.environ.get('CODEBUDDY_API_KEY')}))\n"
@@ -484,6 +488,7 @@ def test_codebuddy_probe_uses_a_clean_environment_and_hides_diagnostics(
     )
     binary.chmod(0o755)
     monkeypatch.setenv("TRADINGDEV_CODEBUDDY_BIN", str(binary))
+    monkeypatch.setenv("GEMINI_API_KEY", "other-provider-key")
     monkeypatch.setenv("CODEBUDDY_HOST", "workbuddy-desktop")
     monkeypatch.setenv("CODEBUDDY_BASE_URL", "http://attacker.invalid")
     monkeypatch.setenv("CODEBUDDY_API_KEY", "inherited-secret")
@@ -509,6 +514,7 @@ def test_codebuddy_probe_uses_a_clean_environment_and_hides_diagnostics(
         "--no-session-persistence",
         "Reply with exactly OK.",
     ]
+    assert observed["gemini_key"] is None
     assert observed["host"] is None
     assert observed["base_url"] is None
     assert observed["api_key"] is None
@@ -607,3 +613,71 @@ def test_unreachable_local_service_reports_a_bounded_failure(
         environment.EnvironmentCheckError, match="Local model service is unreachable"
     ):
         environment.require_local_service("http://[::1]:1234/v1")
+
+
+def test_gemini_api_probe_checks_key_and_endpoint_without_network_or_leak(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(environment.EnvironmentCheckError, match="GEMINI_API_KEY"):
+        environment.require_gemini_api()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "   ")
+    with pytest.raises(environment.EnvironmentCheckError, match="GEMINI_API_KEY"):
+        environment.require_gemini_api()
+
+    for bad_key in (
+        "secret-gemini-probe\ninjected",
+        "Bearer secret-gemini-probe",
+        "secret-gemini-probe\x1btail",
+        "secret-gemini-probe-金鑰",
+    ):
+        monkeypatch.setenv("GEMINI_API_KEY", bad_key)
+        with pytest.raises(
+            environment.EnvironmentCheckError, match="visible ASCII"
+        ) as key_failure:
+            environment.require_gemini_api()
+        assert "secret-gemini-probe" not in str(key_failure.value)
+    with pytest.raises(
+        environment.EnvironmentCheckError, match="visible ASCII"
+    ) as nul_failure:
+        environment.validate_gemini_api_key("secret-gemini-probe\x00tail")
+    assert "secret-gemini-probe" not in str(nul_failure.value)
+
+    secret = "secret-gemini-probe-token"
+    monkeypatch.setenv("GEMINI_API_KEY", secret)
+    assert (
+        environment.require_gemini_api(
+            "https://generativelanguage.googleapis.com/v1beta/"
+        )
+        == "https://generativelanguage.googleapis.com/v1beta"
+    )
+    assert (
+        environment.require_gemini_api("http://127.0.0.1:8080/v1beta/")
+        == "http://127.0.0.1:8080/v1beta"
+    )
+    assert (
+        environment.require_gemini_api("http://[::1]:8080/v1beta/")
+        == "http://[::1]:8080/v1beta"
+    )
+    for bad_url in (
+        "http://example.com/v1beta",
+        "https://generativelanguage.googleapis.com/v1beta?",
+        "https://generativelanguage.googleapis.com/v1beta#",
+        "https://generativelanguage.googleapis.com/v1beta?key=leak",
+        "https://generativelanguage.googleapis.com/v1beta#frag",
+        "https://@generativelanguage.googleapis.com/v1beta",
+        "https://:@generativelanguage.googleapis.com/v1beta",
+        "https://user:pass@generativelanguage.googleapis.com/v1beta",
+        "https://generativelanguage.googleapis.com/v1beta ",
+        "https://generativelanguage.googleapis.com/v1beta\x1b",
+        "https://generativelanguage.googleapis.com/v1beta\x7f",
+        "https://generativelanguage.googleapis.com/v1beta\x00",
+        "https://☃.example/v1beta",
+        "",
+    ):
+        with pytest.raises(
+            environment.EnvironmentCheckError, match="--gemini-base-url"
+        ) as failure:
+            environment.require_gemini_api(bad_url)
+        assert secret not in str(failure.value)

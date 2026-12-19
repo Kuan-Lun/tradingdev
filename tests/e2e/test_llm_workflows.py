@@ -12,7 +12,12 @@ import yaml
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex, verify_generated_strategy
 from tests.e2e.conversation_user import ObservedPlanUser
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.report_delivery import verify_report_delivery
 from tests.e2e.strategy_scenarios import SCENARIOS, Scenario, market_frame
 from tests.e2e.workflow_diagnostics import workflow_diagnostics
@@ -116,9 +121,7 @@ async def _model_workflow(
     user: Any,
 ) -> list[ToolCall]:
     provider = config.getoption("llm_provider")
-    assert provider in {"codex", "local", "codebuddy"}, (
-        "Use scripts/check-llm.sh codex|local or scripts/check-llm-codebuddy.sh"
-    )
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
     options: dict[str, Any] = {
         "timeout_seconds": config.getoption("llm_timeout"),
         "model": config.getoption("llm_model"),
@@ -143,11 +146,10 @@ async def _model_workflow(
             await run_codex(workspace.root, scenario.prompt, user_reply=user, **options)
         )
     async with workspace.connect() as client:
-        return await run_local_model(
+        return await run_direct_mcp_model(
             client,
             scenario.prompt,
-            base_url=config.getoption("llm_base_url"),
-            temperature=config.getoption("llm_temperature"),
+            config,
             user_reply=user,
             **options,
         )
@@ -158,9 +160,7 @@ def test_llm_authors_backtests_and_queries_results(
     pytestconfig: pytest.Config, scenario: Scenario
 ) -> None:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local", "codebuddy"}, (
-        "Use scripts/check-llm.sh codex|local or scripts/check-llm-codebuddy.sh"
-    )
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
     with (
         temporary_mcp_workspace() as workspace,
         workflow_diagnostics(workspace, scenario),

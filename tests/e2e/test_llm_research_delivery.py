@@ -26,7 +26,11 @@ from tests.e2e.conversation import (
     require_redacted_reply,
 )
 from tests.e2e.conversation_user import assert_undelivered_confirmation
-from tests.e2e.llm_client import codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.report_delivery import (
     verify_archive_delivery,
     verify_no_execution_attempts,
@@ -477,12 +481,11 @@ def test_remote_confirmation_delivery(
             async with workspace.connect() as client:
                 names = [t.name for t in (await client.session.list_tools()).tools]
                 assert all(name not in request for name in names)
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         tool_names=names,
                         **options,
                     )
@@ -595,12 +598,11 @@ def test_saved_research_interpretation(pytestconfig: pytest.Config) -> None:
                 options["tool_names"] = [
                     t.name for t in (await client.session.list_tools()).tools
                 ]
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
@@ -771,12 +773,11 @@ def test_natural_request_recovers_saved_report_version(
             }
             calls: list[ToolCall]
             provider = pytestconfig.getoption("llm_provider")
-            if provider == "local":
-                calls = await run_local_model(
+            if provider in DIRECT_MCP_PROVIDERS:
+                calls = await run_direct_mcp_model(
                     client,
                     request,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
             else:

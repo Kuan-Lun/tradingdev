@@ -24,7 +24,12 @@ from tests.e2e.conversation import (
     require_redacted_reply,
 )
 from tests.e2e.conversation_user import _assert_summary, assert_undelivered_confirmation
-from tests.e2e.llm_client import codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.mcp.http_harness import http_plan_server
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -46,9 +51,7 @@ async def _model_http_reading(
     mcp_url: str,
 ) -> list[ToolCall]:
     provider = config.getoption("llm_provider")
-    assert provider in {"codex", "local", "codebuddy"}, (
-        "Use scripts/check-llm.sh codex|local or scripts/check-llm-codebuddy.sh"
-    )
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
     if provider == "codebuddy":
         return await run_codebuddy(
             root,
@@ -59,12 +62,11 @@ async def _model_http_reading(
             tool_names=options["tool_names"],
             mcp_url=mcp_url,
         )
-    if provider == "local":
-        return await run_local_model(
+    if provider in DIRECT_MCP_PROVIDERS:
+        return await run_direct_mcp_model(
             client,
             request,
-            base_url=config.getoption("llm_base_url"),
-            temperature=config.getoption("llm_temperature"),
+            config,
             **options,
         )
     return codex_calls(await run_codex(root, request, mcp_url=mcp_url, **options))
