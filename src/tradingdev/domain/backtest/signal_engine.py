@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from numbers import Real
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -17,7 +16,10 @@ from vectorbt.portfolio.nb import order_nb, process_order_nb
 
 from tradingdev.domain.backtest.base_engine import BaseBacktestEngine
 from tradingdev.domain.backtest.execution_policy import signal_execution_defaults
-from tradingdev.domain.backtest.execution_records import extract_execution_records
+from tradingdev.domain.backtest.execution_records import (
+    captured_signal_values,
+    extract_execution_records,
+)
 from tradingdev.domain.backtest.metrics import (
     calculate_metrics,
     calculate_metrics_from_simulation,
@@ -173,36 +175,6 @@ class SignalBacktestEngine(BaseBacktestEngine):
         )
 
 
-def _signal_values(values: npt.NDArray[np.object_]) -> npt.NDArray[np.int64] | None:
-    """Read ``-1``/``0``/``1`` without truncating, whatever the container dtype.
-
-    The shared signal contract accepts finite real values, so an ``object`` column
-    of integers is legal input and must still produce case evidence. Booleans and
-    non-integral numbers are refused: casting first would publish a ``1`` for a
-    signal the strategy never emitted.
-    """
-    if values.dtype.kind in {"i", "u", "f"}:
-        if not np.isin(values, (-1, 0, 1)).all():
-            return None
-        return values.astype(np.int64)
-    converted: list[int] = []
-    for value in values:
-        if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
-            return None
-        # Compare the recorded value exactly. Converting first would let a tiny
-        # Fraction underflow to 0.0 and publish a signal the strategy never
-        # emitted.
-        if value == -1:
-            converted.append(-1)
-        elif value == 0:
-            converted.append(0)
-        elif value == 1:
-            converted.append(1)
-        else:
-            return None
-    return np.asarray(converted, dtype=np.int64)
-
-
 def _captured_bars(
     market: pd.DataFrame, applied_target: pd.Series
 ) -> tuple[
@@ -224,8 +196,9 @@ def _captured_bars(
     raw = market["signal"]
     if raw.isna().any():
         return None, None, None
-    signals = _signal_values(raw.to_numpy())
-    if signals is None:
+    try:
+        signals = captured_signal_values(raw.to_numpy())
+    except ValueError:
         return None, None, None
     bars = market[["open", "high", "low", "close"]].to_numpy(dtype=np.float64)
     return (
