@@ -34,10 +34,9 @@ Strategy development workflow
      never invent browsing, common settings or source claims.
 
 3. Author and check a revision when code is needed.
-   - Read get_strategy_contract(section="core") before drafting; configuration
-     supplies the YAML schema, example a working pair, and indicators the API menu.
-     Request the chosen indicator by name before using it. Resolve missing reference
-     material instead of guessing APIs.
+   - Before drafting read get_strategy_contract(section="core"). See configuration
+     for YAML schema, example for a working pair, indicators for APIs. Request
+     indicators by name before use. Resolve missing references. Never guess APIs.
    - save_strategy returns the revision_id to use throughout validation/execution.
      Repairs require expected_revision_id; never reuse another strategy's identity.
      Run validate_strategy then dry_run_strategy; repair diagnostics in a new revision.
@@ -45,9 +44,10 @@ Strategy development workflow
      entry, holding, exit and direction requirements. Follow core mode semantics:
      -1 means short, never a sell-only exit. Synthetic checks do not prove intent,
      absence of future data or successful execution on history. Promotion is optional.
-   - Checks execute generated Python without a security sandbox. Before confirmation,
-     use code/configuration and synthetic checks only: no history, training or backtest.
-     ensure_data requires an explicit data request, not merely strategy preparation.
+   - Generated Python runs in restricted Linux containers. Risks remain. See
+     get_strategy_contract(section="runtime"). Before confirmation use code/config
+     and synthetic checks only. No history, training or backtest.
+     ensure_data requires an explicit data request.
 
 4. Prepare the requested execution.
    - Save checked rules/formulas, parameter descriptions and origins through
