@@ -72,6 +72,7 @@ def _publish(
     summary: bool = False,
     bundled: bool = False,
     missing_entry: bool = False,
+    dates: list[str] | None = None,
 ) -> None:
     workspace, store, _ = storage
     params: dict[str, JsonValue] = {
@@ -149,7 +150,8 @@ def _publish(
         if volume
         else [1000.0, 1010.0, 995.0, 1020.0],
         returns=None if volume else [0.0, 0.01, -0.014851, 0.025125],
-        timestamps=[
+        timestamps=dates
+        or [
             "2024-01-01T00:00:00.000000000Z",
             "2024-01-02T00:00:00.000000000Z",
             "2024-01-02T23:59:59.999999999Z",
@@ -474,3 +476,38 @@ def test_read_only_queries_need_no_strategy_or_pickle_and_return_detached_values
     assert before == {path: path.read_bytes() for path in before}
     with pytest.raises(HistoryReadError, match="Unknown run"):
         service.load_scope("missing")
+
+
+@pytest.mark.parametrize("compact", [True, False])
+def test_saved_calendar_labels_use_the_same_utc_instants(
+    storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService], compact: bool
+) -> None:
+    dates = [f"2024-01-0{day}" for day in range(1, 5)]
+    _publish(storage, dates=[d.replace("-", "") for d in dates] if compact else dates)
+    service = storage[2]
+    stamps = [day + "T00:00:00+00:00" for day in dates]
+    equity = RunEquityResponse.model_validate(service.get_run_equity("run"))
+    trades = RunTradesResponse.model_validate(service.get_run_trades("run"))
+    assert [point.timestamp for point in equity.points] == stamps
+    assert [trade.entry_timestamp for trade in trades.trades] == stamps[:3]
+    assert service.get_run_equity("run", end="2024-01-02")["matched"] == 2
+    assert service.get_run_trades("run", entry_start="2024-01-02")["matched"] == 2
+
+
+@pytest.mark.parametrize("side", ["start", "end"])
+def test_subnanosecond_filters_are_rejected_without_rounding(
+    storage: tuple[WorkspacePaths, SQLiteStore, TradeHistoryService], side: str
+) -> None:
+    _publish(storage)
+    service = storage[2]
+    invalid = "2024-01-02T00:00:00.0000000001Z"
+    valid = "2024-01-02T00:00:00.000000001Z"
+    equity: dict[str, Any] = {side: invalid}
+    trades: dict[str, Any] = {"entry_" + side: invalid}
+    assert service.get_run_equity("run", **equity)["code"] == "invalid_history_query"
+    assert service.get_run_trades("run", **trades)["code"] == "invalid_history_query"
+    equity[side] = trades["entry_" + side] = valid
+    assert service.get_run_equity("run", **equity)["matched"] == 2
+    assert service.get_run_trades("run", **trades)["matched"] == (
+        1 if side == "start" else 2
+    )
