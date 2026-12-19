@@ -236,17 +236,17 @@ def test_named_and_default_scopes_share_a_verified_snapshot(
             1000.0,
             "nonpositive_capital",
             None,
-            0,
+            None,
         ),
-        ([1000.0] * 28 + [0.0, 100.0], None, 1000.0, "nonpositive_capital", None, 0),
+        ([1000.0] * 28 + [0.0, 100.0], None, 1000.0, "nonpositive_capital", None, None),
         ([1000.0] * 29 + [0.0], None, 1000.0, None, -1 / 30, 30),
         ([2000.0] * 30, None, 1000.0, None, 1 / 30, 30),
         ([1000.0] * 28 + [-100.0, -110.0], [0.005] * 30, 1000.0, None, 0.005, 30),
         ([1000.0] * 12 + [None] + [2000.0] * 17, None, 1000.0, None, 0.0, 28),
         ([1000.0] * 30, [None] * 30, 1000.0, "no_valid_observations", None, 0),
-        ([1000.0] * 30, None, None, "not_applicable", None, 0),
+        ([1000.0] * 30, None, None, "not_applicable", None, None),
         ([1000.0] * 30, [0.005] * 30, None, None, 0.005, 30),
-        ([1000.0] * 30, None, 0.0, "nonpositive_capital", None, 0),
+        ([1000.0] * 30, None, 0.0, "nonpositive_capital", None, None),
     ],
     ids=[
         "negative-equity",
@@ -268,7 +268,7 @@ def test_saved_and_reconstructed_returns(
     cash: float | None,
     expected: str | None,
     mean: float | None,
-    valid: int,
+    valid: int | None,
 ) -> None:
     workspace, store, comparison = service
     _publish_run(workspace, store, "r", equity=equity, returns=saved, init_cash=cash)
@@ -321,7 +321,8 @@ def test_frozen_settings_determine_comparability(
     if reason:
         assert result["unavailable"]["reason"] == reason
         assert result["sources"][1]["source_hash"] != "unavailable"
-        assert result["alignment"]["overlap"] == 0
+        assert result["alignment"]["overlap"] is None
+        assert result["alignment"]["original_lengths"] is None
         if backtest and "risk_free_rate" in backtest:
             assert "risk_free_rate" in result["unavailable"]["detail"]
             guidance = result["unavailable"]["next_step"].lower()
@@ -509,6 +510,9 @@ def test_dates_keep_coordinates_and_only_leading_warmup_allows_inference(
     inside = comparison.compare(_run("warmup"), _run("inside"), mode="inferential")
     assert inside["unavailable"]["reason"] == "cadence_gap_unsupported"
     assert inside["alignment"]["excluded_counts"]["interior_gap:b"] == 1
+    hint = inside["unavailable"]["next_step"]
+    assert "excluded_counts" in hint and "warm-up" in hint
+    assert "descriptive" in hint and "UTC" in hint
 
 
 def test_invalid_or_missing_times_and_volume_are_explicit(service: Services) -> None:
@@ -523,6 +527,7 @@ def test_invalid_or_missing_times_and_volume_are_explicit(service: Services) -> 
         result = comparison.compare(_run(run_id), _run(run_id))
         assert result["unavailable"]["reason"] == reason
         assert all(s["source_hash"] == "unavailable" for s in result["sources"])
+        assert result["alignment"]["valid_observations"] is None
 
 
 def test_registered_observations_bind_values_and_reject_unordered_dates(

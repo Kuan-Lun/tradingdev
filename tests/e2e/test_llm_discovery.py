@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
 
-from tests.data_cache import seed_market_cache
 from tests.e2e.codex_harness import run_codex, verify_generated_strategy
 from tests.e2e.conversation_user import ObservedPlanUser
 from tests.e2e.discovery_workflow import (
@@ -24,8 +23,11 @@ from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
 from tests.e2e.strategy_scenarios import SCENARIOS, market_frame
 from tests.e2e.workflow_diagnostics import workflow_diagnostics
 from tests.integration.mcp_harness import temporary_mcp_workspace
+from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.job_store import JobStore
+from tradingdev.domain.data.cache import DataIdentity
+from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 pytestmark = pytest.mark.live_llm
 
@@ -178,34 +180,40 @@ def test_natural_request_inspects_separate_market_caches(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         paths = []
+        # Both queries cover the entire requested UTC interval. Only the
+        # acquisition time differs, isolating the seven-day reuse policy.
+        period_config = {
+            "symbol": "BTC/USDT",
+            "timeframe": "1h",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-02",
+        }
+        period = MarketDataRequest.model_validate(period_config)
         for market, count in (("spot", 3), ("futures/um", 5)):
-            cached = seed_market_cache(
+            data = DataConfig(market_type=market)
+            cache = DataCache(
+                workspace.data_root / "raw",
                 workspace.data_root / "processed",
-                market_frame().head(count),
-                market_type=market,
+                DataIdentity.market(data, period),
             )
-            if not settled:
-                # A query acquired before settlement does not become reusable
-                # merely because time passes. Keep real files and the same bars.
-                receipt_path = cached.with_name("2024.json")
-                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-                receipt.update(
-                    query_end="2024-01-02T00:00:00Z",
-                    fetched_at="2024-01-03T00:00:00Z",
+            frame = market_frame().head(count)
+            with cache.lock("2024"):
+                receipt = cache.publish(
+                    "2024",
+                    raw=frame,
+                    frame=frame,
+                    query_start=period.start_date,
+                    query_end=period.end_date,
+                    fetched_at=datetime(2024, 1, 10 if settled else 3, tzinfo=UTC),
                 )
-                receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+            assert receipt.covers(period.start_date, period.end_date)
+            assert receipt.reusable(period.start_date, period.end_date) is settled
             path = workspace.root / f"{market.replace('/', '-')}.yaml"
             path.write_text(
                 yaml.safe_dump(
                     {
                         "data": {"source": "binance_vision", "market_type": market},
-                        "backtest": {
-                            "symbol": "BTC/USDT",
-                            "timeframe": "1h",
-                            "start_date": "2024-01-01",
-                            "end_date": "2024-01-02",
-                            "init_cash": 10000,
-                        },
+                        "backtest": {**period_config, "init_cash": 10000},
                     }
                 ),
                 encoding="utf-8",
@@ -274,12 +282,9 @@ def test_natural_request_inspects_separate_market_caches(
 def test_natural_request_distinguishes_queried_and_unqueried_dvol(
     pytestconfig: pytest.Config,
 ) -> None:
-    from datetime import UTC, datetime
-
     import pandas as pd
 
     from tradingdev.app.dvol_data import DVOLData
-    from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())

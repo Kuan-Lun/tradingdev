@@ -23,6 +23,7 @@ Python 簡報 build／watch 命令未加 `--ensure-toolchain` 時，以及 check
 完整 pytest 套件與 `tests/tooling` 包含真實圖表渲染測試，需要 Node.js、已初始化的工具鏈與瀏覽器。
 備妥環境後可離線測試，不呼叫模型或下載依賴；唯一的外部版本查詢見[執行離線測試](#執行離線測試)。
 初始化操作與替代瀏覽器設定見[簡報的編輯與輸出](#簡報的編輯與輸出)。
+`scripts/check-full.sh` 另需初始化[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)。
 安裝器調整的 Git 設定及
 執行環境限制見[注意事項](#注意事項)。
 
@@ -33,7 +34,7 @@ Python 簡報 build／watch 命令未加 `--ensure-toolchain` 時，以及 check
 | `scripts/check-docs.sh` | Markdown、連結及 SRS 結構與追溯引用。 | 改檢查器時維護 `tests/tooling/test_documentation.py`、`test_srs_requirements.py`；不執行引用的測試。 |
 | `scripts/check-presentations.sh` | 文件品質、簡報來源建置、頁碼及離線資源。 | 改建置／檢查行為時維護 `tests/tooling/test_presentations.py`；打包與發布 staging 維護 `tests/tooling/test_presentation_bundle.py`；視覺與瀏覽器操作另行確認。 |
 | `scripts/check-fast.sh` | Ruff、格式、strict Mypy、文件品質與 MCP 契約探索／上下文預算。 | 改工具契約時維護對應 MCP 測試；改機械檢查時維護 `tests/tooling/`。 |
-| `scripts/check-full.sh` | 快速品質檢查與完整預設 pytest 套件；不呼叫模型。 | 行為變更補對應模組及使用端回歸，修復問題須能重現原本失敗。 |
+| `scripts/check-full.sh` | 快速品質檢查、離線 ML 報告瀏覽器與完整預設 pytest 套件，不呼叫模型。 | 行為變更補對應模組及使用端回歸，修復問題須能重現原本失敗。 |
 | `scripts/check-tooling.sh` | 快速品質檢查與完整 `tests/tooling`；不呼叫模型。 | 修改已登錄工具或其 Markdown 指引時，依[分流表](#2-在-github-建立-pr交由審閱者檢查)確認適用範圍。 |
 | `uv run --no-sync python -m tooling.sharpe_calibration --output /tmp/tradingdev-sharpe-calibration.json` | 離線執行固定 Sharpe 推論校準矩陣，輸出 JSON 至 checkout 外。 | 改程序生成公式、seed、block size 或判讀規則時維護 `tests/domain/statistics/test_statistics_sharpe_calibration.py`。 |
 | `scripts/check-llm.sh codex\|local` | 模型實際使用 MCP 的探索、互動、確認及成果交付。 | 改模型可見契約或流程時維護受影響的 `tests/e2e/` 情境。 |
@@ -118,6 +119,40 @@ uv tree --locked --outdated --depth 0 --package quantstats --package seaborn --p
 有新版時，視需要更新 `pyproject.toml` 與 `uv.lock`，以新版執行原生圖表測試並保留原始警告。
 移除上游已修正的警告所對應的例外；只有測試確認已知警告仍會出現時，才將實測的依賴版本組合記入
 [tests/quantstats_warnings.py](../tests/quantstats_warnings.py) 的 `_VERIFIED`。
+
+### 離線 ML 報告瀏覽器
+
+完整分流在快速檢查後、平行測試前執行
+[ML 報告互動案例](../tests/browser/ml_report.py)。單獨執行 pytest 的預設套件、
+tooling 分流、文件與簡報專項均不會啟動這組案例。
+
+初次使用時連網初始化。已安裝且符合 lock 的簡報工具鏈可略過第一行。
+
+```bash
+scripts/presentations.sh setup
+node tooling/report_browser.mjs setup
+```
+
+[檢查程式](../tooling/report_browser.mjs) 使用簡報工具鏈鎖定的 Puppeteer 與
+該版本指定的 Chrome Headless Shell build，僅適用於可安裝及執行此 build 的桌面環境。
+Linux 須備妥瀏覽器系統函式庫及 sandbox。預設快取位置是
+`~/.cache/tradingdev/report-browser`，自訂時在初始化與檢查使用相同的
+`TRADINGDEV_REPORT_BROWSER_CACHE` 絕對路徑。簡報瀏覽器設定不會取代這個 build。
+缺少工具或版本不符時檢查失敗，請核對路徑、修復快取後重新初始化。
+
+單獨離線驗證使用以下命令，不下載依賴、不呼叫模型。
+
+```bash
+uv run --no-sync pytest -qs tests/browser/ml_report.py
+```
+
+終端顯示案例、runtime 版本與失敗原因。檢查以 1440 × 960 視窗開啟固定合成資料
+產生的 ML 報告，封鎖外部資源，實際操作導覽、展開內容並比較下載的 JSON 位元組。
+負例會向暫存副本注入錯誤，確認腳本、資源、下載及逾時故障可被偵測。
+每個案例使用獨立的資料、瀏覽器設定與下載目錄，確認程序停止後清理。
+單獨驗證時可將 `TRADINGDEV_REPORT_DIAGNOSTICS` 設為尚未建立的目錄，
+保留原始案例的 `browser.log` 與已取得的 `initial.png`、`expanded.png`，
+再人工查看兩個狀態的排版。完整分流不匯出診斷。
 
 ### 平行執行離線測試
 
@@ -657,6 +692,12 @@ uv run --no-sync python -m tooling.prompt_contracts
 超量須檢查內容歸屬，不以截斷內容通過檢查。
 Local 真實模型測試另記錄 request 增量與峰值；Codex 完整上下文及內部壓縮不在此量測範圍。
 
+診斷序列欄位不符時，請從 MCP `tools/list` 取得 `get_evaluation_series_page` 或
+`export_evaluation_series` 的 `outputSchema`，沿 `rows` 的參照查訊號與分折列必填鍵、型別及可空值。
+[Local 轉接器](../tests/e2e/llm_client.py) 只將工具名稱、說明和輸入 schema 送給模型。
+若客戶端沒有另行提供輸出契約，模型應明示無法核對，交由工作區操作者查閱同一版本的
+[EvaluationSeriesSignalRow 與 EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py)。
+
 ## 開發階段的程式碼審查
 
 依 [AGENTS.md](../AGENTS.md#開發階段的程式碼審查) 安排獨立唯讀 reviewer，提供任務目的、
@@ -794,6 +835,14 @@ PR snapshot 仍使用 PR 命令自己的期限。
 PR 與本機候選會重新規劃文件審查。`Reused batch` 列出適用的先前審查與來源 tree，`Submitting` 顯示本次送審量。審查政策或裁決契約改版會讓舊批次重新送審。
 跨範圍與具名題每次實審。批次沒有問題，或僅有 `Pre-existing suggestion`，皆可通過。工具核對引文與差異位置；認定為既存建議仍須比對變更前後的行為，即使引文所在檔案沒有修改。沿用時不重印先前的建議。發現本次變更造成的不一致，須依引文與差異修正；必要原文不足，須[補件](#規劃證據與補充來源)後重查。[引文核對與日誌分享](#檢查失敗與程序清理)適用於當次審查輸出。
 
+估算補件時請先用 [`--plan-only`](#規劃證據與補充來源)，它不動用沿用紀錄。
+正式審查取得同一序列的鎖後，就先清空磁碟紀錄，舊紀錄只供當次比對。
+若規劃失敗或在新紀錄保存前中斷，即使尚未呼叫模型，下次也要重送全部批次。
+若所有批次都取得有效裁決，即使部分有阻擋，其他獨立通過的範圍仍可保存。
+轉交具名題的範圍沒有獨立通過紀錄，即使專題通過也要重送。
+所有具名題的原文身分都參與每個範圍的比對，任一來源改變都會影響沿用。
+這些紀錄與下方的 pytest 證據分開核對。
+
 隨後由[候選檢查](../tooling/git/candidates.py) 核對所需測試分流的最新紀錄：
 
 - 測試輸入的路徑、Git blob 與 mode 全部相同，只有已登錄的一般文件改變時，
@@ -810,7 +859,8 @@ Git common directory 下的 `tradingdev-checks/` 保存[測試紀錄](../tooling
 修正文件後只需補驗證文件。逾時、中斷或清理未確認則不恢復該紀錄。紀錄綁定實際
 通過的 tree、指令、檢查工具內容及環境指紋。環境包含 Python 與已安裝套件、作業系統、
 可用 CPU、Git／uv／Node、已安裝的簡報套件與瀏覽器；完整分流另核對 Docker CLI、
-daemon 身分／版本／資源及容器映像。Python 與 Node 套件核對已安裝清單及檔案的
+daemon 身分／版本／資源、容器映像及 ML 報告瀏覽器的版本和安裝檔案資訊。
+未包含該瀏覽器檢查的舊版紀錄無法沿用。Python 與 Node 套件核對已安裝清單及檔案的
 路徑、mode、大小與修改時間；不接受無檔案清單的 Python 套件或連結的 Node 套件目錄。
 環境變數只保存雜湊，不把憑證內容寫入紀錄；runner 管理的工作目錄、暫存路徑及
 主機的呼叫／工作階段追蹤身分不參與比較。權限、sandbox 與未知設定仍參與比較。
@@ -863,6 +913,17 @@ uv run --no-sync python -m tooling.review_docs --repo . --base origin/main --tre
 ```
 
 `planned_not_reviewed` 表示尚待實審。在計畫的 `batches` 依批號或題目查看實際收到的檔案與章節。
+將每項缺證理由對到 `scope` 或 `question_id`，逐批核對 `candidate_file_blobs` 與
+`document_sections`。別批已收到的檔案不會自動轉送。相同問題可交給一個含所有必讀原文的
+具名題，不同問題即使引用同檔也須各自補齊。以相同版本和容量分別預檢補件方案，
+比較 `prompt_utf8_bytes` 和整份計畫的 `total_prompt_utf8_bytes`。這些是未扣除沿用的
+UTF-8 位元組，實際送審量看正式審查的 `Submitting`。
+
+核對跨介面變更時，從需求及讀者的操作入口追到實際變更，指出哪一步或哪項承諾失效。
+同一產物可供新介面使用，未必影響原介面的操作。若須查早於 base 的行為，記明所需的
+commit、路徑及理由，可在本機用 `git show COMMIT:PATH` 對照。現有補件只讀候選版本，
+不能將舊版原文提供給無工具 reviewer。與變更相關且缺乏必要證據時，仍須停止合併判定。
+
 若超量，移除無關補件，將可分開判斷的問題拆題。各題都需要的完整 diff 或單題必讀原文若仍放不下，須縮小 PR，或先核實模型容量與輸出空間再調整預算。
 可用範圍、容量與期限選項見 `./scripts/check-pr.sh --help`，範圍名稱可用 `uv run --no-sync python -m tooling.review_docs --list-scopes` 查詢。
 
@@ -884,7 +945,7 @@ uv run --no-sync python -m tooling.review_docs --repo /path/to/candidate-repo \
 引文失驗時，該批可能還有未列出的發現，下次須重審所有批次。若只是有效裁決指出文件有誤，其他已通過的範圍批次仍可沿用。診斷會列出查無的引文或標頭，格式錯誤可能只有錯誤類別。若要查證：
 
 1. PR 使用失敗日誌的 Base、Head、Tree。本機 `gate full` 只在成功時列出版本，可在執行前用 `git rev-parse --verify REF^{commit}` 記下 `--base` 與 `--head`（預設 HEAD）。
-2. [重建候選](#規劃證據與補充來源)後，在 `with` 區塊內用原工具版本與選項呼叫 [`prepare_review(..., repo=candidate.repository)`](../tooling/review_docs.py)。核對 `plan_hash`，用 [`batch_content(批號 − 1)`](../tooling/review_plan.py) 查當批原文及差異。引用區塊標頭取到第二個 `@@`，檔案模式變更取模式標頭。既存建議的引文須在兩版同一路徑可查證。於同一區塊用 `git -C REPO show BASE_SHA:PATH` 與 `git -C REPO show TREE_SHA:PATH` 核對，`REPO` 取 `candidate.repository`。檔案已改名時，可另引兩版皆有的相關原文。
+2. [重建候選](#規劃證據與補充來源)後，在 `with` 區塊內用原工具版本與選項呼叫 [`prepare_review(..., repo=candidate.repository)`](../tooling/review_docs.py)。核對 `plan_hash`，用 [`batch_content(批號 − 1)`](../tooling/review_plan.py) 查當批原文及差異。區塊標頭可取到第二個 `@@`，或逐字引用同一檔案的完整 Git 標頭行。檔案模式變更取模式標頭。既存建議的引文須在兩版同一路徑可查證。於同一區塊用 `git -C REPO show BASE_SHA:PATH` 與 `git -C REPO show TREE_SHA:PATH` 核對，`REPO` 取 `candidate.repository`。檔案已改名時，可另引兩版皆有的相關原文。
 3. 缺原文時，向含該 diff 的批次[補件或指定具名問題](#規劃證據與補充來源)，核對新計畫後重查。原次已輸出的發現須查保存的日誌；清理後可重建原送審證據，再以獨立命令取得新裁決。[裁決契約](../tooling/review_docs.py)的 `SCHEMA`、`BASELINE_QUESTION_SCHEMA` 分別定義一般及可轉交具名題的回覆，由 `_validate_verdict` 與 `_cited_change` 核對。
 
 Codex 執行失敗時，先看批次身分、退出碼與錯誤摘要；診斷包含 stderr 尾端及可辨識的

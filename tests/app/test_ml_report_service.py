@@ -10,8 +10,9 @@ from html import unescape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pandas as pd
 import pytest
-from tests.adapters.test_evaluation_series_store import _bundle
+from tests.adapters.test_evaluation_series_store import _bundle, _fail_manifest_decode
 from tests.app.test_comparison_report import _fixture
 from tests.app.test_report_service import _payload, _save
 from tests.domain.ml.test_evaluation_series import _rebound
@@ -133,6 +134,7 @@ def test_report_reuse_requires_current_series_but_reopening_html_does_not(
 ) -> None:
     workspace, _, service = context
     board, entry = _seed(workspace)
+    entry = replace(entry, context=replace(entry.context, data_fingerprint="b" * 64))
     series = EvaluationSeriesStore(workspace.ml_evaluation_series)
     artifact_id = series.save(_series_bundle(entry))
     board.record(replace(entry, series_artifact_id=artifact_id))
@@ -209,19 +211,34 @@ def test_report_rejects_a_cited_series_from_another_scope(
     assert "does not match report scope" in result["error"]
 
 
-@pytest.mark.parametrize("mismatch", ["parameters", "training_dataset_id"])
+@pytest.mark.parametrize(
+    "mismatch",
+    ["parameters", "training_dataset_id", "dataset_hash", "nested_bool", "kind"],
+)
 def test_report_rejects_a_single_series_candidate_binding_mismatch(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService], mismatch: str
 ) -> None:
     workspace, database, service = context
     board, entry = _seed(workspace)
-    series_entry = (
-        replace(entry, parameters={"window": 1234})
-        if mismatch == "parameters"
-        else replace(entry, training_dataset_id="different-training-dataset")
-    )
     series = EvaluationSeriesStore(workspace.ml_evaluation_series)
-    artifact_id = series.save(_series_bundle(series_entry))
+    bundle = _series_bundle(entry)
+    if mismatch == "parameters":
+        bundle = _series_bundle(replace(entry, parameters={"window": 1234}))
+    elif mismatch == "training_dataset_id":
+        bundle = _series_bundle(replace(entry, training_dataset_id="other"))
+    elif mismatch == "dataset_hash":
+        entry = replace(
+            entry, context=replace(entry.context, data_fingerprint="a" * 64)
+        )
+    elif mismatch == "nested_bool":
+        entry = replace(entry, parameters={"nested": [{"value": True}]})
+        bundle = _series_bundle(replace(entry, parameters={"nested": [{"value": 1}]}))
+        mismatch = "parameters"
+    else:
+        bundle = replace(
+            bundle, manifest=_rebound(bundle.manifest, kind="fold_validation")
+        )
+    artifact_id = series.save(bundle)
     # The content-bound artifact is intact; only its link to this scope is wrong.
     assert series.load(artifact_id).manifest.artifact_id == artifact_id
     board.record(replace(entry, series_artifact_id=artifact_id))
@@ -770,3 +787,62 @@ def test_evaluate_signal_rejects_a_nonpositive_horizon(tmp_path: Path) -> None:
     values = [0.1] * 10
     with pytest.raises(ValueError, match="horizon must be at least 1"):
         ml.evaluate_signal(values, values, horizon=0, window=2, n_quantiles=5)
+
+
+def _bad_candidate(workspace: WorkspacePaths) -> str:
+    board, entry = _seed(workspace)
+    series = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    bundle = _series_bundle(entry)
+    manifest = _rebound(
+        bundle.manifest, settings={**bundle.manifest.settings, "candidate": "invalid"}
+    )
+    artifact_id = series.save(replace(bundle, manifest=manifest))
+    board.record(replace(entry, series_artifact_id=artifact_id))
+    return artifact_id
+
+
+@pytest.mark.parametrize("fault", ["manifest", "candidate", "nullable_ic"])
+def test_invalid_series_fails_before_publication_and_protection(
+    context: tuple[WorkspacePaths, SQLiteStore, ReportService],
+    monkeypatch: pytest.MonkeyPatch,
+    fault: str,
+) -> None:
+    workspace, database, service = context
+    series = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    if fault == "candidate":
+        artifact_id = _bad_candidate(workspace)
+        detail = "candidate"
+    else:
+        board, entry = _seed(workspace)
+        bundle = _series_bundle(entry)
+        if fault == "manifest":
+            artifact_id = series.save(bundle)
+            detail = artifact_id
+            _fail_manifest_decode(
+                series.path_for(artifact_id) / "manifest.json", monkeypatch
+            )
+        else:
+            frame = bundle.frame.astype({"pearson_ic": "Float64"})
+            raw = frame_bytes(frame)
+            manifest = _rebound(
+                bundle.manifest, content_hash=hashlib.sha256(raw).hexdigest()
+            )
+            artifact_id = manifest.artifact_id
+            path = series.path_for(artifact_id)
+            path.mkdir()
+            (path / "series.parquet").write_bytes(raw)
+            (path / "manifest.json").write_text(
+                manifest.model_dump_json(), encoding="utf-8"
+            )
+            cell: object = pd.read_parquet(path / "series.parquet").at[0, "pearson_ic"]
+            assert cell is pd.NA
+            detail = "pearson_ic"
+        board.record(replace(entry, series_artifact_id=artifact_id))
+
+    result = service.generate_report(ml_entry_ids=["first"])
+    assert result["success"] is False
+    assert result["code"] == "report_generation_failed"
+    assert detail in result["error"]
+    assert not list((workspace.root / "reports").glob("**/*"))
+    assert database.list_artifacts() == []
+    assert series.prune(protected=frozenset()) == [artifact_id]

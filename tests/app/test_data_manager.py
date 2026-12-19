@@ -502,7 +502,12 @@ def test_annual_query_uses_the_utc_year_of_acquisition(
 def test_early_year_cache_receipt_keeps_its_representable_end(tmp_path: Path) -> None:
     from tests.data_cache import seed_market_cache
 
-    frame = pd.DataFrame({"timestamp": [pd.Timestamp("1600-01-01", tz="UTC")]})
+    frame = pd.DataFrame(
+        {
+            "timestamp": [pd.Timestamp("1600-01-01", tz="UTC")],
+            **dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0),
+        }
+    )
     path = seed_market_cache(tmp_path, frame, year=1600)
     receipt = CacheReceipt.model_validate_json((path.parent / "1600.json").read_bytes())
     assert receipt.query_end == datetime(1600, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
@@ -524,6 +529,7 @@ def test_cache_settlement_is_exact_near_the_nanosecond_limit() -> None:
             query_start=end,
             query_end=end,
             fetched_at=end + age,
+            bars_sha256="0" * 64,
         )
         assert receipt.reusable(end, end) is settled
 

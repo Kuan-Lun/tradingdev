@@ -18,16 +18,22 @@ from pyarrow import parquet
 
 from tradingdev.adapters.storage.filesystem import sha256_file
 from tradingdev.domain.data.cache import (
+    CacheContentError,
     CacheReceipt,
     DataIdentity,
+    bars_fingerprint,
 )
 from tradingdev.domain.data.loader import DataLoader
+from tradingdev.shared.utils.logger import setup_logger
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import datetime
 
     import pandas as pd
+
+
+logger = setup_logger(__name__)
 
 
 class _CsvDigest(TextIOBase):
@@ -107,6 +113,34 @@ class DataCache:
             raise ValueError("Cache receipt references a missing data generation")
         return receipt
 
+    def load_verified(self, receipt: CacheReceipt) -> tuple[pd.DataFrame, Path]:
+        """Read a generation and check it against the receipt that published it.
+
+        This is the shared verified-read boundary. A file that is still valid
+        Parquet but no longer has the published shape — for example a dropped
+        ``timestamp`` column — is a content change, so a loader failure is
+        reported as ``CacheContentError`` instead of escaping as a raw
+        ``KeyError`` that callers would not recognise as damaged content.
+        """
+        path = self.processed_path(receipt)
+        try:
+            frame = DataLoader().load_parquet(path)
+        except (
+            LookupError,
+            TypeError,
+            ValueError,
+            OverflowError,
+            AttributeError,
+        ) as error:
+            raise CacheContentError(
+                "mismatch",
+                f"published cache content for generation {receipt.generation} can no "
+                f"longer be read in its published shape ({error!r}); "
+                f"{receipt.recovery_hint()}",
+            ) from error
+        receipt.validate_bars(frame)
+        return frame, path
+
     def load_for_acquisition(
         self, key: str, start: datetime, end: datetime
     ) -> tuple[pd.DataFrame, Path] | None:
@@ -114,13 +148,12 @@ class DataCache:
         with _allow_cache_repair():
             receipt = self.receipt(key)
             if receipt is not None and receipt.reusable(start, end):
-                path = self.processed_path(receipt)
                 try:
-                    frame = DataLoader().load_parquet(path)
-                except AttributeError:
-                    return None  # pandas could not decode the saved column metadata.
-                receipt.validate_bars(frame)
-                return frame, path
+                    return self.load_verified(receipt)
+                except CacheContentError as error:
+                    logger.warning(
+                        "Not reusing %s cache: %s", self.identity.kind, error
+                    )
         return None
 
     def processed_path(self, receipt: CacheReceipt) -> Path:
@@ -130,13 +163,14 @@ class DataCache:
         return self.raw_dir / f"{receipt.generation}.csv"
 
     def _matches_generation(
-        self, receipt: CacheReceipt, raw: pd.DataFrame, frame: pd.DataFrame
+        self,
+        receipt: CacheReceipt,
+        raw: pd.DataFrame,
+        fresh: arrow.Table,
+        expected: pd.DataFrame,
     ) -> bool:
-        fresh = arrow.Table.from_pandas(frame, preserve_index=False)
-        expected = fresh.to_pandas()
         stored_digest: str | None = None
         with _allow_cache_repair():
-            receipt.validate_bars(frame)
             data_path, raw_path = self.processed_path(receipt), self.raw_path(receipt)
             if not all(S_ISREG(path.stat().st_mode) for path in (data_path, raw_path)):
                 return False
@@ -148,11 +182,7 @@ class DataCache:
             # the payload first and then the view a reader gets from its metadata.
             if not saved.drop(["timestamp"]).equals(fresh.drop(["timestamp"])):
                 return False
-            try:
-                observed = DataLoader().load_parquet(data_path)
-            except AttributeError:
-                # Malformed pandas metadata, e.g. a null column descriptor.
-                return False
+            observed, _ = self.load_verified(receipt)
             times = expected["timestamp"]
             if not times.eq(observed["timestamp"]).fillna(False).all():
                 return False
@@ -185,15 +215,23 @@ class DataCache:
     ) -> CacheReceipt:
         """Publish under lock. The old pointer survives failures before replacement.
 
-        Readers can retain old immutable paths after dropping the lock. Published
-        generations are retained; only this attempt's unpublished files are removed.
+        The staged generation is verified against the receipt it will be
+        published with before the pointer switches, so a rejected replacement
+        leaves the previous receipt and generation readable. Readers can retain
+        old immutable paths after dropping the lock. Published generations are
+        retained; only this attempt's unpublished files are removed.
         """
+        # Hash the reader's representation. Arrow preserves provider object
+        # columns as numeric types and can decode nullable integers as floats.
+        fresh = arrow.Table.from_pandas(frame, preserve_index=False)
+        expected = fresh.to_pandas()
         receipt = CacheReceipt(
             identity=self.identity,
             generation=uuid4().hex,
             query_start=query_start,
             query_end=query_end,
             fetched_at=fetched_at,
+            bars_sha256=bars_fingerprint(expected),
         )
         receipt.validate_key(key)
         # Keep valid prior coverage even when its Parquet file disappeared.
@@ -208,7 +246,11 @@ class DataCache:
             raise ValueError(
                 "Refresh cannot replace newer or wider cached query evidence"
             )
-        if previous is not None and self._matches_generation(previous, raw, frame):
+        if (
+            previous is not None
+            and previous.bars_sha256 == receipt.bars_sha256
+            and self._matches_generation(previous, raw, fresh, expected)
+        ):
             receipt = receipt.model_copy(update={"generation": previous.generation})
             with TemporaryDirectory(prefix=".pending-", dir=self.processed_dir) as tmp:
                 self._replace_receipt(key, receipt, Path(tmp))
@@ -228,6 +270,7 @@ class DataCache:
                 data_stage = Path(processed_temp) / "data.parquet"
                 raw.to_csv(raw_stage, index=False)
                 frame.to_parquet(data_stage, index=False)
+                receipt.validate_bars(DataLoader().load_parquet(data_stage))
                 for path in (raw_stage, data_stage):
                     with path.open("rb") as stream:
                         os.fsync(stream.fileno())

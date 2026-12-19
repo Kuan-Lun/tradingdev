@@ -260,9 +260,9 @@ that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
 `legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
-reasons and `context_differences` identify a selection as `run_id` when its default
-scope was used and as `run_id#scope` when a scope was named, so two scopes of one
-run stay distinct instead of collapsing into one entry. Comparison reads stored
+reasons and `context_differences` identify a selection as `run_id` when `scope` is omitted
+or `None`, and as `run_id#scope` whenever it is named. For run A with default
+`full`, explicitly selecting `full` yields `A#full`, while omitting it yields `A`. Comparison reads stored
 values only.
 
 To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)
@@ -331,6 +331,31 @@ that recognizes `optimization_selection`.
 Use `get_selection_evidence` to page saved training trials behind a ranked
 optimization. The [saved-run ranking contract](run_artifacts.md#ranking-saved-run-scopes)
 describes the required reference, continuation and interpretation limits.
+
+The statistics analysis builds its deflated-Sharpe population from the same
+verified record, not from a ranking page. It re-verifies the manifest grid,
+requires the complete set of `trial/<index>/train` scopes, and binds the
+parameter axes, objective, direction, selected training scope, planned,
+attempted and completed counts into a `grid_digest`, with the analysis source
+hash and manifest hash stored beside it. Each trial must supply a finite Sharpe
+and an aligned daily excess-return series on the frozen execution basis: mode,
+capital, fees, slippage, frequency, annualisation, risk-free rate,
+`return_std_ddof` and the observation grid. The equal-weighted average
+off-diagonal correlation gives the paper's implied independent trial count
+(`N = rho + (1 - rho) M`, Bailey and López de Prado 2014, Appendix A.3),
+capped to `[1, M]`: negative average correlation would extrapolate above the
+recorded attempts, so the reported `effective_trials` never exceeds `M`.
+Recorded attempts, trials with a finite saved Sharpe, trials with aligned
+returns, and the implied count are reported separately. A trial whose saved
+Sharpe is null is excluded with `saved_sharpe_missing` even when its equity
+could recompute a Sharpe; a missing, constant, unaligned or otherwise not
+comparable trial keeps its reason and count in `excluded_trials` and makes the
+DSR unavailable. A refusal before evaluation (non-Sharpe objective,
+non-maximizing direction or over the trial bound) reports the two counts as
+null with `not_evaluated`, not as measured zeros. The search size is never
+inferred from the page or `top_k`. See the
+[single-run statistics contract](statistics_analysis.md#有效獨立試驗數與-dsr-母體)
+for the refusal reasons, computation bounds and measured calibration.
 
 ## Benchmarks
 

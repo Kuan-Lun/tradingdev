@@ -212,7 +212,7 @@ class ComparisonUnavailable(ContractModel):
 
 
 class AlignmentRecord(ContractModel):
-    """Shared UTC index and exclusions. Counts are placeholders before alignment."""
+    """Shared UTC index and exclusions. Lengths and counts are null before alignment."""
 
     calendar_policy: Literal["exact_utc_intersection_no_fill"]
     cadence: str = Field(
@@ -223,15 +223,15 @@ class AlignmentRecord(ContractModel):
         )
     )
     cadence_complete: bool
-    original_lengths: dict[str, int]
-    overlap: int
-    valid_observations: int
+    original_lengths: dict[str, int] | None
+    overlap: int | None
+    valid_observations: int | None
     common_period: dict[str, str | None]
-    excluded_counts: dict[str, int]
+    excluded_counts: dict[str, int] | None
     excluded_sample: list[dict[str, str]]
-    missing_timestamps_count: int
+    missing_timestamps_count: int | None
     missing_timestamps_sample: list[str]
-    valid_mask_count: int
+    valid_mask_count: int | None
 
 
 class ComparisonResult(ContractModel):

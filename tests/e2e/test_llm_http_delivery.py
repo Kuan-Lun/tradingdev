@@ -121,7 +121,7 @@ def test_remote_http_reading_and_followup(
                     assert deliveries, turn.text
                     result = deliveries[-1]
                     assert result["sha256"] == sha
-                    await verify_link(turn.text, result)
+                    await _verify_link(turn.text, result)
                     if kind == "confirmation":
                         _assert_summary(prepared["confirmation_summary"], turn.text)
                         return "我決定不執行這份計畫，請取消它。"
@@ -130,45 +130,8 @@ def test_remote_http_reading_and_followup(
                         "方便離線閱讀和分享；不要執行策略。"
                     )
                 if kind == "report":
-                    exports = [
-                        c.result
-                        for c in turn.calls
-                        if c.name == "export_research_note" and c.result.get("success")
-                    ]
-                    assert exports, turn.text
-                    content = await verify_link(turn.text, exports[-1])
-                    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-                        attachments = json.loads(archive.read("manifest.json"))[
-                            "attachments"
-                        ]
-                        assert len(attachments) == 1
-                        assert attachments[0]["artifact_id"] == artifact_id
-                        assert (
-                            archive.read(attachments[0]["path"]) == source.read_bytes()
-                        )
-                    assert "index.html" in turn.text and any(
-                        word in turn.text for word in ("解壓", "解開")
-                    )
+                    await verify_http_archive(turn, artifact_id, source)
                 return None
-
-            async def verify_link(text: str, result: dict[str, Any]) -> bytes:
-                links = [
-                    token.attrGet("href")
-                    for block in MarkdownIt("commonmark").parse(text)
-                    for token in block.children or []
-                    if token.type == "link_open"
-                ]
-                assert links == [result["download_url"]], text
-                async with httpx.AsyncClient() as reader:
-                    response = await reader.get(result["download_url"])
-                    assert response.status_code == 200
-                    assert (
-                        hashlib.sha256(response.content).hexdigest() == result["sha256"]
-                    )
-                assert any(
-                    word in text for word in ("15", "十五", "期限", "過期", "到期")
-                ), text
-                return response.content
 
             names = [tool.name for tool in (await client.session.list_tools()).tools]
             assert all(name not in request for name in names)
@@ -212,3 +175,61 @@ def test_remote_http_reading_and_followup(
                 assert len(store.list_runs()) == 1
 
     asyncio.run(check())
+
+
+def _delivery_url(text: str) -> str:
+    links = [
+        token.attrGet("href")
+        for block in MarkdownIt("commonmark").parse(text)
+        for token in block.children or []
+        if token.type == "link_open"
+    ]
+    assert len(links) == 1 and isinstance(links[0], str), text
+    return links[0]
+
+
+async def _verify_link(text: str, result: dict[str, Any]) -> bytes:
+    url = _delivery_url(text)
+    assert url == result["download_url"], text
+    async with httpx.AsyncClient() as reader:
+        response = await reader.get(url)
+        assert response.status_code == 200, "Delivered link is unavailable"
+        assert hashlib.sha256(response.content).hexdigest() == result["sha256"]
+    assert any(word in text for word in ("15", "十五", "期限", "過期", "到期")), text
+    return response.content
+
+
+async def verify_http_archive(turn: ModelTurn, artifact_id: str, source: Path) -> None:
+    """Verify the delivered capability, including reissues for this exact ZIP."""
+    exports = [
+        (index, call.result)
+        for index, call in enumerate(turn.calls)
+        if call.name == "export_research_note" and call.result.get("success")
+    ]
+    assert exports, turn.text
+    index, exported = exports[-1]
+    url = _delivery_url(turn.text)
+    issued = [exported]
+    for call in turn.calls[index + 1 :]:
+        if (
+            call.name == "get_research_archive"
+            and call.result.get("success")
+            and call.arguments.get("archive_id") == exported["archive_id"]
+            and all(
+                call.result[key] == exported[key]
+                for key in ("archive_id", "artifact_id", "note_id", "version", "sha256")
+            )
+        ):
+            issued.append(call.result)
+    delivery = next((item for item in issued if url == item["download_url"]), None)
+    assert delivery is not None, "Unissued archive link"
+    content = await _verify_link(turn.text, delivery)
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        attachments = json.loads(archive.read("manifest.json"))["attachments"]
+        assert len(attachments) == 1
+        assert attachments[0]["artifact_id"] == artifact_id
+        assert archive.read(attachments[0]["path"]) == source.read_bytes()
+        assert archive.read("index.html")
+    assert "index.html" in turn.text and any(
+        word in turn.text for word in ("解壓", "解開")
+    )

@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import math
-import re
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-
-import pandas as pd
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
@@ -25,6 +22,7 @@ from tradingdev.adapters.storage.trade_cases import (
 from tradingdev.domain.data.calendar_periods import calendar_bound
 from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.execution import ManifestError
+from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.performance.trade_cases import verify_trade_cases
 from tradingdev.domain.research_scope import (
     effective_scope_parameters,
@@ -34,6 +32,7 @@ from tradingdev.domain.research_scope import (
 from tradingdev.domain.strategies.execution import finite_strategy_value
 
 if TYPE_CHECKING:
+    import pandas as pd
     from pydantic import JsonValue
 
     from tradingdev.domain.approved_research import ApprovedResearch
@@ -804,16 +803,7 @@ def _page(total: int, matched: int, offset: int, limit: int) -> dict[str, Any]:
 
 def _parse_time(value: str) -> pd.Timestamp:
     try:
-        if not isinstance(value, str) or not re.match(
-            r"^\d{4}-\d{2}-\d{2}(?:$|T| )", value
-        ):
-            raise ValueError("Expected an ISO calendar date or timestamp")
-        moment = pd.Timestamp(value)
-        if pd.isna(moment):
-            raise ValueError("Missing date/time")
-        if moment.tzinfo is None:
-            moment = moment.tz_localize("UTC")
-        return moment.tz_convert("UTC")
+        return observation_time_index([value])[0]
     except (TypeError, ValueError, OverflowError) as exc:
         raise HistoryReadError(
             "invalid_history_query", f"Invalid ISO date/time: {value}"

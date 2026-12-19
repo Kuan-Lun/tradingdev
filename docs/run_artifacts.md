@@ -515,16 +515,32 @@ which bars are retained. Provider timestamp precision can limit the available ba
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
-points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe requested coverage independently of the timestamps of returned candles. Empty successful queries have receipts too. Inspection
+points to the current generation and records identity, successful query bounds,
+acquisition time and the content fingerprint of the published bars. These bounds describe requested coverage independently of the timestamps of returned candles. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it sums bars in the readable annual generations,
+generation can be verified; otherwise it sums bars in the verified annual generations,
 including successful empty ones. This count can be partial when other requested
 years are missing or unreadable. Callers must also inspect `exists` and `errors`;
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered. A settled cache may still supply older rows.
+Receipt version 3 records `bars_sha256`. [`bars_fingerprint`](../src/tradingdev/domain/data/cache.py)
+covers row count, ordered column names and bar values, including exact UTC
+instants (nanoseconds or, for dates beyond that range, tagged microseconds).
+Parquet encoding can change without changing these values.
+The digest detects differences from a trusted receipt. It cannot establish
+provider authenticity or detect replacement of both receipt and file.
+
+Version 2 receipts lack this evidence and are excluded from inventory and reuse.
+An otherwise eligible cached-only read reports the missing fingerprint. A formal
+load queries the provider again, publishes a new generation and replaces the
+pointer with version 3. It never assigns a digest to unverified old files. Retained
+generations alone cannot restore old pointers or history outside a provider's
+lookback. Back up the data root before upgrading and keep a separate root for
+older releases. They cannot parse version 3 pointers and may fail or replace
+them on refresh.
+
+Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered.
 
 [Custom crawlers](../src/tradingdev/domain/data/crawlers/base.py) must decode numeric epochs and return UTC datetimes. The Binance API, Yahoo and Deribit adapters discard period strings such as `"2024"` before numeric conversion. Binance Vision treats digit-only CSV fields as epochs and skips month labels such as `2024-01`.
 
@@ -536,28 +552,38 @@ a retry after UTC midnight for today and a future-end error for later dates.
 Vision receipts covering their acquisition day are invalid. Reacquire the affected
 year through a completed day using the same cache identity and roots. An invalid
 receipt cannot supply a generation for reuse or block a narrower replacement. A 404 for a completed day can still yield a successful
-empty query. A receipt is reusable only if it covers the requested
+empty query. A receipt is reusable only if it records a fingerprint, covers the requested
 year slice and was acquired at least seven days after that slice ended. Eligible recent
 intervals refresh on each managed acquisition. Merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
-cached-only loading fails. An earlier cutoff can still reuse the receipt. Formal acquisition refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate.
+cached-only loading fails. An earlier cutoff can still reuse an otherwise eligible receipt. Formal acquisition refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate.
 
 Receipt bounds must match the key (both endpoints in the named UTC year for OHLCV, exact interval for managed DVOL). Before combining or filtering, formal and cached-only loads check each full file for required columns and unique, non-null timestamps within the receipt bounds. See `validate_cached_bars` and `CacheReceipt.validate_bars` in the cache contract.
-Inventory, sampling and cached-only reads do not repair files. Invalid receipts or missing referenced files can stop OHLCV inventory before filtering, including during configuration inspection. Stored v2 timestamps require
+Inventory, sampling and cached-only reads do not repair files. Invalid receipts or missing referenced files can stop OHLCV inventory before filtering, including during configuration inspection. Stored receipt timestamps require
 seconds and a time zone. A legacy minute-only timestamp can fail validation before
 coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed loading and sampling reject future endpoints. For a partial unit, use an elapsed cutoff subject to the source limits above. Successful
 queries do not prove complete observations or prevent later provider corrections.
-Inventory lists years with a current receipt and referenced Parquet. Inspection counts decodable rows without verifying the full file against the receipt. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
+Formal and cached-only loads verify the bars they return against the published
+digest before filtering. Formal acquisition re-queries a changed generation
+instead of reusing it. It checks staged Parquet before switching pointers and
+rechecks the published file on first read. A mismatch on either check fails
+the load. Cached-only reads report the mismatch without downloading.
+Configuration inspection lists unverified files under `errors` and excludes
+their bars from observation counts.
+
+Inventory lists years with a fingerprinted receipt and referenced Parquet.
+Inventory, availability checks and bounded sampling do not hash entire files.
+These operations cannot detect a changed bar by its fingerprint. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
 
 A per-identity/year file lock serializes refreshes. For OHLCV and managed DVOL,
 `DataCache.publish` serializes the normalized provider frame as CSV. Custom
 crawlers still implement `save_raw`, used for downloads to missing explicit DVOL
 paths. Different CSV formatting from an earlier writer can cause a new generation.
 A missing raw file prevents reuse on refresh. Denied access when comparing either
-file stops publication and leaves the receipt unchanged. With a valid receipt,
+file stops publication and leaves the receipt unchanged. With a valid fingerprinted receipt,
 a fresh query replaces only the receipt when the raw CSV bytes and processed bars match the current generation,
 including non-timestamp column types and normalized UTC instants. Otherwise the
 storage adapter publishes new immutable CSV and Parquet files before atomically
@@ -566,7 +592,7 @@ and remove unpublished attempt files. Older or narrower query evidence cannot
 replace a valid receipt. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
-proven; fetching again creates v2 data without relabeling or deleting them.
+proven. Fetching again leaves them in place and publishes a new generation.
 
 ## Automatic DVOL Queries
 
@@ -577,7 +603,7 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 or offsets select the same receipt; changing either instant selects a different one.
 The reader checks the selected receipt's coverage and settlement.
 Successful empty queries are recorded independently of observed timestamps.
-A reusable DVOL query was acquired at least seven days after its interval ended. An unreadable Parquet can still have reusable query evidence and an unknown row count. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
+A reusable DVOL query records a fingerprint and was acquired at least seven days after its interval ended. Inspection requires a verified file to report the query as reusable. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
 to cover any automatic query.
 
@@ -597,6 +623,9 @@ Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
+Managed DVOL uses the same fingerprint and verification rules as OHLCV.
+Inspection records an unreadable file, a changed generation or a missing
+fingerprint under `errors`, with unknown rows and `query_reusable: false`.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. A malformed receipt or missing referenced generation fails the read.
 Otherwise a bounded fetch can supply the selected market timestamps without updating the source cache.
@@ -707,11 +736,14 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject content changing mid-read. When verifying that a saved file still matches
-its registration, pass the registered `artifact.sha256` as `expected_sha256` on
-every page, including the first. Reading pages does not rewrite files or normalize JSON.
+claim that the file still matches the registered `artifact.sha256`. To verify
+the original, supply the trusted publication digest as `expected_sha256` on
+every page starting at offset zero. Save the joined UTF-8 bytes unchanged and
+compare the copy's digest with that same value before delivery. If only the
+first page's `content_sha256` is available, pin it on later pages to detect
+changes between reads. This cannot detect changes before the first read.
+Report any inability to verify the original or deliver a readable copy.
+Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -833,14 +865,18 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+With a ledger, `list_jobs` derives completed and total counts from verified
+trial records. A record hash failure suppresses those counts. The list does
+not verify the observation contents, so even a full count can accompany
+unreadable metrics.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
-reports `detail_error`; a completed job still exposes its published run when that
-run verifies.
+For terminal jobs, `get_job_status` also checks the saved observations.
+A record or observation hash mismatch yields `detail_error` with
+`optimization_evidence_invalid`. A completed job still exposes its published
+run when that run verifies.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -960,7 +996,7 @@ Queries validate the [saved observations](performance_artifacts.md#performance-s
 before selecting a scope.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity, executions and account history filter by bar time. These filters apply to detail pages. Single-scope statistics uses all saved observations of the selected scope. All four detail tools accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Saved times keep their instant. Missing offsets mean UTC and date-only records denote midnight. When the scope has a timestamp array, individual trades with an
+time; equity, executions and account history filter by bar time. These filters apply to detail pages. Single-scope statistics uses all saved observations of the selected scope. All four detail tools accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Exact bounds accept up to nine fractional digits. Saved times keep their instant, including basic ISO dates such as `20240101`. Missing offsets mean UTC and date-only records denote midnight. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 a time bound on a recorded series returns `timestamps_unavailable`, rather than an
@@ -1323,10 +1359,14 @@ or evidence that cannot be verified. See
 [optimization selection evidence](performance_artifacts.md#optimization-selection-evidence)
 for publication and historical verification rules.
 
-Trial dependence and manual searches across runs remain unknown. Raw attempts
-count tried grid positions, including completed trials whose objective is
-undefined. Training-trial Sharpe values characterize the training search.
-They cannot establish a deflated Sharpe for the selected test returns.
+Trial dependence is not estimated by this page. The single-run statistics
+analysis estimates it for the selected training scope from the same verified
+grid, and refuses test returns, other training scopes and non-Sharpe
+objectives; the page itself still does not compute a deflated Sharpe. Raw
+attempts count tried grid positions, including completed trials whose
+objective is undefined. Training-trial Sharpe values characterize the training
+search. Manual searches across runs and unrecorded trials remain outside the
+population.
 
 The trading `conditions` describe the run's submitted manifest and remain the same
 for all scopes of that run. They are not a fold's observed dates: use the scope's

@@ -6,7 +6,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from tradingdev.adapters.reporting.bokeh_tables import bokeh_provenance
 from tradingdev.adapters.reporting.html import render_report
@@ -58,13 +58,24 @@ from tradingdev.domain.presentation.reports import (
     report_navigation_instructions,
 )
 
+if TYPE_CHECKING:
+    from tradingdev.domain.ml.evaluation.series import EvaluationSeriesManifest
 
-def _validate_report_series_scope(manifest: Any, scope: dict[str, Any]) -> None:
+
+def _validate_report_series_scope(
+    manifest: EvaluationSeriesManifest, scope: dict[str, Any]
+) -> None:
     """A cited series must describe the exact scope being published."""
     metadata = scope.get("metadata", {})
-    settings = manifest.settings or {}
-    candidate = settings.get("candidate") or {}
-    pairs = {
+    settings = manifest.settings
+    candidate = settings.get("candidate")
+    if not isinstance(candidate, dict):
+        raise ValueError(
+            "cited evaluation series does not match report scope: "
+            f"{manifest.artifact_id} needs a candidate object"
+        )
+    pairs: dict[str, tuple[object, object]] = {
+        "kind": (manifest.kind, "signal_evaluation"),
         "entry_id": (manifest.entry_id, scope.get("scope_id")),
         "dataset_id": (manifest.dataset_id, metadata.get("dataset_id")),
         "training_dataset_id": (
@@ -82,17 +93,24 @@ def _validate_report_series_scope(manifest: Any, scope: dict[str, Any]) -> None:
         "row_count": (manifest.row_count, metadata.get("n_observations")),
         "method_family": (manifest.method_family, metadata.get("method_family")),
         "method_name": (
-            candidate.get("method_name") or "",
+            candidate.get("method_name", ""),
             metadata.get("method_name"),
         ),
-        "model_id": (candidate.get("model_id") or "", metadata.get("model_id")),
+        "model_id": (candidate.get("model_id", ""), metadata.get("model_id")),
         "parameters": (candidate.get("parameters"), scope.get("parameters")),
         "horizon": (settings.get("horizon"), metadata.get("horizon")),
         "window": (settings.get("window"), metadata.get("window")),
         "n_quantiles": (settings.get("n_quantiles"), metadata.get("n_quantiles")),
     }
+    # Older entries may lack a recorded dataset hash. Only compare known hashes.
+    if manifest.dataset_hash and metadata.get("data_fingerprint"):
+        pairs["dataset_hash"] = (manifest.dataset_hash, metadata["data_fingerprint"])
+    # Compare the stored JSON types recursively, including bool versus int.
     mismatched = [
-        name for name, (actual, expected) in pairs.items() if actual != expected
+        name
+        for name, (actual, expected) in pairs.items()
+        if json.dumps(actual, sort_keys=True, allow_nan=False)
+        != json.dumps(expected, sort_keys=True, allow_nan=False)
     ]
     if mismatched:
         raise ValueError(

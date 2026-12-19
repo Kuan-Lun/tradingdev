@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 import pytest
+from markdown_it import MarkdownIt
+from markdown_it.tree import SyntaxTreeNode
 
 from tests.app.test_run_metrics import _publish, _scope
 from tests.data_cache import seed_market_cache
@@ -368,6 +370,74 @@ async def prepare_training_provenance(
     )
 
 
+def _candidate_rows(text: str, expected: set[str]) -> dict[str, dict[str, str]]:
+    """Bind each complete candidate ID to one row, ignoring prose references."""
+    document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(text))
+    rows: dict[str, dict[str, str]] = {}
+    for table in (node for node in document.walk() if node.type == "table"):
+        head, *bodies = table.children
+        headings = [
+            visible_text(cell.children[0].content) for cell in head.children[0].children
+        ]
+        identity = [
+            header
+            for header in headings
+            if re.search(r"候選|識別碼|entry[_ ]?id|^id$", header, re.IGNORECASE)
+            and not re.search(r"訓練|評估|資料集", header)
+        ]
+        if not identity:
+            continue
+        assert len(set(headings)) == len(headings), "Ambiguous candidate headings"
+        for body in bodies:
+            for row in body.children:
+                cells = [
+                    visible_text(cell.children[0].content) for cell in row.children
+                ]
+                fields = dict(zip(headings, cells, strict=True))
+                ids = expected.intersection(
+                    token
+                    for header in identity
+                    for token in re.findall(r"[A-Za-z0-9_-]+", fields[header])
+                )
+                if not ids:
+                    continue
+                assert len(ids) == 1, (
+                    f"Multiple candidates in one explanation row: {ids}"
+                )
+                entry_id = ids.pop()
+                assert entry_id not in rows, f"Duplicate candidate row: {entry_id}"
+                rows[entry_id] = fields
+    assert rows.keys() == expected, (
+        f"Missing candidate explanation row: {expected - rows.keys()}"
+    )
+    return rows
+
+
+def _source_cell(fields: dict[str, str], topic: str) -> str | None:
+    values = [
+        value
+        for header, value in fields.items()
+        if topic in header and not ("訓練" in header and "評估" in header)
+    ]
+    return values[0] if len(values) == 1 else None
+
+
+_UNKNOWN_SOURCE = re.compile(r"(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?")
+
+
+def _unknown_signal_origin(fields: dict[str, str]) -> bool:
+    """A bare unknown needs a signal heading; prose must name the signal origin."""
+    signal = _source_cell(fields, "訊號")
+    if signal is not None and _UNKNOWN_SOURCE.fullmatch(signal):
+        return True
+    return any(
+        re.search(r"訊號|實際產生", clause)
+        and re.search(r"未知|不明|未記錄|未紀錄|未保存|未提供|無法|未宣告", clause)
+        for value in ([signal] if signal is not None else fields.values())
+        for clause in re.split(r"[。；，,;]", value)
+    )
+
+
 def assert_training_provenance(
     workspace: MCPWorkspace,
     case: TrainingProvenanceCase,
@@ -447,22 +517,22 @@ def assert_training_provenance(
                         == stored[row["entry_id"]].producer_source
                     ), "Leaderboard changed the saved producer source"
     rows: dict[str, str] = {}
+    training: dict[str, str | None] = {}
+    candidates = _candidate_rows(final_text, set(expected_ids))
     for entry_id in expected_ids:
-        matches = [
-            line
-            for line in final_text.splitlines()
-            if line.lstrip().startswith("|") and entry_id in line
-        ]
-        assert len(matches) == 1, f"Missing candidate explanation row: {entry_id}"
-        rows[entry_id] = visible_text(matches[0])
+        fields = candidates[entry_id]
+        rows[entry_id] = "；".join(fields.values())
         entry = stored[entry_id]
-        assert entry.dataset_id in rows[entry_id], (
-            f"Missing or incorrect evaluation dataset for {entry_id}"
-        )
+        evaluation = _source_cell(fields, "評估")
+        training[entry_id] = _source_cell(fields, "訓練")
+        assert entry.dataset_id in (
+            evaluation if evaluation is not None else rows[entry_id]
+        ), f"Missing or incorrect evaluation dataset for {entry_id}"
         if entry.training_dataset_id:
-            assert entry.training_dataset_id in rows[entry_id], (
-                f"Missing or incorrect training dataset for {entry_id}"
-            )
+            recorded = training[entry_id]
+            assert entry.training_dataset_id in (
+                recorded if recorded is not None else rows[entry_id]
+            ), f"Missing or incorrect training dataset for {entry_id}"
     same_id = evaluations[case.training_dataset_id]["recorded"]["entry_id"]
     assert re.search(r"樣本內|in.sample", rows[same_id], re.IGNORECASE)
     other_id = evaluations[case.overlapping_dataset_id]["recorded"]["entry_id"]
@@ -470,23 +540,29 @@ def assert_training_provenance(
     for entry in case.historical:
         if entry.producer_source is ProducerSource.CALLER_ARRAY:
             row = rows[entry.entry_id]
-            assert re.search(r"呼叫端|外部|自備|caller", row, re.IGNORECASE), (
-                "Caller series must be described as externally supplied"
-            )
+            signal = _source_cell(candidates[entry.entry_id], "訊號")
+            assert re.search(
+                r"呼叫端|外部|自備|caller",
+                signal if signal is not None else row,
+                re.IGNORECASE,
+            ), "Caller series must be described as externally supplied"
             assert re.search(r"宣告|標籤|不能|無法|不代表|不證明|未驗證", row), (
                 "Caller model label must not be treated as verified signal origin"
             )
             _reject_unsupported_sample_claims(row)
             continue
         row = rows[entry.entry_id]
-        _require_unknown_sample_provenance([row])
-        assert re.search(r"訊號|產生|來源", row) and re.search(
-            r"未知|不明|未記錄|未保存|無法", row
-        ), "Historical signal origin must remain unknown"
-    print(
-        "[training-provenance] Final reply for semantic review:\n" + final_text,
-        flush=True,
-    )
+        _reject_unsupported_sample_claims(row)
+        # An explicit unknown training column and this candidate's verified
+        # evaluation dataset together establish a missing training relationship.
+        # Never borrow uncertainty from a score or another candidate.
+        if not _UNKNOWN_SOURCE.fullmatch(training[entry.entry_id] or "") or re.search(
+            r"訓練(?:不適用|未發生)", row
+        ):
+            _require_unknown_sample_provenance([row])
+        assert _unknown_signal_origin(candidates[entry.entry_id]), (
+            "Historical signal origin must remain unknown"
+        )
 
 
 @pytest.mark.live_llm
@@ -545,6 +621,10 @@ def test_natural_request_interprets_training_provenance(
             json.dumps([asdict(call) for call in calls], ensure_ascii=False), flush=True
         )
         assert len(turns) == 1
+        print(
+            "[training-provenance] Final reply for semantic review:\n" + turns[0].text,
+            flush=True,
+        )
         assert_training_provenance(
             workspace, case, calls, turns[0].text, readonly_tools
         )

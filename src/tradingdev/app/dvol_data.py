@@ -13,7 +13,6 @@ from tradingdev.domain.data.cache import (
     query_range_key,
     validate_cached_bars,
 )
-from tradingdev.domain.data.loader import DataLoader
 from tradingdev.domain.data.observation_dates import provider_bars_utc
 
 if TYPE_CHECKING:
@@ -58,6 +57,12 @@ class DVOLData:
         return self.cache.receipt(self.key)
 
     def reusable_path(self) -> Path | None:
+        """Select a bounded-sampling input from receipt metadata only.
+
+        Bounded sampling must not materialise a whole generation, so this checks
+        only that a fingerprinted receipt covers the request and is settled.
+        ``load`` verifies the bars themselves for formal loads.
+        """
         receipt = self.receipt()
         if receipt is None or not receipt.reusable(
             self.request.start_date,
@@ -96,5 +101,4 @@ class DVOLData:
                 query_end=request.end_date,
                 fetched_at=self._now_fn(),
             )
-            path = self.cache.processed_path(receipt)
-            return DataLoader().load_parquet(path)
+            return self.cache.load_verified(receipt)[0]

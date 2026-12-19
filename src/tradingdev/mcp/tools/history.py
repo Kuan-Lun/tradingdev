@@ -276,14 +276,13 @@ def register(
         If a currently referenced signal_evaluation fails validation for a missing
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
-        For past results, verify the original file or a copy against the publication's
-        HTML sha256, not report_id. If the original artifact_id is unknown, page
-        list_artifacts(artifact_type="research_report_html") without run_id and use
-        get_artifact to match saved metadata to the original publication. If unclear,
-        neither assume the latest match nor rerun.
-        For registered HTML use its artifact_id and sha256
-        with get_artifact (pin expected_sha256 on every text page and verify the full
-        UTF-8 bytes) or HTTP get_artifact_download.
+        Recover published HTML by artifact_id without rerendering. If unknown, page
+        list_artifacts(artifact_type="research_report_html") without run_id and
+        match get_artifact metadata to the publication. Clarify ambiguous versions.
+        Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
+        get_artifact(include_content=true, limit=1) checks all bytes. Link the
+        original. For copies pin every page and verify joined UTF-8. For HTTP
+        use get_artifact_download.
         The HTML omits pointwise signal rows.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
         A comparison needs a terminal job and complete ledger; every candidate,

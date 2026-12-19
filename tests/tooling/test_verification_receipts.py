@@ -79,6 +79,8 @@ def test_documentation_refresh_reuses_success_without_relabelling_tested_tree(
     [
         "code",
         "tests",
+        "report_browser",
+        "report_case",
         "dependency",
         "policy",
         "tooling_helper",
@@ -109,6 +111,8 @@ def test_executable_or_unknown_changes_invalidate_even_after_a_docs_commit(
         name = {
             "code": "app.py",
             "tests": "tests/conftest.py",
+            "report_browser": "tooling/report_browser.mjs",
+            "report_case": "tests/browser/ml_report.py",
             "dependency": "uv.lock",
             "policy": "AGENTS.md",
             "tooling_helper": "tests/tooling/git_check_scenarios.py",
@@ -215,7 +219,7 @@ def test_incomplete_or_unknown_records_cannot_skip_checks(
         value["state"] = "running"
         invalid = json.dumps(value)
     elif invalid == "old-version":
-        value["version"] = 0
+        value["version"] = 1  # before the offline report browser check
         invalid = json.dumps(value)
     path.write_text(invalid)
     _check(repository)
@@ -555,6 +559,7 @@ def test_candidate_reuses_development_snapshot_but_reviews_new_docs(
         "package",
         "binary",
         "browser",
+        "report_shell",
         "image",
         "cpu",
         "docker_cli",
@@ -571,6 +576,9 @@ def test_environment_fingerprint_tracks_actual_external_inputs(
 ) -> None:
     binary = tmp_path / "binary"
     browser = tmp_path / "browser"
+    report_shell = tmp_path / "headless" / "chrome-headless-shell"
+    report_shell.parent.mkdir()
+    report_shell.write_text("shell version 1")
     docker = tmp_path / "docker"
     binary.write_text("tool version 1")
     browser.write_text("browser version 1")
@@ -621,6 +629,8 @@ def test_environment_fingerprint_tracks_actual_external_inputs(
 
     def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         stdout = str(browser) if "--input-type=module" in command else "version 1"
+        if command == ["node", "tooling/report_browser.mjs", "path"]:
+            stdout = str(report_shell)
         if command[:2] == ["docker", "info"]:
             stdout = json.dumps(engine)
         return subprocess.CompletedProcess(command, 0, stdout, "")
@@ -643,6 +653,8 @@ def test_environment_fingerprint_tracks_actual_external_inputs(
         binary.write_text("tool version 2 changed size")
     elif change == "browser":
         browser.write_text("browser version 2 changed size")
+    elif change == "report_shell":
+        report_shell.write_text("shell version 2 changed size")
     elif change == "image":
         image = "sha256:two"
     elif change == "docker_cli":

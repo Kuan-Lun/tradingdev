@@ -118,6 +118,10 @@ class MLDatasetStore:
         try:
             raw = json.loads((directory / "manifest.json").read_text("utf-8"))
             blob = (directory / "dataset.parquet").read_bytes()
+        except RecursionError as exc:
+            raise ValueError(
+                f"dataset manifest nesting too deep: {dataset_id}"
+            ) from exc
         except FileNotFoundError as exc:
             raise ValueError(
                 f"unknown dataset_id or incomplete dataset: {dataset_id}"

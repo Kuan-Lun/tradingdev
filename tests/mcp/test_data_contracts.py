@@ -121,6 +121,18 @@ def test_data_tools_validate_local_cache_and_inspection(tmp_path: Path) -> None:
         )
         assert available.rows == 3
         assert available.processed_path == str(path)
+        bars = pd.read_parquet(path)
+        bars.loc[0, "close"] = 99.0
+        bars.to_parquet(path, index=False)
+        changed = DatasetInspection.model_validate(
+            await call("inspect_dataset", {"config_path": str(config_path)})
+        )
+        # Availability only checks receipt eligibility. The verified market
+        # read must still reject changed bars while a local file stays explicit.
+        assert changed.market_available is True
+        assert changed.market is not None and changed.market.rows is None
+        assert any("no longer matches" in error for error in changed.market.errors)
+        assert changed.features[0].rows == 3 and changed.features[0].errors == []
 
     asyncio.run(check())
 
@@ -409,3 +421,24 @@ def test_future_market_download_identifies_the_invalid_end(tmp_path: Path) -> No
 
     asyncio.run(check())
     assert not list(workspace.processed_data.iterdir())
+
+
+def test_list_available_data_description_states_the_fingerprint_exclusion(
+    tmp_path: Path,
+) -> None:
+    """A client reading only the tool list must know why a year can disappear."""
+    server = MCPServer("data-description")
+    data.register(server, DataService(WorkspacePaths(tmp_path / "workspace")))
+
+    async def check() -> None:
+        tool = next(
+            tool
+            for tool in await server.list_tools()
+            if tool.name == "list_available_data"
+        )
+        assert tool.description is not None
+        assert "content fingerprint" in tool.description
+        assert "legacy files" in tool.description
+        assert "inspect_dataset" in tool.description
+
+    asyncio.run(check())
