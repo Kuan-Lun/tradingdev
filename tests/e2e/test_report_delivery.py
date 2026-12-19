@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import shutil
@@ -521,3 +522,71 @@ def test_read_only_research_rejects_failed_execution_attempts(name: str) -> None
 
     with pytest.raises(AssertionError, match="must not attempt"):
         verify_no_execution_attempts([ToolCall(name, {}, {"success": False})])
+
+
+def test_delivery_checks_reissued_zip_from_the_same_export(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.app.test_diagnostics import analysis
+    from tests.app.test_report_service import _save
+    from tests.app.test_research_notes import draft
+    from tests.e2e.test_llm_http_delivery import verify_http_archive
+    from tests.mcp.http_harness import http_plan_server
+    from tradingdev.mcp.artifact_downloads import DOWNLOAD_TTL_SECONDS
+
+    async def check() -> None:
+        async with (
+            http_plan_server(monkeypatch) as runtime,
+            runtime.connect() as client,
+        ):
+            paths = WorkspacePaths(runtime.root / "workspace")
+            store = SQLiteStore(paths)
+            reports = ReportService(workspace=paths, store=store)
+            _save((paths, store, reports))
+            report = reports.generate_report(["run"], sections=[], analysis=analysis())
+            artifact_id, source = report["artifact_id"], Path(report["path"])
+            saved = await client.call(
+                "save_research_note", draft=draft(artifact_id).model_dump()
+            )
+            args = {"note_id": saved["note_id"], "expected_version": 1}
+            exported = await client.call("export_research_note", **args)
+            export = ToolCall("export_research_note", args, exported)
+            archive = {"archive_id": exported["archive_id"]}
+            with monkeypatch.context() as patch:
+                patch.setattr(
+                    "tradingdev.mcp.artifact_downloads.time.time",
+                    lambda: exported["download_expires_at"] - DOWNLOAD_TTL_SECONDS + 6,
+                )
+                fresh = await client.call("get_research_archive", **archive)
+            assert fresh["download_url"] != exported["download_url"]
+            refresh = ToolCall("get_research_archive", archive, fresh)
+
+            async def verify(url: str, *calls: ToolCall) -> None:
+                text = f"[下載 ZIP](<{url}>)，15 分鐘後到期，請解壓並開啟 index.html。"
+                await verify_http_archive(
+                    ModelTurn(2, text, [export, *calls]), artifact_id, source
+                )
+
+            await verify(exported["download_url"])
+            url = fresh["download_url"]
+            await verify(url, refresh)
+            with pytest.raises(AssertionError, match="Unissued"):
+                await verify(url)
+            with pytest.raises(AssertionError, match="Unissued"):
+                await verify(url + "changed", refresh)
+            for key in ("archive_id", "artifact_id", "sha256"):
+                wrong = replace(refresh, result={**fresh, key: "different"})
+                with pytest.raises(AssertionError, match="Unissued"):
+                    await verify(url, wrong)
+            with monkeypatch.context() as patch:
+                patch.setattr(
+                    "tradingdev.mcp.artifact_downloads.time.time",
+                    lambda: fresh["download_expires_at"] + 1,
+                )
+                with pytest.raises(AssertionError, match="unavailable"):
+                    await verify(url, refresh)
+            Path(fresh["path"]).write_bytes(b"changed")
+            with pytest.raises(AssertionError, match="unavailable"):
+                await verify(url, refresh)
+
+    asyncio.run(check())
