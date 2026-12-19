@@ -29,6 +29,13 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
+For each successful child, compare the `full` timestamp list in
+[observations.json](performance_artifacts.md#performance-scopes-and-provenance)
+with the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
+The report converts snapshot timestamps to UTC with `timestamp_index` and
+compares their `isoformat()` strings in order. A child label ending in `Z`
+can pass observation validation yet fail this exact check against `+00:00`
+for the same instant, yielding `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -162,7 +169,10 @@ workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 Preserve the saved sources after a failure. Retry a transient generation or
 delivery failure using verified results. If source validation fails, report the
 reason to the user.
-Without `overview`, a result chooser links to the selected detail sections.
+When detail sections are selected without `overview`, use the `選擇結果`
+list for ordinary run reports. In a fixed comparison, open the link on
+a successful candidate in the candidate table. If no child succeeded,
+there is no equity detail to open.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
 The overview, if selected, stays first; other sections keep their requested order.

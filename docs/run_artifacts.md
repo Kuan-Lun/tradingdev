@@ -824,14 +824,18 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+With a ledger, `list_jobs` derives completed and total counts from verified
+trial records. A record hash failure suppresses those counts. The list does
+not verify the observation contents, so even a full count can accompany
+unreadable metrics.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
-reports `detail_error`; a completed job still exposes its published run when that
-run verifies.
+For terminal jobs, `get_job_status` also checks the saved observations.
+A record or observation hash mismatch yields `detail_error` with
+`optimization_evidence_invalid`. A completed job still exposes its published
+run when that run verifies.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
