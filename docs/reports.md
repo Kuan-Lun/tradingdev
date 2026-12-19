@@ -514,6 +514,10 @@ applicable. A finite zero amount is distinct from `unavailable`; absent or
 too-short equity produces `unavailable`, not zero. A non-positive peak inside a
 segment likewise keeps the fraction unavailable with reason
 `non_positive_peak_equity` and reports the amount with `unit="pnl"`.
+If a drawdown amount, trade sum, residual or account change overflows, only
+the drawdown provider returns `unavailable`. Its `unavailable_rules` identifies
+the failed calculation. When only the fraction overflows, the segment retains
+its finite amount in `pnl` units with reason `drawdown_fraction_overflow`.
 At most eight related trade references are returned per segment. The aggregate
 includes qualifying trades omitted by that cap, so the full contribution cannot
 be independently recomputed from the capped references alone.

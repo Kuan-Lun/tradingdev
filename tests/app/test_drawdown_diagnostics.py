@@ -612,3 +612,114 @@ def test_zero_drawdown_and_insufficient_equity_are_distinct() -> None:
         == "insufficient_equity_observations"
     )
     assert not unavailable.findings
+
+
+@pytest.mark.parametrize(
+    ("equity", "pnl", "reason"),
+    [
+        ([1e308, -1e308], [], "drawdown_amount_overflow"),
+        ([100.0, 90.0], [-1e308, -1e308], "attributed_pnl_overflow"),
+        ([1e308, 0.0], [1e308], "residual_pnl_overflow"),
+    ],
+)
+def test_unrepresentable_amount_is_unavailable_not_zero(
+    equity: list[float | None], pnl: list[float], reason: str
+) -> None:
+    observations = ScopeObservations(
+        init_cash=None,
+        equity_curve=equity,
+        returns=None,
+        timestamps=None,
+        trades=[
+            {"status": "closed", "entry_idx": 0, "exit_idx": 1, "net_pnl": value}
+            for value in pnl
+        ],
+    )
+    result = DrawdownContributionDiagnostics().diagnose(_context(observations))
+    assert result.status == "unavailable"
+    assert result.unavailable_rules == {"drawdown_segments": reason}
+    assert not result.findings and not result.evaluated_rules
+
+
+@pytest.mark.parametrize("overflow_cash", [False, True])
+def test_offsetting_account_components_can_overflow_despite_finite_equity(
+    overflow_cash: bool,
+) -> None:
+    cash, asset = (1e308, -5e307) if overflow_cash else (-5e307, 1e308)
+    states = [
+        AccountState(
+            bar_index=index,
+            timestamp=None,
+            cash=cash * sign,
+            free_cash=0.0,
+            position=asset * sign,
+            asset_value=asset * sign,
+            equity=(cash + asset) * sign,
+            mark_price=1.0,
+        )
+        for index, sign in enumerate((1, -1))
+    ]
+    observations = ScopeObservations(
+        init_cash=None,
+        equity_curve=[state.equity for state in states],
+        returns=None,
+        timestamps=None,
+        trades=[],
+        account_history=states,
+    )
+    result = DrawdownContributionDiagnostics().diagnose(_context(observations))
+    assert result.status == "unavailable"
+    assert result.unavailable_rules == {"drawdown_segments": "account_change_overflow"}
+    assert not result.findings
+
+
+def test_unrepresentable_trade_amount_is_missing_evidence() -> None:
+    trade = {"status": "closed", "entry_idx": 0, "exit_idx": 1, "net_pnl": 10**400}
+    observations = _observations([100.0, 90.0], trades=[trade])
+    result = DrawdownContributionDiagnostics().diagnose(_context(observations))
+    details = _segment(result).attribution
+    assert details.status == "partial"
+    assert details.missing_evidence_reason == "1_trade_net_pnl_unavailable"
+    assert details.related_trades[0].net_pnl is None
+    assert details.related_trades[0].reason == "net_pnl_unavailable"
+    assert details.residual_pnl == -10.0
+
+
+def test_overflowing_fraction_preserves_amount_and_attribution() -> None:
+    observations = _observations([1e-310, -1.0], accounts=False)
+    result = DrawdownContributionDiagnostics().diagnose(_context(observations))
+    segment = _segment(result)
+    assert result.status == "evaluated"
+    assert segment.fraction is None
+    assert segment.fraction_unavailable_reason == "drawdown_fraction_overflow"
+    assert segment.amount == 1.0 and segment.attribution.residual_pnl == -1.0
+    evidence = result.findings[0].evidence[0]
+    assert evidence.unit == "pnl" and evidence.value == 1.0
+
+
+def test_overflow_does_not_block_other_diagnostics_or_saved_report(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    store = SQLiteStore(workspace)
+    _publish(workspace, store, _observations([1e308, -1e308], accounts=False))
+    reports = ReportService(workspace=workspace, store=store)
+    server = StrictMCPServer("extreme-drawdown")
+    history.register(
+        server, TradeHistoryService(workspace=workspace, store=store), reports
+    )
+    response = asyncio.run(_call(server, "get_run_diagnostics", {"run_id": "run"}))
+    assert response["success"]
+    diagnostics = response["diagnostics"]
+    assert [item["provider"] for item in diagnostics] == [
+        "maverick",
+        "drawdown_contribution",
+    ]
+    assert diagnostics[1]["status"] == "unavailable"
+    assert diagnostics[1]["unavailable_rules"] == {
+        "drawdown_segments": "drawdown_amount_overflow"
+    }
+    generated = reports.generate_report(["run"], sections=[])
+    assert generated["success"], generated
+    payload = _payload(Path(generated["path"]))
+    assert payload["runs"][0]["scopes"][0]["diagnostics"] == diagnostics

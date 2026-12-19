@@ -12,6 +12,7 @@ causal attribution or evidence that an improvement would work.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from tradingdev.domain.diagnostics import (
@@ -40,10 +41,21 @@ SELECTION_RULE = (
 )
 
 
+@dataclass(frozen=True)
+class DrawdownUnavailable:
+    """An unrepresentable monetary result cannot be ranked or reported as zero."""
+
+    reason: str
+
+
 def _finite(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value) if math.isfinite(value) else None
+    try:
+        number = float(value)
+    except OverflowError:  # JSON integers need not fit in a float.
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _reference(
@@ -109,7 +121,7 @@ def _attribution(
     peak_bar: int,
     trough_bar: int,
     equity_change: float,
-) -> AttributionEvidence:
+) -> AttributionEvidence | DrawdownUnavailable:
     attributed = 0.0
     related: list[TradeReference] = []
     missing_net_pnl = 0
@@ -144,6 +156,8 @@ def _attribution(
             missing_net_pnl += 1
         if fully_inside and net is not None:
             attributed += net
+            if not math.isfinite(attributed):
+                return DrawdownUnavailable("attributed_pnl_overflow")
         overlaps = entry <= trough_bar and exit_index >= peak_bar
         if overlaps:
             if not endpoints_inside:
@@ -168,6 +182,8 @@ def _attribution(
                 )
             )
     residual = equity_change - attributed
+    if not math.isfinite(residual):
+        return DrawdownUnavailable("residual_pnl_overflow")
     reconciled = math.isclose(residual, 0.0, rel_tol=1e-9, abs_tol=1e-9)
     residual_reason = None
     if not reconciled:
@@ -197,6 +213,11 @@ def _attribution(
         interval_change = end.equity - start.equity
         cash_change = end.cash - start.cash
         position_change = end.asset_value - start.asset_value
+        if not all(
+            math.isfinite(change)
+            for change in (interval_change, cash_change, position_change)
+        ):
+            return DrawdownUnavailable("account_change_overflow")
     else:
         account_reason = "account_history_out_of_range"
     return AttributionEvidence(
@@ -219,7 +240,7 @@ def drawdown_segments(
     *,
     mode: str,
     limit: int = MAX_REPORTED_SEGMENTS,
-) -> list[DrawdownSegmentEvidence]:
+) -> list[DrawdownSegmentEvidence] | DrawdownUnavailable:
     """Select a bounded set of major segments using a fixed, documented rule."""
     if observations is None or limit < 1:
         return []
@@ -237,6 +258,17 @@ def drawdown_segments(
         candidates[:limit], start=1
     ):
         amount = peak - trough
+        if not math.isfinite(amount):
+            return DrawdownUnavailable("drawdown_amount_overflow")
+        attribution = _attribution(
+            observations,
+            mode=mode,
+            peak_bar=peak_bar,
+            trough_bar=trough_bar,
+            equity_change=-amount,
+        )
+        if isinstance(attribution, DrawdownUnavailable):
+            return attribution
         fraction: float | None = None
         fraction_reason = None
         if mode == "volume" or peak <= 0:
@@ -246,7 +278,9 @@ def drawdown_segments(
                 else "non_positive_peak_equity"
             )
         else:
-            fraction = amount / peak
+            fraction = _finite(amount / peak)
+            if fraction is None:
+                fraction_reason = "drawdown_fraction_overflow"
         episode_end = (
             recovery_bar
             if recovery_bar is not None
@@ -288,13 +322,7 @@ def drawdown_segments(
                 recovery_bars=recovery_bar - trough_bar
                 if recovery_bar is not None
                 else None,
-                attribution=_attribution(
-                    observations,
-                    mode=mode,
-                    peak_bar=peak_bar,
-                    trough_bar=trough_bar,
-                    equity_change=trough - peak,
-                ),
+                attribution=attribution,
                 selection_rule=SELECTION_RULE,
                 gap_bridged=gap_bridged,
                 gap_reason=gap_reason,

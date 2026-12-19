@@ -20,6 +20,7 @@ from tradingdev.domain.performance.drawdown_segments import (
     MAX_REPORTED_SEGMENTS,
     MIN_SEGMENT_OBSERVATIONS,
     SELECTION_RULE,
+    DrawdownUnavailable,
     drawdown_segments,
 )
 
@@ -48,6 +49,8 @@ class DrawdownContributionDiagnostics:
             return self._unavailable(context, "insufficient_equity_observations", mode)
 
         segments = drawdown_segments(observations, mode=mode)
+        if isinstance(segments, DrawdownUnavailable):
+            return self._unavailable(context, segments.reason, mode)
         findings: list[DiagnosticFinding] = []
         for segment in segments:
             status = "未恢復" if segment.status == "unrecovered" else "已恢復"
