@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from tooling.codex_binary import resolve_codex_binary
-from tooling.process_guard import process_descendants, process_identity, terminate_tree
+from tooling.process_guard import (
+    ProcessCleanupError,
+    process_descendants,
+    process_identity,
+    terminate_tree,
+)
 
 from tests.e2e.codex_app_server import CodexAppServer
 from tests.integration.mcp_harness import MCPWorkspace
@@ -67,6 +72,14 @@ def runtime_environment(root: Path) -> dict[str, str]:
     environment = MCPWorkspace(root).environment()
     environment["PYTHONPATH"] = os.pathsep.join((environment["PYTHONPATH"], str(repo)))
     return environment
+
+
+def _host_subprocess_environment(root: Path) -> dict[str, str]:
+    """Inherit host tooling environment while excluding provider API keys."""
+    inherited = {
+        key: value for key, value in os.environ.items() if key != "GEMINI_API_KEY"
+    }
+    return {**inherited, **runtime_environment(root)}
 
 
 def _command(root: Path, model: str, reasoning_effort: str) -> list[str]:
@@ -192,7 +205,7 @@ async def run_codex(
         process = await asyncio.create_subprocess_exec(
             *_command(root, model, reasoning_effort),
             cwd=root,
-            env={**os.environ, **runtime_environment(root)},
+            env=_host_subprocess_environment(root),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=stderr,
@@ -254,10 +267,21 @@ async def run_codex(
             details = stderr_path.read_text(encoding="utf-8")[-4000:]
             raise AssertionError(f"{exc}\nCodex stderr:\n{details}") from exc
         finally:
+            cleanup_error: BaseException | None = None
             try:
-                terminate_tree(identity, descendants)
+                try:
+                    terminate_tree(identity, descendants)
+                except ProcessCleanupError as error:
+                    error.retain(root, "Codex test workspace")
+                    cleanup_error = error
+                    raise
             finally:
-                await asyncio.wait_for(process.wait(), timeout=3)
+                try:
+                    await asyncio.wait_for(process.wait(), timeout=3)
+                except BaseException as final_error:
+                    if cleanup_error is not None:
+                        raise cleanup_error from final_error
+                    raise
 
 
 def verify_generated_strategy(
@@ -279,7 +303,7 @@ def verify_generated_strategy(
             *([scenario] if scenario else []),
         ],
         cwd=root,
-        env={**os.environ, **runtime_environment(root)},
+        env=_host_subprocess_environment(root),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

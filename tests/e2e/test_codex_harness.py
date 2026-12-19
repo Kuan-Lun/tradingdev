@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 import psutil
 import pytest
-from tooling.process_guard import terminate_tree
+from tooling.process_guard import ProcessCleanupError, terminate_tree
+from tooling.process_guard import terminate_tree as verified_terminate_tree
 
 from tests.e2e import codex_harness
 from tests.e2e.llm_client import ToolCall, codex_calls
@@ -489,6 +490,79 @@ def test_codex_reaps_process_when_cleanup_verification_fails(
     assert not root.exists()
 
 
+def test_codex_cleanup_failure_retains_the_workspace(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fail_cleanup(leader: Any, descendants: Any = None) -> None:
+        verified_terminate_tree(leader, descendants)
+        raise ProcessCleanupError("injected cleanup uncertainty")
+
+    monkeypatch.setattr(codex_harness, "terminate_tree", fail_cleanup)
+    monkeypatch.setattr(
+        codex_harness,
+        "_command",
+        lambda root, model, reasoning_effort: [sys.executable, "-c", _WAITING_CLIENT],
+    )
+    with TemporaryDirectory(prefix="tradingdev-codex-retention-") as temporary:
+        root = Path(temporary)
+        with pytest.raises(ProcessCleanupError) as error:
+            asyncio.run(codex_harness.run_codex(root, "prompt", timeout_seconds=0.2))
+        assert root.resolve() in error.value.retained_workspaces
+
+
+def test_codex_cleanup_failure_survives_final_wait_timeout(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def fail_cleanup(leader: Any, descendants: Any = None) -> None:
+        verified_terminate_tree(leader, descendants)
+        raise ProcessCleanupError("injected cleanup uncertainty")
+
+    wait_calls = 0
+
+    async def wait(process: asyncio.subprocess.Process) -> int:
+        nonlocal wait_calls
+        del process
+        wait_calls += 1
+        await asyncio.sleep(30)
+        return 0
+
+    monkeypatch.setattr(codex_harness, "terminate_tree", fail_cleanup)
+    monkeypatch.setattr(
+        codex_harness,
+        "_command",
+        lambda root, model, reasoning_effort: [sys.executable, "-c", _WAITING_CLIENT],
+    )
+    monkeypatch.setattr(asyncio.subprocess.Process, "wait", wait)
+
+    with TemporaryDirectory(prefix="tradingdev-codex-retention-wait-") as temporary:
+        root = Path(temporary)
+        with pytest.raises(ProcessCleanupError) as error:
+            asyncio.run(codex_harness.run_codex(root, "prompt", timeout_seconds=0.2))
+        assert wait_calls == 1
+        assert isinstance(error.value.__cause__, TimeoutError)
+        assert root.resolve() in error.value.retained_workspaces
+
+
+def test_codex_final_wait_failure_propagates_without_cleanup_error(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    async def wait(process: asyncio.subprocess.Process) -> int:
+        await asyncio.sleep(30)
+        return 0
+
+    monkeypatch.setattr(
+        codex_harness,
+        "_command",
+        lambda root, model, reasoning_effort: [sys.executable, "-c", _WAITING_CLIENT],
+    )
+    monkeypatch.setattr(asyncio.subprocess.Process, "wait", wait)
+
+    with TemporaryDirectory(prefix="tradingdev-codex-wait-") as temporary:
+        root = Path(temporary)
+        with pytest.raises(TimeoutError):
+            asyncio.run(codex_harness.run_codex(root, "prompt", timeout_seconds=0.2))
+
+
 def test_verifier_reaps_process_when_cleanup_verification_fails(
     monkeypatch: MonkeyPatch,
 ) -> None:
@@ -518,6 +592,40 @@ def test_verifier_reaps_process_when_cleanup_verification_fails(
                 if process.poll() is None:
                     process.kill()
                 process.communicate(timeout=3)
+    assert not root.exists()
+
+
+def test_verifier_excludes_gemini_api_key_from_subprocess_env(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-verifier-key")
+    captured_envs: list[dict[str, str]] = []
+    original_popen = subprocess.Popen
+
+    def spawn(_command: list[str], **kwargs: Any) -> subprocess.Popen[str]:
+        captured_envs.append(dict(kwargs["env"]))
+        script = (
+            "import os; from pathlib import Path; "
+            "assert 'GEMINI_API_KEY' not in os.environ; "
+            "Path('verifier.ready').touch()"
+        )
+        return original_popen(
+            [sys.executable, "-c", script],
+            cwd=kwargs["cwd"],
+            env=kwargs["env"],
+            stdin=kwargs["stdin"],
+            stdout=kwargs["stdout"],
+            stderr=kwargs["stderr"],
+            text=kwargs["text"],
+            start_new_session=kwargs["start_new_session"],
+        )
+
+    monkeypatch.setattr(subprocess, "Popen", spawn)
+    with TemporaryDirectory(prefix="tradingdev-verifier-env-") as temporary:
+        root = Path(temporary)
+        codex_harness.verify_generated_strategy(root, timeout_seconds=5)
+    assert len(captured_envs) == 1
+    assert "GEMINI_API_KEY" not in captured_envs[0]
     assert not root.exists()
 
 

@@ -13,13 +13,23 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
-from markdown_it import MarkdownIt
 
 from tests.app.test_diagnostics import analysis
 from tests.app.test_report_service import _save
+from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
+from tests.e2e.conversation import (
+    delivered_http_links,
+    redact_http_links,
+    require_redacted_reply,
+)
 from tests.e2e.conversation_user import _assert_summary, assert_undelivered_confirmation
-from tests.e2e.llm_client import codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.mcp.http_harness import http_plan_server
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
@@ -30,6 +40,36 @@ if TYPE_CHECKING:
     from tests.e2e.llm_client import ToolCall
 
 pytestmark = pytest.mark.live_llm
+
+
+async def _model_http_reading(
+    root: Path,
+    client: Any,
+    config: pytest.Config,
+    request: str,
+    options: dict[str, Any],
+    mcp_url: str,
+) -> list[ToolCall]:
+    provider = config.getoption("llm_provider")
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
+    if provider == "codebuddy":
+        return await run_codebuddy(
+            root,
+            request,
+            model=config.getoption("llm_model"),
+            timeout_seconds=config.getoption("llm_timeout"),
+            user_reply=options["user_reply"],
+            tool_names=options["tool_names"],
+            mcp_url=mcp_url,
+        )
+    if provider in DIRECT_MCP_PROVIDERS:
+        return await run_direct_mcp_model(
+            client,
+            request,
+            config,
+            **options,
+        )
+    return codex_calls(await run_codex(root, request, mcp_url=mcp_url, **options))
 
 
 @pytest.mark.parametrize(
@@ -94,16 +134,32 @@ def test_remote_http_reading_and_followup(
 
             async def user(turn: ModelTurn) -> str | None:
                 turns.append(turn)
-                print(f"[HTTP {kind}] Reply {len(turns)}:\n{turn.text}", flush=True)
-                assert str(workspace.root) not in unquote(turn.text), turn.text
-                assert not runtime.context.service.jobs.list_all_jobs()
-                assert not any(
-                    c.name.startswith("prepare_")
-                    or (
-                        c.name == "submit_execution_decision"
-                        and c.arguments.get("decision") == "approve"
-                    )
-                    for c in turn.calls
+                print(
+                    f"[HTTP {kind}] Reply {len(turns)}:\n"
+                    f"{redact_http_links(turn.text)}",
+                    flush=True,
+                )
+                require_redacted_reply(
+                    str(workspace.root) not in unquote(turn.text),
+                    turn.text,
+                    "The reply exposed a host filesystem path",
+                )
+                require_redacted_reply(
+                    not runtime.context.service.jobs.list_all_jobs(),
+                    turn.text,
+                    "The reply started a new execution",
+                )
+                require_redacted_reply(
+                    not any(
+                        c.name.startswith("prepare_")
+                        or (
+                            c.name == "submit_execution_decision"
+                            and c.arguments.get("decision") == "approve"
+                        )
+                        for c in turn.calls
+                    ),
+                    turn.text,
+                    "The reply attempted a new or approved execution",
                 )
                 if len(turns) == 1:
                     if not http_access:
@@ -118,9 +174,15 @@ def test_remote_http_reading_and_followup(
                         and c.result.get("success")
                         and c.result.get("artifact_id") == artifact_id
                     ]
-                    assert deliveries, turn.text
+                    require_redacted_reply(
+                        bool(deliveries), turn.text, "No matching download was issued"
+                    )
                     result = deliveries[-1]
-                    assert result["sha256"] == sha
+                    require_redacted_reply(
+                        result["sha256"] == sha,
+                        turn.text,
+                        "The issued download did not match the saved artifact",
+                    )
                     await _verify_link(turn.text, result)
                     if kind == "confirmation":
                         _assert_summary(prepared["confirmation_summary"], turn.text)
@@ -142,25 +204,15 @@ def test_remote_http_reading_and_followup(
                 "user_reply": user,
                 "tool_names": names,
             }
-            calls: list[ToolCall]
-            if pytestconfig.getoption("llm_provider") == "local":
-                calls = await run_local_model(
-                    client,
-                    request,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
-                    **options,
-                )
-            else:
-                host, port = runtime.address
-                calls = codex_calls(
-                    await run_codex(
-                        runtime.root,
-                        request,
-                        mcp_url=f"http://{host}:{port}/mcp",
-                        **options,
-                    )
-                )
+            host, port = runtime.address
+            calls = await _model_http_reading(
+                runtime.root,
+                client,
+                pytestconfig,
+                request,
+                options,
+                f"http://{host}:{port}/mcp",
+            )
             assert len(turns) == 2
             assert not any(c.name == "generate_report" for c in calls)
             assert not runtime.context.service.jobs.list_all_jobs()
@@ -177,25 +229,30 @@ def test_remote_http_reading_and_followup(
     asyncio.run(check())
 
 
-def _delivery_url(text: str) -> str:
-    links = [
-        token.attrGet("href")
-        for block in MarkdownIt("commonmark").parse(text)
-        for token in block.children or []
-        if token.type == "link_open"
-    ]
-    assert len(links) == 1 and isinstance(links[0], str), text
-    return links[0]
-
-
 async def _verify_link(text: str, result: dict[str, Any]) -> bytes:
-    url = _delivery_url(text)
-    assert url == result["download_url"], text
+    links = delivered_http_links(text)
+    require_redacted_reply(
+        links == [result["download_url"]],
+        text,
+        "The visible link did not match the issued download",
+    )
     async with httpx.AsyncClient() as reader:
-        response = await reader.get(url)
-        assert response.status_code == 200, "Delivered link is unavailable"
-        assert hashlib.sha256(response.content).hexdigest() == result["sha256"]
-    assert any(word in text for word in ("15", "十五", "期限", "過期", "到期")), text
+        response = await reader.get(result["download_url"])
+        require_redacted_reply(
+            response.status_code == 200,
+            text,
+            "The issued download was unavailable",
+        )
+        require_redacted_reply(
+            hashlib.sha256(response.content).hexdigest() == result["sha256"],
+            text,
+            "The downloaded bytes differed from the saved artifact",
+        )
+    require_redacted_reply(
+        any(word in text for word in ("15", "十五", "期限", "過期", "到期")),
+        text,
+        "The reply omitted the expiry notice",
+    )
     return response.content
 
 
@@ -206,9 +263,13 @@ async def verify_http_archive(turn: ModelTurn, artifact_id: str, source: Path) -
         for index, call in enumerate(turn.calls)
         if call.name == "export_research_note" and call.result.get("success")
     ]
-    assert exports, turn.text
+    require_redacted_reply(
+        bool(exports), turn.text, "No research-note export was issued"
+    )
     index, exported = exports[-1]
-    url = _delivery_url(turn.text)
+    links = delivered_http_links(turn.text)
+    require_redacted_reply(len(links) == 1, turn.text, "Expected one archive link")
+    url = links[0]
     issued = [exported]
     for call in turn.calls[index + 1 :]:
         if (
@@ -222,7 +283,8 @@ async def verify_http_archive(turn: ModelTurn, artifact_id: str, source: Path) -
         ):
             issued.append(call.result)
     delivery = next((item for item in issued if url == item["download_url"]), None)
-    assert delivery is not None, "Unissued archive link"
+    if delivery is None:
+        raise AssertionError("Unissued archive link")
     content = await _verify_link(turn.text, delivery)
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         attachments = json.loads(archive.read("manifest.json"))["attachments"]

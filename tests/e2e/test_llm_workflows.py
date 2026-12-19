@@ -9,9 +9,15 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
+from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex, verify_generated_strategy
 from tests.e2e.conversation_user import ObservedPlanUser
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.report_delivery import verify_report_delivery
 from tests.e2e.strategy_scenarios import SCENARIOS, Scenario, market_frame
 from tests.e2e.workflow_diagnostics import workflow_diagnostics
@@ -108,12 +114,53 @@ async def seed_legacy_strategy(
     return originals
 
 
+async def _model_workflow(
+    workspace: MCPWorkspace,
+    config: pytest.Config,
+    scenario: Scenario,
+    user: Any,
+) -> list[ToolCall]:
+    provider = config.getoption("llm_provider")
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
+    options: dict[str, Any] = {
+        "timeout_seconds": config.getoption("llm_timeout"),
+        "model": config.getoption("llm_model"),
+        "reasoning_effort": config.getoption("llm_reasoning_effort"),
+    }
+    if scenario.runtime_exit:
+        async with workspace.connect() as client:
+            names = [tool.name for tool in (await client.session.list_tools()).tools]
+        assert all(name not in scenario.prompt for name in names)
+        options["tool_names"] = names
+    if provider == "codebuddy":
+        return await run_codebuddy(
+            workspace.root,
+            scenario.prompt,
+            user_reply=user,
+            model=config.getoption("llm_model"),
+            timeout_seconds=config.getoption("llm_timeout"),
+            tool_names=options.get("tool_names"),
+        )
+    if provider == "codex":
+        return codex_calls(
+            await run_codex(workspace.root, scenario.prompt, user_reply=user, **options)
+        )
+    async with workspace.connect() as client:
+        return await run_direct_mcp_model(
+            client,
+            scenario.prompt,
+            config,
+            user_reply=user,
+            **options,
+        )
+
+
 @pytest.mark.parametrize("scenario", SCENARIOS.values(), ids=SCENARIOS.keys())
 def test_llm_authors_backtests_and_queries_results(
     pytestconfig: pytest.Config, scenario: Scenario
 ) -> None:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}, "Use scripts/check-llm.sh codex|local"
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
     with (
         temporary_mcp_workspace() as workspace,
         workflow_diagnostics(workspace, scenario),
@@ -127,37 +174,7 @@ def test_llm_authors_backtests_and_queries_results(
                 await seed_broken_draft(workspace, scenario)
             if scenario.legacy:
                 legacy_files.update(await seed_legacy_strategy(workspace, scenario))
-            options: dict[str, Any] = {
-                "timeout_seconds": pytestconfig.getoption("llm_timeout"),
-                "model": pytestconfig.getoption("llm_model"),
-                "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
-            }
-            if scenario.runtime_exit:
-                async with workspace.connect() as client:
-                    names = [
-                        tool.name for tool in (await client.session.list_tools()).tools
-                    ]
-                    assert all(name not in scenario.prompt for name in names)
-                    options["tool_names"] = names
-            if provider == "codex":
-                calls = codex_calls(
-                    await run_codex(
-                        workspace.root,
-                        scenario.prompt,
-                        user_reply=user,
-                        **options,
-                    )
-                )
-            else:
-                async with workspace.connect() as client:
-                    calls = await run_local_model(
-                        client,
-                        scenario.prompt,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
-                        user_reply=user,
-                        **options,
-                    )
+            calls = await _model_workflow(workspace, pytestconfig, scenario, user)
             user.assert_complete()
             return calls
 

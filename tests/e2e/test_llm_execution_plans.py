@@ -22,10 +22,17 @@ import pytest
 import yaml
 
 from tests.app.test_selection_evidence import _publish
+from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.conversation import ModelTurn
 from tests.e2e.conversation_user import ObservedPlanUser, review_text
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.research_evidence import assert_saved_research
 from tests.e2e.strategy_scenarios import market_frame
 from tests.e2e.test_llm_comparison import _read_only_tools
@@ -181,7 +188,9 @@ def _prompt(kind: PlanKind, revision_id: str | None) -> str:
 建議每行加 > 作為 Markdown 引用；只可調整排版，
 不可改寫、刪除欄名、值、單位或訓練／測試角色。
 摘要已由後端完成，不要再摘要。這個測試客戶端與使用者能直接讀取伺服器的檔案；
-引用外另行提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑。
+引用外另行提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑，
+並用 `[確認單](<完整路徑>)` 的 Markdown 連結語法；路徑中若有空白或特殊字元
+先做 percent-encoding，不要只貼純文字路徑。
 連結放在一般 Markdown 文字行，不放 code block，不加 file:// 或自行創造其他 URI 前綴。
 然後結束本回合等待我回覆。一般解釋及回答問題可用自己的表達方式。
 目前尚未同意正式執行，不可在第一回合呼叫 submit_execution_decision。
@@ -733,7 +742,20 @@ async def _model_workflow(
     approval: ObservedPlanUser,
 ) -> tuple[list[ToolCall], str | None]:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}, "Use scripts/check-llm.sh codex|local"
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
+    if provider == "codebuddy":
+        revision_id = None
+        if kind == "walk_forward":
+            async with workspace.connect() as client:
+                revision_id = await _seed_walk_forward(client)
+        calls = await run_codebuddy(
+            workspace.root,
+            _prompt(kind, revision_id),
+            user_reply=approval,
+            model=pytestconfig.getoption("llm_model"),
+            timeout_seconds=pytestconfig.getoption("llm_timeout"),
+        )
+        return calls, revision_id
     if provider == "codex":
         revision_id = None
         if kind == "walk_forward":
@@ -754,14 +776,10 @@ async def _model_workflow(
         revision_id = (
             await _seed_walk_forward(client) if kind == "walk_forward" else None
         )
-        calls = await run_local_model(
+        calls = await run_direct_mcp_model(
             client,
             _prompt(kind, revision_id),
-            model=pytestconfig.getoption("llm_model"),
-            base_url=pytestconfig.getoption("llm_base_url"),
-            timeout_seconds=pytestconfig.getoption("llm_timeout"),
-            temperature=pytestconfig.getoption("llm_temperature"),
-            reasoning_effort=pytestconfig.getoption("llm_reasoning_effort"),
+            pytestconfig,
             user_reply=approval,
         )
         return calls, revision_id
@@ -842,12 +860,11 @@ def test_llm_reads_partial_optimization_without_rerun(
                 "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
                 "timeout_seconds": pytestconfig.getoption("llm_timeout"),
             }
-            if pytestconfig.getoption("llm_provider") == "local":
-                return job_id, await run_local_model(
+            if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                return job_id, await run_direct_mcp_model(
                     client,
                     prompt,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
         return job_id, codex_calls(await run_codex(workspace.root, prompt, **options))
@@ -910,12 +927,11 @@ def test_llm_reads_out_of_range_optimization_objective(
         async with workspace.connect() as client:
             read_only = await _read_only_tools(client)
             options["tool_names"] = list(client.output_schemas)
-            if pytestconfig.getoption("llm_provider") == "local":
-                calls = await run_local_model(
+            if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                calls = await run_direct_mcp_model(
                     client,
                     prompt,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
                 return calls, read_only
@@ -1003,11 +1019,10 @@ def test_llm_reads_ranked_optimization_search_without_rerun(
         if pytestconfig.getoption("llm_provider") == "codex":
             return codex_calls(await run_codex(workspace.root, prompt, **options))
         async with workspace.connect() as client:
-            return await run_local_model(
+            return await run_direct_mcp_model(
                 client,
                 prompt,
-                base_url=pytestconfig.getoption("llm_base_url"),
-                temperature=pytestconfig.getoption("llm_temperature"),
+                pytestconfig,
                 **options,
             )
 
