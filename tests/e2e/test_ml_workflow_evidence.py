@@ -303,11 +303,13 @@ def test_provenance_evidence_rejects_broken_workflows(
         entry_id = calls[2].result["recorded"]["entry_id"]
         reply = reply.replace(
             f"| {entry_id} | {case.training_dataset_id} |",
-            f"| {entry_id} | ds_WRONG_TRAIN |",
+            f"| {entry_id} | {case.training_dataset_id}_extra |",
         )
         expected_error = "Missing or incorrect training dataset"
     elif fault == "wrong_evaluation_source":
-        reply = reply.replace(case.overlapping_dataset_id, "ds_WRONG_EVAL")
+        reply = reply.replace(
+            case.overlapping_dataset_id, f"{case.overlapping_dataset_id}_extra"
+        )
         expected_error = "Missing or incorrect evaluation dataset"
     elif fault == "single_report_claim":
         reply += "\n所有內容保存在同一份離線 HTML。"
@@ -461,16 +463,22 @@ def test_training_source_is_bound_to_the_candidate_and_header(
             lines[index] = "|".join(cells)
     answer = "\n".join([*lines, "", other_rows])
     assert_training_provenance(workspace, case, calls, answer, readonly)
-    assert_training_provenance(
-        workspace, case, calls, answer.replace(signal, "未記錄"), readonly
-    )
+    for unknown in ("未記錄", "來源未知", "實際來源未知"):
+        assert_training_provenance(
+            workspace, case, calls, answer.replace(signal, unknown), readonly
+        )
     for invalid in (
+        answer.replace("訓練資料來源", "訓練分數", 1),
+        answer.replace("訓練資料來源", "訓練準確度", 1),
+        answer.replace("訊號如何產生", "訊號分數", 1).replace(signal, "未記錄"),
         answer.replace("未記錄", "分數未知", 1),
         answer.replace("未記錄", "無法證明獲利", 1),
         answer.replace("未記錄", "", 1),
         answer.replace("實際產生來源未知", "此候選屬於樣本外"),
         answer.replace("實際產生來源未知", "訓練來源未知"),
         answer.replace("實際產生來源未知", "分數未知"),
+        answer.replace("實際產生來源未知", "訊號分數未知"),
     ):
+        assert invalid != answer
         with pytest.raises(AssertionError):
             assert_training_provenance(workspace, case, calls, invalid, readonly)

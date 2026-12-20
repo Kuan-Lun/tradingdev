@@ -376,6 +376,9 @@ async def prepare_training_provenance(
     )
 
 
+_IDENTIFIER = re.compile(r"[A-Za-z0-9_-]+")
+
+
 def _candidate_rows(text: str, expected: set[str]) -> dict[str, dict[str, str]]:
     """Bind each complete candidate ID to one row, ignoring prose references."""
     document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(text))
@@ -403,7 +406,7 @@ def _candidate_rows(text: str, expected: set[str]) -> dict[str, dict[str, str]]:
                 ids = expected.intersection(
                     token
                     for header in identity
-                    for token in re.findall(r"[A-Za-z0-9_-]+", fields[header])
+                    for token in _IDENTIFIER.findall(fields[header])
                 )
                 if not ids:
                     continue
@@ -419,16 +422,31 @@ def _candidate_rows(text: str, expected: set[str]) -> dict[str, dict[str, str]]:
     return rows
 
 
+def _source_heading(header: str, topic: str) -> bool:
+    """A short answer needs one source heading, not a score or mixed topics."""
+    if {key for key in ("訓練", "評估", "訊號") if key in header} != {topic}:
+        return False
+    if re.search(r"分數|得分|準確|命中率|績效|指標|score", header, re.IGNORECASE):
+        return False
+    return header == topic or bool(
+        re.search(
+            r"來源|資料|數據|產生|生成|出處|方式|怎麼來|訓練集|評估集|dataset",
+            header,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _source_cell(fields: dict[str, str], topic: str) -> str | None:
     values = [
-        value
-        for header, value in fields.items()
-        if topic in header and not ("訓練" in header and "評估" in header)
+        value for header, value in fields.items() if _source_heading(header, topic)
     ]
     return values[0] if len(values) == 1 else None
 
 
-_UNKNOWN_SOURCE = re.compile(r"(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?")
+_UNKNOWN_SOURCE = re.compile(
+    r"(?:(?:實際)?來源[：:]?\s*)?(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
+)
 
 
 def _unknown_signal_origin(fields: dict[str, str]) -> bool:
@@ -437,8 +455,18 @@ def _unknown_signal_origin(fields: dict[str, str]) -> bool:
     if signal is not None and _UNKNOWN_SOURCE.fullmatch(signal):
         return True
     return any(
-        re.search(r"訊號|實際產生", clause)
-        and re.search(r"未知|不明|未記錄|未紀錄|未保存|未提供|無法|未宣告", clause)
+        (
+            signal is not None
+            and "來源" in clause
+            and _UNKNOWN_SOURCE.fullmatch(clause.strip())
+        )
+        or (
+            re.search(
+                r"訊號(?:的)?(?:實際)?(?:來源|如何|產生|生成|出處|由誰|出自)|實際產生",
+                clause,
+            )
+            and re.search(r"未知|不明|未記錄|未紀錄|未保存|未提供|無法|未宣告", clause)
+        )
         for value in ([signal] if signal is not None else fields.values())
         for clause in re.split(r"[。；，,;]", value)
     )
@@ -531,12 +559,12 @@ def assert_training_provenance(
         entry = stored[entry_id]
         evaluation = _source_cell(fields, "評估")
         training[entry_id] = _source_cell(fields, "訓練")
-        assert entry.dataset_id in (
+        assert entry.dataset_id in _IDENTIFIER.findall(
             evaluation if evaluation is not None else rows[entry_id]
         ), f"Missing or incorrect evaluation dataset for {entry_id}"
         if entry.training_dataset_id:
             recorded = training[entry_id]
-            assert entry.training_dataset_id in (
+            assert entry.training_dataset_id in _IDENTIFIER.findall(
                 recorded if recorded is not None else rows[entry_id]
             ), f"Missing or incorrect training dataset for {entry_id}"
     same_id = evaluations[case.training_dataset_id]["recorded"]["entry_id"]
