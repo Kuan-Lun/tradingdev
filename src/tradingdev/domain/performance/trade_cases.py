@@ -709,7 +709,7 @@ def build_trade_cases(
         return _unavailable(
             **common,
             reason="missing_model_evidence",
-            detail="The rolling provenance recorded no usable model or revision entry",
+            detail="Rolling provenance is invalid or lacks usable model evidence",
         )
     if result.timestamps is None:
         return _unavailable(**common, reason="missing_timestamps")

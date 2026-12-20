@@ -94,6 +94,8 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
     assert "section=runtime" in " ".join(content["requirements"])
     assert "-1 means short, never sell-only" in " ".join(content["requirements"])
     base_source = content["base_strategy_source"]
+    assert "JSON object" in base_source and "finite numbers" in base_source
+    assert "rolling_trace_omitted" in base_source
     assert 'In ``mode="signal"``, each row specifies a position state' in base_source
     assert "``signal_as_position`` has no effect in this mode" in base_source
     assert "Zero closes an existing position when ``signal_as_position=True``" in (

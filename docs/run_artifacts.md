@@ -1161,7 +1161,13 @@ The ordinary result can still be published. A signal scope with captured
 market bars reports `missing_model_evidence`. Volume mode and missing market
 bars retain their earlier failure reasons.
 
-A stored trace with a digest can still yield `missing_model_evidence`.
+A stored trace with a digest can still yield `missing_model_evidence` when
+building cases. Historical queries retain the saved status and do not
+revalidate the trace. An older available case may therefore have a trace
+that fails today's checks, such as an explicitly null `trained` flag. If
+rebuilding on a publication retry changes the bundle, the conflict prevents
+reuse and the saved case file remains unchanged.
+
 First, every recorded roll must be structurally valid. Where present,
 `trained` must be boolean and `retrain_bar` a non-negative integer, and training
 or test windows must not start after they end. A roll used as trained-model

@@ -73,9 +73,11 @@ class BaseStrategy(ABC):
         """Describe how a rolling schedule produced these signals, if it did.
 
         Returns:
-            A diagnostic record, or ``None`` when the strategy does not retrain
-            or ran with its rolling switch off. This is captured after
-            ``generate_signals`` and stored with the run metrics; it is not a
-            parameter and must not be searched over.
+            A diagnostic record for this scored frame after ``generate_signals``,
+            or ``None`` without a rolling schedule. Generated strategies must
+            return a JSON object with string keys and finite numbers or ``None``.
+            Unsupported values can fail in the worker. If the publisher cannot
+            store and read back the trace, it records ``rolling_trace_omitted``
+            instead. Never search over this evidence as a parameter.
         """
         return None

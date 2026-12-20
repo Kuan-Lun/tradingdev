@@ -47,16 +47,23 @@ Generated code must:
 - avoid network, subprocess, destructive filesystem, dynamic import, `eval`, and
   `exec`.
 
-The optional `rolling_trace()` hook defaults to `None`. Each returned mapping
-must describe the signals for its own scored frame. A storable trace is saved
-as an independent snapshot for that frame. If storage conversion cannot
-produce a JSON object, the performance metadata omits the trace and records
-`rolling_trace_omitted`. See [Saved Trade Cases](run_artifacts.md#saved-trade-cases)
-for trace provenance requirements, the [ML retraining contract](ml_research.md#rolling-retraining-schemes)
-for schedule semantics and [performance artifacts](performance_artifacts.md) for
-the payload and saved locations.
+The optional `rolling_trace()` hook defaults to `None`. Generated strategies
+must return `None` or a JSON object with string keys and finite numbers that
+describes the signals for that scored frame. Unsupported values such as NumPy
+arrays can fail at the worker boundary before storage. For traces that reach
+publication, each frame gets an independent snapshot only if the normalized
+object can be encoded and read back at the required nesting depth. Otherwise
+the performance metadata omits that trace and records `rolling_trace_omitted`.
+See [Performance Scopes and Provenance](performance_artifacts.md#performance-scopes-and-provenance)
+for storage limits and locations, [Saved Trade Cases](run_artifacts.md#saved-trade-cases)
+for trace provenance and [ML retraining](ml_research.md#rolling-retraining-schemes)
+for schedule semantics.
 
-The shared frame checker enforces these structural rules on synthetic fixtures
+Use numeric directions. A boolean `signal` column can pass the frame check
+because its values compare equal to zero or one, but it prevents
+[historical case capture](run_artifacts.md#saved-trade-cases).
+
+The shared frame checker enforces the signal and frame rules on synthetic fixtures
 and the actual frames used by simple backtests, fixed comparisons, optimization
 trials and both sides of walk-forward folds. Invalid frames fail before their
 engine call. Execution supplies detached copies of data, ordinary nested feature
