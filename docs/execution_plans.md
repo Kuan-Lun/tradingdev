@@ -203,9 +203,10 @@ resolved input with the original request arguments. The saved response may
 contain the earlier notice or completed cases. An early timeout
 without a valid response, unverified process cleanup or failed temporary-file
 cleanup blocks preparation. A failed mandatory check or invalid worker response
-also blocks preparation. If case rendering fails, the service tries to render
-an unavailable notice. Failure to render that notice, write the files or register
-them prevents publication.
+also blocks preparation. If rendering cases raises `OSError` or `ValueError`,
+the service attempts to render an unavailable notice. Other rendering exceptions
+can prevent preparation without a notice. Failure to render the notice, write
+the files or register them prevents publication.
 
 #### Reading a case
 

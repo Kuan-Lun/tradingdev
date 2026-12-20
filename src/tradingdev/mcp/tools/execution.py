@@ -241,15 +241,15 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         )
     )
     def get_execution_plan_cases(plan_id: str) -> CaseResponse | PlanRejected:
-        """Preview optional synthetic cases without approval or execution.
+        """Optional synthetic preview. No approval, execution, state or expiry change.
 
-        Fixed illustrations, no historical or performance evidence. If stale,
-        warn separately that historical fill labels, timing and cost explanations
-        may differ. Explain missing cases and continue confirmation.
-        Use returned HTML/text/JSON IDs and hashes with get_artifact_download.
-        If no URL is available or it fails, page get_artifact with expected_sha256.
-        Link the verified original if user-readable. For a private path, deliver
-        a hash-verified copy via the host or report the delivery limit."""
+        No historical or performance evidence. If stale, warn separately that
+        saved fill labels, timing and cost explanations may differ from current
+        rules. Explain missing cases. Deliver verified confirmation HTML before
+        seeking approval.
+        Use returned IDs/hashes with get_artifact_download. If no URL works,
+        page get_artifact with expected_sha256. Link a readable verified original
+        or deliver a hash-verified copy via the host. Otherwise report the limit."""
         return service.get_cases(plan_id)
 
     @mcp.tool(
@@ -292,12 +292,13 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     async def submit_execution_decision(
         plan_id: str, decision: ExecutionDecision
     ) -> PlanStarted | PlanRejected:
-        """Relay the user's explicit later decision about this exact plan.
+        """Relay the user's explicit later decision on this plan.
 
-        Before approve, the client must deliver verified HTML and obtain explicit
-        consent. Repeats return the verified job. decline/revise can cancel an
-        intact pending plan without delivery. Changes, expiry or retired policy
-        require a new plan and fresh approval before launch.
+        Clients must deliver verified HTML and obtain consent before approve.
+        Repeating a successful approval returns the verified job.
+        decline/revise can cancel intact pending plans without delivery.
+        Changes, expiry or retired policy require a new plan and fresh approval
+        before launch.
         The backend cannot prove the decision's human origin or delivery."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
