@@ -2066,8 +2066,9 @@ def test_process_inspection_denial_retains_the_workspace(
     assert tmp_path.resolve() in error.value.retained_workspaces
 
 
+@pytest.mark.parametrize("source", ["descendants", "conversation", "teardown"])
 def test_process_inspection_denial_still_terminates_a_running_cli(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     pid_file = tmp_path / "cli.pid"
     identity_file = tmp_path / "cli.identity"
@@ -2096,12 +2097,42 @@ def test_process_inspection_denial_still_terminates_a_running_cli(
             return real_process_descendants(identity)
         raise RuntimeError("injected inspection denial")
 
-    monkeypatch.setattr(codebuddy_harness, "process_descendants", deny_after_start)
+    original_iter = psutil.process_iter
+    denied = False
+    finished = False
+
+    def deny_one_scan() -> Any:
+        nonlocal denied
+        if (
+            ready_file.exists()
+            and not denied
+            and (source == "conversation" or finished)
+        ):
+            denied = True
+            if finished:
+                raise psutil.AccessDenied()
+            raise PermissionError("process list unavailable")
+        yield from original_iter()
+
+    async def finish(turn: Any) -> None:
+        nonlocal finished
+        assert turn.number == 1
+        finished = True
+
+    if source == "descendants":
+        monkeypatch.setattr(codebuddy_harness, "process_descendants", deny_after_start)
+    else:
+        monkeypatch.setattr(psutil, "process_iter", deny_one_scan)
+        monkeypatch.setattr(codebuddy_harness, "_LEADER_GRACE_SECONDS", 0.05)
 
     try:
         with pytest.raises(ProcessCleanupError) as error:
-            asyncio.run(codebuddy_harness.run_codebuddy(tmp_path, "prompt"))
+            asyncio.run(
+                codebuddy_harness.run_codebuddy(tmp_path, "prompt", user_reply=finish)
+            )
 
+        if source != "descendants":
+            assert denied
         assert tmp_path.resolve() in error.value.retained_workspaces
         assert isinstance(error.value.__cause__, RuntimeError)
         deadline = time.monotonic() + 3

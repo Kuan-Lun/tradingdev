@@ -426,7 +426,9 @@ async def run_codebuddy(
                 descendants.update(process_descendants(identity))
                 if group is not None:
                     descendants.update(_group_processes(group, created_after))
-            except RuntimeError as error:
+            except (RuntimeError, OSError, psutil.Error) as error:
+                # The group iterator itself can fail before yielding a process.
+                # Keep teardown on the path that still stops known identities.
                 raise ProcessInspectionDeniedError(str(error)) from error
 
         def discover_group_processes() -> set[psutil.Process]:
