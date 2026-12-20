@@ -348,8 +348,7 @@ Leaderboard 保存候選參數、訊號指紋與評估條件，依 domain 指標
 `ReportService` 將選取內容固定於獨立 ML 報告，或附加到 run／固定比較報告；MCP 與
 report CLI 共用此路徑。
 HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源關聯。排行榜後續替換不改變
-已發布報告；未選取 ML 時不加入 ML 區塊。新產生報告採用包含研究解讀、
-門檻診斷、具型別回撤證據及歷史成交案例的模板 27，報告身分會隨內容與模板更新；已保存報告不改寫。
+已發布報告；未選取 ML 時不加入 ML 區塊。報告身分會隨內容與模板更新，已保存報告不改寫。
 這些報告另行登錄為 SQLite artifacts；選取、呈現與保存契約見[報告文件](docs/reports.md)。
 
 ## 績效計算與對話摘要
@@ -513,7 +512,8 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 客戶端按 `outputSchema` 讀取 `structuredContent`。
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 
-預期應用失敗有穩定 code／diagnostics；參數錯誤、未預期例外與無效回覆使用 MCP error。
+預期的應用失敗有穩定的 code／diagnostics，例如組裝評估序列時發現已保存資料不符契約會回報 `series_unavailable`。
+工具參數驗證失敗、未預期例外或工具送出的回覆不符輸出契約時使用 MCP error。
 `isError` 不能單獨判斷應用是否成功；未預期內部原因留在 server 日誌。
 可成長的探索清單以 Page 回傳摘要，詳細內容另查；分頁不提供跨寫入的一致快照。
 欄位與排序見[探索分頁](docs/run_artifacts.md#discovery-pages)。

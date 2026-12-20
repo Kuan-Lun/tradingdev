@@ -546,7 +546,13 @@ file remains available to coordinate later writers.
 Every dataset load validates the ID syntax, schema, manifest identity, Parquet
 content hash and row count before exposing a frame. Hashing and parsing use the
 same bytes. Missing, incomplete or altered versions fail rather than rebuilding
-silently. For schema 3, loads also check the raw evidence's structure and
+silently. If a manifest exceeds the JSON decoder's nesting limit,
+[`MLDatasetStore.load`](../src/tradingdev/adapters/storage/ml_datasets.py)
+raises `ValueError` with the dataset ID, including when `save` checks an
+existing version for reuse. Restore the original manifest and matching
+Parquet from a trusted copy of that version before retrying.
+
+For schema 3, loads also check the raw evidence's structure and
 agreement with the manifest, validate label timestamp bounds and raw ordinal
 bounds and ordering, and recompute the evaluation-row digest from Parquet.
 Loading reads only the manifest and retained Parquet rows. Recomputing the
@@ -773,9 +779,14 @@ and a combined `availability_reason`. The standard writer keeps each IC
 independent and sets the combined reason to `partial` when the individual
 reasons differ. Interpret each IC from its own reason. Verification checks
 that its value is finite exactly when its reason is `ok`. It does not
-recompute the combined reason for custom data. IC warm-up and
-constant windows keep their original coordinates and reasons; their values are
-`null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
+recompute the combined reason for custom data. IC warm-up and constant windows
+keep their original coordinates and reasons. Their values are `null`, never
+zero, and no row is dropped or renumbered. If a stored IC cell cannot be
+interpreted as a number or missing value,
+including a nullable scalar reaching the verifier as `pd.NA`, `verify_series`
+raises `ValueError` naming the IC family and artifact ID.
+
+`manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
 ID and hash, calculation settings, candidate identity and declared or effective
 parameters under `settings.candidate`, method family, producer source, full
@@ -813,7 +824,10 @@ rewritten and cannot establish what was saved at recording time. To identify
 a particular candidate and recording, use its original evaluation response
 or independent evidence linking both to the artifact ID. In an HTML report
 verified against its publication hash, find the candidate's `scope_id` in
-`report-data` → `ml.scopes` and use its `metadata.series_artifact_id`.
+`report-data` → `ml.scopes` and read its `metadata.series_artifact_id`.
+This identifies the series captured by that report. The candidate could have
+been recorded again before publication, so a separately requested recording
+still needs its own evidence.
 An empty reference cannot be replaced by the current ranking. If that evidence
 is missing or conflicts, report only the comparison of the specified
 artifacts. See [version lookup in workspace Python](paired_comparison.md#比較已保存的-ml-訊號).
@@ -870,8 +884,12 @@ could raise a response validation error. The current verifier rejects
 all three cases before row conversion or report publication and reuse.
 See [ML series evidence](reports.md#composable-offline-reports).
 
-Both MCP tools require all three reason keys in
-[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+To diagnose schema errors, find `get_evaluation_series_page` or
+`export_evaluation_series` in MCP `tools/list`. Follow the `rows` references
+in its `outputSchema` for required keys, types and nullability. If the client
+hides this schema, disclose that limitation and ask the workspace operator to
+check [`EvaluationSeriesSignalRow` and `EvaluationSeriesFoldRow`](../src/tradingdev/app/contracts/ml.py)
+for the running version. Both MCP tools require all three signal reason keys.
 Old replies missing an individual key no longer parse. A blank reason may
 be an old default. Keep any recorded value and treat its reason as unknown.
 
