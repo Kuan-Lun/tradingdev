@@ -651,10 +651,9 @@ HTTP 僅供本機 loopback 測試，會略過環境代理與繼承的金鑰，�
 
 Local 與 Gemini 共用 [run_direct_mcp_model](../tests/e2e/llm_client.py)。
 兩個轉接器在建立模型工具清單前會拒絕空白初始化指引。fixture 初始化時可能已呼叫 `tools/list`。
-模型收到的工具定義只含名稱、說明及輸入 schema。核對[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)
-時，從 MCP `tools/list` 讀取 `get_evaluation_series_page` 與 `export_evaluation_series`
-的 `outputSchema`。模型無法取得時應明說未核對，由操作者查同版本
-[ml.py](../src/tradingdev/app/contracts/ml.py) 的 `EvaluationSeriesSignalRow` 和 `EvaluationSeriesFoldRow`。
+模型收到的工具定義只含名稱、說明及輸入 schema。核對輸出時另從 MCP `tools/list`
+讀取 `outputSchema`。若需確認評估序列的欄位或模型無法取得定義，依
+[逐點評估序列](ml_research.md#saved-pointwise-evaluation-series)的診斷步驟查證。
 Gemini 端點會收到 MCP 初始化指引、選用工具的說明與輸入 schema，以及累積的對話，
 包括提示詞、模擬使用者回覆、先前的模型回應與工具結果（可能含短效下載連結）。
 [gemini_json_schema](../tests/e2e/gemini_client.py) 將輸入 schema 轉成 REST 函式宣告，
@@ -673,7 +672,9 @@ Gemini 遇到 HTTP 429 時，每秒、每分鐘限流及無法分類的回應都
 只在同一情境期限內重送當前模型請求，不重播已完成的 MCP 呼叫。
 結構化 `QuotaFailure` 的配額 ID 或 metric 指向每日配額，或違規明細列出非正配額時，即使另有等待提示也停止。
 只有錯誤訊息的 `limit: 0` 可依同一配額的正額明細排除誤判，涉及未確認的其他配額仍停止。
-沒有結構化短期限流依據時，訊息提及每日配額也可能使重試停止。剩餘時間不足或重試次數用盡時也會停止。
+若訊息或違規說明明示每日配額已耗盡，即使同時有短期限流與等待提示也會停止。
+只順帶提到每日額度時，結構化的每秒或每分鐘限流依據仍可能允許重試。
+剩餘時間不足或重試次數用盡時也會停止。
 免費層多回合情境可能在完成前耗盡每日配額。重試判定見
 [`_rate_limit_retry_delay`](../tests/e2e/gemini_client.py)。
 
@@ -742,8 +743,9 @@ CodeBuddy 入口在選定情境後，以隔離 workspace 使用該次選定的�
 其他宿主環境與本機登入憑證仍可能由 CLI 讀取。完整清單見
 [DESKTOP_OVERRIDE_KEYS](../tooling/environment.py)。
 
-Codex 和 CodeBuddy 採用 [LIFECYCLE_TOOLS](../tests/e2e/codex_harness.py)
-作為預設清單，含選讀案例的 `get_execution_plan_cases`，情境可用 `tool_names` 另選工具。
+Codex、Local、Gemini 和 CodeBuddy 共用 [LIFECYCLE_TOOLS](../tests/e2e/codex_harness.py)
+作為預設清單，含選讀案例的 `get_execution_plan_cases`。情境指定 `tool_names` 時取代預設清單。
+Local 和 Gemini 用清單篩選 MCP 工作階段提供給模型的工具宣告。
 Codex 將清單傳給 app-server 並核對事件。
 CodeBuddy 使用隔離 MCP 設定，停用對話保存並明確附加 MCP 初始化指引。
 指定工具及次數限制由測試端在 CLI 呼叫後核對，無法阻止該次呼叫的副作用。
@@ -756,14 +758,18 @@ CodeBuddy 使用隔離 MCP 設定，停用對話保存並明確附加 MCP 初始
 CLI 通常須以狀態 0 結束。成功回合後若 CLI 超過正常退出期限，
 測試端確認其仍存活並成功送出停止訊號，且結果為相應的 SIGTERM 或 SIGKILL，
 才可接受該終止狀態。正的非零退出碼與其他訊號都會失敗。
-程序防護會嘗試停止已辨識的 CLI 和子程序。若無權讀取個別程序，可能漏列該程序。
-若啟動時程序已消失或無權取得群組身分，只追蹤可見後代。群組重用、程序脫離與觀察時機也會影響追蹤。
-取得群組身分後若整次群組掃描失敗，清理會標為未確認。
+CodeBuddy 的對話期限從 CLI 啟動後計算，登入探測與結束等待另有期限。
+同步回呼可能阻塞，測試端須等控制權交回才能判定逾時。對話期限無法限制整次檢查耗時。
 
-若錯誤訊息列出保留路徑，請核對該工作區及未確認停止的程序。
+程序防護會嘗試停止已辨識的 CLI 和子程序。僅缺少群組身分時，仍可追蹤可見後代。
+無權讀取個別程序時可能漏列，群組重用、程序脫離與觀察時機也會影響追蹤。
+無法核實主程序身分、後代或群組掃描整體失敗，或未能確認 stdin 關閉、CLI 退出
+或 stdout 讀取工作結束時，即使已收到成功回覆，檢查仍可能失敗並保留工作區。
+請一併檢查錯誤鏈中的清理訊息和保留路徑，確認相關程序停止後再清理。
 
 CodeBuddy 正式情境捨棄 CLI 的 stderr。進度和失敗訊息仍可能包含工具名稱、參數或回覆節錄。
-測試會遮蔽部分輸出中的下載連結，不能假設其他 HTTP 請求日誌也有相同過濾。
+工具進度中的結果摘要略去自由文字，參數則為可能截短的 JSON，未遮蔽網址。
+回呼仍能取得完整工具結果。分享終端輸出或 HTTP 日誌前請先查有無可用連結。
 `TRADINGDEV_CODEBUDDY_EVENTS` 去除首尾空白後仍有內容時，原始事件寫入本次工作區的
 `codebuddy_events.jsonl`，該變數不接受自訂路徑。原始事件未經輸出遮蔽，可能含可用的
 短效下載連結。事件檔隨工作區清理或保留，請勿直接分享。
@@ -805,8 +811,9 @@ CodeBuddy 正式情境捨棄 CLI 的 stderr。進度和失敗訊息仍可能包�
 測試使用隔離工作區與固定合成行情，不下載市場資料；需要使用者決策的情境會在
 同一對話注入模擬回覆。正常完成驗證後會清理測試工作區。
 若程序清理無法核實，請保留錯誤訊息指出的工作區，先依程序身分確認相關程序已停止。
-stdio 與 HTTP fixture 都保留錯誤鏈中標記的目錄；未標記的例外不保證保留目錄。
-fixture 自身清理失敗也可能留下檔案。stdio 即使重試停止 worker 成功也會保留，
+stdio 與 HTTP fixture 都保留錯誤鏈中標記的對應目錄。
+stdio 若有保留標記，後續成功停止 worker 仍會保留工作區。未標記時，
+重試停止成功且清理完成就會刪除工作區。fixture 自身清理失敗也可能留下檔案。
 HTTP fixture 使用替代 worker 執行方式，另核對伺服器關閉。
 它不替真人保留報告，也不驗證桌面客戶端的互動。自然語言解讀仍須審閱輸出的最終
 回覆與報告評語；機械斷言通過不等於語意正確。使用者實際驗收的成果保存遵守
@@ -814,9 +821,10 @@ HTTP fixture 使用替代 worker 執行方式，另核對伺服器關閉。
 
 `--llm-timeout` 是每個情境的模型與工具執行期限。Gemini 關閉 HTTP 用戶端另有 5 秒期限，
 即使模型回合成功，清理出錯或逾時仍會讓情境失敗。清理錯誤不取代情境的主要失敗，關閉失敗另見進度訊息。
-情境或 HTTP 傳輸逾時會以階段及近期工具結果摘要回報，省略原例外鏈。
-若關閉操作阻塞，可能要等控制權交回後
-才能判定逾時。長流程需要足夠上下文；已驗證的本地 Qwen 配置
+若關閉操作阻塞，可能要等控制權交回後才能判定逾時。
+Local 和 Gemini 在情境或 HTTP 傳輸逾時時會回報階段及近期工具結果摘要。
+Gemini 隱藏原例外鏈，Local 保留原例外，分享 traceback 前請先檢查傳輸診斷。
+長流程需要足夠上下文；已驗證的本地 Qwen 配置
 為 64K，但不代表所有模型的最低需求。容量不足須調整服務配置後重跑完整情境。
 
 Local 與 Gemini 固定傳送抽樣種子，可用 `--llm-temperature`、`--llm-reasoning-effort`

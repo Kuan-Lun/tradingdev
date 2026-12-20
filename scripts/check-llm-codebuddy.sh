@@ -15,8 +15,9 @@ Defaults:
   selection: test_natural_request_recovers_saved_report_version
 
 Supported selections and parameter cases are listed in
-tooling/llm_check.py (CODEBUDDY_SCENARIOS). A selection that includes
-an unsupported case fails before the model runs.
+tooling/llm_check.py (CODEBUDDY_SCENARIOS). For execution, unsupported
+cases fail before the model runs. --collect-only and --setup-plan can
+list cases without checking CodeBuddy support.
 Override defaults with CODEBUDDY_MODEL, CODEBUDDY_TIMEOUT and
 CODEBUDDY_SELECTION, or pass the options explicitly:
   scripts/check-llm-codebuddy.sh --llm-model default-model \
