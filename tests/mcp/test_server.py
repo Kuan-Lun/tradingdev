@@ -404,6 +404,21 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
         assert phrase in readme, phrase
 
 
+def test_saved_run_reports_do_not_require_stateful_job_polling(
+    runtime_root: Path,
+) -> None:
+    server = create_server(WorkspacePaths(runtime_root / "workspace"))
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+    status = tools["get_job_status"].annotations
+    assert status and status.read_only_hint is False
+    for name in ("list_runs", "get_run"):
+        annotations = tools[name].annotations
+        assert annotations and annotations.read_only_hint is True
+    guidance = " ".join((server.instructions or "").split())
+    assert "get_job_status can change state" in guidance
+    assert "For saved runs use list_runs/get_run without polling" in guidance
+
+
 def test_report_references_are_nested_in_the_advertised_analysis(
     runtime_root: Path,
 ) -> None:

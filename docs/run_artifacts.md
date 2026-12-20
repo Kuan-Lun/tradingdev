@@ -721,7 +721,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Need | Entry |
 | --- | --- |
 | Job progress or cancellation | `list_jobs`, `get_job_status`, `cancel_job` |
-| Saved result identity and scopes | `list_runs`, `get_run`, `find_runs` |
+| Saved result identity and scopes, including report inputs | Use `list_runs`, `get_run` or `find_runs` without polling. `get_job_status` can persist a failure when a worker disappears. |
 | Choose, inspect or revise a [strategy representative](#ranking-saved-run-scopes) | `create_strategy_representative`, `get_strategy_representatives`, `revise_strategy_representative` |
 | Optimization grid progress and partial trial scope discovery | `get_job_status`, `get_optimization_trials` |
 | Training trials behind a ranked optimization | `get_selection_evidence` with the [ranking reference](#ranking-saved-run-scopes) |

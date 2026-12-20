@@ -88,9 +88,10 @@ Strategy development workflow
      An approved optimization needs no second worker-side confirmation.
 
 7. Inspect saved results and evidence.
-   - Poll get_job_status; cancel_job stops active jobs. list_runs/get_run summarize;
-     find_runs locates saved effective parameters. Follow all pages and heed
-     incomplete-discovery warnings.
+   - For saved runs use list_runs/get_run without polling, including for reports.
+     get_job_status can change state. Poll only for job progress. cancel_job stops
+     active jobs. find_runs locates saved effective parameters. Follow all pages
+     and heed incomplete-discovery warnings.
    - get_run_metrics supplies saved values, definitions and available_scopes;
      get_metric_catalog discovers metrics. Use display_metrics for presentation.
      Check missing metrics beyond the summary; preserve nulls. Check comparability
