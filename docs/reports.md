@@ -378,17 +378,29 @@ Fills appear on the recorded bar. Signal-driven orders use the next bar's
 open as the price reference. An existing position can hit a stop or take-profit
 on a bar that also records a new closing decision. That decision does not
 trigger the stop. Terminal liquidation uses the final close as its price
-reference. Read the recorded fill for the simulated price after slippage.
-A rejected attempt without a trade shows `出場不適用`. When a case has no exit index, the report
+reference. Use the recorded fill for the simulated price. Under the
+[signal execution policy](strategy_contract.md#signal-and-execution-semantics),
+ordinary signal fills and terminal liquidation already reflect slippage.
+Stop-loss and take-profit exits apply no exit slippage. Commission still applies.
+
+In template 28, a rejected attempt without a trade shows `出場不適用`.
+When a case has no exit index, the report
 reads the saved trade status. An open position shows `期末未出場`, a closed
 trade shows `已平倉（未記錄出場 K 線）`, and an absent or unrecognized status
 shows `出場狀態不明`. Prices, fees and slippage come from the saved execution.
-The report never downloads market
-data or reruns the strategy. For a nonempty excerpt the section states the
+The report never downloads market data or reruns the strategy.
+For a nonempty excerpt the section states the
 selection rule, the case and window caps, the
 kinds actually observed, and that the excerpt is not a complete behaviour or
-performance sample; a scope whose selected cases are empty shows only the
-notice that no event qualified, and an unavailable scope shows its reason.
+performance sample. Template 28 says when no event qualified for the excerpt.
+An unavailable scope shows its reason.
+
+Check `template_version` in the saved manifest before interpreting earlier
+reports. A missing exit index could be labelled `期末未出場` even for a closed
+trade or a rejected attempt. An empty excerpt could be described as having
+no fills. Check the saved trade status and execution records with
+[`get_run_trades` and `get_run_executions`](run_artifacts.md#historical-observation-queries)
+before concluding that a position remained open or no order filled.
 
 The report service looks for registered cases on every loaded run before
 composing sections. An absent registration or missing scope produces an

@@ -1049,6 +1049,8 @@ saved JSON only: no replay, current strategy loading, pickle, or data download.
 `get_run_cases` uses the saved default scope when `scope` is omitted. For
 walk-forward runs, choose a listed train or test fold even when selecting a
 specific event. The aggregate `test_summary` has no single execution.
+Selecting it, including by default, returns `scope_has_no_observations`
+before case lookup. Retry with a scalar scope from `available_scopes`.
 
 With no selector, the tool returns the bounded, unpaged case summaries and
 selection limits. A trade can have multiple windows, such as its entry and

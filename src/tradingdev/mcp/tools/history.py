@@ -210,20 +210,20 @@ def register(
     ) -> RunCasesResponse | HistoryQueryError:
         """Signal cases saved by the original backtest execution, never re-downloaded or
         re-simulated. Viewing never reruns a strategy. Volume is unsupported.
-        Legacy/optimization: case_artifact_missing requires readable observations
-        and a scalar scope.
-        Omit scope for default. For walk-forward select train/test fold even
-        with ID (test_summary has no observations).
-        Omit trade_id and case_id for selection limits and summaries with fills,
-        costs and rejections. Excerpts cannot represent performance.
+        Legacy/optimization: case_artifact_missing needs readable scalar observations.
+        Even saved traces can yield missing_model_evidence. See
+        get_strategy_contract(section="runtime").
+        Omit scope for default. Walk-forward: pick train/test fold even
+        with ID (test_summary lacks observations).
+        No selector: limits and fill/cost/rejection summaries, not performance.
         trade_id gets first saved match. case_id picks a window and reaches a
-        rejected attempt that has no trade. Both IDs give invalid_history_query.
-        Only a match adds OHLC, signals and positions by bar.
-        Signals are close decisions. Row targets apply after a one-bar delay.
-        Existing stops or take-profits can fill independently on a decision bar.
-        For not_selected, trade_outside_saved_cases means a trade outside
-        the excerpt. trade_not_found means no such trade. An unknown
-        case_id gives case_not_found and proves nothing about trades.
+        rejected attempt that has no trade. Both IDs: invalid_history_query.
+        Matches add OHLC, signals and positions by bar. Signals are close decisions.
+        Row targets apply after a one-bar delay. Stops or take-profits can fill
+        independently on a decision bar.
+        not_selected: trade_outside_saved_cases means a trade beyond the excerpt,
+        trade_not_found means no such trade. Unknown case_id gives
+        case_not_found and proves nothing about trades.
         """
         result = history.get_run_cases(
             run_id, scope=scope, trade_id=trade_id, case_id=case_id
