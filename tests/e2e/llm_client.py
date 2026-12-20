@@ -15,6 +15,7 @@ import httpx
 from tooling.context_budget import RequestSizes, text_size
 
 from tests.e2e.codex_harness import LIFECYCLE_TOOLS, completed_mcp_calls
+from tests.e2e.conversation import redact_http_links
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -151,7 +152,7 @@ def _progress(message: str) -> None:
 
 
 def _short_text(text: str, limit: int = 240) -> str:
-    compact = " ".join(text.split())
+    compact = " ".join(redact_http_links(text).split())
     return compact if len(compact) <= limit else compact[:limit] + " [truncated]"
 
 
