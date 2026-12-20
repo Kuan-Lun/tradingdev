@@ -31,6 +31,7 @@ _SCENARIOS = (
     "strategy_execution_guidance",
     "research_delivery",
     "http_delivery",
+    "trade_cases",
 )
 
 

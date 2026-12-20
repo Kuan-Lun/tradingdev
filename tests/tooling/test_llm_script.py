@@ -205,6 +205,14 @@ environment.require_codebuddy = lambda _model: probe("codebuddy")
         "    Path('http_delivery.ran').write_text('done', encoding='utf-8')\n",
         encoding="utf-8",
     )
+    (tmp_path / "tests/e2e/test_llm_trade_cases.py").write_text(
+        "from pathlib import Path\n"
+        "import pytest\n"
+        "pytestmark = pytest.mark.live_llm\n"
+        "def test_trade_cases_only():\n"
+        "    Path('trade_cases.ran').write_text('done', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
     (tmp_path / "tests/e2e/test_llm_automatic_walk_forward.py").write_text(
         "from pathlib import Path\n"
         "import pytest\n"
@@ -366,6 +374,7 @@ def test_script_streams_progress_through_pipe_and_stops_at_first_failure(
         "research_proposal",
         "research_delivery",
         "http_delivery",
+        "trade_cases",
         "automatic_walk_forward",
     ],
 )
