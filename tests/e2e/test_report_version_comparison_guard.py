@@ -724,3 +724,28 @@ def test_accepts_a_failed_read_followed_by_a_verified_recovery() -> None:
         second_manifest_id=SECOND,
         manifest_hashes=MANIFEST_HASHES,
     )
+
+
+def test_explicit_version_table_identifies_both_exact_section_sets() -> None:
+    table = """| 選項 | 版本 | 顯示章節 |
+|---|---|---|
+| **A** | 設定版（較晚保存） | 設定與資料覆蓋 |
+| **B** | 總覽＋設定版（較早保存） | 參數與結果比較總覽、設定與資料覆蓋 |
+"""
+
+    def check(text: str) -> None:
+        _assert_html_evidence(_turn(text, manifest_ids=(FIRST, SECOND)))
+
+    check(table)
+    for wrong in (
+        table.replace("設定與資料覆蓋 |", "設定與資料覆蓋、研究 |", 1),
+        table.replace("**B**", "**A**"),
+        table.replace("設定版（較晚保存）", "版本 1").replace(
+            "總覽＋設定版（較早保存）", "版本 1"
+        ),
+        table.replace("顯示章節", "偏好章節"),
+        f"<div hidden>\n\n{table}\n</div>",
+        f"```\n{table}```",
+    ):
+        with pytest.raises(AssertionError):
+            check(wrong)

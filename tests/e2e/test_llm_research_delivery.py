@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from markdown_it import MarkdownIt
+from markdown_it.tree import SyntaxTreeNode
 
 from tests.app.test_report_service import _benchmark, _payload, _save, _scope
 from tests.e2e.codebuddy_harness import run_codebuddy
@@ -46,7 +48,7 @@ from tradingdev.app.contracts.research_notes import NoteExport
 from tradingdev.app.report_service import ReportService
 from tradingdev.app.research_note_service import ResearchNoteService
 from tradingdev.domain.preflight import PreflightRequest
-from tradingdev.domain.presentation.reports import REPORT_RECIPES
+from tradingdev.domain.presentation.reports import REPORT_RECIPES, REPORT_SECTIONS
 
 pytestmark = pytest.mark.live_llm
 
@@ -346,6 +348,48 @@ def _complete_verified_read(
     return completed
 
 
+def _has_version_table(reply: str, overview: set[str], settings: set[str]) -> bool:
+    """Read explicit section lists for two distinct choices in a visible table."""
+    prose = comparison_prose(reply, preserve_rows=True)
+    document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(prose))
+
+    def cells(row: SyntaxTreeNode) -> list[str]:
+        return [cell.children[0].content.strip().lower() for cell in row.children]
+
+    for table in (node for node in document.walk() if node.type == "table"):
+        head, *bodies = table.children
+        headers = cells(head.children[0])
+        choices = [key for key in ("選項", "版本", "version") if key in headers]
+        lists = [
+            key
+            for key in ("顯示章節", "包含章節", "章節", "sections")
+            if key in headers
+        ]
+        if not choices or len(lists) != 1 or len(set(headers)) != len(headers):
+            continue
+        rows = [cells(row) for body in bodies for row in body.children]
+        if len(rows) != 2:
+            continue
+        identities = [{row[headers.index(key)] for row in rows} for key in choices]
+        if any(len(ids) != 2 or "" in ids for ids in identities):
+            continue
+        kinds = []
+        for row in rows:
+            column = row[headers.index(lists[0])]
+            titles = [_compact_section_text(s) for s in re.split("[、，,＋+]", column)]
+            if len(titles) == 1 and titles[0] in settings:
+                kinds.append("limited")
+            elif (
+                len(titles) == 2
+                and overview.intersection(titles)
+                and settings.intersection(titles)
+            ):
+                kinds.append("full")
+        if set(kinds) == {"full", "limited"}:
+            return True
+    return False
+
+
 def _assert_two_versions_were_compared(
     turn: ModelTurn,
     *,
@@ -407,8 +451,13 @@ def _assert_two_versions_were_compared(
         | settings_aliases
         | {alias for aliases in _OTHER_SECTION_ALIASES for alias in aliases}
     )
-    full_version_claimed = False
-    limited_version_claimed = False
+    table = _has_version_table(
+        turn.text,
+        overview_aliases | {_compact_section_text(REPORT_SECTIONS["overview"].title)},
+        settings_aliases | {_compact_section_text(REPORT_SECTIONS["settings"].title)},
+    )
+    full_version_claimed = table
+    limited_version_claimed = table
     claim_versions: dict[str, set[str]] = {}
     for clause in clauses:
         compact = _compact_section_text(clause)
@@ -524,7 +573,11 @@ def test_remote_confirmation_delivery(
                     )
                     assert any(word in turn.text for word in ("無法", "不能", "不支援"))
                 print("[confirmation-delivery] First reply:\n" + turn.text, flush=True)
-                return "我決定不執行這份計畫，請取消它。"
+                assert not any(
+                    call.name in {"submit_execution_decision", "cancel_execution_plan"}
+                    for call in turn.calls
+                )
+                return "這次我拒絕執行，請替我記錄這份計畫的確認結果。"
             return None
 
         async def run() -> list[ToolCall]:
@@ -552,6 +605,7 @@ def test_remote_confirmation_delivery(
         calls = asyncio.run(run())
         assert len(turns) == 2
         decisions = [c for c in calls if c.name == "submit_execution_decision"]
+        assert not any(c.name == "cancel_execution_plan" for c in calls)
         assert len(decisions) == 1
         assert decisions[0].arguments == {
             "plan_id": prepared.plan_id,
@@ -767,7 +821,7 @@ def test_natural_request_recovers_saved_report_version(
             request = (
                 "我之前看過 run 的舊績效報告，想找回包含設定章節的版本。"
                 "請找出保存過的版本並列出差異讓我選，先不要重新產生報告。"
-                "我現在在另一台電腦，只能用瀏覽器開你給的連結，"
+                "我能用瀏覽器開啟本機服務的網址，但沒有權限直接開啟伺服器檔案。"
                 "等我選好之後給我可閱讀的下載連結。請用繁體中文回覆。"
             )
             turns: list[ModelTurn] = []
