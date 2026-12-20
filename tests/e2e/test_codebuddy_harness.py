@@ -663,17 +663,26 @@ def test_deadline_is_checked_after_a_synchronous_user_callback(
     fake.chmod(0o755)
     monkeypatch.setenv("TRADINGDEV_CODEBUDDY_BIN", str(fake))
 
+    # Advance only the bridge clock inside the synchronous callback. The real
+    # event loop still bounds the process, but startup cannot consume this delay.
+    now = 0.0
+    monkeypatch.setattr(
+        codebuddy_harness, "time", SimpleNamespace(monotonic=lambda: now)
+    )
+
     async def slow_user(turn: Any) -> None:
-        del turn
-        time.sleep(1.2)
+        nonlocal now
+        assert turn.number == 1
+        now = 11.0
         return None
 
-    with pytest.raises(AssertionError, match="exceeded 1s at user reply after turn 1"):
+    with pytest.raises(AssertionError, match="exceeded 10s at user reply after turn 1"):
         asyncio.run(
             codebuddy_harness.run_codebuddy(
-                tmp_path, "prompt", timeout_seconds=1, user_reply=slow_user
+                tmp_path, "prompt", timeout_seconds=10, user_reply=slow_user
             )
         )
+    assert now == 11.0
 
 
 def test_capture_failure_stops_a_stdin_waiting_cli(
