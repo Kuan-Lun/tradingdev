@@ -191,7 +191,9 @@
 - 每個開發階段完成時，執行受影響行為及其使用端的相關測試；資料或回覆
   契約變更須涵蓋 CLI、MCP 等呼叫端，不只依修改檔案挑選同名測試。
 - 交付前依下方 Git 分流規則選擇檢查。純開發政策變更執行 `scripts/check-tooling.sh`。
-  開發工具、供工具讀取的 Markdown 指引、工具專用測試支援檔案，均須已登錄才適用此分流。
+  開發工具、供工具讀取的 Markdown 指引、測試輸入文件及工具專用測試支援檔案，
+  均須已登錄才適用此分流。統計文件的測試用途見[執行離線測試](docs/development.md#執行離線測試)，
+  登錄定義見 [change_scope.py](tooling/git/change_scope.py)。
   產品程式、依賴、產品共用測試設定／fixtures／程序設施、
   未知或混合產品變更執行 `scripts/check-full.sh`。開發工具分流仍須完整跑完
   `tests/tooling`，不得只選同名測試。代理主動執行，不留給使用者 push 才發現錯誤。
