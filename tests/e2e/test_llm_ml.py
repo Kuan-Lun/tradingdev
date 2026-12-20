@@ -444,6 +444,29 @@ def _source_cell(fields: dict[str, str], topic: str) -> str | None:
     return values[0] if len(values) == 1 else None
 
 
+def _same_dataset_reference(
+    cell: str | None, other: str | None, other_topic: str, expected: str
+) -> bool:
+    """Resolve only a direct same-row reference with one explicit dataset ID."""
+    if (
+        not cell
+        or not other
+        or not re.fullmatch(
+            rf"(?:同一[份個]?資料集|與{other_topic}(?:資料)?集相同)"
+            # Optional market, interval, date range and row count. Keep IDs
+            # and contradictory prose out of the shorthand itself.
+            r"(?:[，,]\s*(?:[A-Z0-9]+/[A-Z0-9]+|[0-9])"
+            r"[A-Z0-9 /:.至到年月日時分小根筆列-]*)*"
+            r"(?:[，,]\s*共?\s*[0-9]+\s*(?:筆|列))?[。.]?",
+            cell,
+        )
+    ):
+        return False
+    return {
+        token for token in _IDENTIFIER.findall(other) if token.startswith("ds_")
+    } == {expected}
+
+
 _UNKNOWN_SOURCE = re.compile(
     r"(?:(?:實際)?來源[：:]?\s*)?(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
 )
@@ -457,8 +480,13 @@ def _unknown_signal_origin(fields: dict[str, str]) -> bool:
     return any(
         (
             signal is not None
-            and "來源" in clause
-            and _UNKNOWN_SOURCE.fullmatch(clause.strip())
+            and (
+                ("來源" in clause and _UNKNOWN_SOURCE.fullmatch(clause.strip()))
+                or re.fullmatch(
+                    r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式",
+                    clause.strip(),
+                )
+            )
         )
         or (
             re.search(
@@ -558,12 +586,19 @@ def assert_training_provenance(
         rows[entry_id] = "；".join(fields.values())
         entry = stored[entry_id]
         evaluation = _source_cell(fields, "評估")
-        training[entry_id] = _source_cell(fields, "訓練")
+        recorded = _source_cell(fields, "訓練")
+        training[entry_id] = recorded
+        if entry.dataset_id == entry.training_dataset_id:
+            if _same_dataset_reference(evaluation, recorded, "訓練", entry.dataset_id):
+                evaluation = recorded
+            elif _same_dataset_reference(
+                recorded, evaluation, "評估", entry.dataset_id
+            ):
+                recorded = evaluation
         assert entry.dataset_id in _IDENTIFIER.findall(
             evaluation if evaluation is not None else rows[entry_id]
         ), f"Missing or incorrect evaluation dataset for {entry_id}"
         if entry.training_dataset_id:
-            recorded = training[entry_id]
             assert entry.training_dataset_id in _IDENTIFIER.findall(
                 recorded if recorded is not None else rows[entry_id]
             ), f"Missing or incorrect training dataset for {entry_id}"
