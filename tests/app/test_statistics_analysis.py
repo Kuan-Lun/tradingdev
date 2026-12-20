@@ -1369,15 +1369,22 @@ def test_constant_trial_equity_keeps_its_exclusion_reason(
     assert population.objective_available == 3
 
 
+@pytest.mark.parametrize(
+    ("value", "selection_record"),
+    [pytest.param(None, True, id="null"), pytest.param(10**309, False, id="overflow")],
+)
 def test_missing_saved_sharpe_is_refused_with_finite_equity(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    value: int | None,
+    selection_record: bool,
 ) -> None:
     workspace, store, service = storage
     _publish(
         workspace,
         store,
         optimization=True,
-        trial_values={"trial/0/train": {"total_pnl": 30.0, "sharpe_ratio": None}},
+        selection_record=selection_record,
+        trial_values={"trial/0/train": {"total_pnl": 30.0, "sharpe_ratio": value}},
     )
     response = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
@@ -1385,7 +1392,7 @@ def test_missing_saved_sharpe_is_refused_with_finite_equity(
 
     outcome = response.inference.dsr
     assert outcome.unavailable is not None
-    # The equity yields a finite Sharpe, but the saved objective is null. The
+    # Equity yields a finite Sharpe, but the saved objective is unusable. The
     # trial never entered the selection, so it must not enter the DSR either.
     assert outcome.unavailable.reason == "saved_sharpe_missing"
     assert outcome.unavailable.detail == "trial/0/train"
@@ -1619,6 +1626,41 @@ def test_unreadable_trial_keeps_its_exclusion_reason(
     population = outcome.population
     assert population is not None
     assert population.excluded_trials == {"unreadable_trial": 1}
+
+
+def test_later_unreadable_trial_is_identified_after_missing_sharpe(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, store, service = storage
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        trial_values={"trial/0/train": {"total_pnl": 30.0, "sharpe_ratio": None}},
+    )
+    original = service._history.select_scope
+
+    def wrapper(loaded: Any, scope_id: str) -> Any:
+        if scope_id == "trial/2/train":
+            raise HistoryReadError("parameters_unavailable", "missing parameters")
+        return original(loaded, scope_id)
+
+    monkeypatch.setattr(service._history, "select_scope", wrapper)
+    analysis = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    outcome = analysis.inference.dsr
+    assert outcome.population is not None
+    assert outcome.population.excluded_trials == {
+        "saved_sharpe_missing": 1,
+        "unreadable_trial": 1,
+    }
+    assert outcome.unavailable is not None
+    assert outcome.unavailable.reason == "saved_sharpe_missing"
+    assert outcome.unavailable.detail is not None
+    assert "trial/0/train" in outcome.unavailable.detail
+    assert "trial/2/train: parameters_unavailable" in outcome.unavailable.detail
 
 
 def test_unusable_trial_returns_keep_their_reason(

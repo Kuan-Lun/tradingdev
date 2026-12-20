@@ -31,6 +31,7 @@ from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.statistics import BreakevenSummaryRecord
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ManifestError
+from tradingdev.domain.optimization.grid_search import finite_metric_value
 from tradingdev.domain.optimization.selection import SearchPopulation
 from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.performance.sampling import (
@@ -188,7 +189,7 @@ _NEXT = {
         "no Sharpe ratio."
     ),
     "no_valid_resample": (
-        "Inspect the saved returns and try an explicit block size; no bootstrap "
+        "Inspect the saved returns or select another observed scope. No bootstrap "
         "draw produced a defined statistic."
     ),
     "not_selected_training_scope": (
@@ -798,20 +799,24 @@ class StatisticsService:
         trial_returns: list[pd.Series[float]] = []
         excluded: Counter[str] = Counter()
         first_problem: tuple[str, str] | None = None
+        later_read_errors: list[str] = []
         available = 0
         for trial_id in trial_ids:
             try:
                 trial = self._history.select_scope(loaded, trial_id)
             except HistoryReadError as exc:
                 excluded["unreadable_trial"] += 1
-                first_problem = first_problem or (
-                    "search_evidence_incomplete",
-                    f"{trial_id}: {exc.code}: {exc}",
-                )
+                if first_problem is None:
+                    first_problem = (
+                        "search_evidence_incomplete",
+                        f"{trial_id}: {exc.code}: {exc}",
+                    )
+                else:
+                    later_read_errors.append(f"{trial_id}: {exc.code}")
                 continue
             saved = trial.performance.values.get(selection.objective)
-            if saved is None or isinstance(saved, bool):
-                # A null saved objective never entered the selection. Its
+            if finite_metric_value(saved) is None:
+                # An unusable saved objective never entered the selection. Its
                 # equity may still yield a finite Sharpe, but including that
                 # recomputation would make the DSR population disagree with
                 # the selection it is supposed to deflate.
@@ -886,8 +891,13 @@ class StatisticsService:
             excluded={key: excluded[key] for key in sorted(excluded)},
         )
         if first_problem is not None:
+            reason, detail = first_problem
+            if later_read_errors:
+                detail += ". Additional unreadable trials: " + ", ".join(
+                    later_read_errors
+                )
             return (
-                _unavailable(first_problem[0], source, first_problem[1]),
+                _unavailable(reason, source, detail),
                 None,
                 population,
             )

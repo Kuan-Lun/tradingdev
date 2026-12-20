@@ -10,6 +10,12 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 排名與報告結果的接線邊界，以及 `RankingService.rank_candidates`、`RunService.compare_runs` 的適用範圍見[整合開發者導覽](statistics_leaderboard_integration.md)。
 兩份導覽不重複本契約的欄位與錯誤碼。
 
+成功回覆與新存 Markdown 內的 JSON 已從 `schema_version` 2 升至 3，舊檔維持原樣。
+更新讀取端時，請重新取得 MCP `outputSchema`，並依 CLI 或檔案內的 `schema_version` 解讀 JSON。
+只支援版本 2 的讀取端可能拒收新回覆。新版 DSR 移除 `n_trials` 與 `trial_scope_count`，
+請從 `inference.dsr.population` 查核搜尋母體與 `raw_attempted`，從 `inference.dsr.result`
+查詢算入門檻的 `effective_trials`。
+
 ## 輸入與來源綁定
 
 - [`TradeHistoryService.load_run` 與 `select_scope`](../src/tradingdev/app/trade_history_service.py)
@@ -66,7 +72,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定訓練範圍的單一完整固定網格與 Sharpe 最大化目標。以 trial 報酬估計有效獨立試驗數，原始、可用與有效計數分開回報；缺 Sharpe、常數、未對齊、缺期與不完整母體保留原因並拒絕。test 範圍、其他 train 範圍、非 Sharpe 目標與無法核驗的 manifest 亦拒絕。平均相關只描述線性相依，區塊相關可能偏保守；iid 報酬假設不變。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。若可讀 trial 的凍結設定與所選範圍相異，DSR 回報 `trial_basis_differs`。設定相符後才檢查 trial 的日期與間隔，超出奈秒可表示範圍時回報 `unsupported_timestamp_range`。設定差異、時間越界或其他 trial 的時間缺口使重建失敗時，`inference.dsr.unavailable.detail` 會指出該 trial。若所選範圍本身無法形成日超額報酬，三項推論都沿用該原因。詳見[有效獨立試驗數與 DSR 母體](#有效獨立試驗數與-dsr-母體)。 |
+| DSR | 僅適用於單一完整固定網格以 Sharpe 最大化選出的訓練範圍。平均相關只反映試驗間的線性相依，群組相關可能使修正偏保守。報酬仍假設為 iid。見[有效獨立試驗數與 DSR 母體](#有效獨立試驗數與-dsr-母體)。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
@@ -91,60 +97,55 @@ trial 的對齊日超額報酬序列估計平均相關，再依 Bailey 與 Lópe
 manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選不參與。回覆同時保留：
 
 - `raw_attempted`：實際嘗試的網格位置數。
-- `available_trials`：有有限**保存** Sharpe 的 trial 數。保存值為 `null` 的 trial
-  即使權益可重算出 Sharpe，也不計入，並以 `saved_sharpe_missing` 排除。
-- `comparable_trials`：報酬序列可對齊並進入相關估計的 trial 數。
-- `effective_trials`：上式得到的實數 `N`，用於 DSR 門檻。
-- `excluded_trials`：每個不可比較 trial 的原因與計數；不默默刪除、補零，也不把
-  未知當成 0 或 1。
+- `available_trials` 只計成功讀取且保存 Sharpe 有限的 trial。保存值為 `null` 時，即使權益可重算出 Sharpe，也以 `saved_sharpe_missing` 排除。
+- `comparable_trials` 計算通過逐筆檢查的 trial 數。即使全數通過，整體仍可能不符合相關估計的條件。
+- `effective_trials` 是 DSR 結果中用於計算門檻的實數 `N`。
+- `excluded_trials` 按原因彙總排除數。只要有 trial 被排除，就不以剩餘子集估計。
 
-非 Sharpe 目標、minimize 或超過 1000 trials 時，服務在評估任何 trial 前就拒絕；
-此時 `available_trials` 與 `comparable_trials` 為 `null`，`excluded_trials` 為
-`{"not_evaluated": M}`。這兩個 `null` 表示「未評估」，不是測量到的 0：同一個保存
-run 仍可能有有限 Sharpe 與對齊報酬。
+選擇目標不是 `sharpe_ratio` 時回報 `objective_not_sharpe`，方向不是最大化時回報
+`selection_not_max_sharpe`，超過 1000 個 trial 時回報 `search_population_too_large`。
+服務依序檢查，遇到首項不符就停止。此時 `population` 保留網格計數，`excluded_trials` 為
+`{"not_evaluated": M}`，`available_trials` 與 `comparable_trials` 皆為 `null`。
+這表示尚未評估各 trial，不能解讀為實測零筆。
 
 相關估計要求所有 trial 與選定範圍使用同一凍結基礎：模式、本金、成本（由執行
 manifest 的 execution context 固定）、頻率、年化、無風險利率、`return_std_ddof`
-與觀察格點。所選 trial 的觀察時刻須落在 manifest 的訓練期內（含起訖兩個 UTC 日）。
-即使所有 trial 同時誤用測試期，DSR 仍回報 `search_evidence_incomplete`，並在
-`unavailable.detail` 指出所選 trial。其餘 trial 的每個原始 UTC 時刻都須與所選 trial
-逐一相符，僅日報酬日期相同仍會回報 `unaligned_trial_returns`。
-保存 Sharpe 為 `null`、重算 Sharpe 不可用、常數序列、缺日期、未對齊、
-無觀察值與不可比較的 trial 保留原因並使 DSR 不可用；母體不完整時不估計。第一版
-邊界：至少 20 個共同日觀察、最多 1000 個 trial，且 trial 數不得多於共同觀察數；
-超過時回報 `search_population_too_large` 或 `search_exceeds_observations`。單一
-trial 可用，`average_correlation` 為 `null`、`effective_trials` 為 1，DSR 等於 PSR。
+與觀察格點。經過上述拒絕條件的檢查後，服務才會確認所選 trial 的觀察時刻落在
+manifest 的訓練期內（含起訖兩個 UTC 日）。即使所有 trial 同時誤用測試期，也會回報
+`search_evidence_incomplete`，在 `unavailable.detail` 指出所選 trial，且 `population` 為 `null`。
 
-選擇本身以保存的目標值核驗；重算的 trial Sharpe 只用於分散與門檻。兩者不一致
-代表保存證據本身不一致，服務不會自動修復或改選。若選定範圍本身的報酬序列不可用
-（例如缺期或 volume 模式），回覆以該範圍的原因拒絕，尚未組裝母體計數。
+逐筆檢查時，服務依網格編號的數值順序讀取各 trial。若有多項問題，`unavailable.reason` 與
+`unavailable.detail` 保留首項原因及細節，`detail` 另列後續每筆讀取失敗的 trial ID 與錯誤代碼。
 
-拒絕語意：
+- 通過完整網格核驗後，若 `select_scope` 無法讀取訓練 trial，排除原因為 `unreadable_trial`。
+  若這是首項問題，DSR 回報 `search_evidence_incomplete`，並指出 trial 與讀取錯因。
+- 保存 Sharpe 通過檢查後才比對凍結設定，再檢查時刻與間隔。設定不符時回報
+  `trial_basis_differs`，時刻超出奈秒範圍時回報 `unsupported_timestamp_range`。
+  缺期時回報 `observation_gap_unsupported`。間隔符合後，每個原始 UTC 時刻和重算的日報酬日期
+  都須與所選 trial 逐一相符，否則回報 `unaligned_trial_returns`。無觀察值或無法重算 Sharpe 也會排除。
+- 保存的目標值用於核驗選擇與 trial 資格，重算的 Sharpe 用於估計離散度與門檻。
+  服務不檢查兩值是否相等，也不依重算結果改選。
 
-- 只有選定訓練範圍可計算 DSR；`test` 與其他 `train` 範圍回報
-  `not_selected_training_scope`。
-- 選擇目標不是 `sharpe_ratio` 時回報 `objective_not_sharpe`；目標是 Sharpe 但方向
-  不是最大化時回報 `selection_not_max_sharpe`，不把其他選擇程序當成 Sharpe 最大化。
-- 沒有可核驗的執行 manifest 或完整網格時回報 `search_population_unverifiable`
-  或 `search_evidence_incomplete`。
-- 未記錄的跨 run 手動搜尋、部分搜尋與研究者全部嘗試不在母體涵蓋範圍；
-  `coverage` 固定為 `single_complete_grid_only`。反覆查看保留區間並據以選策略
-  是另一個尚未記錄的選擇程序。
+相關估計至少需要 20 個共同日觀察，trial 數不得多於共同觀察數，否則分別回報
+`insufficient_observations` 或 `search_exceeds_observations`。多個 trial 的序列須各自有變異。
+單一 trial 的 `average_correlation` 為 `null`、`effective_trials` 為 1，DSR 等於 PSR。
+多個 trial 若近乎重複，即使有效試驗數略大於 1，門檻下限為零也可能使 DSR 等於 PSR。
+計算規則見 [`deflated_sharpe_ratio_with_effective_trials`](../src/tradingdev/domain/statistics/sharpe.py)。
 
-固定矩陣（種子 20261205、`M = 40`、`T = 500` 日、300 次重抽樣）量測的校準如下。
-DSR 是機率，不是均勻分布的 p 值；表中的判準是零真實 Sharpe 下 DSR 的中位數與
-0.95 門檻的超越率：
+其他拒絕條件與涵蓋範圍如下。
 
-| 設計 | 平均有效 N | DSR 中位數 | 未修正 PSR 中位數 | P(DSR ≥ 0.95) |
-| --- | --- | --- | --- | --- |
-| 獨立 trial | 39.97 | 0.479 | 0.984 | 0.003 |
-| 完全重複 trial | 1.00 | 0.495 | 0.495 | 0.043 |
-| 4 群 × 10、群內相關 0.9 | 31.87（解析 31.90） | 0.417 | 0.929 | 0.000 |
+- 選定範圍本身無法形成日超額報酬時（例如缺期或 volume 模式），三項推論都沿用該原因，
+  `population` 為 `null`。
+- `test` 與其他 `train` 範圍回報 `not_selected_training_scope`。沒有可核驗的執行 manifest
+  或完整網格時回報 `search_population_unverifiable` 或 `search_evidence_incomplete`。
+  例如其他訓練 trial 的參數不符固定網格位置時，核驗就會以 `search_evidence_incomplete`
+  停止。這些情況下 `population` 為 `null`。
+- `coverage` 固定為 `single_complete_grid_only`，不涵蓋部分搜尋、跨 run 手動搜尋或其他
+  未記錄的嘗試。反覆查看保留區間並據以選策略是另一個尚未記錄的選擇程序。
 
-獨立設計的 DSR 中位數接近 0.5，未修正 PSR 接近 1，顯示修正移除最大值的膨脹；
-完全重複設計退化為 PSR，0.95 超越率接近名目 5%。群組設計的平均相關插值把 4 個
-群組視為約 32 個獨立 trial，因此偏保守而非偏寬鬆；這是已量測的限制，不是通過
-保證。上述數字只涵蓋這些固定設計；不同樣本量、候選數與相關結構須另行量測。
+有效試驗數的模擬設計與可解讀範圍見[推論方法的實測範圍](statistics_bootstrap_methods.md#實測範圍)。
+
+## 查詢與指標的失敗處理
 
 查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
