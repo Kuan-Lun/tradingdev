@@ -234,9 +234,9 @@ _NEXT = {
         "single-observation trial has no Sharpe ratio to place in the search."
     ),
     "saved_sharpe_missing": (
-        "The saved trial has no finite sharpe_ratio, so it did not enter the "
-        "selection. Re-publish the optimization or inspect the saved trial "
-        "metrics; the DSR population must match the selection."
+        "Inspect the named trial's saved sharpe_ratio. Without a finite value "
+        "it could not enter selection. For DSR, choose a verified Sharpe-maximizing "
+        "grid with a finite saved objective for every trial."
     ),
     "unaligned_trial_returns": (
         "Use trials saved on the same observation grid as the selected training "

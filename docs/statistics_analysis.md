@@ -109,7 +109,11 @@ manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選�
 無風險利率等設定與 manifest 衝突，會回報 `search_evidence_incomplete` 並在 `unavailable.detail`
 指出該 trial。此時尚未逐筆計算排除數，`population` 為 `null`。
 
-若前面的網格、選定結果與測試範圍核驗均已通過，但訓練 trial 缺少目標鍵，
+選擇核驗會比對 `test` scope 的保存設定、執行脈絡及勝出 trial 的參數，這一步不檢查測試觀察值的日期。
+只有附帶已提交研究證據的 run，才會在載入時先核對所有訓練與測試觀察值的期間。
+這項研究證據核驗失敗時，整項查詢回報 `research_evidence_invalid`，沒有 DSR 區塊。
+
+若網格設定、勝出結果與 `test` 設定均相符，但訓練 trial 缺少目標鍵，
 有保存選擇紀錄時，`unavailable.detail` 會指出第一個缺鍵的 trial。
 無選擇紀錄且因此無法重建時，明細為 `no selection record`。兩者都在逐筆評估前
 以 `search_evidence_incomplete` 拒絕，`population` 為 `null`。
@@ -161,6 +165,13 @@ manifest 的訓練期內（含起訖兩個 UTC 日）。即使所有 trial 同�
 ## 查詢與指標的失敗處理
 
 查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
+
+DSR 回報 `search_evidence_incomplete` 時，MCP 使用者可用
+`list_artifacts(run_id=..., artifact_type="execution_manifest")` 找出該次執行的登錄。
+以登錄的 `artifact_id` 和檔案 `sha256` 呼叫
+`get_artifact(artifact_id=..., include_content=true, expected_sha256=...)`，
+依[文字產物讀取方式](run_artifacts.md#reading-artifact-text)逐頁核驗後，對照明細指出的 trial、網格與 UTC 訓練起訖。
+沒有可核驗的登錄或無法讀取時，請工作區管理者協助。
 
 觀察檔失驗時，請保留 JSON 回覆的 `error`。若其中附有 artifact ID 與 SHA-256，MCP 使用者可依[績效產物契約](performance_artifacts.md#performance-scopes-and-provenance)讀取該版本。只使用 CLI 且有工作區讀取權限時，可在該次查詢的工作區找到 `runs/<run_id>/observations.json`，核對檔案內容的 SHA-256 與錯誤中的值相符後，再檢視同一份內容。無法讀取或雜湊不符時，請工作區管理者協助核對。
 
