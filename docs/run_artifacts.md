@@ -1054,9 +1054,8 @@ revision, source hash, effective parameters, dataset ID, symbol, timeframe and
 `rolling_trace_sha256`), the `selection` record, and `cases`. `rolling_trace_sha256`
 records the digest of the `rolling_trace` the executed signals came from. It is
 `null` when the strategy declared no rolling schedule, and also when a declared
-trace could not be stored or digested; that scope is then unavailable with
-`missing_model_evidence`, so a null digest alone does not prove that no schedule
-was declared. The digest is taken over
+trace could not be stored or digested. A null digest alone does not prove
+that no schedule was declared. The digest is taken over
 the same storable form that is saved in `performance.json`, where dates are
 written as ISO-8601, so the trace a reader finds there is the record the digest
 names. The case reader does not re-verify that digest against `performance.json`. An unavailable scope instead carries `status:
@@ -1133,13 +1132,19 @@ order. First every recorded roll must be structurally valid: where present,
 or test windows must not start after they end. A roll used as trained-model
 evidence must also retrain inside the scored bars (`0 <= retrain_bar < bar
 count`); an untrained roll or one that names a model is not range-checked, because
-it does not claim to explain those bars. A window bound is a number or an
-ISO-8601 timestamp; an impossible date, a number beside a timestamp, or a naive
-beside an aware timestamp is rejected rather than compared. A trace that cannot be digested marks the scope unavailable. A trace that can be digested but cannot be stored in
-the performance metadata is omitted there with `rolling_trace_omitted:
-"unserializable"`, and the scope's case evidence still follows its own checks.
-Either way the ordinary backtest result is published instead of failing on a
-diagnostic field. Second a model must be named: an
+it does not claim to explain those bars. If either bound of a window is present, supply both as
+numbers or both as fixed ISO calendar timestamps with a complete date and
+at most nanosecond precision. Offset-aware bounds are compared by instant.
+A null bound, an impossible date, or a mix of naive and aware timestamps
+makes the roll invalid.
+
+If the publisher cannot encode a declared trace or read it back, the
+performance metadata records `rolling_trace_omitted: "unserializable"`.
+The ordinary result can still be published. The trace digest is null and a
+signal scope with captured market bars reports `missing_model_evidence`.
+Volume mode and missing market bars retain their earlier failure reasons.
+
+Second, the trace must identify a model. Accepted evidence includes an
 available initial model (which also covers a run whose retrains were all skipped,
 because the engine keeps scoring with that model), a non-empty model/revision
 identifier string, or a roll marked `trained` that also carries its retrain bar and

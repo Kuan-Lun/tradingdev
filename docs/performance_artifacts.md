@@ -81,11 +81,12 @@ The optional trace hook is saved beside `strategy_parameters` for a full backtes
 each walk-forward fold frame, each fixed-comparison candidate, each optimization
 training trial and the optimization's selected `test` evaluation. For bundled
 ML strategies it is recorded for both automatic and named geometry; other
-strategies that do not implement the hook retain their existing metadata. A trace
-that cannot be stored as JSON is omitted from the saved metadata, which records
-`rolling_trace_omitted: "unserializable"` instead; the completed backtest is still
-published, and the saved trade cases treat that scope by their own availability
-rules rather than by the omitted trace. These
+strategies that do not implement the hook retain their existing metadata.
+If the publisher cannot encode a declared trace or read it back as JSON, it
+omits the trace and records `rolling_trace_omitted: "unserializable"` in the
+metadata. The completed backtest can still be published. See
+[Saved Trade Cases](run_artifacts.md#saved-trade-cases) for how this affects
+case availability and the trace digest. These
 bundled strategies require training and support walk-forward execution only;
 the hook on the other paths does not expand their supported modes. A supported
 comparison candidate is a backtest in its own right, so its `full` scope can

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
 from datetime import UTC
 from fractions import Fraction
@@ -17,8 +18,11 @@ from tests.trade_case_fixtures import (
     observations_bundle,
 )
 
+from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tradingdev.adapters.storage.performance import PerformanceStore
+from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.domain.backtest.pipeline_result import PipelineResult
-from tradingdev.domain.performance.artifacts import scope_from_backtest
+from tradingdev.domain.performance.artifacts import build_artifacts, scope_from_backtest
 from tradingdev.domain.performance.rolling_trace import storable_trace
 from tradingdev.domain.performance.trade_cases import (
     CASE_KIND_ORDER,
@@ -39,6 +43,8 @@ from tradingdev.domain.performance.trade_cases import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import numpy.typing as npt
 
     from tradingdev.domain.backtest.result import BacktestResult
@@ -1175,6 +1181,17 @@ def test_a_declared_rolling_trace_is_bound_to_the_case_identity() -> None:
         },
         # A non-boolean trained flag is a malformed record, not evidence.
         {"rolls": [{"trained": "yes", "retrain_bar": 3}]},
+        # A named model cannot excuse malformed fields, including NaN saved as null.
+        {"rolls": [{"model_id": "m1", "trained": None}]},
+        {"rolls": [{"model_id": "m1", "retrain_bar": None}]},
+        {"rolls": [{"model_id": "m1", "trained": float("nan")}]},
+        {"rolls": [{"model_id": "m1", "train_start": None, "train_end": None}]},
+        {"rolls": [{"model_id": "m1", "test_start": float("nan")}]},
+        {
+            "rolls": [
+                {"model_id": "m1", "test_start": "0000-01-01", "test_end": "2024-01-01"}
+            ]
+        },
         # An impossible date must not fall back to a string comparison.
         {
             "rolls": [
@@ -1255,6 +1272,30 @@ def test_a_declared_but_unusable_rolling_trace_is_unavailable(trace: object) -> 
     bundle = _bundle(replace(base, metric_metadata={"rolling_trace": trace}))
     assert bundle.status == "unavailable"
     assert bundle.reason == "missing_model_evidence"
+
+
+@pytest.mark.parametrize(
+    ("end", "status"),
+    [
+        ("2024-01-01T00:00:00.000000001Z", "unavailable"),
+        ("2023-12-31T19:00:00.000000002-05:00", "available"),
+    ],
+)
+def test_named_model_training_window_compares_exact_instants(
+    end: str, status: str
+) -> None:
+    roll = {
+        "model_id": "m1",
+        "train_start": "2024-01-01T00:00:00.000000002Z",
+        "train_end": end,
+    }
+    result = replace(
+        fixture_result("mixed"), metric_metadata={"rolling_trace": {"rolls": [roll]}}
+    )
+    bundle = _bundle(result)
+    assert bundle.status == status
+    if status == "unavailable":
+        assert bundle.reason == "missing_model_evidence"
 
 
 def test_a_trained_roll_is_accepted_as_model_evidence() -> None:
@@ -1366,6 +1407,77 @@ def test_a_huge_integer_window_is_rejected_without_an_overflow() -> None:
     bundle = _bundle(replace(base, metric_metadata={"rolling_trace": trace}))
     assert bundle.status == "unavailable"
     assert bundle.reason == "missing_model_evidence"
+
+
+@pytest.mark.parametrize(
+    ("python_limit", "exponent", "storable"),
+    [
+        pytest.param(4300, 4300, False, id="python-encoding-limit"),
+        pytest.param(0, 4300, False, id="store-reading-limit"),
+        pytest.param(0, 4299, True, id="last-readable-digit"),
+    ],
+)
+def test_window_digest_requires_a_readable_performance_trace(
+    tmp_path: Path, python_limit: int, exponent: int, storable: bool
+) -> None:
+    roll = {"model_id": "m1", "train_start": 1, "train_end": 10**exponent}
+    trace = {"rolls": [roll]}
+    result = replace(fixture_result("mixed"), metric_metadata={"rolling_trace": trace})
+    workspace = WorkspacePaths(tmp_path)
+    store = SQLiteStore(workspace)
+    store.create_run(
+        run_id="run",
+        job_id="run",
+        strategy_id="fixture",
+        artifact_dir=workspace.runs / "run",
+        metrics=result.metrics,
+    )
+    details = PerformanceStore(workspace, store)
+    previous_limit = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(python_limit)
+    try:
+        scope, observations = scope_from_backtest(result)
+        bundle = _bundle(result)
+        details.publish(
+            build_artifacts(
+                "run", None, "full", {"full": scope}, {"full": observations}
+            )
+        )
+        saved = details.load("run").scopes["full"].metadata
+        equity = details.load_observations("run").scopes["full"].equity_curve
+    finally:
+        sys.set_int_max_str_digits(previous_limit)
+    assert equity == result.equity_curve.tolist()
+    if storable:
+        assert saved["rolling_trace"] == trace
+        assert bundle.status == "available"
+        assert bundle.identity.rolling_trace_sha256 is not None
+        return
+    assert "rolling_trace" not in saved
+    assert saved["rolling_trace_omitted"] == "unserializable"
+    assert bundle.status == "unavailable"
+    assert bundle.reason == "missing_model_evidence"
+    assert bundle.identity.rolling_trace_sha256 is None
+
+
+@pytest.mark.parametrize("depth", [193, 195, 1100])
+def test_a_deep_trace_does_not_prevent_publication(depth: int) -> None:
+    notes: Any = "metadata"
+    for _ in range(depth):
+        notes = [notes]
+    trace = {"initial_model_available": True, "notes": notes}
+    result = replace(fixture_result("mixed"), metric_metadata={"rolling_trace": trace})
+    scope, observations = scope_from_backtest(result)
+    artifacts = build_artifacts(
+        "run", None, "full", {"full": scope}, {"full": observations}
+    )
+    restored = type(artifacts).model_validate_json(artifacts.model_dump_json())
+    metadata = restored.performance.scopes["full"].metadata
+    assert "rolling_trace" not in metadata
+    assert metadata["rolling_trace_omitted"] == "unserializable"
+    bundle = _bundle(result)
+    assert bundle.reason == "missing_model_evidence"
+    assert bundle.identity.rolling_trace_sha256 is None
 
 
 def test_a_trained_roll_past_the_last_bar_is_not_evidence() -> None:
