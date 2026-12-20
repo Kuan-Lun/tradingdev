@@ -83,14 +83,16 @@ data:
 
 def test_generated_strategy_can_start_backtest_job(
     tmp_path: Path,
+    sample_ohlcv_df: pd.DataFrame,
 ) -> None:
     workspace = WorkspacePaths(tmp_path / "workspace")
     store = SQLiteStore(workspace)
     job_store = JobStore(workspace=workspace, store=store)
     workspace.processed_data.mkdir(parents=True, exist_ok=True)
+    # Query coverage is reusable even when the provider returned no bars.
     seed_market_cache(
         workspace.processed_data,
-        pd.DataFrame({"timestamp": pd.to_datetime([], utc=True)}),
+        sample_ohlcv_df.iloc[:0],
         source="binance_api",
     )
 
