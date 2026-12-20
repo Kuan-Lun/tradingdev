@@ -811,7 +811,10 @@ return 403; valid capabilities whose artifact is no longer available return 404.
 
 HTML opens inline with an opaque sandbox origin; its CSP permits embedded scripts
 and downloads but blocks network connections, forms and embedding by other pages.
-ZIP, JSON and plain text use attachment disposition. Responses use no-store,
+ZIP, JSON and plain text use attachment disposition. Clients validating
+the older closed set of media types must accept `text/plain` to read
+synthetic case text responses. Check the current `ArtifactDownload` schema
+or the output of `get_artifact_download` in MCP `tools/list`. Responses use no-store,
 no-referrer and nosniff headers. These browser restrictions are not a sandbox for
 generated Python.
 URL issuance returns metadata only to the MCP client, without file bytes in the

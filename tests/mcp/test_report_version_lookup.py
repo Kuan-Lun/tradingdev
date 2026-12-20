@@ -155,6 +155,7 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     sections = descriptions["get_report_sections"]
     assert "previously published" in sections
     assert "list_artifacts" in sections and "get_artifact" in sections
+    assert "If several match" in sections
     assert "wait for the user's choice" in sections
     assert "do not call generate_report" in sections
 
@@ -165,6 +166,12 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     flat_listing = " ".join(listing.split())
     assert "scope may be unknown" in flat_listing
     assert "metadata.run_ids" in listing
+    assert "both" in flat_listing
+    assert "include_content=true" in flat_listing
+    assert "expected_sha256=artifact.sha256" in flat_listing
+    assert "next_offset" in flat_listing
+    assert "before filtering by scope" in flat_listing
+    assert "sections" in flat_listing
 
     reading = descriptions["get_artifact"]
     assert "saved report manifest" in reading
@@ -177,7 +184,7 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "metadata.run_ids" in report_doc
     assert "wait for the user's choice" in report_doc
     assert "one or more runs" in lookup_doc
-    assert "metadata.run_ids" in lookup_doc
+    assert "reports.md#finding-a-previously-published-report-version" in lookup_doc
     assert "never regenerate" in report_doc
 
 
@@ -206,8 +213,7 @@ def test_lookup_guidance_covers_unknown_report_scope(
     assert "metadata.run_ids" in report_doc
 
     assert "including when the scope is unknown" in lookup_doc
-    assert "without a run filter" in lookup_doc
-    assert "metadata.run_ids" in lookup_doc
+    assert "without a run filter" in flat_report_doc
 
 
 def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
@@ -219,13 +225,13 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     }
     root = Path(__file__).parents[2]
     report_doc = (root / "docs" / "reports.md").read_text(encoding="utf-8")
-    lookup_doc = (root / "docs" / "run_artifacts.md").read_text(encoding="utf-8")
     requirements = (root / "docs" / "requirements" / "results.md").read_text(
         encoding="utf-8"
     )
 
     flat_listing = " ".join(descriptions["list_artifacts"].split())
     assert "explicit scope" in flat_listing
+    assert "complete run set" in flat_listing
     assert "exact equality" in flat_listing
     assert "containment" in flat_listing
     assert "fixed_comparison.candidates" in flat_listing
@@ -241,12 +247,8 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     assert "fixed_comparison.candidates" in flat_report_doc
     assert "failed, cancelled and not-run candidates" in flat_report_doc
 
-    assert "exact equality for an explicitly requested scope" in lookup_doc
-    assert "containment when the scope is unknown" in lookup_doc
-    assert "fixed_comparison.candidates" in lookup_doc
-    assert "failed candidates omitted" in lookup_doc
     assert "完全相等" in requirements
-    assert "fixed_comparison.candidates" in requirements
+    assert "完整候選範圍" in requirements
     assert "含失敗、取消與未執行候選" in requirements
 
 

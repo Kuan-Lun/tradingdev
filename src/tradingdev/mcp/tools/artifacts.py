@@ -84,12 +84,16 @@ def register(
         hash, requested sources/settings and full result/audit via get_artifact.
         Deliver verified files even if one is missing. Equal content cannot
         identify a call.
-        For reports, page 'research_report_manifest' or
-        'research_report_html' by run_id and also without it; scope may be
-        unknown; compare metadata.run_ids via get_artifact. For fixed
-        comparisons, use the complete fixed_comparison.candidates run IDs
-        because run_ids omits failed candidates. An explicit scope requires
-        exact equality; an unknown scope requires containment.
+        For reports, page both research_report_manifest and research_report_html
+        by run_id. Always page manifests also without it. Report scope may be unknown.
+        Treat metadata.run_ids as a hint. Read each manifest before filtering by
+        scope. Use get_artifact(include_content=true, expected_sha256=artifact.sha256)
+        on every page, following next_offset to null. Join then parse. Compare
+        sections, version and manifest run_ids. For fixed comparisons use all
+        fixed_comparison.candidates run IDs instead (run_ids omits failed candidates).
+        An explicit scope requires exact equality of the complete run set.
+        Otherwise use containment. Show all matches with full sets and differences
+        and await selection if several match.
         """
         return service.list_artifacts_page(
             run_id=run_id, artifact_type=artifact_type, offset=offset, limit=limit

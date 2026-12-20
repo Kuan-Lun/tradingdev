@@ -30,13 +30,14 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
-For each successful child, compare the `full` timestamp list in
-[observations.json](performance_artifacts.md#performance-scopes-and-provenance)
-with the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
-The report converts snapshot timestamps to UTC with `timestamp_index` and
-compares their `isoformat()` strings in order. A child label ending in `Z`
-can pass observation validation yet fail this exact check against `+00:00`
-for the same instant, yielding `comparison_report_invalid`.
+For each successful child, the report service checks the `full` timestamp list
+in [observations.json](performance_artifacts.md#performance-scopes-and-provenance)
+against the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
+It converts the snapshot timestamps to UTC with `timestamp_index` and requires
+an exact ordered match to their `isoformat()` strings. If publication returns
+`comparison_report_invalid`, inspect the order and spelling of the child labels.
+A label ending in `Z` can pass observation validation yet fail this check
+against `+00:00` for the same instant.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -77,8 +78,9 @@ cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
 producer source, row count and candidate identity
 (model ID, method family, method name and complete parameters), and scoring
 settings (horizon, window and quantile count). Only `signal_evaluation`
-artifacts with a candidate object qualify. Comparisons preserve JSON types
-inside nested parameters. When both the candidate's `data_fingerprint` and
+artifacts with a candidate object qualify. The serialized JSON values must
+match even inside nested parameters. Object key order is immaterial, but
+`1` and `1.0` differ. When both the candidate's `data_fingerprint` and
 the series' `dataset_hash` are recorded they must agree. A missing hash
 leaves the content match unknown and the dataset ID must still match.
 A missing artifact, failed
@@ -284,14 +286,18 @@ excess returns for incomplete or unknown coverage. Reused frames explicitly reta
 the run's unverified cache provenance; they do not independently prove the provider.
 When the baseline was normalized to one quote currency unit because the run had
 no initial capital, its `amount` values are withheld instead of sitting beside
-the strategy's amounts and no amount difference is computed. Strategy net P&L
-uses ending equity less initial capital and may include open positions valued
-at the final mark. It does not measure turnover.
+the strategy's amounts and no amount difference is computed. With initial
+capital, strategy net P&L is ending equity less that capital. Volume mode
+reports cumulative P&L from zero. If a position remained open, the final mark
+contributes to the saved result. See [metric interpretation](performance_artifacts.md#metric-interpretation)
+for these bases. Neither measure represents turnover.
 The equity overlay requires positive strategy initial capital and saved strategy
 timestamps. It plots growth multiples at strategy bar positions, matching exact
 UTC instants even when offsets are written differently. Unmatched or unavailable
-baseline points leave gaps and imply no return estimate. Without the prerequisites
-the table remains available. The
+baseline points leave gaps and imply no return estimate. The renderer omits
+the entire overlay if either series has invalid or duplicate UTC timestamps
+or the baseline timestamp and equity counts differ. The saved comparison table
+remains available when the overlay cannot be drawn. The
 baseline is not selected by the client: there is no request parameter for it,
 and the same market always yields the same reference. An undefined asset class
 or an unusable baseline is reported with its reason and never as a zero return.
@@ -308,7 +314,11 @@ The schema 4 manifest also carries a `cases` mapping keyed first by run ID and
 then by scope ID, with `status`, `reason`, `empty_reason`, `case_count` and the
 saved `kinds`. It records case availability for every loaded scope independently
 of section selection: omitting the `cases` section hides the charts and tables but
-does not remove this manifest entry or the embedded evidence.
+does not remove this manifest entry or the embedded evidence. The provenance
+list omits the case file's artifact ID and SHA-256. The registered HTML hash
+verifies the report itself. To inspect the original evidence, use
+[`get_run_cases`](run_artifacts.md#historical-observation-queries) for the
+run and scalar scope.
 
 Reports generated from results saved before benchmark evidence existed say so
 explicitly; they are not recomputed from current market data. Walk-forward
@@ -515,9 +525,10 @@ file. Reads do not repair or regenerate the report.
 
 One run can have several general performance reports, and one report can cover
 several runs. Each publication keeps its own immutable `report_id`, `report:<report_id>:html` and
-`report:<report_id>:manifest` artifacts. An identical request reuses an intact
-registered report; a request with different content creates another version and
-never replaces an earlier one. The manifest records `sections`,
+`report:<report_id>:manifest` artifacts. Reuse requires passing current source
+checks and an intact registration and files for the same resolved content
+and template. Repeating the same arguments can produce a new version or fail
+validation while the earlier HTML remains readable. The manifest records `sections`,
 `omitted_sections`, `template_version`, `run_ids`, `content_sha256`, commentary and
 analysis, so earlier versions can be distinguished from saved evidence alone.
 
@@ -529,30 +540,33 @@ and the matching `research_report_html` rows, and page
 `list_artifacts(artifact_type="research_report_manifest")` without a run filter.
 The unfiltered lookup is required regardless of whether the scope is known, because
 a multi-run report is registered with `run_id=None` and the run-scoped filter cannot
-find it. Read each unfiltered artifact's `metadata.run_ids` with `get_artifact`.
-When the user explicitly limits the scope (for example "only run A", or an exact
-set of runs), keep only rows whose complete saved scope equals the requested
-set; an A+B report never satisfies a request for only A. For an ordinary report
-the saved scope is the manifest `run_ids`, and an A-only report remains eligible
-when its complete `run_ids` match. For a fixed-comparison report
-(`fixed_comparison` in the manifest), `run_ids` contains only successful
-candidates, so the saved scope is every candidate `run_id` in
-`fixed_comparison.candidates`, including failed, cancelled and not-run
-candidates; check that complete candidate scope before accepting an exact match.
-Keep containment when the requested scope is unknown: keep rows whose saved
-scope contains the requested runs. Read each
-matching manifest with paged
-`get_artifact(include_content=true, expected_sha256=...)`, passing the registered
-`artifact.sha256` on every page rather than an unverified first-page digest, and
-concatenate all pages before parsing the JSON. Compare the complete saved scope,
-`sections`, `template_version`, commentary and
-publication time with the user's identifying conditions. If more than one version
-matches, list the differences that let the user tell them apart and
-wait for the user's choice; never pick one silently or regenerate a substitute.
+find it. Treat `metadata.run_ids` as a discovery hint only.
 
-Deliver the selected version with `get_artifact_download` using its registered HTML
-artifact ID and `sha256` from `list_artifacts` or `get_artifact`, then verify the
-returned bytes against that SHA-256. For a client copy, page `get_artifact` with
+Read each manifest before filtering by scope. Call
+`get_artifact(include_content=true, expected_sha256=...)` with the registered
+`artifact.sha256` on every page, starting at `offset=0`. Follow `next_offset`
+until null and concatenate the pages before parsing the JSON. Report incomplete
+or failed reads. For an ordinary report, the saved scope is the manifest
+`run_ids`. For a fixed comparison, use every `run_id` in
+`fixed_comparison.candidates`, including failed, cancelled and not-run candidates.
+The manifest's `run_ids` lists only successful candidates in that case.
+
+When the user explicitly limits the scope, keep only reports whose complete
+saved scope equals the requested set. For example, an A+B report never
+satisfies a request for only A, even if B failed. Use containment when the
+requested scope is unknown. A search using B as a clue should find the A+B
+report even when B failed. Compare the complete saved scope, `sections`,
+`template_version`, commentary and publication time with the user's identifying
+conditions. If more than one version matches, list the differences that let
+the user tell them apart and wait for the user's choice. Do not pick one
+silently or regenerate a substitute.
+
+Use the selected HTML artifact ID and registered `sha256` from `list_artifacts`
+or `get_artifact`. Over HTTP, `get_artifact_download` issues a short-lived URL.
+Fetch it and verify the response bytes against that SHA-256. For stdio or
+when URL delivery is unavailable, verify a shared original with
+`get_artifact(include_content=true, offset=0, limit=1, expected_sha256=...)`
+before linking it. For a client copy, page `get_artifact` with
 `expected_sha256` on every read and verify the concatenated saved bytes. If the
 original saved sources (`performance.json` or `observations.json`) become
 unreadable later, an intact registered HTML is still delivered;
