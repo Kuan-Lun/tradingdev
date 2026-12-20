@@ -426,7 +426,9 @@ async def run_codebuddy(
                 descendants.update(process_descendants(identity))
                 if group is not None:
                     descendants.update(_group_processes(group, created_after))
-            except RuntimeError as error:
+            except (RuntimeError, OSError, psutil.Error) as error:
+                # The group iterator itself can fail before yielding a process.
+                # Keep teardown on the path that still stops known identities.
                 raise ProcessInspectionDeniedError(str(error)) from error
 
         def discover_group_processes() -> set[psutil.Process]:
@@ -605,7 +607,13 @@ async def run_codebuddy(
                     assert turn_number < max_turns, (
                         f"Model exceeded {max_turns} conversation turns"
                     )
+                    # A synchronous reply need not yield. Let read_events drain
+                    # complete lines already buffered in stdout into its unbounded
+                    # queue before assigning any activity to the next turn.
+                    await asyncio.sleep(0)
+                    check_deadline()
                     audit_between_turns()
+                    check_deadline()
                     turn_number += 1
                     turn_call_start = len(calls)
                     stage = f"turn {turn_number}"

@@ -2066,8 +2066,9 @@ def test_process_inspection_denial_retains_the_workspace(
     assert tmp_path.resolve() in error.value.retained_workspaces
 
 
+@pytest.mark.parametrize("source", ["descendants", "conversation", "teardown"])
 def test_process_inspection_denial_still_terminates_a_running_cli(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     pid_file = tmp_path / "cli.pid"
     identity_file = tmp_path / "cli.identity"
@@ -2096,12 +2097,42 @@ def test_process_inspection_denial_still_terminates_a_running_cli(
             return real_process_descendants(identity)
         raise RuntimeError("injected inspection denial")
 
-    monkeypatch.setattr(codebuddy_harness, "process_descendants", deny_after_start)
+    original_iter = psutil.process_iter
+    denied = False
+    finished = False
+
+    def deny_one_scan() -> Any:
+        nonlocal denied
+        if (
+            ready_file.exists()
+            and not denied
+            and (source == "conversation" or finished)
+        ):
+            denied = True
+            if finished:
+                raise psutil.AccessDenied()
+            raise PermissionError("process list unavailable")
+        yield from original_iter()
+
+    async def finish(turn: Any) -> None:
+        nonlocal finished
+        assert turn.number == 1
+        finished = True
+
+    if source == "descendants":
+        monkeypatch.setattr(codebuddy_harness, "process_descendants", deny_after_start)
+    else:
+        monkeypatch.setattr(psutil, "process_iter", deny_one_scan)
+        monkeypatch.setattr(codebuddy_harness, "_LEADER_GRACE_SECONDS", 0.05)
 
     try:
         with pytest.raises(ProcessCleanupError) as error:
-            asyncio.run(codebuddy_harness.run_codebuddy(tmp_path, "prompt"))
+            asyncio.run(
+                codebuddy_harness.run_codebuddy(tmp_path, "prompt", user_reply=finish)
+            )
 
+        if source != "descendants":
+            assert denied
         assert tmp_path.resolve() in error.value.retained_workspaces
         assert isinstance(error.value.__cause__, RuntimeError)
         deadline = time.monotonic() + 3
@@ -3900,6 +3931,75 @@ def test_between_turn_tool_activity_is_rejected(
         asyncio.run(
             codebuddy_harness.run_codebuddy(tmp_path, "prompt", user_reply=reply)
         )
+
+
+@pytest.mark.parametrize(
+    ("expired", "failure"),
+    [
+        (False, "tool activity between turns"),
+        (True, "exceeded 10s at user reply after turn 1"),
+    ],
+)
+def test_immediate_reply_checks_buffered_events_before_sending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expired: bool, failure: str
+) -> None:
+    fake = tmp_path / "fake-codebuddy"
+    fake.write_text(
+        "#!" + sys.executable + "\n"
+        "import json, sys\n"
+        "for line in sys.stdin:\n"
+        "    print(json.dumps({'type': 'result', 'subtype': 'success', "
+        "'result': 'ok'}), flush=True)\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("TRADINGDEV_CODEBUDDY_BIN", str(fake))
+    original_create = asyncio.create_subprocess_exec
+    stdout: asyncio.StreamReader
+    sent: list[str] = []
+
+    async def capture(*args: Any, **kwargs: Any) -> asyncio.subprocess.Process:
+        nonlocal stdout
+        process = await original_create(*args, **kwargs)
+        assert process.stdout is not None and process.stdin is not None
+        stdout = process.stdout
+        write = process.stdin.write
+
+        def record(data: bytes) -> None:
+            sent.append(json.loads(data)["message"]["content"])
+            write(data)
+
+        monkeypatch.setattr(process.stdin, "write", record)
+        return process
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", capture)
+    clock = [0.0]
+    monkeypatch.setattr(
+        codebuddy_harness, "time", SimpleNamespace(monotonic=lambda: clock[0])
+    )
+
+    async def reply(turn: Any) -> str | None:
+        if turn.number != 1:
+            return None
+        # The complete JSON lines are already in stdout, but the reader task
+        # cannot publish them until this callback returns to the event loop.
+        for event in _mcp_turn()[-2:]:
+            stdout.feed_data(json.dumps(event).encode() + b"\n")
+        if expired:
+            asyncio.get_running_loop().call_soon(clock.__setitem__, 0, 11.0)
+        return "second"
+
+    with pytest.raises(AssertionError, match=failure):
+        asyncio.run(
+            codebuddy_harness.run_codebuddy(
+                tmp_path,
+                "prompt",
+                timeout_seconds=10,
+                user_reply=reply,
+                tool_names=["list_strategies"],
+            )
+        )
+    assert sent == ["prompt"]
 
 
 def test_stdout_byte_budget_fails_the_run(
