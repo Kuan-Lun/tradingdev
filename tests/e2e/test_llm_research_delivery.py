@@ -174,6 +174,9 @@ def _has_exclusive_section(clause: str, compact: str) -> bool:
         prefix = compact[: match.start()]
         if re.search(r"(?:不是|並非|并非|非|不|未|沒有|没有|無|无)$", prefix):
             continue
+        # A reader's preference does not restrict what the report contains.
+        if compact.startswith(("想", "希望", "打算"), match.end()):
+            continue
         return True
     return False
 
@@ -253,9 +256,9 @@ def _negates_section(
 
 
 _CN_CLAIM_PREFIX = (
-    r"(?:(?<![不非未沒没無无])(?:包含|包括|含有?|具有|具備|具备|備有|設有|提供)"
+    r"(?:(?<![不非未沒没無无])(?:包含|包括|(?<!包)含有?|具有|具備|具备|備有|設有|提供)"
     r"|(?<!不)只有|僅有|仅有|(?<!不)只|(?<!不)僅|仅|多出|多了|加上|附有|"
-    r"(?<![沒没])有)"
+    r"(?<![沒没含具備設])有)"
 )
 _EN_CLAIM_PREFIX = (
     r"\b(?:only|solely|just|has|have|having|with|includes?|including|"
@@ -377,6 +380,7 @@ def _check_section_note(
 def _table_row_kind(
     row: list[str],
     sections: int,
+    omissions: set[int],
     overview: set[str],
     settings: set[str],
     diagnostic: str,
@@ -394,26 +398,45 @@ def _table_row_kind(
     else:
         raise AssertionError(diagnostic)
     for index, note in enumerate(row):
-        if index != sections:
+        if index in omissions:
+            # In this column the header supplies the negation for every item.
+            omitted = _compact_section_text(note)
+            assert not any(alias in omitted for alias in settings), diagnostic
+            if kind == "full":
+                assert not any(alias in omitted for alias in overview), diagnostic
+            else:
+                assert omitted not in {"無", "无", "沒有", "没有", "none"}, diagnostic
+                assert not re.search(
+                    rf"{_CN_CLAIM_PREFIX}(?:{_alias_pattern(overview)})", omitted
+                ), diagnostic
+        elif index != sections:
             _check_section_note(note, kind, overview, settings, diagnostic)
     return kind
 
 
+_REPORT_IDENTITY = re.compile(
+    r"(?:report:)?([a-f0-9]+)(…|\.\.\.)?(?::(?:html|manifest))?"
+)
+
+
 def _check_report_identity(
-    label: str, kind: str, artifacts: dict[str, set[str]], diagnostic: str
+    label: str,
+    kind: str,
+    artifacts: dict[str, set[str]],
+    diagnostic: str,
+    *,
+    id_column: bool = False,
 ) -> None:
     """Resolve explicit IDs and unique prefixes while allowing plain labels."""
     if any(label in ids for ids in artifacts.values()):
         assert label in artifacts[kind], diagnostic
         return
-    match = re.fullmatch(
-        r"(?:report:)?([a-f0-9]+)(…|\.\.\.)?(?::(?:html|manifest))?", label
-    )
+    match = _REPORT_IDENTITY.fullmatch(label)
     if not match:
-        assert not label.startswith("report:"), diagnostic
+        assert not id_column and not label.startswith("report:"), diagnostic
         return
     prefix, ellipsis = match.groups()
-    if not ellipsis and len(prefix) == 1 and not label.startswith("report:"):
+    if not id_column and not ellipsis and label == prefix and len(prefix) < 64:
         return
     matches = {
         version
@@ -452,7 +475,19 @@ def _version_table_claims(
         headers = cells(head.children[0])
         keys = {"選項", "版本", "保存版本", "version", "report_id", "artifact_id"}
         choices = [i for i, header in enumerate(headers) if header in keys]
-        lists = {"顯示章節", "包含章節", "章節", "sections"}.intersection(headers)
+        lists = {
+            "顯示章節",
+            "顯示的章節",
+            "包含章節",
+            "包含的章節",
+            "章節",
+            "sections",
+        }.intersection(headers)
+        omissions = {
+            i
+            for i, header in enumerate(headers)
+            if header in {"省略章節", "省略的章節", "未包含章節", "未包含的章節"}
+        }
         if not choices or not lists:
             continue
         assert len(lists) == 1 and len(set(headers)) == len(headers), diagnostic
@@ -463,14 +498,37 @@ def _version_table_claims(
         kinds = set()
         sections = headers.index(lists.pop())
         for row in rows:
-            kind = _table_row_kind(row, sections, overview, settings, diagnostic)
+            kind = _table_row_kind(
+                row, sections, omissions, overview, settings, diagnostic
+            )
             kinds.add(kind)
             for i in choices:
                 label = row[i]
-                # An option number (including a leading zero) is a display label.
-                ordinal = headers[i] == "選項" and label.isdecimal() and len(label) < 64
-                if not ordinal:
-                    _check_report_identity(label, kind, artifacts, diagnostic)
+                # Choices like 01 and AA are labels. Explicit artifact IDs,
+                # full digests and ellipsis-marked prefixes still bind a row.
+                id_column = headers[i] in {"report_id", "artifact_id"}
+                if not id_column and "·" in label:
+                    option, _, identity = label.partition("·")
+                    identity = identity.strip()
+                    if identity.startswith("report:") or _REPORT_IDENTITY.fullmatch(
+                        identity
+                    ):
+                        _check_report_identity(
+                            identity,
+                            kind,
+                            artifacts,
+                            diagnostic,
+                            id_column=True,
+                        )
+                        label = option.strip()
+                        assert label, diagnostic
+                _check_report_identity(
+                    label,
+                    kind,
+                    artifacts,
+                    diagnostic,
+                    id_column=id_column,
+                )
                 references = _version_references(label) | {label}
                 if re.fullmatch("[a-z0-9]+", label):
                     references.update(

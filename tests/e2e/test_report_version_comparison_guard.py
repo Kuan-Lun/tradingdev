@@ -781,6 +781,66 @@ def test_only_one_version_has_overview_in_addition_to_settings() -> None:
 @pytest.mark.parametrize(
     "reply",
     [
+        _SAVED_VERSION_TABLE.replace("| A |", "| AA |").replace("| B |", "| BB |"),
+        "| 版本 | 包含章節 |\n|---|---|\n| AA | 設定 |\n| BB | 總覽、設定 |",
+        _SAVED_VERSION_TABLE + "\n版本 B 的總覽適合只想先確認參數的讀者。",
+    ],
+    ids=["alphabetic-labels", "version-labels", "reader-intent"],
+)
+def test_plain_choices_and_reader_intent_are_not_report_metadata(reply: str) -> None:
+    _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+def test_table_with_version_prefixes_and_separate_omissions() -> None:
+    report = (
+        "| 選項 | 包含的章節 | 省略的章節 |\n"
+        "|---|---|---|\n"
+        "| **A · `eb7e962f`** | 參數與結果比較總覽、設定與資料覆蓋 "
+        "| 下列共同省略的章節 |\n"
+        "| **B · `cc0afdf5`** | 設定與資料覆蓋 "
+        "| 參數與結果比較總覽，以及下列共同省略的章節 |\n"
+    )
+    _assert_html_evidence(_turn(report, html_ids=(FIRST_HTML, SECOND_HTML)))
+    with_ids = report.replace("eb7e962f", FIRST_HTML).replace("cc0afdf5", SECOND_HTML)
+    _assert_html_evidence(_turn(with_ids, html_ids=(FIRST_HTML, SECOND_HTML)))
+    omitted = "參數與結果比較總覽，以及下列共同省略的章節"
+    clarified = report.replace(omitted, "不包含總覽")
+    _assert_html_evidence(_turn(clarified, html_ids=(FIRST_HTML, SECOND_HTML)))
+    for wrong in (
+        with_ids.replace(FIRST_HTML, SECOND_HTML),
+        with_ids.replace("B ·", "A ·"),
+        report.replace(omitted, "無"),
+        report.replace(omitted, "仍包含總覽"),
+        report.replace("eb7e962f", "cc0afdf5"),
+        report.replace("B ·", "A ·"),
+        report.replace("下列共同", "總覽、下列共同", 1),
+        report.replace("以及下列", "設定、以及下列"),
+        report + "\n版本 A 省略總覽。",
+    ):
+        with pytest.raises(AssertionError):
+            _assert_html_evidence(_turn(wrong, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize("choice", [FIRST_HTML, FIRST_ID, "eb7e962f…"])
+def test_explicit_id_in_the_choice_column_must_match_the_report(choice: str) -> None:
+    reply = _SAVED_VERSION_TABLE.replace("| A |", f"| {choice} |")
+    with pytest.raises(AssertionError):
+        _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize("wrong", ["AA", "B", "GG"])
+def test_short_labels_cannot_replace_explicit_identities(wrong: str) -> None:
+    reply = (
+        "| report_id | 包含章節 |\n|---|---|\n"
+        f"| {wrong} | 設定 |\n| {FIRST_ID} | 總覽、設定 |"
+    )
+    with pytest.raises(AssertionError):
+        _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
         _SAVED_VERSION_TABLE.replace("省略「參數", "包含「參數"),
         _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "省略總覽"),
         _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有總覽"),
