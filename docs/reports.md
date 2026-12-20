@@ -296,11 +296,12 @@ for these bases. Neither measure represents turnover.
 The equity overlay requires positive strategy initial capital and saved strategy
 timestamps. It plots growth multiples at strategy bar positions, matching exact
 UTC instants even when offsets are written differently. Unmatched or unavailable
-baseline points leave gaps and imply no return estimate. The renderer omits
-the entire overlay if either series has invalid or duplicate UTC timestamps
-or the baseline timestamp and equity counts differ. The saved comparison table
-remains available when the overlay cannot be drawn. The
-baseline is not selected by the client: there is no request parameter for it,
+baseline points leave gaps and imply no return estimate. Invalid or duplicate
+strategy timestamps and unequal baseline timestamp and equity counts fail
+saved-result validation before rendering. If otherwise readable baseline
+evidence has invalid or duplicate UTC timestamps, the renderer omits the
+overlay and preserves the saved comparison table.
+The baseline is not selected by the client: there is no request parameter for it,
 and the same market always yields the same reference. An undefined asset class
 or an unusable baseline is reported with its reason and never as a zero return.
 The schema 4 manifest has a `benchmarks` mapping keyed first by run ID and then
@@ -376,8 +377,9 @@ shows the direction applied on the current bar after the one-bar delay.
 Fills appear on the recorded bar. Signal-driven orders use the next bar's
 open as the price reference. An existing position can hit a stop or take-profit
 on a bar that also records a new closing decision. That decision does not
-trigger the stop. Terminal liquidation uses the final close. A rejected attempt
-without a trade shows `出場不適用`. When a case has no exit index, the report
+trigger the stop. Terminal liquidation uses the final close as its price
+reference. Read the recorded fill for the simulated price after slippage.
+A rejected attempt without a trade shows `出場不適用`. When a case has no exit index, the report
 reads the saved trade status. An open position shows `期末未出場`, a closed
 trade shows `已平倉（未記錄出場 K 線）`, and an absent or unrecognized status
 shows `出場狀態不明`. Prices, fees and slippage come from the saved execution.
@@ -409,8 +411,11 @@ This retains complete source-readable tables without eagerly creating every scop
 Overview, settings, metrics, provenance and record tables use Traditional Chinese
 field names, known metric names, units and enum explanations. Saved metric definitions
 remain authoritative and are expandable in their original form; current display
-labels never replace saved units or descriptions. Unknown codes remain visible with
-an explicit fallback, and strategy-defined parameters retain their original names.
+labels never replace saved units or descriptions. Unknown string codes remain
+visible with a fallback, and strategy-defined parameters retain their original names.
+In paired-trade tables, an absent or null status displays as `未知`. Other
+non-string statuses display as `未識別狀態` with a null `filter_status`.
+Read the raw trade record for the saved value.
 Paired-trade tables keep distinct closing and end-of-period valuation fields.
 The unified ledger identifies before/change/after and closing balances explicitly.
 These remain generic engine accounting, not exchange margin wallets.
