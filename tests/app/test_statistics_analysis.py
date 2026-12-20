@@ -121,7 +121,7 @@ def _publish(
     with_manifest: bool = True,
     summary: bool = False,
     trial_skip_days: dict[str, int] | None = None,
-    trial_start_days: dict[str, int] | None = None,
+    trial_timestamps: dict[str, list[str]] | None = None,
     trial_missing_timestamps: set[str] | None = None,
 ) -> None:
     equity = _equity(30) if equity is None else equity
@@ -248,12 +248,7 @@ def _publish(
             if skip_day is not None
             else timestamps
         )
-        shift = (trial_start_days or {}).get(name)
-        if shift:
-            scope_timestamps = [
-                (pd.Timestamp(value) + pd.Timedelta(days=shift)).isoformat()
-                for value in scope_timestamps
-            ]
+        scope_timestamps = (trial_timestamps or {}).get(name, scope_timestamps)
         scope_equity = (trial_equity or {}).get(name)
         if scope_equity is None:
             scope_equity = equity if name == names[0] else scalars
@@ -886,6 +881,7 @@ def test_dsr_uses_the_validated_settings_of_every_trial(
         assert problem.detail == trial
     else:
         assert problem.detail is not None and "manifest" in problem.detail
+        assert trial in problem.detail
 
 
 def test_single_trial_identifies_why_sharpe_dispersion_is_absent(
@@ -927,6 +923,7 @@ def test_unverifiable_unselected_trial_only_blocks_dsr(
     assert dsr.unavailable.reason == "search_evidence_incomplete"
     assert dsr.unavailable.detail is not None
     assert "fixed grid position" in dsr.unavailable.detail
+    assert trial in dsr.unavailable.detail
     assert "trial" in dsr.unavailable.next_step
 
     error = StatisticsQueryError.model_validate(service.analyze("run", trial))
@@ -1046,15 +1043,79 @@ def test_dsr_is_unavailable_when_a_non_selected_trial_has_a_gap(
     assert outcome.unavailable.reason == "observation_gap_unsupported"
 
 
-def test_shifted_trial_grid_is_not_compressed_into_the_selected_period(
+@pytest.mark.parametrize(
+    ("selection_record", "start"),
+    [
+        (True, "2024-02-02"),
+        (False, "2024-02-02"),
+        (True, "2023-12-31T23:59:59.999999999"),
+        (False, "2024-01-06"),  # The last of 28 bars is exactly at test start.
+    ],
+)
+def test_dsr_rejects_a_shared_grid_outside_the_manifest_training_period(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    selection_record: bool,
+    start: str,
 ) -> None:
     workspace, store, service = storage
+    grid = pd.date_range(start, periods=28, freq="D", tz="UTC", unit="ns")
     _publish(
         workspace,
         store,
         optimization=True,
-        trial_start_days={"trial/0/train": 1},
+        selection_record=selection_record,
+        timestamps=[stamp.isoformat() for stamp in grid],
+    )
+    selected = "trial/1/train"
+    result = StatisticsAnalysisResponse.model_validate(service.analyze("run", selected))
+    assert (
+        result.inference.interval.status == result.inference.psr.status == "available"
+    )
+    outcome = result.inference.dsr
+    assert outcome.status == "unavailable" and outcome.result is None
+    assert outcome.unavailable is not None
+    assert outcome.unavailable.reason == "search_evidence_incomplete"
+    detail = outcome.unavailable.detail
+    assert detail is not None and selected in detail and "outside" in detail
+
+
+def test_dsr_reconstructs_a_grid_through_the_last_training_nanosecond(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    grid = pd.date_range(
+        end="2024-02-01T23:59:59.999999999", periods=28, freq="D", tz="UTC", unit="ns"
+    )
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        selection_record=False,
+        timestamps=[stamp.isoformat() for stamp in grid.tz_convert("Asia/Taipei")],
+    )
+    result = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    dsr = _dsr(result)
+    assert dsr is not None and dsr.comparable_trials == 3
+
+
+@pytest.mark.parametrize("shift", ["1D", "12h", "1ns"])
+def test_shifted_trial_grid_is_not_compressed_into_the_selected_period(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+    shift: str,
+) -> None:
+    workspace, store, service = storage
+    trial = "trial/0/train"
+    shifted = [
+        (pd.Timestamp(value) + pd.Timedelta(shift)).isoformat()
+        for value in _timestamps(30)
+    ]
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        trial_timestamps={trial: shifted},
     )
     response = StatisticsAnalysisResponse.model_validate(
         service.analyze("run", "trial/1/train")
@@ -1063,10 +1124,31 @@ def test_shifted_trial_grid_is_not_compressed_into_the_selected_period(
     assert outcome.status == "unavailable"
     assert outcome.unavailable is not None
     assert outcome.unavailable.reason == "unaligned_trial_returns"
+    assert outcome.unavailable.detail == trial
     population = outcome.population
     assert population is not None
     assert population.comparable_trials == 2
     assert population.excluded_trials == {"unaligned_trial_returns": 1}
+
+
+def test_dsr_accepts_the_same_utc_grid_at_different_precision_and_offset(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    shifted_labels = [
+        f"{stamp[:10]}T08:00:00.000000000+08:00" for stamp in _timestamps(30)
+    ]
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        trial_timestamps={"trial/0/train": shifted_labels},
+    )
+    result = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    dsr = _dsr(result)
+    assert dsr is not None and dsr.comparable_trials == 3
 
 
 @pytest.mark.parametrize("change", ["trial_observation", "fold_metadata"])
@@ -1336,6 +1418,7 @@ def test_incomplete_search_objective_is_refused(
     assert outcome.unavailable.reason == "search_evidence_incomplete"
     assert outcome.unavailable.detail is not None
     assert "objective" in outcome.unavailable.detail.lower()
+    assert "trial/0/train" in outcome.unavailable.detail
 
 
 def test_non_sharpe_objective_is_refused_with_the_population(

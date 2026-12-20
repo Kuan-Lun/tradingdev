@@ -66,7 +66,7 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 | --- | --- |
 | Sharpe 區間 | 使用 stationary bootstrap。區間描述重抽樣結果，不能保證名目覆蓋率。平方根年化無法消除序列相依或複利影響。 |
 | PSR | 以每期 Sharpe 為零作為門檻。機率估計採獨立同分布假設，序列相關會影響判讀。 |
-| DSR | 僅適用於選定訓練範圍的單一完整固定網格與 Sharpe 最大化目標。以 trial 報酬估計有效獨立試驗數，原始、可用與有效計數分開回報；缺 Sharpe、常數、未對齊、缺期與不完整母體保留原因並拒絕。test 範圍、其他 train 範圍、非 Sharpe 目標與無法核驗的 manifest 亦拒絕。平均相關只描述線性相依，區塊相關可能偏保守；iid 報酬假設不變。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。若可讀 trial 的凍結設定與所選範圍相異，DSR 回報 `trial_basis_differs`。設定相符後才檢查日期與間隔，越界時回報 `unsupported_timestamp_range`。設定差異、時間越界或其他 trial 的時間缺口使重建失敗時，`inference.dsr.unavailable.detail` 會指出該 trial。若所選範圍本身無法形成日超額報酬，三項推論都沿用該原因。詳見[有效獨立試驗數與 DSR 母體](#有效獨立試驗數與-dsr-母體)。 |
+| DSR | 僅適用於選定訓練範圍的單一完整固定網格與 Sharpe 最大化目標。以 trial 報酬估計有效獨立試驗數，原始、可用與有效計數分開回報；缺 Sharpe、常數、未對齊、缺期與不完整母體保留原因並拒絕。test 範圍、其他 train 範圍、非 Sharpe 目標與無法核驗的 manifest 亦拒絕。平均相關只描述線性相依，區塊相關可能偏保守；iid 報酬假設不變。整份 run 通過完整性與適用的研究證據核驗後，若重建母體時無法讀取某個訓練 trial（例如參數與執行 manifest 不相容），DSR 回報 `search_evidence_incomplete`，其 `unavailable.detail` 指出 trial 與讀取錯因。若可讀 trial 的凍結設定與所選範圍相異，DSR 回報 `trial_basis_differs`。設定相符後才檢查 trial 的日期與間隔，超出奈秒可表示範圍時回報 `unsupported_timestamp_range`。設定差異、時間越界或其他 trial 的時間缺口使重建失敗時，`inference.dsr.unavailable.detail` 會指出該 trial。若所選範圍本身無法形成日超額報酬，三項推論都沿用該原因。詳見[有效獨立試驗數與 DSR 母體](#有效獨立試驗數與-dsr-母體)。 |
 
 每日推論要求能形成日觀察值的固定 K 棒頻率，且相鄰時間戳必須相差一根 K 棒。
 交易日曆上的休市也會形成缺口；不填補缺期，也不把缺口前後壓縮為相鄰樣本。
@@ -105,7 +105,11 @@ run 仍可能有有限 Sharpe 與對齊報酬。
 
 相關估計要求所有 trial 與選定範圍使用同一凍結基礎：模式、本金、成本（由執行
 manifest 的 execution context 固定）、頻率、年化、無風險利率、`return_std_ddof`
-與觀察格點。保存 Sharpe 為 `null`、重算 Sharpe 不可用、常數序列、缺日期、未對齊、
+與觀察格點。所選 trial 的觀察時刻須落在 manifest 的訓練期內（含起訖兩個 UTC 日）。
+即使所有 trial 同時誤用測試期，DSR 仍回報 `search_evidence_incomplete`，並在
+`unavailable.detail` 指出所選 trial。其餘 trial 的每個原始 UTC 時刻都須與所選 trial
+逐一相符，僅日報酬日期相同仍會回報 `unaligned_trial_returns`。
+保存 Sharpe 為 `null`、重算 Sharpe 不可用、常數序列、缺日期、未對齊、
 無觀察值與不可比較的 trial 保留原因並使 DSR 不可用；母體不完整時不估計。第一版
 邊界：至少 20 個共同日觀察、最多 1000 個 trial，且 trial 數不得多於共同觀察數；
 超過時回報 `search_population_too_large` 或 `search_exceeds_observations`。單一

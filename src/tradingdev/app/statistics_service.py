@@ -32,12 +32,16 @@ from tradingdev.app.contracts.statistics import BreakevenSummaryRecord
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ManifestError
 from tradingdev.domain.optimization.selection import SearchPopulation
+from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.performance.sampling import (
     bar_duration_ns,
     daily_observation_unavailable_reason,
 )
 from tradingdev.domain.research_evidence_values import digest
-from tradingdev.domain.research_scope import verify_optimization_selection
+from tradingdev.domain.research_scope import (
+    verify_optimization_observations,
+    verify_optimization_selection,
+)
 from tradingdev.domain.statistics.breakeven import summarize_breakeven
 from tradingdev.domain.statistics.performance import (
     daily_excess_returns,
@@ -770,8 +774,26 @@ class StatisticsService:
                 excluded={"not_evaluated": len(trial_ids)},
             )
             return _unavailable(refusal[0], source, refusal[1]), None, population
+        # All trials may agree on a grid that actually belongs to the holdout.
+        # Bind the reference grid to the manifest before comparing its peers.
+        try:
+            verify_optimization_observations(
+                manifest, scope.performance, scope.observations, split="train"
+            )
+        except ValueError as exc:
+            return (
+                _unavailable(
+                    "search_evidence_incomplete", source, f"{selected}: {exc}"
+                ),
+                None,
+                None,
+            )
         assert settings.periods_per_year is not None
         assert settings.risk_free_rate is not None
+        assert scope.observations.timestamps is not None
+        selected_grid = observation_time_index(scope.observations.timestamps).as_unit(
+            "ns"
+        )
         trial_sharpes: list[float] = []
         trial_returns: list[pd.Series[float]] = []
         excluded: Counter[str] = Counter()
@@ -809,10 +831,12 @@ class StatisticsService:
                     f"{trial_id} has no timestamps",
                 )
                 continue
-            trial_gap = _gap_reason(observations.timestamps, settings.frequency)
-            if trial_gap is not None:
-                excluded[trial_gap] += 1
-                first_problem = first_problem or (trial_gap, trial_id)
+            grid_problem = _grid_problem(
+                observations.timestamps, settings.frequency, expected=selected_grid
+            )
+            if grid_problem is not None:
+                excluded[grid_problem] += 1
+                first_problem = first_problem or (grid_problem, trial_id)
                 continue
             try:
                 summary = summarize_performance(
@@ -1047,7 +1071,7 @@ def _daily_returns(
         )
     observations = scope.observations
     assert observations.timestamps is not None
-    gap = _gap_reason(observations.timestamps, settings.frequency)
+    gap = _grid_problem(observations.timestamps, settings.frequency)
     if gap is not None:
         return pd.Series(dtype="float64"), _unavailable(gap, source)
     try:
@@ -1073,8 +1097,10 @@ def _calculation_reason(exc: ValueError, fallback: str = "invalid_equity") -> st
     return fallback
 
 
-def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
-    """Refuse missing bars and cadences that cannot supply daily observations."""
+def _grid_problem(
+    timestamps: list[str], frequency: str, *, expected: pd.DatetimeIndex | None = None
+) -> str | None:
+    """Require a regular cadence and, for trial comparisons, the same UTC bars."""
     unsupported = daily_observation_unavailable_reason(frequency)
     if unsupported is not None:
         return unsupported
@@ -1082,13 +1108,18 @@ def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
     if duration is None:
         return "bar_cadence_unknown"
     try:
-        parsed = pd.to_datetime(timestamps, utc=True, format="ISO8601").as_unit("ns")
+        parsed = observation_time_index(timestamps).as_unit("ns")
     except pd.errors.OutOfBoundsDatetime:
         return "unsupported_timestamp_range"
     except TypeError, ValueError:
         return "timestamps_unavailable"
     deltas = parsed[1:].astype("int64") - parsed[:-1].astype("int64")
-    return None if bool((deltas == duration).all()) else "observation_gap_unsupported"
+    if not bool((deltas == duration).all()):
+        return "observation_gap_unsupported"
+    # Daily labels erase within-day shifts, even when closing instants differ.
+    if expected is not None and not parsed.equals(expected):
+        return "unaligned_trial_returns"
+    return None
 
 
 def _trial_position(scope_id: str) -> int:
