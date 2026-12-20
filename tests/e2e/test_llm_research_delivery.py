@@ -368,8 +368,10 @@ def _has_version_table(reply: str, overview: set[str], settings: set[str]) -> bo
         if not choices or len(lists) != 1 or len(set(headers)) != len(headers):
             continue
         rows = [cells(row) for body in bodies for row in body.children]
-        ids = {row[headers.index(choices[0])] for row in rows}
-        if len(rows) != 2 or len(ids) != 2 or "" in ids:
+        if len(rows) != 2:
+            continue
+        identities = [{row[headers.index(key)] for row in rows} for key in choices]
+        if any(len(ids) != 2 or "" in ids for ids in identities):
             continue
         kinds = []
         for row in rows:

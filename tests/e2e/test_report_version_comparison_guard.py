@@ -740,6 +740,9 @@ def test_explicit_version_table_identifies_both_exact_section_sets() -> None:
     for wrong in (
         table.replace("設定與資料覆蓋 |", "設定與資料覆蓋、研究 |", 1),
         table.replace("**B**", "**A**"),
+        table.replace("設定版（較晚保存）", "版本 1").replace(
+            "總覽＋設定版（較早保存）", "版本 1"
+        ),
         table.replace("顯示章節", "偏好章節"),
         f"<div hidden>\n\n{table}\n</div>",
         f"```\n{table}```",
