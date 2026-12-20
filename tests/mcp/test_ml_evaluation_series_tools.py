@@ -5,26 +5,31 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
 from mcp.server import MCPServer
 from mcp_types import CallToolResult
+from tests.adapters.test_evaluation_series_store import _bundle, _fail_manifest_decode
 from tests.data_cache import seed_market_cache
+from tests.domain.ml.test_evaluation_series import _rebound
 
 from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.ml_datasets import MLDatasetStore
 from tradingdev.app.ml_service import MLService
-from tradingdev.domain.ml.evaluation.series import compute_artifact_id, frame_bytes
+from tradingdev.domain.ml.evaluation.series import (
+    EvaluationSeriesBundle,
+    compute_artifact_id,
+    frame_bytes,
+)
 from tradingdev.mcp.strict_server import StrictMCPServer
 from tradingdev.mcp.tools import ml
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _ROWS = 300
 
@@ -215,3 +220,79 @@ def test_mcp_series_tools_describe_read_limits_and_require_signal_reasons(
             assert field in row["required"]
             assert row["properties"][field]["type"] == "string"
             assert field not in fold["properties"]
+
+
+@pytest.mark.parametrize(
+    "fault", ["extra", "nested", "manifest", "permission", "missing"]
+)
+def test_mcp_page_and_export_agree_on_unavailable_rows(
+    tmp_path: Path, server: MCPServer, fault: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = WorkspacePaths(tmp_path)
+    store = EvaluationSeriesStore(workspace.ml_evaluation_series)
+    bundle = _bundle()
+    if fault in {"extra", "nested"}:
+        frame = bundle.frame.assign(
+            extra=7
+            if fault == "extra"
+            else pd.Series([[{"value": 7}] for _ in bundle.frame.index], dtype=object)
+        )
+        bundle = EvaluationSeriesBundle(
+            _rebound(
+                bundle.manifest,
+                columns=tuple(frame.columns),
+                content_hash=hashlib.sha256(frame_bytes(frame)).hexdigest(),
+            ),
+            frame,
+        )
+    artifact_id = store.save(bundle)
+    path = store.path_for(artifact_id)
+    parquet = path / "series.parquet"
+    ml.register(server, MLService(workspace=workspace))
+    tools = ("export_evaluation_series", "get_evaluation_series_page")
+    args: dict[str, object] = {"artifact_id": artifact_id}
+    if fault == "manifest":
+        _fail_manifest_decode(path / "manifest.json", monkeypatch)
+        discovery = _dispatch(server, "get_evaluation_series_page", {})
+        assert discovery["code"] == "series_unavailable"
+        assert artifact_id in discovery["error"]
+    elif fault == "missing":
+        parquet.unlink()
+    elif fault in {"extra", "nested"}:
+        expected_extra = 7 if fault == "extra" else {"value": 7}
+        extra = store.export(artifact_id)["rows"][0]["extra"]
+        assert extra == expected_extra and type(extra) is type(expected_extra)
+
+    mode = parquet.stat().st_mode if fault == "permission" else None
+    try:
+        with monkeypatch.context() as patch:
+            if mode is not None:
+                parquet.chmod(0)
+                # Elevated and Windows users can still read files after chmod.
+                if os.access(parquet, os.R_OK):
+                    original = Path.read_bytes
+
+                    def read_bytes(file: Path) -> bytes:
+                        if file == parquet:
+                            raise PermissionError("permission denied")
+                        return original(file)
+
+                    patch.setattr(Path, "read_bytes", read_bytes)
+            for name in tools:
+                rejected = _dispatch(server, name, args)
+                assert rejected["success"] is False
+                assert rejected["code"] == "series_unavailable"
+                expected = {
+                    "manifest": artifact_id,
+                    "permission": "permission",
+                    "extra": "schema",
+                    "nested": "schema",
+                    "missing": "incomplete",
+                }
+                assert expected[fault] in rejected["error"]
+    finally:
+        if mode is not None:
+            parquet.chmod(mode)
+    if fault == "permission":
+        for name in tools:
+            assert _dispatch(server, name, args)["success"] is True

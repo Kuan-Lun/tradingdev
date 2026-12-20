@@ -16,8 +16,9 @@ Saved ML candidates can instead be selected with `ml_entry_ids`, either alone or
 alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs from
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
-Newly generated reports include interpretation and diagnostic fields under template
-version 24, so their identity differs from earlier templates even without ML.
+Newly generated reports include interpretation, threshold diagnostics and typed
+drawdown evidence and saved cases under template version 26, so their identity differs from
+earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
 `--comparison-job-id`, exclusive with repeatable `--run-id`). The parent must be
@@ -29,6 +30,13 @@ successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
 cancelled job with only `not_run` candidates may have no snapshot if loading failed
 before publication; missing evidence for any attempted candidate is an error.
+For each successful child, compare the `full` timestamp list in
+[observations.json](performance_artifacts.md#performance-scopes-and-provenance)
+with the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
+The report converts snapshot timestamps to UTC with `timestamp_index` and
+compares their `isoformat()` strings in order. A child label ending in `Z`
+can pass observation validation yet fail this exact check against `+00:00`
+for the same instant, yielding `comparison_report_invalid`.
 Final conversational delivery may identify the complete comparison by its exact
 parent job ID and result scopes, with the report link and detail-view instructions.
 Interpret every candidate using readable parameter names; exact internal labels
@@ -68,7 +76,12 @@ and pass the series read checks described below. Its manifest must match the
 cited scope's entry ID, dataset ID, training dataset ID, signal fingerprint,
 producer source, row count and candidate identity
 (model ID, method family, method name and complete parameters), and scoring
-settings (horizon, window and quantile count). A missing artifact, failed
+settings (horizon, window and quantile count). Only `signal_evaluation`
+artifacts with a candidate object qualify. Comparisons preserve JSON types
+inside nested parameters. When both the candidate's `data_fingerprint` and
+the series' `dataset_hash` are recorded they must agree. A missing hash
+leaves the content match unknown and the dataset ID must still match.
+A missing artifact, failed
 verification or mismatch in these checks blocks publication and reuse,
 even if ML is hidden or saved metrics remain readable. An absent reference
 on a historical entry does not itself block a report.
@@ -133,9 +146,9 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 3 / template 24 uses two navigation levels within one offline HTML
+Report schema 4 / template 26 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
-`equity`, `ledger`, or `trades`) is selected. The overview compares every loaded
+`equity`, `ledger`, `trades`, or `cases`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
 principal saved metrics, and the baseline symbol, its buy-and-hold return and the
 strategy's excess return over it.
@@ -162,13 +175,16 @@ workspace artifacts after server shutdown; shutdown does not authorize cleanup.
 Preserve the saved sources after a failure. Retry a transient generation or
 delivery failure using verified results. If source validation fails, report the
 reason to the user.
-Without `overview`, a result chooser links to the selected detail sections.
+When detail sections are selected without `overview`, use the `選擇結果`
+list for ordinary run reports. In a fixed comparison, open the link on
+a successful candidate in the candidate table. If no child succeeded,
+there is no equity detail to open.
 Without any detail sections, result links and result switching are absent;
 selected `provenance` and `limitations` sections appear directly in the main view.
 The overview, if selected, stays first; other sections keep their requested order.
 Unknown result hashes leave the main view visible rather than opening empty details.
 The standard recipe is `overview`, `research`, `settings`, `metrics`,
-`benchmark`, `equity`, `ledger`, `trades`, `limitations`, `provenance`;
+`benchmark`, `equity`, `ledger`, `trades`, `cases`, `limitations`, `provenance`;
 comparison is `overview`, `research`, `metrics`, `benchmark`, `equity`,
 `provenance`; trades is `overview`, `research`, `ledger`, `trades`, `provenance`.
 The `ml_research` recipe contains `ml`. ML evidence stays in the main view and is
@@ -191,7 +207,8 @@ or compatibility shim. See [Historical Observation Queries](run_artifacts.md#his
 Section selection determines the optional presentation without pruning the loaded
 or embedded data. Every HTML report embeds the complete loaded payload as JSON,
 including all scopes of the requested runs, saved metrics, trades, equity,
-execution configuration and selected ML evidence, even for `sections=[]`.
+bounded saved cases, execution configuration and selected ML evidence, even for
+`sections=[]`.
 Omitting a section does not remove its underlying data from the HTML; recipients
 of the file can still read that embedded data.
 
@@ -267,16 +284,18 @@ excess returns for incomplete or unknown coverage. Reused frames explicitly reta
 the run's unverified cache provenance; they do not independently prove the provider.
 When the baseline was normalized to one quote currency unit because the run had
 no initial capital, its `amount` values are withheld instead of sitting beside
-the strategy's realized amounts, and no `amount` difference is computed. A normalized equity chart
-plots both paths as growth multiples of the same initial capital, positioned by
-bar index, so a shorter baseline never stretches across unobserved bars. This
-overlay requires positive recorded strategy initial capital; when it is missing
-or nonpositive, including volume results, the comparison table remains but the
-overlay is omitted. The
+the strategy's amounts and no amount difference is computed. Strategy net P&L
+uses ending equity less initial capital and may include open positions valued
+at the final mark. It does not measure turnover.
+The equity overlay requires positive strategy initial capital and saved strategy
+timestamps. It plots growth multiples at strategy bar positions, matching exact
+UTC instants even when offsets are written differently. Unmatched or unavailable
+baseline points leave gaps and imply no return estimate. Without the prerequisites
+the table remains available. The
 baseline is not selected by the client: there is no request parameter for it,
 and the same market always yields the same reference. An undefined asset class
 or an unusable baseline is reported with its reason and never as a zero return.
-The schema 3 manifest has a `benchmarks` mapping keyed first by run ID and then
+The schema 4 manifest has a `benchmarks` mapping keyed first by run ID and then
 by scope ID. Each entry summarizes `status`, baseline `id` and `symbol`,
 `asset_class`, `source`, `dataset_id`, `reason` and `coverage`. Scopes without
 saved benchmark evidence are omitted, so a run can have an empty mapping.
@@ -284,6 +303,12 @@ These manifest entries contain discovery and coverage summaries; the HTML's
 embedded scope payload retains the complete benchmark evidence, including
 costs, metric values, timestamps, returns and equity series, even when the
 benchmark section is not selected.
+
+The schema 4 manifest also carries a `cases` mapping keyed first by run ID and
+then by scope ID, with `status`, `reason`, `empty_reason`, `case_count` and the
+saved `kinds`. It records case availability for every loaded scope independently
+of section selection: omitting the `cases` section hides the charts and tables but
+does not remove this manifest entry or the embedded evidence.
 
 Reports generated from results saved before benchmark evidence existed say so
 explicitly; they are not recomputed from current market data. Walk-forward
@@ -325,12 +350,31 @@ recorded. A matching check does not validate the strategy, market quotes or exch
 accounting, and close records do not invent missing debt values.
 The `trades` section is supplementary paired-trade PnL rather than the reconciliation
 ledger; a reversal can close one paired trade and open another in a single fill.
+The `cases` section renders the bounded execution cases saved with the run: an
+offline SVG candlestick chart with signal and fill marks kept apart, plus a text
+table of the same bars. The chart's price axis spans the saved highs, lows and
+fill prices, so a fill that slipped outside the bar range stays visible. Each
+mark sits on the bar that recorded it: the strategy decision on the bar whose
+close produced it, and a signal-driven fill on the following bar. Stop and
+take-profit fills follow their own rules and may land on the signal bar. Prices,
+fees and slippage come from the saved execution; the report never downloads market
+data or reruns the strategy. When cases are
+available the section states the selection rule, the case and window caps, the
+kinds actually observed, and that the excerpt is not a complete behaviour or
+performance sample; a scope whose selected cases are empty shows only the
+no-trades notice, and an unavailable scope shows its reason instead. A run without
+saved cases states that the evidence is unavailable instead of drawing a
+reconstruction. A cited case artifact that fails the checks in the
+[Saved Trade Cases](run_artifacts.md#saved-trade-cases) contract - its digest or
+its recorded bars, fills, rejections and trade references - blocks generation
+instead of publishing inconsistent evidence, like any other corrupt source.
 
 All saved scopes are validated, including sources of omitted sections. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt
 sources fail generation. The report names selected/omitted sections rather than
 claiming every suggested section is present. Included record tables expose all
-records and local CSV export; SVG equity and drawdown charts
+records and local CSV export; the bounded cases excerpt renders as an HTML chart
+and table without a separate export. SVG equity, drawdown and case charts
 and scripts are embedded for offline use. UTC times, units, unavailable reasons,
 provenance and known overlap/interpretation limits are supplied by the backend.
 Static record tables are embedded as semantic HTML inside `noscript` elements.
@@ -441,6 +485,11 @@ by text transfer, verify a readable client copy against the publication
 digest or report that delivery could not be verified. Local paths require
 actual file access.
 
+When the reader can open the original report in the shared workspace, verify its
+registered HTML using `get_artifact` with `include_content=true`, `offset=0`,
+`limit=1` and the publication's `expected_sha256`. The server checks the whole file.
+Link the verified original directly. Transferring a copy still requires every page.
+
 Publication prevents overwriting different content. Reuse of a registered
 report requires the current source checks to pass and the registered files
 to be intact. Missing or modified registered files are errors.
@@ -462,6 +511,56 @@ the download from the dashboard and display an error. A failed generation also
 clears the previous download, so an integrity error cannot fall back to a stale
 file. Reads do not repair or regenerate the report.
 
+## Finding a previously published report version
+
+One run can have several general performance reports, and one report can cover
+several runs. Each publication keeps its own immutable `report_id`, `report:<report_id>:html` and
+`report:<report_id>:manifest` artifacts. An identical request reuses an intact
+registered report; a request with different content creates another version and
+never replaces an earlier one. The manifest records `sections`,
+`omitted_sections`, `template_version`, `run_ids`, `content_sha256`, commentary and
+analysis, so earlier versions can be distinguished from saved evidence alone.
+
+When a request refers to a report the user saw before ("the earlier one", "the one
+with only settings"), do not call `generate_report`. Do not infer the saved report's
+scope from the request: it may name one run even when the report covered several.
+Always page both `list_artifacts(run_id=..., artifact_type="research_report_manifest")`
+and the matching `research_report_html` rows, and page
+`list_artifacts(artifact_type="research_report_manifest")` without a run filter.
+The unfiltered lookup is required regardless of whether the scope is known, because
+a multi-run report is registered with `run_id=None` and the run-scoped filter cannot
+find it. Read each unfiltered artifact's `metadata.run_ids` with `get_artifact`.
+When the user explicitly limits the scope (for example "only run A", or an exact
+set of runs), keep only rows whose complete saved scope equals the requested
+set; an A+B report never satisfies a request for only A. For an ordinary report
+the saved scope is the manifest `run_ids`, and an A-only report remains eligible
+when its complete `run_ids` match. For a fixed-comparison report
+(`fixed_comparison` in the manifest), `run_ids` contains only successful
+candidates, so the saved scope is every candidate `run_id` in
+`fixed_comparison.candidates`, including failed, cancelled and not-run
+candidates; check that complete candidate scope before accepting an exact match.
+Keep containment when the requested scope is unknown: keep rows whose saved
+scope contains the requested runs. Read each
+matching manifest with paged
+`get_artifact(include_content=true, expected_sha256=...)`, passing the registered
+`artifact.sha256` on every page rather than an unverified first-page digest, and
+concatenate all pages before parsing the JSON. Compare the complete saved scope,
+`sections`, `template_version`, commentary and
+publication time with the user's identifying conditions. If more than one version
+matches, list the differences that let the user tell them apart and
+wait for the user's choice; never pick one silently or regenerate a substitute.
+
+Deliver the selected version with `get_artifact_download` using its registered HTML
+artifact ID and `sha256` from `list_artifacts` or `get_artifact`, then verify the
+returned bytes against that SHA-256. For a client copy, page `get_artifact` with
+`expected_sha256` on every read and verify the concatenated saved bytes. If the
+original saved sources (`performance.json` or `observations.json`) become
+unreadable later, an intact registered HTML is still delivered;
+never regenerate it. A changed or missing HTML fails with an explicit artifact error and
+no content, without falling back to the manifest, another version or a fresh
+report. Lookup and delivery must never start a backtest, publish a report or
+rewrite original files and versions.
+
 ## Research interpretation and diagnostic providers
 
 `get_run_diagnostics(run_id, scope)` reads verified saved results without fetching
@@ -473,15 +572,67 @@ adaptation, not an installed Maverick server or its complete analysis engine.
 The adapter and distributed license identify the source and changes. Native
 TradingDev data remains authoritative; providers receive the original scope and
 observations so later diagnostics can use more than these aggregate metrics.
+A second, independent provider (`drawdown_contribution`, algorithm version
+`drawdown-contribution-1`) reads the same saved equity, timestamp, trade and
+account observations. It remains a separate result beside the Maverick rules;
+the heuristic thresholds are never converted into a causal policy.
 
-Each response retains provider/version, findings, metric evidence, suggested
-checks, evaluated rules, unavailable rules and limitations. The inherited
-thresholds are heuristic review prompts, not user risk limits or causal evidence.
-Missing metrics are not zero; aggregate folds are unavailable; portfolio-return
-rules do not apply to volume mode. Trade counts mean closed trades and are not
-normalized by research duration. Kelly/risk-reward checks lack a corresponding
-saved metric and are explicitly unavailable. No finding is not a suitability
-verdict. The provider does not diagnose market regimes or volatility sensitivity.
+The drawdown provider selects running-peak to next-recovery (or end-of-data)
+episodes, ranks them by absolute amount descending then earliest peak, and caps
+the response at three segments. Missing or non-finite equity values are skipped;
+a segment may therefore bridge an observation gap, which is flagged with
+`gap_bridged` and a `gap_reason`. For an unrecovered episode the gap scan covers
+the rest of the saved observations even though the reported period stays
+peak-to-trough. Such an interval does not establish a continuous observed equity
+path. Each segment carries typed peak/trough/recovery
+bar references with saved timestamps when recorded and `null` otherwise, a
+closed observation period with an explicit accounting basis, and a bounded
+contribution block. Attribution sums
+only the net P&L of closed trades whose entry and exit bars are both inside the
+peak-to-trough interval; trade `net_pnl` already includes recorded fees, so no
+fee is subtracted again. Related-only references separate endpoint containment
+from status: trades whose endpoints cross the interval use
+`crosses_segment_boundary` regardless of status, while contained open positions
+use `open_position_marked_not_realized` and contained trades with an unknown
+status use `unknown_trade_status`. Contained closed trades without a finite `net_pnl`
+are excluded from the contribution and counted in `missing_evidence_reason`;
+that reason is reported even when the residual is zero, and the attribution is
+then `partial`. The remaining equity change is an explicit residual with reasons
+(open mark-to-market, other periods, other account equity changes, or no fully
+contained contributing trades), never silently assigned to trades.
+When account history is present, the saved interval changes in equity, cash and
+position asset value are reported alongside the residual; legacy or volume-mode
+results state
+`account_history_unavailable` or `unsupported_volume_accounting`. Volume mode
+uses cumulative P&L basis and keeps the drawdown fraction unavailable rather
+than dividing by an unstable denominator. A finite zero drawdown uses
+`unit="fraction"` only when portfolio-mode peak equity is positive; volume mode
+or non-positive equity uses `unit="pnl"` and says the fraction is not
+applicable. A finite zero amount is distinct from `unavailable`; absent or
+too-short equity produces `unavailable`, not zero. A non-positive peak inside a
+segment likewise keeps the fraction unavailable with reason
+`non_positive_peak_equity` and reports the amount with `unit="pnl"`.
+If a drawdown amount, trade sum, residual or account change overflows, only
+the drawdown provider returns `unavailable`. Its `unavailable_rules` identifies
+the failed calculation. When only the fraction overflows, the segment retains
+its finite amount in `pnl` units with reason `drawdown_fraction_overflow`.
+At most eight related trade references are returned per segment. The aggregate
+includes qualifying trades omitted by that cap, so the full contribution cannot
+be independently recomputed from the capped references alone.
+
+Each response retains provider/version, run/scope, saved data identity, algorithm
+version, findings, typed metric evidence, suggested checks, evaluated rules,
+unavailable rules and limitations. The inherited thresholds are heuristic review
+prompts, not user risk limits or causal evidence. Missing metrics are not zero;
+aggregate folds are unavailable; portfolio-return rules do not apply to volume
+mode. Trade counts mean closed trades and are not normalized by research duration.
+Kelly/risk-reward checks lack a corresponding saved metric and are explicitly
+unavailable. No finding is not a suitability verdict. Neither provider diagnoses
+market regimes or volatility sensitivity, fetches market data, or starts a run.
+Evidence shows what was observed; suggested checks are untested and do not
+authorize execution. Reports with template 26 render the typed segment table and
+the full diagnostic JSON in the self-contained HTML; older saved reports and
+research ZIPs keep their original bytes and template version.
 
 The normal MCP delivery supplies `analysis` to `generate_report`: `summary`,
 `observations`, `hypotheses_and_limits`, `next_steps`, and `references` containing
@@ -494,6 +645,8 @@ every comparison candidate, including failures. CLI accepts `--analysis-json`.
 These references bind backtest scopes only. An ML-only report uses empty references
 and names the selected entry IDs in its prose; it retains complete ML identities in
 the ML evidence block. The backtest diagnostic provider is not an ML evaluator.
+A table of ML training and evaluation sources alone can be answered from saved
+evidence without producing a report.
 
 The opening HTML section shows this interpretation, followed by inspectable
 provider evidence. Analysis and per-scope diagnostics are saved in the manifest

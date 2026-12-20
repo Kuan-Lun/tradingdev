@@ -156,9 +156,11 @@ def test_parameter_search_scores_source_gaps_and_unlabelled_tail(
             super().__init__(position_size=50000, signal_as_position=True)
             self.frames: list[pd.DataFrame] = []
 
-        def run(self, df: pd.DataFrame) -> BacktestResult:
+        def run(
+            self, df: pd.DataFrame, *, record_fill_reasons: bool = False
+        ) -> BacktestResult:
             self.frames.append(df.copy())
-            return super().run(df)
+            return super().run(df, record_fill_reasons=record_fill_reasons)
 
     class _GapProbabilities:
         def predict_proba(self, features: NDArray[np.float64]) -> NDArray[np.float64]:

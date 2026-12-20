@@ -342,13 +342,14 @@ def test_unsorted_cache_batches_keep_earliest_unique_utc_bars(
     service, config, _ = _service(
         tmp_path,
         monkeypatch,
-        stored,
+        expected,
         timeframe="1h",
         start="2024-01-01",
         end="2024-01-08",
         cached=True,
     )
     path = cached_market_path(tmp_path / "workspace/data/processed", symbol="AAPL")
+    # Publish valid bars, then change the file seen by the bounded reader.
     stored.to_parquet(path, index=False, row_group_size=13)
     before = path.read_bytes()
     result = service.load_sample(

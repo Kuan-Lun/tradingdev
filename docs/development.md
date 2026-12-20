@@ -23,6 +23,7 @@ Python 簡報 build／watch 命令未加 `--ensure-toolchain` 時，以及 check
 完整 pytest 套件與 `tests/tooling` 包含真實圖表渲染測試，需要 Node.js、已初始化的工具鏈與瀏覽器。
 備妥環境後可離線測試，不呼叫模型或下載依賴；唯一的外部版本查詢見[執行離線測試](#執行離線測試)。
 初始化操作與替代瀏覽器設定見[簡報的編輯與輸出](#簡報的編輯與輸出)。
+`scripts/check-full.sh` 另需初始化[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)。
 安裝器調整的 Git 設定及
 執行環境限制見[注意事項](#注意事項)。
 
@@ -33,10 +34,12 @@ Python 簡報 build／watch 命令未加 `--ensure-toolchain` 時，以及 check
 | `scripts/check-docs.sh` | Markdown、連結及 SRS 結構與追溯引用。 | 改檢查器時維護 `tests/tooling/test_documentation.py`、`test_srs_requirements.py`；不執行引用的測試。 |
 | `scripts/check-presentations.sh` | 文件品質、簡報來源建置、頁碼及離線資源。 | 改建置／檢查行為時維護 `tests/tooling/test_presentations.py`；打包與發布 staging 維護 `tests/tooling/test_presentation_bundle.py`；視覺與瀏覽器操作另行確認。 |
 | `scripts/check-fast.sh` | Ruff、格式、strict Mypy、文件品質與 MCP 契約探索／上下文預算。 | 改工具契約時維護對應 MCP 測試；改機械檢查時維護 `tests/tooling/`。 |
-| `scripts/check-full.sh` | 快速品質檢查與完整預設 pytest 套件；不呼叫模型。 | 行為變更補對應模組及使用端回歸，修復問題須能重現原本失敗。 |
+| `scripts/check-full.sh` | 快速品質檢查、離線 ML 報告瀏覽器與完整預設 pytest 套件，不呼叫模型。 | 行為變更補對應模組及使用端回歸，修復問題須能重現原本失敗。 |
 | `scripts/check-tooling.sh` | 快速品質檢查與完整 `tests/tooling`；不呼叫模型。 | 修改已登錄工具或其 Markdown 指引時，依[分流表](#2-在-github-建立-pr交由審閱者檢查)確認適用範圍。 |
 | `uv run --no-sync python -m tooling.sharpe_calibration --output /tmp/tradingdev-sharpe-calibration.json` | 離線執行固定 Sharpe 推論校準矩陣，輸出 JSON 至 checkout 外。 | 改程序生成公式、seed、block size 或判讀規則時維護 `tests/domain/statistics/test_statistics_sharpe_calibration.py`。 |
 | `scripts/check-llm.sh codex\|local` | 模型實際使用 MCP 的探索、互動、確認及成果交付。 | 改模型可見契約或流程時維護受影響的 `tests/e2e/` 情境。 |
+| `scripts/check-llm-codebuddy.sh` | 以 CodeBuddy CLI 驗證已接通的六個情境。 | 改工具事件或程序清理時維護 `tests/e2e/test_codebuddy_harness.py` 與 `tests/tooling/test_process_guard.py`。 |
+| `scripts/check-llm-gemini.sh --llm-model 模型` | 以 Google Gemini REST API 直接透過 MCP 驗證同一套情境。 | 改 Gemini 訊息／schema 轉換或啟動前置檢查時維護 `tests/e2e/test_gemini_client.py`、`tests/tooling/test_gemini_llm_script.py`。 |
 | `scripts/check-pr.sh PR編號` | 固定合併候選的文件／程式檢查與遠端版本核對。 | 改 Git 流程、範圍規則或審查證據時維護 `tests/tooling/` 對應測試。 |
 | `scripts/claim-issue.sh 編號 --repo OWNER/REPO --user LOGIN` | 核對 CLI 登入者並將本人加入 issue assignees。 | 改指派流程時維護 `tests/tooling/test_claim_issue.py`。 |
 | `scripts/cleanup-pr.sh PR編號 --branch 分支` | 核對已合併 PR 後刪除符合條件的本地分支。 | 改清理條件時維護 `tests/tooling/test_pr_cleanup.py`。 |
@@ -118,6 +121,40 @@ uv tree --locked --outdated --depth 0 --package quantstats --package seaborn --p
 有新版時，視需要更新 `pyproject.toml` 與 `uv.lock`，以新版執行原生圖表測試並保留原始警告。
 移除上游已修正的警告所對應的例外；只有測試確認已知警告仍會出現時，才將實測的依賴版本組合記入
 [tests/quantstats_warnings.py](../tests/quantstats_warnings.py) 的 `_VERIFIED`。
+
+### 離線 ML 報告瀏覽器
+
+完整分流在快速檢查後、平行測試前執行
+[ML 報告互動案例](../tests/browser/ml_report.py)。單獨執行 pytest 的預設套件、
+tooling 分流、文件與簡報專項均不會啟動這組案例。
+
+初次使用時連網初始化。已安裝且符合 lock 的簡報工具鏈可略過第一行。
+
+```bash
+scripts/presentations.sh setup
+node tooling/report_browser.mjs setup
+```
+
+[檢查程式](../tooling/report_browser.mjs) 使用簡報工具鏈鎖定的 Puppeteer 與
+該版本指定的 Chrome Headless Shell build，僅適用於可安裝及執行此 build 的桌面環境。
+Linux 須備妥瀏覽器系統函式庫及 sandbox。預設快取位置是
+`~/.cache/tradingdev/report-browser`，自訂時在初始化與檢查使用相同的
+`TRADINGDEV_REPORT_BROWSER_CACHE` 絕對路徑。簡報瀏覽器設定不會取代這個 build。
+缺少工具或版本不符時檢查失敗，請核對路徑、修復快取後重新初始化。
+
+單獨離線驗證使用以下命令，不下載依賴、不呼叫模型。
+
+```bash
+uv run --no-sync pytest -qs tests/browser/ml_report.py
+```
+
+終端顯示案例、runtime 版本與失敗原因。檢查以 1440 × 960 視窗開啟固定合成資料
+產生的 ML 報告，封鎖外部資源，實際操作導覽、展開內容並比較下載的 JSON 位元組。
+負例會向暫存副本注入錯誤，確認腳本、資源、下載及逾時故障可被偵測。
+每個案例使用獨立的資料、瀏覽器設定與下載目錄，確認程序停止後清理。
+單獨驗證時可將 `TRADINGDEV_REPORT_DIAGNOSTICS` 設為尚未建立的目錄，
+保留原始案例的 `browser.log` 與已取得的 `initial.png`、`expanded.png`，
+再人工查看兩個狀態的排版。完整分流不匯出診斷。
 
 ### 平行執行離線測試
 
@@ -569,25 +606,67 @@ uv run --locked --extra dashboard streamlit run research/mae_analysis.py
 此工具驗證模型透過真實 MCP 完成策略研究互動及成果交付。修改模型可見的指引、
 工具 schema／回覆契約、策略生成修復或模型整合層時，依
 [執行時機](../AGENTS.md#執行時機) 選擇受影響情境。
-測試入口為 [scripts/check-llm.sh](../scripts/check-llm.sh)，情境與驗證程式位於
+測試入口為 [scripts/check-llm.sh](../scripts/check-llm.sh)，另有
+[scripts/check-llm-codebuddy.sh](../scripts/check-llm-codebuddy.sh) 與
+[scripts/check-llm-gemini.sh](../scripts/check-llm-gemini.sh)，情境與驗證程式位於
 [tests/e2e/](../tests/e2e/)，provider 選項定義於 [tests/llm_plugin.py](../tests/llm_plugin.py)。
 
 ```bash
 ./scripts/check-llm.sh codex --llm-timeout 1800
 ./scripts/check-llm.sh local --llm-model qwen3.8:27b --llm-timeout 1800
+./scripts/check-llm-codebuddy.sh
+GEMINI_API_KEY=... ./scripts/check-llm-gemini.sh --llm-model gemini-3.5-flash-lite --llm-timeout 1800
 ```
 
+`check-llm.sh` 的第一個參數固定選擇 `codex` 或 `local`。pytest 展開 `@檔案` 後，
+若 `--llm-provider` 與入口選擇不符，腳本會在環境探測與模型呼叫前拒絕執行。
 Codex 需要已登入的 CLI 與所選模型存取權；Local 需要已啟動且支援工具呼叫的本機
-服務，預設 `http://localhost:11434/v1`，以 `--llm-base-url` 指定其他 loopback 位址。
+服務，預設 `http://localhost:11434/v1`，以 `--llm-base-url` 指定其他 loopback 位址；
+Gemini 需要明確指定 `--llm-model`（或 `TRADINGDEV_GEMINI_MODEL`），HTTPS 端點另須設定 `GEMINI_API_KEY`，
+預設連線至 `https://generativelanguage.googleapis.com/v1beta`（可用 `--gemini-base-url` 覆寫為其他 HTTPS 端點或本機 loopback 測試端點；本機 loopback `http://` 端點不傳送 `GEMINI_API_KEY`，傳送金鑰時須使用 HTTPS）。
+Google AI Pro 等帳號登入訂閱不提供此金鑰，須另於 Google AI Studio 建立；可用模型名稱依金鑰帳戶而定。
+回應 HTTP 429 時，若是每分鐘限流，依伺服器提示在同一情境期限內等待後重送同一回合，
+不重播已完成的 MCP 呼叫；每日或零配額、剩餘期限不足或重試次數用盡時直接失敗。
+免費層每日請求數有限，多回合情境可能在完成前耗盡配額。
+Gemini 測試會將提示詞與 MCP 工具回覆（含測試工作區的短效下載連結）送往所選端點；請在可信的測試主機、端點與 HTTPS 代理／憑證設定下執行，且不在測試情境放入私密資料。
+
+CodeBuddy 使用已登入的 CodeBuddy Code CLI（`codebuddy /login`，國際版 `.ai` 帳號）。
+`check-llm-codebuddy.sh` 已固定 `codebuddy` provider，不要再傳 `codebuddy` 位置參數，
+也不要用 `--llm-provider`（含 `--llm-provider=...`）覆寫；兩種寫法都會以結束碼 2 拒絕。
+pytest 的 `@檔案` 參數會在解析時展開，因此 provider 在展開後、環境確認與模型呼叫前
+再次核對；response file 可以帶其他 pytest 選項，但不能把 provider 改成其他值。
+直接使用 pytest 並指定 `--llm-provider codebuddy` 時，provider 選項同樣會在呼叫模型前
+拒絕未接通的參數化情境；`--collect-only`、`--setup-plan` 等純資訊模式仍可列出這些
+情境，不會執行模型。腳本預設 model `default-model`、timeout 1800 秒，並選取
+`test_natural_request_recovers_saved_report_version`。`CODEBUDDY_MODEL`、
+`CODEBUDDY_TIMEOUT`、`CODEBUDDY_SELECTION` 或後傳的選項可覆寫預設，例如：
+
+```bash
+./scripts/check-llm-codebuddy.sh --llm-model default-model \
+  -k natural_request_recovers_saved_report_version --llm-timeout 1800
+```
+
+目前已接通六個情境：上述已保存報告版本、
+`test_llm_clarifies_ambiguous_reply_then_honors_decline`（`-k clarifies`）、
+`test_llm_previews_then_cleans_only_authorized_drafts`
+（`-k cleans_only_authorized_drafts`）、
+`test_remote_http_reading_and_followup[report-True]`（`-k report-True`），以及
+`test_llm_authors_backtests_and_queries_results[sma]`
+（`-k "authors_backtests_and_queries_results and sma"`），以及
+`test_novice_missing_input_asks_before_work[strategy_idea]`
+（`-k "novice_missing_input_asks_before_work and strategy_idea"`）；
+三個參數化情境的其他 case 與其他情境仍會在使用模型前失敗。
+它不支援 `--llm-temperature` 與 `--llm-reasoning-effort`。
 工具不下載模型、不自動切換 provider；所選能力不可用會失敗。
 
-入口由 [tooling/llm_check.py](../tooling/llm_check.py) 保留情境選擇與 pytest 選項，
+入口分別由 [tooling/llm_check.py](../tooling/llm_check.py) 與
+[tooling/gemini_llm_check.py](../tooling/gemini_llm_check.py) 保留情境選擇與 pytest 選項，
 維持循序執行及即時進度輸出；拒絕透過命令列或 `PYTEST_ADDOPTS` 啟用 xdist 平行或監看重跑，
 避免 worker 略過主程序的環境確認。離線套件的平行設定不套用到此入口。
 在選出實際要執行的情境後、建立測試工作區前共用環境確認：檢查策略容器前置條件，
-再確認 Codex CLI 登入狀態或 Local 服務連線。help、列出情境／fixtures、
+再確認 Codex CLI 登入狀態、CodeBuddy CLI 登入探測、Local 服務連線，或 Gemini API 金鑰（HTTPS 時）與端點格式。help、列出情境／fixtures、
 `--setup-plan` 等純資訊模式與沒有選到情境時不檢查服務；`--setup-only` 會執行
-fixtures，仍須確認環境。Local 前置確認只建立有期限的連線，不呼叫模型；它不證明 API、
+fixtures，仍須確認環境。Local 與 Gemini 前置確認不呼叫模型；它們不證明 API、
 所選模型、工具呼叫或上下文容量可用，這些能力仍由真實情境驗證。
 
 Codex 產品流程的預設參考配置為 `gpt-6.1-sol` 與 `high`。解析順序為 `--llm-model`／
@@ -598,6 +677,73 @@ Codex 產品流程的預設參考配置為 `gpt-6.1-sol` 與 `high`。解析順�
 `CODEX_REASONING_EFFORTS` 定義；不支援會自動委派的 Ultra。
 這些情境驗證單一客戶端透過 MCP 操作，不允許子代理或其他原生工具代做，
 也不修改使用者的全域 Codex 設定。
+
+CodeBuddy 入口在選定情境後，以隔離 workspace 使用該次選定的模型執行一次最小
+回覆探測確認登入。這個探測會呼叫一次模型，不使用其他情境的額度設定。
+探測須正常結束且 stdout 有獨立的 `OK` 行。只有回報未登入時才提示重新登入。
+其他非零狀態或未取得預期回覆會指出所選模型與 CLI 狀態，
+不誤報為未登入。探測的 stdout 與 stderr 擷取共用總位元組上限，超過即視為無法完成
+探測並清理，不讀入完整輸出；擷取 reader 使用可處理高編號描述元的 readiness 介面，
+建立或關閉 selector 失敗、讀取仍開啟的串流失敗都會記錄為擷取失敗，使探測失敗而非當作 EOF；執行迴圈
+發現已記錄的擷取失敗會立即進入清理，不等待執行期限；清理期限後仍有擷取 reader 未結束時會停止 reader 並
+回報清理未驗證。啟動 CLI 前移除 WorkBuddy desktop 注入的 `CODEBUDDY_*` 覆蓋，避免已登入
+帳號被誤判為未登入。
+CLI 以 `--print`、`stream-json` 輸入／輸出、`--strict-mcp-config` 與隔離 MCP 設定執行，
+並停用 session persistence；MCP 初始化指引會以 `--append-system-prompt` 明確附加，
+因為 CLI 不會自行把指引轉送給模型。`TRADINGDEV_CODEBUDDY_EVENTS` 的非空值只用來啟用
+原始事件記錄，固定寫入該次 workspace 的 `codebuddy_events.jsonl`，不接受外部路徑，
+workspace 清理時一併刪除。stdout 串流有總位元組與事件數上限，超過即失敗並進入清理；
+stderr 直接丟棄，不寫入檔案。工具結果的進度輸出只記錄純量狀態欄位；失敗診斷不複製原始 result
+事件或 stderr，stderr 完全不進入 failure message，只保留固定說明，避免帳號或憑證線索外洩；
+signed download URL 仍留在交給驗證的 `call.result`，只從輸出省略；實際下載時會過濾該次
+HTTP client 請求日誌，避免 signed URL 進入輸出；失敗診斷的連結遮蔽也會處理 HTML entity
+編碼與反斜線轉義的 Markdown 目的地。工具參數節錄仍有長度上限，
+不等於完整事件檔；若保留進度輸出，仍應避免長期保存。
+同一回合依非空白 ID 配對工具呼叫和結果，各自的 ID 不可重複。
+工具參數 `params` 須為 JSON 物件，只有省略時才視為空物件。
+stdout 讀取失敗會立即結束對話或 finalization 並保留原始例外，不等待逾時；
+每個成功回合在解析結果、列印工具輸出與同步回呼後再次檢查期限，期限已到不接受該回合；
+`result` 事件之後或使用者回覆期間送出的任何工具活動（含 discovery 工具）都會被拒絕，
+不視為成功回合或下一回合證據。
+非預期的對話例外（例如使用者回呼的 `RuntimeError`）會被記錄為原始失敗，finalization 只附加
+診斷，不把它換成 reader 或等待錯誤；保留的 `ProcessCleanupError` 仍優先。
+關閉 stdin 的等待有獨立上限，逾時會使該次執行失敗並進入清理；identity capture 失敗路徑
+套用同一上限並保留原本的清理錯誤。等待期間不取消子程序的共用關閉 future，
+並在清理時收回等待結果；清理時第二次等待仍未完成者會中止本機 pipe transport（不取消共用關閉
+future），保留原本逾時並附加 workspace 保留標記；清理期間被取消時保留原錯誤、附加 workspace
+保留標記並收斂 reader，避免稍後關閉 pipe 時產生無關的回呼錯誤。成功對話關閉 stdin 後先給 CLI leader 有界優雅退出時間；
+退出等待即使因後代仍持有 stdout 而未返回，也改以 child watcher 記錄的退出狀態判斷，
+不把 pipe 關閉當作 CLI 退出條件。超過這段時間才停止仍在運作的 leader 與子程序。
+成功回合的 leader 在優雅退出期限後仍存活時，先以已驗證的程序身分確認其仍存活並送出
+SIGTERM；只有實際送出成功、leader 在停止前仍存活且最終狀態為停止送出的 SIGTERM／SIGKILL，
+才抑制該非零狀態；正的退出碼與其他 signal 一律回報失敗。
+finalization 先停止已觀察子程序，再檢查 CLI 退出碼，並給 reader 有界等待到 EOF；
+leader 或 reader 等待逾時都要停止 reader、保留 workspace，並保留原本的 `TimeoutError`、
+取消或主要失敗。reader 的等待逾時會先有界嘗試讓 reader 完成取消再結束，不以只提出取消就繼續往上拋；
+停止 reader 時一併關閉 stdout 讀取 transport，避免後代仍持有寫入端時保留讀取描述元。
+等待期間被取消或非預期失敗也代表驗證未完成，必須先停止 reader、把保留的
+`ProcessCleanupError` 附加在原錯誤的 cause 鏈，再由 fixture 保留 workspace。除上述
+harness 在模型回合成功後超過優雅退出期限主動終止並接受的 SIGTERM／SIGKILL 例外外，
+CLI 仍須以退出碼 0 結束。
+結束時程序防護清理已觀察到的 CLI 及其子程序；工作階段中每次事件都會重新觀察，並依 CLI
+啟動時建立的獨立 process group 追蹤快照後才建立、且可能比 CLI 晚結束的子程序；終止期間
+也會持續以 process group 重新掃描，避免已追蹤成員在退出前建立的新子程序漏出清理範圍，
+無法確認停止時保留 workspace。
+即使工作階段中的程序觀察被拒絕，仍會對已知 CLI 與已觀察子程序送出停止要求，再保留
+該觀察錯誤；若這時停止也失敗，兩份診斷都保留在回報的 `ProcessCleanupError`。
+process group 查核失敗時該次掃描略過，無權讀取的候選程序也不納入；group ID 若在掃描期間被回收，
+也可能把無關程序當作候選。此路徑不是 descendant observation 的替代品，目前沒有案例顯示子程序
+因此殘留或誤殺，故與 process group 追蹤限制一併列為已知限制。
+清理無法驗證時，`ProcessCleanupError` 會帶回所屬 workspace；stdio 與 HTTP fixture 都會
+從 exception group、`__cause__` 與 `__context__` 組成的完整錯誤鏈辨識 retain 紀錄，即使
+worker 停止失敗被另一個例外取代、之後重試成功也不刪除目錄；stdio fixture 仍會嘗試
+停止 worker，並把額外失敗記錄在原錯誤。最後的等待或 reader 失敗不得覆蓋已標記的清理錯誤與 retain 資訊；
+fixture 保留目錄及診斷，不刪除檔案。CLI 行程沿用宿主環境，只移除 WorkBuddy desktop
+注入的覆蓋與繼承的 `CODEBUDDY_BASE_URL`／`CODEBUDDY_API_KEY`；登入所需的既有憑證
+因此可被 CLI 讀取，但未驗證它們會傳給模型或 provider。
+CLI 沒有已驗證的 MCP 工具白名單，harness 在事件中
+拒絕非允許的 MCP 工具；此檢查
+與工具次數上限都發生在 CLI 內部呼叫之後，所以只能讓情境失敗，不能阻止該次工具副作用。
 
 此處指定的是受測模型。驗證某個模型的相容性時，明確指定該模型與推理強度；
 其他模型的結果不能代替。此測試不執行程式碼審查或 PR 文件一致性審查。
@@ -633,11 +779,16 @@ Codex 產品流程的預設參考配置為 `gpt-6.1-sol` 與 `high`。解析順�
 回覆與報告評語；機械斷言通過不等於語意正確。使用者實際驗收的成果保存遵守
 [AGENTS.md](../AGENTS.md#測試與清理)。
 
-`--llm-timeout` 是每個情境的期限。長流程需要足夠上下文；已驗證的本地 Qwen 配置
+`--llm-timeout` 是每個情境的模型與工具執行期限；Gemini 另保留最多 5 秒的 HTTP client cleanup 緩衝，
+清理逾時仍會讓該情境失敗。長流程需要足夠上下文；已驗證的本地 Qwen 配置
 為 64K，但不代表所有模型的最低需求。容量不足須調整服務配置後重跑完整情境。
-Local 可用 `--llm-temperature`、`--llm-reasoning-effort` 覆寫支援的採樣設定；
-未指定時使用本地服務預設，不讀取 Codex 測試的專用環境變數。
-`--llm-temperature` 不適用於 Codex。模型版本與設定不同，驗證結果不能直接互相替代。
+Local 與 Gemini 可用 `--llm-temperature`、`--llm-reasoning-effort` 覆寫支援的採樣與思考設定；
+未指定時使用服務預設，不讀取 Codex 測試的專用環境變數（Gemini 另可用
+`TRADINGDEV_GEMINI_MODEL`、`TRADINGDEV_GEMINI_REASONING_EFFORT`；Gemini 推理強度與溫度支援由
+[tests/llm_plugin.py](../tests/llm_plugin.py) 的 `GEMINI_REASONING_EFFORTS`／`validate_gemini_model_reasoning_effort`／`validate_gemini_temperature`
+與 [tests/e2e/gemini_client.py](../tests/e2e/gemini_client.py) 的 `gemini_thinking_config` 定義，
+依模型世代拒絕不支援的覆寫設定，並於回應紀錄請求與實際服務的 `modelVersion` 是否一致）。
+`--llm-temperature` 不適用於 Codex（以及忽略自訂溫度的 Gemini 3.5 Flash-Lite／3.6+／4+／Helium）。模型版本與設定不同，驗證結果不能直接互相替代。
 
 ### 量測模型上下文
 
@@ -655,7 +806,13 @@ uv run --no-sync python -m tooling.prompt_contracts
 兩者使用可清理的臨時工作區，不呼叫模型、下載行情或執行回測。Bytes 不是 tokens；
 指定工具集合的量測也不能當成完整產品成本。預算集中於 `prompt_contracts.py`，
 超量須檢查內容歸屬，不以截斷內容通過檢查。
-Local 真實模型測試另記錄 request 增量與峰值；Codex 完整上下文及內部壓縮不在此量測範圍。
+Local 與 Gemini 真實模型測試另記錄 request 增量與峰值；Codex 完整上下文及內部壓縮不在此量測範圍。
+
+診斷序列欄位不符時，請從 MCP `tools/list` 取得 `get_evaluation_series_page` 或
+`export_evaluation_series` 的 `outputSchema`，沿 `rows` 的參照查訊號與分折列必填鍵、型別及可空值。
+[Local 轉接器](../tests/e2e/llm_client.py) 只將工具名稱、說明和輸入 schema 送給模型。
+若客戶端沒有另行提供輸出契約，模型應明示無法核對，交由工作區操作者查閱同一版本的
+[EvaluationSeriesSignalRow 與 EvaluationSeriesFoldRow](../src/tradingdev/app/contracts/ml.py)。
 
 ## 開發階段的程式碼審查
 
@@ -794,6 +951,14 @@ PR snapshot 仍使用 PR 命令自己的期限。
 PR 與本機候選會重新規劃文件審查。`Reused batch` 列出適用的先前審查與來源 tree，`Submitting` 顯示本次送審量。審查政策或裁決契約改版會讓舊批次重新送審。
 跨範圍與具名題每次實審。批次沒有問題，或僅有 `Pre-existing suggestion`，皆可通過。工具核對引文與差異位置；認定為既存建議仍須比對變更前後的行為，即使引文所在檔案沒有修改。沿用時不重印先前的建議。發現本次變更造成的不一致，須依引文與差異修正；必要原文不足，須[補件](#規劃證據與補充來源)後重查。[引文核對與日誌分享](#檢查失敗與程序清理)適用於當次審查輸出。
 
+估算補件時請先用 [`--plan-only`](#規劃證據與補充來源)，它不動用沿用紀錄。
+正式審查取得同一序列的鎖後，就先清空磁碟紀錄，舊紀錄只供當次比對。
+若規劃失敗或在新紀錄保存前中斷，即使尚未呼叫模型，下次也要重送全部批次。
+若所有批次都取得有效裁決，即使部分有阻擋，其他獨立通過的範圍仍可保存。
+轉交具名題的範圍沒有獨立通過紀錄，即使專題通過也要重送。
+所有具名題的原文身分都參與每個範圍的比對，任一來源改變都會影響沿用。
+這些紀錄與下方的 pytest 證據分開核對。
+
 隨後由[候選檢查](../tooling/git/candidates.py) 核對所需測試分流的最新紀錄：
 
 - 測試輸入的路徑、Git blob 與 mode 全部相同，只有已登錄的一般文件改變時，
@@ -810,7 +975,8 @@ Git common directory 下的 `tradingdev-checks/` 保存[測試紀錄](../tooling
 修正文件後只需補驗證文件。逾時、中斷或清理未確認則不恢復該紀錄。紀錄綁定實際
 通過的 tree、指令、檢查工具內容及環境指紋。環境包含 Python 與已安裝套件、作業系統、
 可用 CPU、Git／uv／Node、已安裝的簡報套件與瀏覽器；完整分流另核對 Docker CLI、
-daemon 身分／版本／資源及容器映像。Python 與 Node 套件核對已安裝清單及檔案的
+daemon 身分／版本／資源、容器映像及 ML 報告瀏覽器的版本和安裝檔案資訊。
+未包含該瀏覽器檢查的舊版紀錄無法沿用。Python 與 Node 套件核對已安裝清單及檔案的
 路徑、mode、大小與修改時間；不接受無檔案清單的 Python 套件或連結的 Node 套件目錄。
 環境變數只保存雜湊，不把憑證內容寫入紀錄；runner 管理的工作目錄、暫存路徑及
 主機的呼叫／工作階段追蹤身分不參與比較。權限、sandbox 與未知設定仍參與比較。
@@ -863,6 +1029,17 @@ uv run --no-sync python -m tooling.review_docs --repo . --base origin/main --tre
 ```
 
 `planned_not_reviewed` 表示尚待實審。在計畫的 `batches` 依批號或題目查看實際收到的檔案與章節。
+將每項缺證理由對到 `scope` 或 `question_id`，逐批核對 `candidate_file_blobs` 與
+`document_sections`。別批已收到的檔案不會自動轉送。相同問題可交給一個含所有必讀原文的
+具名題，不同問題即使引用同檔也須各自補齊。以相同版本和容量分別預檢補件方案，
+比較 `prompt_utf8_bytes` 和整份計畫的 `total_prompt_utf8_bytes`。這些是未扣除沿用的
+UTF-8 位元組，實際送審量看正式審查的 `Submitting`。
+
+核對跨介面變更時，從需求及讀者的操作入口追到實際變更，指出哪一步或哪項承諾失效。
+同一產物可供新介面使用，未必影響原介面的操作。若須查早於 base 的行為，記明所需的
+commit、路徑及理由，可在本機用 `git show COMMIT:PATH` 對照。現有補件只讀候選版本，
+不能將舊版原文提供給無工具 reviewer。與變更相關且缺乏必要證據時，仍須停止合併判定。
+
 若超量，移除無關補件，將可分開判斷的問題拆題。各題都需要的完整 diff 或單題必讀原文若仍放不下，須縮小 PR，或先核實模型容量與輸出空間再調整預算。
 可用範圍、容量與期限選項見 `./scripts/check-pr.sh --help`，範圍名稱可用 `uv run --no-sync python -m tooling.review_docs --list-scopes` 查詢。
 
@@ -884,7 +1061,7 @@ uv run --no-sync python -m tooling.review_docs --repo /path/to/candidate-repo \
 引文失驗時，該批可能還有未列出的發現，下次須重審所有批次。若只是有效裁決指出文件有誤，其他已通過的範圍批次仍可沿用。診斷會列出查無的引文或標頭，格式錯誤可能只有錯誤類別。若要查證：
 
 1. PR 使用失敗日誌的 Base、Head、Tree。本機 `gate full` 只在成功時列出版本，可在執行前用 `git rev-parse --verify REF^{commit}` 記下 `--base` 與 `--head`（預設 HEAD）。
-2. [重建候選](#規劃證據與補充來源)後，在 `with` 區塊內用原工具版本與選項呼叫 [`prepare_review(..., repo=candidate.repository)`](../tooling/review_docs.py)。核對 `plan_hash`，用 [`batch_content(批號 − 1)`](../tooling/review_plan.py) 查當批原文及差異。引用區塊標頭取到第二個 `@@`，檔案模式變更取模式標頭。既存建議的引文須在兩版同一路徑可查證。於同一區塊用 `git -C REPO show BASE_SHA:PATH` 與 `git -C REPO show TREE_SHA:PATH` 核對，`REPO` 取 `candidate.repository`。檔案已改名時，可另引兩版皆有的相關原文。
+2. [重建候選](#規劃證據與補充來源)後，在 `with` 區塊內用原工具版本與選項呼叫 [`prepare_review(..., repo=candidate.repository)`](../tooling/review_docs.py)。核對 `plan_hash`，用 [`batch_content(批號 − 1)`](../tooling/review_plan.py) 查當批原文及差異。區塊標頭可取到第二個 `@@`，或逐字引用同一檔案的完整 Git 標頭行。檔案模式變更取模式標頭。既存建議的引文須在兩版同一路徑可查證。於同一區塊用 `git -C REPO show BASE_SHA:PATH` 與 `git -C REPO show TREE_SHA:PATH` 核對，`REPO` 取 `candidate.repository`。檔案已改名時，可另引兩版皆有的相關原文。
 3. 缺原文時，向含該 diff 的批次[補件或指定具名問題](#規劃證據與補充來源)，核對新計畫後重查。原次已輸出的發現須查保存的日誌；清理後可重建原送審證據，再以獨立命令取得新裁決。[裁決契約](../tooling/review_docs.py)的 `SCHEMA`、`BASELINE_QUESTION_SCHEMA` 分別定義一般及可轉交具名題的回覆，由 `_validate_verdict` 與 `_cited_change` 核對。
 
 Codex 執行失敗時，先看批次身分、退出碼與錯誤摘要；診斷包含 stderr 尾端及可辨識的
@@ -894,7 +1071,8 @@ Codex 執行失敗時，先看批次身分、退出碼與錯誤摘要；診斷�
 
 退出碼 `86` 表示程序清理未確認，整體檢查失敗。保留該次 stdout 的階段標記及完整 stderr，核對各層清理事件與保留路徑。原始日誌不足時，失敗階段仍未確認。重查的[紀錄核對](#測試證據與文件修正)只說明哪些證據當時可沿用。確認程序停止後才能清理。解析 JSON 診斷時，查看
 [ProcessCleanupError.payload](../tooling/process_guard.py) 的欄位定義；文字 `message`
-只供顯示。一般失敗或已確認停止的逾時仍會自動清理。
+只供顯示。一般失敗或已確認停止的逾時仍會自動清理。正常結束但終止與擷取清理同時失敗時，
+訊息會同時列出兩者（含未停止的 PID）；擷取 reader 失敗會立即觸發清理，不等到逾時。
 
 長時間檢查保存完整日誌，透過[完成通知 skill](../.agents/skills/wait-for-check/SKILL.md)
 等待原執行結束；完成後讀退出碼與摘要，有異常再讀診斷。未確認程序停止前保留臨時目錄。
@@ -940,7 +1118,8 @@ uv run --no-sync python -m tooling.git.gate full --base main
 - **Git 設定**：hooks 安裝器只調整本 repository；實際變更見安裝輸出與
   [安裝腳本](../scripts/install-git-hooks.sh)。重新安裝時移除客戶端仍引用舊版 Stop hooks 的註冊。
 - **模型**：日常 pytest 不呼叫模型。Codex 測試及程式候選文件審查需要 CLI、登入、網路與額度；
-  可用 `TRADINGDEV_CODEX_BIN` 指定 CLI。Local 服務須自行啟動，模型與上下文配置須個別驗證。
+  可用 `TRADINGDEV_CODEX_BIN` 指定 CLI。Local 服務須自行啟動，模型與上下文配置須個別驗證；
+  Gemini 測試需要 `GEMINI_API_KEY`、網路與 API 配額，模型與思考設定亦須個別驗證。
 - **程序清理**：無法確認 worker 停止時，檢查失敗並保留臨時目錄；確認程序後才清理。
   外部強制終止不保證子程序停止。使用者成果不適用測試暫存清理規則。
 - **PR 與 remote**：PR 工具僅支援 `github.com` 標準 HTTPS／SSH remote，預設 `origin`，

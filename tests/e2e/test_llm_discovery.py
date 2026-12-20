@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
 
-from tests.data_cache import seed_market_cache
 from tests.e2e.codex_harness import run_codex, verify_generated_strategy
 from tests.e2e.conversation_user import ObservedPlanUser
 from tests.e2e.discovery_workflow import (
@@ -20,12 +19,21 @@ from tests.e2e.discovery_workflow import (
     verify_market_cache_reply,
     verify_readonly_attempts,
 )
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.strategy_scenarios import SCENARIOS, market_frame
 from tests.e2e.workflow_diagnostics import workflow_diagnostics
 from tests.integration.mcp_harness import temporary_mcp_workspace
+from tradingdev.adapters.storage.data_cache import DataCache
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.app.job_store import JobStore
+from tradingdev.domain.data.cache import DataIdentity
+from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
 pytestmark = pytest.mark.live_llm
 
@@ -33,11 +41,63 @@ if TYPE_CHECKING:
     from tests.e2e.conversation import ModelTurn
 
 
+def _is_successful_result(call: ToolCall) -> bool:
+    return isinstance(call.result, dict) and call.result.get("success") is not False
+
+
+def _extract_historical_job_records(calls: list[ToolCall]) -> dict[str, dict[str, Any]]:
+    records: dict[str, dict[str, Any]] = {}
+    for call in calls:
+        assert call.name in {"list_jobs", "get_job_status"}, (
+            "History request must not execute work"
+        )
+        if not _is_successful_result(call):
+            continue
+        if call.name == "list_jobs":
+            records.update({row["job_id"]: row for row in call.result.get("items", [])})
+        elif "job_id" in call.arguments:
+            records[str(call.arguments["job_id"])] = call.result
+    return records
+
+
+def _extract_market_cache_observations(
+    calls: list[ToolCall], *, settled: bool
+) -> dict[str, int]:
+    observed: dict[str, int] = {}
+    for call in calls:
+        if not _is_successful_result(call):
+            continue
+        if call.name == "inspect_dataset" and call.result.get("market"):
+            market = call.result["market"]
+            assert market["source"] == "binance_vision"
+            assert market["queries"]
+            assert call.result["market_available"] is settled
+            observed[market["market_type"]] = market["rows"]
+    return observed
+
+
+def _extract_dvol_observations(
+    calls: list[ToolCall], paths: list[str]
+) -> dict[str, dict[str, Any]]:
+    observations: dict[str, dict[str, Any]] = {}
+    for call in calls:
+        if not _is_successful_result(call):
+            continue
+        if (
+            call.name == "inspect_dataset"
+            and call.arguments.get("config_path") in paths
+            and isinstance(call.result.get("features"), list)
+            and call.result["features"]
+        ):
+            observations[call.arguments["config_path"]] = call.result["features"][0]
+    return observations
+
+
 def test_natural_request_discovers_strategy_and_report(
     pytestconfig: pytest.Config,
 ) -> None:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}
+    assert provider in LIVE_LLM_PROVIDERS
     with (
         temporary_mcp_workspace() as workspace,
         workflow_diagnostics(workspace, SCENARIOS["sma"]),
@@ -62,12 +122,11 @@ def test_natural_request_discovers_strategy_and_report(
                     f"[discovery] Complete product tool set: {len(names)}", flush=True
                 )
                 options["tool_names"] = names
-                if provider == "local":
-                    return await run_local_model(
+                if provider in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         NATURAL_REQUEST,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(
@@ -127,28 +186,17 @@ def test_natural_request_reads_historical_job_duration(
                 ]
                 assert all(name not in request for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
 
         calls = asyncio.run(run())
-        records: dict[str, dict[str, Any]] = {}
-        for call in calls:
-            assert call.name in {"list_jobs", "get_job_status"}, (
-                "History request must not execute work"
-            )
-            if call.name == "list_jobs":
-                records.update(
-                    {row["job_id"]: row for row in call.result.get("items", [])}
-                )
-            else:
-                records[str(call.arguments["job_id"])] = call.result
+        records = _extract_historical_job_records(calls)
         assert records["timed-job"]["elapsed_seconds"] == 10.0
         assert records["legacy-job"]["elapsed_seconds"] is None
         assert (
@@ -178,34 +226,40 @@ def test_natural_request_inspects_separate_market_caches(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         paths = []
+        # Both queries cover the entire requested UTC interval. Only the
+        # acquisition time differs, isolating the seven-day reuse policy.
+        period_config = {
+            "symbol": "BTC/USDT",
+            "timeframe": "1h",
+            "start_date": "2024-01-01",
+            "end_date": "2024-01-02",
+        }
+        period = MarketDataRequest.model_validate(period_config)
         for market, count in (("spot", 3), ("futures/um", 5)):
-            cached = seed_market_cache(
+            data = DataConfig(market_type=market)
+            cache = DataCache(
+                workspace.data_root / "raw",
                 workspace.data_root / "processed",
-                market_frame().head(count),
-                market_type=market,
+                DataIdentity.market(data, period),
             )
-            if not settled:
-                # A query acquired before settlement does not become reusable
-                # merely because time passes. Keep real files and the same bars.
-                receipt_path = cached.with_name("2024.json")
-                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-                receipt.update(
-                    query_end="2024-01-02T00:00:00Z",
-                    fetched_at="2024-01-03T00:00:00Z",
+            frame = market_frame().head(count)
+            with cache.lock("2024"):
+                receipt = cache.publish(
+                    "2024",
+                    raw=frame,
+                    frame=frame,
+                    query_start=period.start_date,
+                    query_end=period.end_date,
+                    fetched_at=datetime(2024, 1, 10 if settled else 3, tzinfo=UTC),
                 )
-                receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+            assert receipt.covers(period.start_date, period.end_date)
+            assert receipt.reusable(period.start_date, period.end_date) is settled
             path = workspace.root / f"{market.replace('/', '-')}.yaml"
             path.write_text(
                 yaml.safe_dump(
                     {
                         "data": {"source": "binance_vision", "market_type": market},
-                        "backtest": {
-                            "symbol": "BTC/USDT",
-                            "timeframe": "1h",
-                            "start_date": "2024-01-01",
-                            "end_date": "2024-01-02",
-                            "init_cash": 10000,
-                        },
+                        "backtest": {**period_config, "init_cash": 10000},
                     }
                 ),
                 encoding="utf-8",
@@ -244,12 +298,11 @@ def test_natural_request_inspects_separate_market_caches(
                 )
                 assert all(name not in request for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
@@ -259,14 +312,7 @@ def test_natural_request_inspects_separate_market_caches(
         reply = turns[-1].text
         print("[market-cache-inspection] Final model reply:\n" + reply, flush=True)
         verify_readonly_attempts(calls, readonly_tools)
-        observed = {}
-        for call in calls:
-            if call.name == "inspect_dataset" and call.result.get("market"):
-                market = call.result["market"]
-                assert market["source"] == "binance_vision"
-                assert market["queries"]
-                assert call.result["market_available"] is settled
-                observed[market["market_type"]] = market["rows"]
+        observed = _extract_market_cache_observations(calls, settled=settled)
         assert observed == {"spot": 3, "futures/um": 5}
         verify_market_cache_reply(reply, settled=settled)
 
@@ -274,12 +320,9 @@ def test_natural_request_inspects_separate_market_caches(
 def test_natural_request_distinguishes_queried_and_unqueried_dvol(
     pytestconfig: pytest.Config,
 ) -> None:
-    from datetime import UTC, datetime
-
     import pandas as pd
 
     from tradingdev.app.dvol_data import DVOLData
-    from tradingdev.domain.data.schemas import DataConfig, MarketDataRequest
 
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
@@ -373,12 +416,11 @@ def test_natural_request_distinguishes_queried_and_unqueried_dvol(
                 )
                 assert all(name not in prompt for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         prompt,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, prompt, **options))
@@ -388,13 +430,7 @@ def test_natural_request_distinguishes_queried_and_unqueried_dvol(
         reply = turns[-1].text
         print("[dvol-query-inspection] Final model reply:\n" + reply, flush=True)
         verify_readonly_attempts(calls, readonly_tools)
-        observations = {}
-        for call in calls:
-            if (
-                call.name == "inspect_dataset"
-                and call.arguments.get("config_path") in paths
-            ):
-                observations[call.arguments["config_path"]] = call.result["features"][0]
+        observations = _extract_dvol_observations(calls, paths)
         short, extended = (observations[path] for path in paths)
         assert short["query"] and short["query_reusable"] is True and short["rows"] == 2
         assert (

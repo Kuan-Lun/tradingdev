@@ -33,6 +33,16 @@ def _frame() -> pd.DataFrame:
     )
 
 
+_INVALID_OBJECT_SIGNALS = {
+    "partial_nan": np.nan,
+    "infinity": np.inf,
+    "string": "1",
+    "complex": 1 + 0j,
+    "null": pd.NA,
+    "duration": np.timedelta64(1, "s"),
+}
+
+
 class _FaultyStrategy(BaseStrategy):
     def __init__(self, fault: str) -> None:
         self.fault = fault
@@ -46,15 +56,9 @@ class _FaultyStrategy(BaseStrategy):
         result = df.assign(signal=0.0)
         if self.fault == "nan":
             result["signal"] = np.nan
-        elif self.fault in {"partial_nan", "infinity", "string", "complex", "null"}:
+        elif self.fault in _INVALID_OBJECT_SIGNALS:
             values: list[Any] = [0] * len(df)
-            values[-1] = {
-                "partial_nan": np.nan,
-                "infinity": np.inf,
-                "string": "1",
-                "complex": 1 + 0j,
-                "null": pd.NA,
-            }[self.fault]
+            values[-1] = _INVALID_OBJECT_SIGNALS[self.fault]
             result["signal"] = pd.Series(values, index=df.index, dtype=object)
         elif self.fault == "short":
             result = result.iloc[:-1].copy()
@@ -110,10 +114,7 @@ class _FaultyStrategy(BaseStrategy):
 
 @pytest.mark.parametrize(
     ("fault", "code"),
-    [
-        (fault, "invalid_signal_values")
-        for fault in ("nan", "partial_nan", "infinity", "string", "complex", "null")
-    ]
+    [(fault, "invalid_signal_values") for fault in ("nan", *_INVALID_OBJECT_SIGNALS)]
     + [
         ("short", "signal_row_count_mismatch"),
         ("long", "signal_row_count_mismatch"),
@@ -282,8 +283,20 @@ def test_rejected_signals_retain_available_observations() -> None:
         (pd.DataFrame({"close": [1.0]}), {"rows": 1}),
         (pd.DataFrame([[1, 1]], columns=["signal", "signal"]), {"rows": 1}),
         (pd.DataFrame({"signal": [[[1]]]}), {"rows": 1}),
+        (
+            pd.DataFrame(
+                {"signal": pd.Series([0, np.timedelta64(1, "s")], dtype=object)}
+            ),
+            {"rows": 2},
+        ),
     ],
-    ids=["not-frame", "missing-signal", "duplicate-signal", "non-scalar-signal"],
+    ids=[
+        "not-frame",
+        "missing-signal",
+        "duplicate-signal",
+        "non-scalar-signal",
+        "duration",
+    ],
 )
 def test_analysis_of_malformed_output_does_not_hide_the_contract_finding(
     result: object, expected: dict[str, Any]

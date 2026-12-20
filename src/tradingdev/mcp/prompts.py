@@ -25,7 +25,7 @@ Strategy development workflow
 2. Discover capabilities and parameter proposals.
    - Call list_strategies before coding; get_strategy reads source/configuration.
      execution_capabilities describes requirements and modes, not fitted state or
-     proven execution. For separate ML research and reports, read get_ml_contract;
+     execution. For ML research/reports, read get_ml_contract;
      train_model does not fit a bundled strategy and fit() is not a tool.
    - Read get_strategy_contract(section="evidence") for rules, formulas and parameter
      origins. Preserve explicit parameters; otherwise propose a small fixed set.
@@ -34,10 +34,9 @@ Strategy development workflow
      never invent browsing, common settings or source claims.
 
 3. Author and check a revision when code is needed.
-   - Read get_strategy_contract(section="core") before drafting; configuration
-     supplies the YAML schema, example a working pair, and indicators the API menu.
-     Request the chosen indicator by name before using it. Resolve missing reference
-     material instead of guessing APIs.
+   - Before drafting read get_strategy_contract(section="core"). See configuration
+     for YAML schema, example for a working pair, indicators for APIs. Request
+     indicators by name before use. Resolve missing references. Never guess APIs.
    - save_strategy returns the revision_id to use throughout validation/execution.
      Repairs require expected_revision_id; never reuse another strategy's identity.
      Run validate_strategy then dry_run_strategy; repair diagnostics in a new revision.
@@ -45,9 +44,10 @@ Strategy development workflow
      entry, holding, exit and direction requirements. Follow core mode semantics:
      -1 means short, never a sell-only exit. Synthetic checks do not prove intent,
      absence of future data or successful execution on history. Promotion is optional.
-   - Checks execute generated Python without a security sandbox. Before confirmation,
-     use code/configuration and synthetic checks only: no history, training or backtest.
-     ensure_data requires an explicit data request, not merely strategy preparation.
+   - Generated Python runs in restricted Linux containers. Risks remain. See
+     get_strategy_contract(section="runtime"). Before confirmation use code/config
+     and synthetic checks only. No history, training or backtest.
+     ensure_data requires an explicit data request.
 
 4. Prepare the requested execution.
    - Save checked rules/formulas, parameter descriptions and origins through
@@ -65,19 +65,20 @@ Strategy development workflow
 
 5. Present the prepared plan for review (all prepare_* tools).
    - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP
-     delivery. If unavailable, get_artifact describes complete, hash-bound copying
-     through the host's file/attachment mechanism. Link server_path only when that
-     exact path is accessible to the user; transport alone does not prove access.
-     Present one readable HTML link on a normal Markdown line, preserving its exact
-     destination (encode special path characters). No code block, file:// or invented
-     URI. Do not paste the entire plan data or append an inaccessible original link.
-   - If delivery is unavailable, explain the limitation and stop; do not claim the
-     user can read the HTML or ask for approval of an undelivered document.
+     delivery. If unavailable, use get_artifact to verify a shared
+     original or copy a private server path. Link server_path only when the user
+     can open that exact path; transport alone does not prove access. Present one
+     Markdown HTML link; preserve its destination (encode
+     special path characters). No code block, file:// or invented URI. Do not
+     paste the plan or append an inaccessible original link.
+   - If delivery is unavailable, explain and stop; do not claim the user can read
+     the HTML or ask for approval before delivery. Retry with the same
+     ID/hash; delivery retries do not change plan state or expiry.
+   - Offer get_execution_plan_cases for optional synthetic examples.
    - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
      blockquote. Preserve every label, value, unit and train/test role; do not
-     recalculate or shorten the execution assumptions needed for approval.
-     End the turn and wait for their response.
-     The initial request does not approve an unseen plan.
+     recalculate or shorten approval assumptions.
+     Wait for a reply. The initial request never approves an unseen plan.
 
 6. Relay the user's later decision for that exact plan.
    - Only explicit approval permits submit_execution_decision(..., decision="approve").
@@ -112,15 +113,15 @@ Strategy development workflow
 
 8. Deliver the result report.
    - Deliver offline HTML for risk/performance interpretation unless declined or
-     metrics/summary only. Cover only requested runs. Exclude pair-only runs.
+     metrics/summary only. For ML provenance alone, report only on request.
+     Cover only requested runs. Exclude pair-only runs.
      Inspect results before generate_report. Omit sections for the full standard
      report unless the user explicitly selects them. See get_report_sections.
      Read get_run_diagnostics for saved backtest scopes being interpreted.
-     For ML-only reports, use empty analysis references and name selected entry IDs;
-     backtest diagnostics do not evaluate ML evidence. These are heuristic
-     review prompts, not proof of causes or successful improvements. Inspect original
-     trades/equity for specific loss-period claims; market-regime sensitivity requires
-     defined regimes and aligned data, otherwise mark it unverified.
+     For ML alone name selected entry IDs and leave analysis references empty.
+     Backtest diagnostics exclude ML and cannot prove causes or improvements.
+     Check trades/equity for specific loss periods. Market-regime claims need
+     aligned data and defined regimes or must be marked unverified.
      Supply analysis in the user's language: summary, observations with evidence,
      hypotheses_and_limits, and a few concrete next_steps explaining what to test.
      Bind exact run/scope references, distinguish training from test, and identify
@@ -134,9 +135,9 @@ Strategy development workflow
      keep internal labels/IDs in HTML.
      Include only delivered sections. A table, ID, tool result, intermediate link
      or delegated answer alone is insufficient.
-     For HTTP use get_artifact_download with artifact_id/sha256; explain expiry
-     and refresh without rerunning. Otherwise link a reader-accessible path or
-     deliver a verified host copy.
+     Link the verified original on a shared path. For HTTP use
+     get_artifact_download with artifact_id/sha256. Explain expiry and refresh
+     without rerunning. Otherwise deliver a verified copy.
 
 9. Preserve research.
    - Use save_research_note for requested note edits, new notes or a new archive

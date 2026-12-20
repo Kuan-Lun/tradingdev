@@ -81,7 +81,11 @@ The optional trace hook is saved beside `strategy_parameters` for a full backtes
 each walk-forward fold frame, each fixed-comparison candidate, each optimization
 training trial and the optimization's selected `test` evaluation. For bundled
 ML strategies it is recorded for both automatic and named geometry; other
-strategies that do not implement the hook retain their existing metadata. These
+strategies that do not implement the hook retain their existing metadata. A trace
+that cannot be stored as JSON is omitted from the saved metadata, which records
+`rolling_trace_omitted: "unserializable"` instead; the completed backtest is still
+published, and the saved trade cases treat that scope by their own availability
+rules rather than by the omitted trace. These
 bundled strategies require training and support walk-forward execution only;
 the hook on the other paths does not expand their supported modes. A supported
 comparison candidate is a backtest in its own right, so its `full` scope can
@@ -217,6 +221,11 @@ margin, liquidation or funding accounting. A negative position denotes short
 base-asset quantity; it is not a stock share count. Market fields are the original
 bar, so a daily record cannot supply intraday bid/ask prices.
 
+Bounded execution cases are a separate `trade_cases.json` artifact, not part of
+`observations.json`: they copy only the bars around selected events, so every
+metric reply keeps its size. Their format, selection rule and integrity checks are
+defined in [Saved Trade Cases](run_artifacts.md#saved-trade-cases).
+
 The metadata's `observations` block declares availability and valuation/time
 semantics. Old JSON missing these optional fields loads as `null` (`not_recorded`);
 volume mode remains `null` (`unsupported_volume_accounting`). New signal runs with
@@ -251,9 +260,9 @@ that resolve to the same measurement are refused as duplicates, including an
 omitted scope paired with the explicit name of that run's default. Each row reports
 `metric_source`: `bundle` when the values came from the performance bundle,
 `legacy_summary` for a default selection with no registered bundle. A damaged registered bundle yields an error. Comparability
-reasons and `context_differences` identify a selection as `run_id` when its default
-scope was used and as `run_id#scope` when a scope was named, so two scopes of one
-run stay distinct instead of collapsing into one entry. Comparison reads stored
+reasons and `context_differences` identify a selection as `run_id` when `scope` is omitted
+or `None`, and as `run_id#scope` whenever it is named. For run A with default
+`full`, explicitly selecting `full` yields `A#full`, while omitting it yields `A`. Comparison reads stored
 values only.
 
 To compare net marked-to-market profit or loss after execution costs using a [RunService](../src/tradingdev/app/run_service.py)
@@ -323,6 +332,31 @@ Use `get_selection_evidence` to page saved training trials behind a ranked
 optimization. The [saved-run ranking contract](run_artifacts.md#ranking-saved-run-scopes)
 describes the required reference, continuation and interpretation limits.
 
+The statistics analysis builds its deflated-Sharpe population from the same
+verified record, not from a ranking page. It re-verifies the manifest grid,
+requires the complete set of `trial/<index>/train` scopes, and binds the
+parameter axes, objective, direction, selected training scope, planned,
+attempted and completed counts into a `grid_digest`, with the analysis source
+hash and manifest hash stored beside it. Each trial must supply a finite Sharpe
+and an aligned daily excess-return series on the frozen execution basis: mode,
+capital, fees, slippage, frequency, annualisation, risk-free rate,
+`return_std_ddof` and the observation grid. The equal-weighted average
+off-diagonal correlation gives the paper's implied independent trial count
+(`N = rho + (1 - rho) M`, Bailey and López de Prado 2014, Appendix A.3),
+capped to `[1, M]`: negative average correlation would extrapolate above the
+recorded attempts, so the reported `effective_trials` never exceeds `M`.
+Recorded attempts, trials with a finite saved Sharpe, trials with aligned
+returns, and the implied count are reported separately. A trial whose saved
+Sharpe is null is excluded with `saved_sharpe_missing` even when its equity
+could recompute a Sharpe; a missing, constant, unaligned or otherwise not
+comparable trial keeps its reason and count in `excluded_trials` and makes the
+DSR unavailable. A refusal before evaluation (non-Sharpe objective,
+non-maximizing direction or over the trial bound) reports the two counts as
+null with `not_evaluated`, not as measured zeros. The search size is never
+inferred from the page or `top_k`. See the
+[single-run statistics contract](statistics_analysis.md#有效獨立試驗數與-dsr-母體)
+for the refusal reasons, computation bounds and measured calibration.
+
 ## Benchmarks
 
 New backtest and walk-forward artifacts add a `benchmarks` mapping keyed by the
@@ -366,9 +400,13 @@ the liquidation policy. Previously saved baselines keep their original values
 and recorded exit policy; readers do not recalculate them under today's policy.
 Bars align on shared UTC timestamps only:
 `coverage` reports `scope_bars`, `aligned_bars`, `missing_bars` and `complete`,
-and a missing bar is never back-filled. An unavailable baseline carries a
+and a missing bar is never back-filled. Alignment compares the exact UTC
+instant, so a baseline and a scope stored at different timestamp resolutions
+still pair the bars they share. Precision only limits which instants can be
+represented: a price one nanosecond away belongs to another bar and is never
+substituted. An unavailable baseline carries a
 reason and no values, so it is never read as a zero return. Baseline
-acquisition and metric-calculation failures do not fail the strategy run: the
+acquisition, alignment and metric-calculation failures do not fail the strategy run: the
 run still completes and saves, and the baseline is recorded as `unavailable`
 with its reason. A baseline is captured when the run executes. When the benchmark symbol and resolved provider match the traded market, the already loaded frame is reused. Its `source` records the requested
 provider, not independent verification of an existing cache's provenance.

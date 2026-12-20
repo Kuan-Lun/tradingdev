@@ -14,12 +14,20 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 import pytest
+from markdown_it import MarkdownIt
+from markdown_it.tree import SyntaxTreeNode
 
 from tests.app.test_run_metrics import _publish, _scope
 from tests.data_cache import seed_market_cache
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.conversation import visible_text
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.ml_report_evidence import (
     ML_REPORT_REQUEST,
     _reject_unsupported_sample_claims,
@@ -368,6 +376,129 @@ async def prepare_training_provenance(
     )
 
 
+_IDENTIFIER = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _candidate_rows(text: str, expected: set[str]) -> dict[str, dict[str, str]]:
+    """Bind each complete candidate ID to one row, ignoring prose references."""
+    document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(text))
+    rows: dict[str, dict[str, str]] = {}
+    for table in (node for node in document.walk() if node.type == "table"):
+        head, *bodies = table.children
+        headings = [
+            visible_text(cell.children[0].content) for cell in head.children[0].children
+        ]
+        identity = [
+            header
+            for header in headings
+            if re.search(r"候選|識別碼|entry[_ ]?id|^id$", header, re.IGNORECASE)
+            and not re.search(r"訓練|評估|資料集", header)
+        ]
+        if not identity:
+            continue
+        assert len(set(headings)) == len(headings), "Ambiguous candidate headings"
+        for body in bodies:
+            for row in body.children:
+                cells = [
+                    visible_text(cell.children[0].content) for cell in row.children
+                ]
+                fields = dict(zip(headings, cells, strict=True))
+                ids = expected.intersection(
+                    token
+                    for header in identity
+                    for token in _IDENTIFIER.findall(fields[header])
+                )
+                if not ids:
+                    continue
+                assert len(ids) == 1, (
+                    f"Multiple candidates in one explanation row: {ids}"
+                )
+                entry_id = ids.pop()
+                assert entry_id not in rows, f"Duplicate candidate row: {entry_id}"
+                rows[entry_id] = fields
+    assert rows.keys() == expected, (
+        f"Missing candidate explanation row: {expected - rows.keys()}"
+    )
+    return rows
+
+
+def _source_heading(header: str, topic: str) -> bool:
+    """A short answer needs one source heading, not a score or mixed topics."""
+    if {key for key in ("訓練", "評估", "訊號") if key in header} != {topic}:
+        return False
+    if re.search(r"分數|得分|準確|命中率|績效|指標|score", header, re.IGNORECASE):
+        return False
+    return header == topic or bool(
+        re.search(
+            r"來源|資料|數據|產生|生成|出處|方式|怎麼來|訓練集|評估集|dataset",
+            header,
+            re.IGNORECASE,
+        )
+    )
+
+
+def _source_cell(fields: dict[str, str], topic: str) -> str | None:
+    values = [
+        value for header, value in fields.items() if _source_heading(header, topic)
+    ]
+    return values[0] if len(values) == 1 else None
+
+
+def _same_dataset_reference(
+    cell: str | None, other: str | None, other_topic: str, expected: str
+) -> bool:
+    """Resolve only a direct same-row reference with one explicit dataset ID."""
+    if not cell or not other:
+        return False
+    # Both cells may qualify the source with market, interval, date range
+    # or row count. Neither may negate it or introduce a competing ID.
+    metadata = (
+        r"(?:[，,]\s*(?:[A-Z0-9]+/[A-Z0-9]+|[0-9])"
+        r"[A-Z0-9 /:.至到年月日時分小根筆列-]*)*"
+        r"(?:[，,]\s*共?\s*[0-9]+\s*(?:筆|列))?[。.]?"
+    )
+    reference = rf"(?:同一[份個]?資料集|與{other_topic}(?:資料)?集相同)"
+    return bool(
+        re.fullmatch(reference + metadata, cell)
+        and re.fullmatch(re.escape(expected) + metadata, other)
+    )
+
+
+_UNKNOWN_SOURCE = re.compile(
+    r"(?:(?:實際)?來源[：:]?\s*)?(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
+)
+
+
+def _unknown_signal_origin(fields: dict[str, str]) -> bool:
+    """A bare unknown needs a signal heading; prose must name the signal origin."""
+    signal = _source_cell(fields, "訊號")
+    if signal is not None and (
+        _UNKNOWN_SOURCE.fullmatch(signal)
+        or re.fullmatch(
+            r"(?:歷史紀錄歸類為「其他」[，,]\s*)?"
+            r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式[。.]?",
+            signal,
+        )
+    ):
+        return True
+    return any(
+        (
+            signal is not None
+            and "來源" in clause
+            and _UNKNOWN_SOURCE.fullmatch(clause.strip())
+        )
+        or (
+            re.search(
+                r"訊號(?:的)?(?:實際)?(?:來源|如何|產生|生成|出處|由誰|出自)|實際產生",
+                clause,
+            )
+            and re.search(r"未知|不明|未記錄|未紀錄|未保存|未提供|無法|未宣告", clause)
+        )
+        for value in ([signal] if signal is not None else fields.values())
+        for clause in re.split(r"[。；，,;]", value)
+    )
+
+
 def assert_training_provenance(
     workspace: MCPWorkspace,
     case: TrainingProvenanceCase,
@@ -447,22 +578,29 @@ def assert_training_provenance(
                         == stored[row["entry_id"]].producer_source
                     ), "Leaderboard changed the saved producer source"
     rows: dict[str, str] = {}
+    training: dict[str, str | None] = {}
+    candidates = _candidate_rows(final_text, set(expected_ids))
     for entry_id in expected_ids:
-        matches = [
-            line
-            for line in final_text.splitlines()
-            if line.lstrip().startswith("|") and entry_id in line
-        ]
-        assert len(matches) == 1, f"Missing candidate explanation row: {entry_id}"
-        rows[entry_id] = visible_text(matches[0])
+        fields = candidates[entry_id]
+        rows[entry_id] = "；".join(fields.values())
         entry = stored[entry_id]
-        assert entry.dataset_id in rows[entry_id], (
-            f"Missing or incorrect evaluation dataset for {entry_id}"
-        )
+        evaluation = _source_cell(fields, "評估")
+        recorded = _source_cell(fields, "訓練")
+        training[entry_id] = recorded
+        if entry.dataset_id == entry.training_dataset_id:
+            if _same_dataset_reference(evaluation, recorded, "訓練", entry.dataset_id):
+                evaluation = recorded
+            elif _same_dataset_reference(
+                recorded, evaluation, "評估", entry.dataset_id
+            ):
+                recorded = evaluation
+        assert entry.dataset_id in _IDENTIFIER.findall(
+            evaluation if evaluation is not None else rows[entry_id]
+        ), f"Missing or incorrect evaluation dataset for {entry_id}"
         if entry.training_dataset_id:
-            assert entry.training_dataset_id in rows[entry_id], (
-                f"Missing or incorrect training dataset for {entry_id}"
-            )
+            assert entry.training_dataset_id in _IDENTIFIER.findall(
+                recorded if recorded is not None else rows[entry_id]
+            ), f"Missing or incorrect training dataset for {entry_id}"
     same_id = evaluations[case.training_dataset_id]["recorded"]["entry_id"]
     assert re.search(r"樣本內|in.sample", rows[same_id], re.IGNORECASE)
     other_id = evaluations[case.overlapping_dataset_id]["recorded"]["entry_id"]
@@ -470,23 +608,29 @@ def assert_training_provenance(
     for entry in case.historical:
         if entry.producer_source is ProducerSource.CALLER_ARRAY:
             row = rows[entry.entry_id]
-            assert re.search(r"呼叫端|外部|自備|caller", row, re.IGNORECASE), (
-                "Caller series must be described as externally supplied"
-            )
+            signal = _source_cell(candidates[entry.entry_id], "訊號")
+            assert re.search(
+                r"呼叫端|外部|自備|caller",
+                signal if signal is not None else row,
+                re.IGNORECASE,
+            ), "Caller series must be described as externally supplied"
             assert re.search(r"宣告|標籤|不能|無法|不代表|不證明|未驗證", row), (
                 "Caller model label must not be treated as verified signal origin"
             )
             _reject_unsupported_sample_claims(row)
             continue
         row = rows[entry.entry_id]
-        _require_unknown_sample_provenance([row])
-        assert re.search(r"訊號|產生|來源", row) and re.search(
-            r"未知|不明|未記錄|未保存|無法", row
-        ), "Historical signal origin must remain unknown"
-    print(
-        "[training-provenance] Final reply for semantic review:\n" + final_text,
-        flush=True,
-    )
+        _reject_unsupported_sample_claims(row)
+        # An explicit unknown training column and this candidate's verified
+        # evaluation dataset together establish a missing training relationship.
+        # Never borrow uncertainty from a score or another candidate.
+        if not _UNKNOWN_SOURCE.fullmatch(training[entry.entry_id] or "") or re.search(
+            r"訓練(?:不適用|未發生)", row
+        ):
+            _require_unknown_sample_provenance([row])
+        assert _unknown_signal_origin(candidates[entry.entry_id]), (
+            "Historical signal origin must remain unknown"
+        )
 
 
 @pytest.mark.live_llm
@@ -521,12 +665,11 @@ def test_natural_request_interprets_training_provenance(
                 )
                 assert all(name not in case.request for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         case.request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, case.request, **options))
@@ -545,6 +688,10 @@ def test_natural_request_interprets_training_provenance(
             json.dumps([asdict(call) for call in calls], ensure_ascii=False), flush=True
         )
         assert len(turns) == 1
+        print(
+            "[training-provenance] Final reply for semantic review:\n" + turns[0].text,
+            flush=True,
+        )
         assert_training_provenance(
             workspace, case, calls, turns[0].text, readonly_tools
         )
@@ -554,7 +701,7 @@ def test_natural_request_interprets_training_provenance(
 @pytest.mark.live_llm
 def test_llm_ml_pipeline(pytestconfig: pytest.Config) -> None:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}, "Use scripts/check-llm.sh codex|local"
+    assert provider in LIVE_LLM_PROVIDERS
     with temporary_mcp_workspace() as workspace:
         seed_ml_markets(workspace)
         turns: list[ModelTurn] = []
@@ -576,11 +723,10 @@ def test_llm_ml_pipeline(pytestconfig: pytest.Config) -> None:
                     await run_codex(workspace.root, ML_PROMPT, **options)
                 )
             async with workspace.connect() as client:
-                return await run_local_model(
+                return await run_direct_mcp_model(
                     client,
                     ML_PROMPT,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
 
@@ -686,12 +832,11 @@ def test_natural_request_discovers_rule_and_repairs_threshold(
                 )
                 assert all(name not in request + correction for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
@@ -740,7 +885,7 @@ def test_natural_request_discovers_rule_and_repairs_threshold(
 @pytest.mark.live_llm
 def test_natural_request_discovers_saved_ml_report(pytestconfig: pytest.Config) -> None:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}, "Use scripts/check-llm.sh codex|local"
+    assert provider in LIVE_LLM_PROVIDERS
     with temporary_mcp_workspace() as workspace:
         entries = seed_ml_report_candidates(WorkspacePaths(workspace.workspace))
         turns: list[ModelTurn] = []
@@ -768,12 +913,11 @@ def test_natural_request_discovers_saved_ml_report(pytestconfig: pytest.Config) 
                     flush=True,
                 )
                 options["tool_names"] = names
-                if provider == "local":
-                    return await run_local_model(
+                if provider in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         ML_REPORT_REQUEST,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(
@@ -881,12 +1025,11 @@ def test_natural_request_discovers_rolling_evidence(
                 )
                 assert all(name not in request for name in names)
                 options["tool_names"] = names
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))

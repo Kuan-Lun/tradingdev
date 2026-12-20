@@ -75,7 +75,11 @@ _NEXT = {
         "Check the setting named in detail. Choose saved scopes with a valid, "
         "matching value for that setting."
     ),
-    "cadence_gap_unsupported": "Use a complete UTC daily/hourly pair for inference.",
+    "cadence_gap_unsupported": (
+        "Check alignment.excluded_counts for each side after warm-up. "
+        "Choose saved scopes with a complete UTC daily/hourly grid and no gaps "
+        'after warm-up, or use mode="descriptive".'
+    ),
     "timestamps_unavailable": "Choose a scope with fixed ISO observation dates.",
     "unknown_history_scope": "Check saved scopes with get_run or omit scope.",
     "scope_has_no_observations": (
@@ -241,16 +245,18 @@ def _alignment(aligned: MaskedPairAlignment | None) -> dict[str, Any]:
         "calendar_policy": "exact_utc_intersection_no_fill",
         "cadence": aligned.cadence if aligned else "unsupported",
         "cadence_complete": aligned.cadence_complete if aligned else False,
-        "original_lengths": aligned.original_lengths if aligned else {"a": 0, "b": 0},
-        "overlap": aligned.overlap if aligned else 0,
-        "valid_observations": aligned.valid_count if aligned else 0,
+        "original_lengths": aligned.original_lengths if aligned else None,
+        "overlap": aligned.overlap if aligned else None,
+        "valid_observations": aligned.valid_count if aligned else None,
         "common_period": {
             "start": period[0].isoformat() if period is not None else None,
             "end": period[-1].isoformat() if period is not None else None,
         },
         "excluded_counts": dict(
             Counter(f"{row.reason}:{row.absent_from}" for row in excluded)
-        ),
+        )
+        if aligned
+        else None,
         "excluded_sample": [
             {
                 "timestamp": row.timestamp,
@@ -259,9 +265,9 @@ def _alignment(aligned: MaskedPairAlignment | None) -> dict[str, Any]:
             }
             for row in excluded[:MAX_EXCLUDED_IN_RESPONSE]
         ],
-        "missing_timestamps_count": len(missing),
+        "missing_timestamps_count": len(missing) if aligned else None,
         "missing_timestamps_sample": list(missing[:MAX_MISSING_IN_RESPONSE]),
-        "valid_mask_count": aligned.valid_count if aligned else 0,
+        "valid_mask_count": aligned.valid_count if aligned else None,
     }
 
 
@@ -349,7 +355,7 @@ class PairedComparisonService:
             reason: str, detail: str, next_step: str | None = None
         ) -> dict[str, Any]:
             if aligned is None:
-                detail += " (before alignment; counts are placeholders)"
+                detail += " (before alignment; counts are unavailable)"
             if next_step is None:
                 next_step = _NEXT.get(
                     reason,

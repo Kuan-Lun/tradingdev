@@ -10,6 +10,7 @@ attempt are marked at its explicitly recorded, pre-slippage request price.
 from __future__ import annotations
 
 import math
+from numbers import Real
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 import numpy as np
@@ -17,7 +18,38 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
+    import numpy.typing as npt
     import vectorbt as vbt
+
+
+def captured_signal_values(values: npt.NDArray[Any]) -> npt.NDArray[np.int64]:
+    """Validate captured directions exactly before narrowing to signed integers.
+
+    Both the engine and case publication use the original values. An unsigned
+    integer can wrap to -1, and a Fraction can round to 0 or 1 as a float.
+    """
+    if not isinstance(values, np.ndarray) or values.ndim != 1:
+        raise ValueError("Captured signals must be a one-dimensional array")
+    if values.dtype.kind in {"i", "u", "f"}:
+        if not ((values == -1) | (values == 0) | (values == 1)).all():
+            raise ValueError("Captured signal is outside -1/0/1")
+        return values.astype(np.int64)
+    converted: list[int] = []
+    for value in values:
+        # NumPy durations are Real and may compare equal to their tick counts.
+        if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(
+            value, Real
+        ):
+            raise ValueError("Captured signal is not an integer direction")
+        if value == -1:
+            converted.append(-1)
+        elif value == 0:
+            converted.append(0)
+        elif value == 1:
+            converted.append(1)
+        else:
+            raise ValueError("Captured signal is outside -1/0/1")
+    return np.asarray(converted, dtype=np.int64)
 
 
 class ExecutionModel(BaseModel):

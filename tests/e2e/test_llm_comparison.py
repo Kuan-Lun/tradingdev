@@ -17,7 +17,14 @@ from tests.app.test_run_ranking import _scope as _ranking_scope
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.comparison_diagnostics import comparison_failure_diagnostics
 from tests.e2e.conversation import ModelTurn, links_to_file, visible_text
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model, tool_payload
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+    tool_payload,
+)
 from tests.e2e.report_delivery import verify_report_delivery
 from tests.e2e.strategy_scenarios import market_frame
 from tests.e2e.workflow_arguments import effective_workflow_calls
@@ -40,6 +47,8 @@ from tradingdev.domain.execution import ExecutionManifest, OptimizationSpec
 from tradingdev.domain.presentation.reports import REPORT_RECIPES
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tests.e2e.conversation import UserReply
     from tests.integration.mcp_harness import MCPClient, MCPWorkspace
 
@@ -59,27 +68,33 @@ async def _run(
     user: UserReply,
     calls: list[ToolCall],
     request: str = REQUEST,
+    *,
+    on_completed: Callable[[ToolCall], None] | None = None,
 ) -> set[str]:
+    def observe(call: ToolCall) -> None:
+        calls.append(call)
+        if on_completed is not None:
+            on_completed(call)
+
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}
+    assert provider in LIVE_LLM_PROVIDERS
     options: dict[str, Any] = {
         "timeout_seconds": pytestconfig.getoption("llm_timeout"),
         "model": pytestconfig.getoption("llm_model"),
         "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
         "user_reply": user,
-        "on_tool_call": calls.append,
+        "on_tool_call": observe,
     }
     async with workspace.connect() as client:
         names = list(client.output_schemas)
         read_only_tools = await _read_only_tools(client)
         assert all(name not in request for name in names)
         options["tool_names"] = names
-        if provider == "local":
-            await run_local_model(
+        if provider in DIRECT_MCP_PROVIDERS:
+            await run_direct_mcp_model(
                 client,
                 request,
-                base_url=pytestconfig.getoption("llm_base_url"),
-                temperature=pytestconfig.getoption("llm_temperature"),
+                pytestconfig,
                 **options,
             )
             return read_only_tools

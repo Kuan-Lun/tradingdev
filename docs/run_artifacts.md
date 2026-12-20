@@ -18,7 +18,7 @@ schemas through `tools/list` and use the [lookup tools](#mcp-lookup).
 | Comparison membership and candidate limits | [ComparisonManifest](../src/tradingdev/domain/comparison.py) |
 | Research explanation fields and bindings | [ResearchEvidenceDraft, BoundResearchEvidence and bind_research_evidence](../src/tradingdev/domain/research_evidence.py); MCP `get_strategy_contract(section="evidence")` supplies authoring guidance |
 | Runtime table columns and record updates | [SQLiteStore](../src/tradingdev/adapters/storage/sqlite.py), [ExecutionPlanStore](../src/tradingdev/adapters/storage/execution_plans.py) and [ResearchNoteStore](../src/tradingdev/adapters/storage/research_notes.py) |
-| Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py) and [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
+| Publishing run files and registering artifact types | [RunPublisher](../src/tradingdev/app/run_publisher.py), [PerformanceStore](../src/tradingdev/adapters/storage/performance.py) and [TradeCaseStore](../src/tradingdev/adapters/storage/trade_cases.py) for run outputs. [StatisticsService._publish_artifact](../src/tradingdev/app/statistics_service.py) for derived statistics analyses. [PlateauStore.publish](../src/tradingdev/adapters/storage/plateau.py) registers the fixed parameter-grid JSON as `parameter_plateau`. |
 | Finding registered prices for a zero-cost benchmark | Use [ArtifactService.list_artifacts_page](../src/tradingdev/app/artifact_service.py) with `artifact_type="raw_price_series"`. See [registered benchmark prices](#performance-scopes-and-provenance) for the file and its identity. |
 | Saved metrics, observations and reporting | [Performance Artifacts](performance_artifacts.md) and [Reports](reports.md) |
 | Representative record fields, size and version constraints | [RepresentativeRecord and RepresentativeSnapshot](../src/tradingdev/domain/representatives.py); [RepresentativeStore](../src/tradingdev/adapters/storage/representatives.py) owns their indexed SQLite versions |
@@ -44,7 +44,7 @@ result exists. Standard roots are resolved by
 | `.workers/<launch_token>/` | Supervisor startup, readiness, stop request and cleanup acknowledgement; see [worker identity](#job-state-and-worker-identity). |
 | `.workers/<launch_token>/runtime/`, `.strategy-runtime/` | Generated execution ownership records for supervised jobs or direct API sessions; retained only when cleanup is uncertain or a session is active. |
 | `research_evidence/`, `submitted_research/` | Draft explanations and approved job snapshots, described below. |
-| `execution_plans/<plan_id>/` | Saved confirmation text/HTML and approval lock; see [Execution Plans](execution_plans.md). |
+| `execution_plans/<plan_id>/` | Saved confirmation text/HTML, approval lock and optional synthetic-case `cases.json`, `cases.html` and `cases.txt`; see [Execution Plans](execution_plans.md). |
 | `ml_datasets/`, `ml_feature_cache/`, `models/`, `ml_leaderboard/` | Independent [ML stores](ml_research.md#ml-research-artifacts). Under `ml_leaderboard/evaluation_series/`, `artifacts/<artifact_id>/` holds immutable Parquet series and manifests, `protected/` holds permanent cleanup markers, and `.evaluation-series.lock` serializes publication, protection and cleanup; see [Saved pointwise evaluation series](ml_research.md#saved-pointwise-evaluation-series). |
 | `reports/`, `research_archives/`, `feature_requests/` | Derived reports, notebook exports and recorded unsupported requests; see [Reports](reports.md). |
 | `analyses/plateau/` | Immutable saved parameter-grid analysis with its source evidence and fixed paging identity; see [parameter plateau analysis](parameter_plateau.md). |
@@ -182,8 +182,10 @@ creation and child publication share a run-ID submission lock, preventing collis
 between jobs and child runs. Lock files remain for concurrent waiters. Files and
 SQLite are not one transaction; complete verification and recovery rules are in
 [Performance Artifacts](performance_artifacts.md#performance-scopes-and-provenance).
-Artifact metadata differs by producer; resolve ownership through the registered
-artifact's run and the run's `job_id`, not a presumed universal metadata field.
+Artifact metadata differs by producer; resolve run-owned artifacts through the
+registered artifact's run and the run's `job_id`, not a presumed universal
+metadata field. Confirmation-case artifacts have no `run_id`; resolve them through
+the plan identity or the registration's `plan_id`/`plan_hash` metadata.
 
 Draft cleanup scans raw jobs, run references and all stored manifests, including
 orphans and failed/cancelled jobs. Ambiguous history blocks deletion. Lifecycle
@@ -513,16 +515,32 @@ which bars are retained. Provider timestamp precision can limit the available ba
 
 Each root contains `cache-v2/<identity-sha256>/`. Raw CSV and processed Parquet
 files use immutable generation IDs; `<year>.json` in the processed directory
-points to the current generation and records identity, successful query bounds
-and acquisition time. These bounds describe requested coverage independently of the timestamps of returned candles. Empty successful queries have receipts too. Inspection
+points to the current generation and records identity, successful query bounds,
+acquisition time and the content fingerprint of the published bars. These bounds describe requested coverage independently of the timestamps of returned candles. Empty successful queries have receipts too. Inspection
 exposes query evidence and observed rows separately. `rows` is `null` when no
-generation can be read; otherwise it sums bars in the readable annual generations,
+generation can be verified; otherwise it sums bars in the verified annual generations,
 including successful empty ones. This count can be partial when other requested
 years are missing or unreadable. Callers must also inspect `exists` and `errors`;
 a known row count does not establish that every requested year was read or that
 the requested interval has complete observations.
 
-Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered. A settled cache may still supply older rows.
+Receipt version 3 records `bars_sha256`. [`bars_fingerprint`](../src/tradingdev/domain/data/cache.py)
+covers row count, ordered column names and bar values, including exact UTC
+instants (nanoseconds or, for dates beyond that range, tagged microseconds).
+Parquet encoding can change without changing these values.
+The digest detects differences from a trusted receipt. It cannot establish
+provider authenticity or detect replacement of both receipt and file.
+
+Version 2 receipts lack this evidence and are excluded from inventory and reuse.
+An otherwise eligible cached-only read reports the missing fingerprint. A formal
+load queries the provider again, publishes a new generation and replaces the
+pointer with version 3. It never assigns a digest to unverified old files. Retained
+generations alone cannot restore old pointers or history outside a provider's
+lookback. Back up the data root before upgrading and keep a separate root for
+older releases. They cannot parse version 3 pointers and may fail or replace
+them on refresh.
+
+Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered.
 
 [Custom crawlers](../src/tradingdev/domain/data/crawlers/base.py) must decode numeric epochs and return UTC datetimes. The Binance API, Yahoo and Deribit adapters discard period strings such as `"2024"` before numeric conversion. Binance Vision treats digit-only CSV fields as epochs and skips month labels such as `2024-01`.
 
@@ -534,28 +552,38 @@ a retry after UTC midnight for today and a future-end error for later dates.
 Vision receipts covering their acquisition day are invalid. Reacquire the affected
 year through a completed day using the same cache identity and roots. An invalid
 receipt cannot supply a generation for reuse or block a narrower replacement. A 404 for a completed day can still yield a successful
-empty query. A receipt is reusable only if it covers the requested
+empty query. A receipt is reusable only if it records a fingerprint, covers the requested
 year slice and was acquired at least seven days after that slice ended. Eligible recent
 intervals refresh on each managed acquisition. Merely waiting seven days after an earlier
 download does not make it reusable. A receipt ending at December 31's final microsecond
 does not cover a request through its final nanosecond. Formal loading refreshes that year;
-cached-only loading fails. An earlier cutoff can still reuse the receipt. Formal acquisition refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate.
+cached-only loading fails. An earlier cutoff can still reuse an otherwise eligible receipt. Formal acquisition refetches the affected year for a missing or detectably damaged receipt or Parquet file. Permission errors propagate.
 
 Receipt bounds must match the key (both endpoints in the named UTC year for OHLCV, exact interval for managed DVOL). Before combining or filtering, formal and cached-only loads check each full file for required columns and unique, non-null timestamps within the receipt bounds. See `validate_cached_bars` and `CacheReceipt.validate_bars` in the cache contract.
-Inventory, sampling and cached-only reads do not repair files. Invalid receipts or missing referenced files can stop OHLCV inventory before filtering, including during configuration inspection. Stored v2 timestamps require
+Inventory, sampling and cached-only reads do not repair files. Invalid receipts or missing referenced files can stop OHLCV inventory before filtering, including during configuration inspection. Stored receipt timestamps require
 seconds and a time zone. A legacy minute-only timestamp can fail validation before
 coverage is checked. See `CacheReceipt` and
 `year_query_end` in [the cache contract](../src/tradingdev/domain/data/cache.py).
 Managed loading and sampling reject future endpoints. For a partial unit, use an elapsed cutoff subject to the source limits above. Successful
 queries do not prove complete observations or prevent later provider corrections.
-Inventory lists years with a current receipt and referenced Parquet. Inspection counts decodable rows without verifying the full file against the receipt. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
+Formal and cached-only loads verify the bars they return against the published
+digest before filtering. Formal acquisition re-queries a changed generation
+instead of reusing it. It checks staged Parquet before switching pointers and
+rechecks the published file on first read. A mismatch on either check fails
+the load. Cached-only reads report the mismatch without downloading.
+Configuration inspection lists unverified files under `errors` and excludes
+their bars from observation counts.
+
+Inventory lists years with a fingerprinted receipt and referenced Parquet.
+Inventory, availability checks and bounded sampling do not hash entire files.
+These operations cannot detect a changed bar by its fingerprint. Configuration inspection tests receipt reuse without decoding or clipping the selected bars for its `market_available` decision. Even when true, the interval can contain zero bars. Cached-only ML needs both reusable evidence and usable observations; it fails without downloading when either is missing.
 
 A per-identity/year file lock serializes refreshes. For OHLCV and managed DVOL,
 `DataCache.publish` serializes the normalized provider frame as CSV. Custom
 crawlers still implement `save_raw`, used for downloads to missing explicit DVOL
 paths. Different CSV formatting from an earlier writer can cause a new generation.
 A missing raw file prevents reuse on refresh. Denied access when comparing either
-file stops publication and leaves the receipt unchanged. With a valid receipt,
+file stops publication and leaves the receipt unchanged. With a valid fingerprinted receipt,
 a fresh query replaces only the receipt when the raw CSV bytes and processed bars match the current generation,
 including non-timestamp column types and normalized UTC instants. Otherwise the
 storage adapter publishes new immutable CSV and Parquet files before atomically
@@ -564,7 +592,7 @@ and remove unpublished attempt files. Older or narrower query evidence cannot
 replace a valid receipt. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
-proven; fetching again creates v2 data without relabeling or deleting them.
+proven. Fetching again leaves them in place and publishes a new generation.
 
 ## Automatic DVOL Queries
 
@@ -575,7 +603,7 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 or offsets select the same receipt; changing either instant selects a different one.
 The reader checks the selected receipt's coverage and settlement.
 Successful empty queries are recorded independently of observed timestamps.
-A reusable DVOL query was acquired at least seven days after its interval ended. An unreadable Parquet can still have reusable query evidence and an unknown row count. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
+A reusable DVOL query records a fingerprint and was acquired at least seven days after its interval ended. Inspection requires a verified file to report the query as reusable. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
 the previous query and data; old year-only files are retained but not inferred
 to cover any automatic query.
 
@@ -595,6 +623,9 @@ Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
 a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection. Explicit local files
 have `null` query fields because no automatic query evidence is claimed.
+Managed DVOL uses the same fingerprint and verification rules as OHLCV.
+Inspection records an unreadable file, a changed generation or a missing
+fingerprint under `errors`, with unknown rows and `query_reusable: false`.
 Sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. A malformed receipt or missing referenced generation fails the read.
 Otherwise a bounded fetch can supply the selected market timestamps without updating the source cache.
@@ -662,10 +693,12 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Current metric definitions or saved values/comparisons | `get_metric_catalog`, `get_run_metrics`, `compare_runs` |
 | Statistical analysis of one saved run/scope | `analyze_run_statistics`; see [statistics analysis](statistics_analysis.md) |
 | Parameter stability across saved optimization trials or signal candidates | `analyze_parameter_plateau` creates the analysis and `get_parameter_plateau` reads further grid pages. See [source selection and delivery](parameter_plateau.md). |
-| Selected saved observations | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history` |
+| Selected saved observations | `get_run_trades`, `get_run_equity`, `get_run_executions`, `get_run_account_history`, `get_run_cases` |
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 | Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
 | Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). [Register prices](#performance-scopes-and-provenance) in workspace Python. Use `compare_saved_series` or Python to [compare paired returns](paired_comparison.md#比較基準). |
+| Earlier version of a saved report for one or more runs, including when the scope is unknown | `list_artifacts` + `get_artifact` on saved manifests; see [report version lookup](reports.md#finding-a-previously-published-report-version). Page `list_artifacts` both with and without a run filter, because a multi-run report is registered with `run_id=None`; match the complete saved scope through `get_artifact` with exact equality for an explicitly requested scope, or containment when the scope is unknown: use `metadata.run_ids` for ordinary reports, and every candidate `run_id` in `fixed_comparison.candidates` (including failed candidates omitted from `run_ids`) for fixed comparisons. Deliver the selected HTML with `get_artifact_download`. |
+| Optional synthetic confirmation cases | `get_execution_plan_cases`; availability, read-only behavior and delivery are defined in [Execution Plans](execution_plans.md#execution-plans-and-confirmation-documents) |
 
 ### Discovery Pages
 
@@ -703,9 +736,14 @@ JSON or hashing a whole report. Use structured queries for selected observations
 Every content request streams the complete file to validate UTF-8, count
 characters and hash its original bytes, while retaining only the requested
 page. `content_sha256` identifies the bytes observed by that read; it is not a
-claim that the file still matches the registered `artifact.sha256`. Send the
-first page's `content_sha256` as `expected_sha256` on subsequent requests to
-reject changed content. Reading pages does not rewrite files or normalize JSON.
+claim that the file still matches the registered `artifact.sha256`. To verify
+the original, supply the trusted publication digest as `expected_sha256` on
+every page starting at offset zero. Save the joined UTF-8 bytes unchanged and
+compare the copy's digest with that same value before delivery. If only the
+first page's `content_sha256` is available, pin it on later pages to detect
+changes between reads. This cannot detect changes before the first read.
+Report any inability to verify the original or deliver a readable copy.
+Reading pages does not rewrite files or normalize JSON.
 
 Missing/unreadable files, invalid UTF-8 anywhere in the file, changed content and
 invalid paging requests fail explicitly rather than returning partial evidence.
@@ -716,8 +754,9 @@ A server-local path is not a public download URL.
 ### Reading Artifact Delivery
 
 `get_artifact_download(artifact_id, expected_sha256)` provides a short-lived HTTP
-URL for registered execution confirmation HTML, research report HTML, research
-archive ZIP and parameter plateau JSON. Obtain the identity/hash from the producer response or `get_artifact`
+URL for registered execution confirmation HTML, optional synthetic-case HTML,
+text and JSON, research report HTML, research archive ZIP and parameter plateau
+JSON. Obtain the identity/hash from the producer response or `get_artifact`
 metadata. The [response schema](../src/tradingdev/app/contracts/research.py)
 defines `ArtifactDownload`; [the tool](../src/tradingdev/mcp/tools/artifacts.py)
 provides the client-visible contract. Other artifacts, including conversation
@@ -744,8 +783,9 @@ return 403; valid capabilities whose artifact is no longer available return 404.
 
 HTML opens inline with an opaque sandbox origin; its CSP permits embedded scripts
 and downloads but blocks network connections, forms and embedding by other pages.
-ZIP and JSON use attachment disposition. Responses use no-store, no-referrer and nosniff
-headers. These browser restrictions are not a sandbox for generated Python.
+ZIP, JSON and plain text use attachment disposition. Responses use no-store,
+no-referrer and nosniff headers. These browser restrictions are not a sandbox for
+generated Python.
 URL issuance returns metadata only to the MCP client, without file bytes in the
 tool response or model context. The subsequent HTTP GET returns the file bytes.
 
@@ -774,7 +814,8 @@ the following files are independently registered under `runs/<run_id>/`:
 | `config.yaml` | Inspection projection checked against the executed manifest, without reloading caller YAML. |
 | `strategy.py` | Source snapshot when a source path is available; generated source is from the selected immutable revision. |
 | `dataset_fingerprint.json` | Dataset identity and fingerprint, not a complete archive of inputs. |
-| `pipeline_result.pkl` | Dashboard cache for completed backtest/walk-forward runs, including successful backtest comparison children. |
+| `pipeline_result.pkl` | Dashboard cache for completed backtest/walk-forward runs, including successful backtest comparison children. It keeps the executed result without the case-capture arrays (`market_bars`, `bar_signals`, `bar_targets`); case evidence is persisted once, bounded, in `trade_cases.json`. |
+| `trade_cases.json` | Bounded saved execution cases for the scopes of a run published from an executed pipeline (backtest, walk-forward fold, comparison child, CLI save). A signal-mode scope carries selected cases, an available empty result, or an explicit unavailable reason; a volume-mode scope carries an entry that reports why it has none. Optimization runs publish performance scopes without a pipeline, and runs published before this artifact existed have none. See [Saved Trade Cases](#saved-trade-cases). |
 | `research_evidence.json` | Independently readable approved explanation when recorded; see [Research Evidence Records](#research-evidence-records). |
 
 For both background runs and direct CLI backtests, saving a [statistics analysis](statistics_analysis.md)
@@ -824,14 +865,18 @@ ledger. Records are bound to the job, manifest and, after data load, dataset.
 Complete observations retain saved metric definitions and use the same split,
 parameter, execution context and observation checks as complete optimization runs.
 
-With a valid ledger, `list_jobs` derives completed and total counts from it.
+With a ledger, `list_jobs` derives completed and total counts from verified
+trial records. A record hash failure suppresses those counts. The list does
+not verify the observation contents, so even a full count can accompany
+unreadable metrics.
 `get_job_status` exposes the full `optimization` projection defined by
 [`OptimizationProgress`](../src/tradingdev/app/contracts/optimization.py)
 alongside lifecycle status. Its outcome is `partial` for failed or cancelled jobs
 too; it does not change their lifecycle status.
-If ledger verification fails, `list_jobs` omits those counts and `get_job_status`
-reports `detail_error`; a completed job still exposes its published run when that
-run verifies.
+For terminal jobs, `get_job_status` also checks the saved observations.
+A record or observation hash mismatch yields `detail_error` with
+`optimization_evidence_invalid`. A completed job still exposes its published
+run when that run verifies.
 Call `get_optimization_trials(job_id, offset, limit)` for trial states and follow
 `trials.next_offset`. A completed trial can have a null objective. `completed`
 counts full observations. `rankable` counts objectives representable as finite
@@ -951,7 +996,7 @@ Queries validate the [saved observations](performance_artifacts.md#performance-s
 before selecting a scope.
 Omitting scope chooses the saved default; an aggregate fold scope returns an error
 and available scalar scopes. Trade filters include status, direction and entry
-time; equity, executions and account history filter by bar time. These filters apply to detail pages. Single-scope statistics uses all saved observations of the selected scope. All four detail tools accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Saved times keep their instant. Missing offsets mean UTC and date-only records denote midnight. When the scope has a timestamp array, individual trades with an
+time; equity, executions and account history filter by bar time. These filters apply to detail pages. Single-scope statistics uses all saved observations of the selected scope. All four detail tools accept either inclusive bound independently. Equal exact bounds select a single instant; malformed or reversed bounds return `invalid_history_query`. The [calendar syntax](strategy_contract.md#research-inputs-and-simulation-policy) expands query inputs only. A minute-only upper bound includes the whole minute; include seconds for an exact cutoff. Exact bounds accept up to nine fractional digits. Saved times keep their instant, including basic ISO dates such as `20240101`. Missing offsets mean UTC and date-only records denote midnight. When the scope has a timestamp array, individual trades with an
 unknown entry time (for example, a legacy record without `entry_idx`) do not pass
 an entry-time filter. If the entire scope's `timestamps` array is `null`, supplying
 a time bound on a recorded series returns `timestamps_unavailable`, rather than an
@@ -963,6 +1008,19 @@ separate from a real exit. Signal equity is account value; volume observations
 are cumulative PnL, without fabricated account capital. Queries read verified
 saved JSON only: no replay, current strategy loading, pickle, or data download.
 
+`get_run_cases` reads bounded saved execution cases: without a selector it lists
+the fixed-rule excerpt with its selection limits, and with `trade_id` or `case_id`
+it returns that case's bars, signals, positions and recorded fills. `case_id`
+reaches a rejected attempt, which has no trade. The two selectors cannot be
+combined; supplying both returns `invalid_history_query`. An omitted `scope`
+reads the run's saved default scope, and an aggregate scope such as
+`test_summary` is rejected because it holds no single execution. `not_selected` has two
+causes: a `trade_id` beyond the saved sequence returns `trade_not_found` and says
+that scope has no such trade, while a trade that exists but was not kept by the
+fixed-rule excerpt returns `trade_outside_saved_cases` and does not mean it never
+filled. An unknown `case_id` returns `case_not_found` and proves nothing about
+trades. See [Saved Trade Cases](#saved-trade-cases).
+
 `get_run_executions` reads `records` with optional filled/ignored/rejected status,
 buy/sell side and timestamp filters. Side refers to filled order direction;
 unfilled attempts have no fill side. `get_run_account_history` reads `states`
@@ -972,6 +1030,172 @@ date rules, returning availability, accounting and valuation/time semantics.
 `not_recorded` and volume `unsupported_volume_accounting` return explicit
 unavailable status with zero rows, never reconstructed history. Records remain
 aligned to their original bar indices after filtering and paging.
+
+## Saved Trade Cases
+
+`runs/<run_id>/trade_cases.json` holds bounded case evidence copied while an
+authorized backtest executed. It answers only what happened on the bars that
+execution observed: the strategy signal, the target and position the engine
+applied, and the fills or rejections it recorded. It is not a re-download of
+market data, a replay of the strategy, or a second simulation. Runs published
+before this artifact existed have no case evidence, and viewing them never
+creates it.
+
+The file is one JSON object per run:
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version`, `run_id`, `manifest_hash` | Artifact format and the exact run/execution identity it belongs to. |
+| `scopes` | One bundle per executed scalar scope, keyed by the same scope IDs as `performance.json` (`full`, `fold/<n>/train`, `fold/<n>/test`). |
+
+Each scope bundle records `algorithm_version`, `split`, `fold_index`, `mode`,
+`calendar_timezone` (`UTC`), the `identity` copied from the run (strategy ID,
+revision, source hash, effective parameters, dataset ID, symbol, timeframe and
+`rolling_trace_sha256`), the `selection` record, and `cases`. `rolling_trace_sha256`
+records the digest of the `rolling_trace` the executed signals came from. It is
+`null` when the strategy declared no rolling schedule, and also when a declared
+trace could not be stored or digested; that scope is then unavailable with
+`missing_model_evidence`, so a null digest alone does not prove that no schedule
+was declared. The digest is taken over
+the same storable form that is saved in `performance.json`, where dates are
+written as ISO-8601, so the trace a reader finds there is the record the digest
+names. The case reader does not re-verify that digest against `performance.json`. An unavailable scope instead carries `status:
+"unavailable"` with an explicit `reason` and no cases; an available scope with
+no events carries `empty_reason: "no_trades"`. Availability is a value, never an
+omitted key.
+
+**Case fields.** Each case has `case_id`, `kind`, `trade_id` and `direction` for
+trade cases (`null` for a rejected attempt), `anchor_bar_index`,
+`entry_bar_index`, `exit_bar_index`, `entry_in_window`, `exit_in_window`,
+`window_start_index`, and `bars`. Every bar keeps its original `bar_index`, UTC
+`timestamp`, `open`/`high`/`low`/`close`, the strategy `signal`, the applied
+`target_position`, `position_after`, and the `fills` and `rejections` recorded on
+that bar. `signal` is the strategy's decision at that bar's close, before the
+one-bar execution delay; `target_position` is the direction the engine applied on
+that bar, so a signal-driven fill appears on the bar after the signal that caused
+it. A stop-loss or take-profit fill is also labelled `order` but follows its own
+execution rule and can land on the signal bar itself. A fill keeps `execution_id`, `order_id`, `side`, `price`, `fees`,
+`slippage_cost` and `reason`: `order` for any fill the engine produced from an
+order, or `terminal_liquidation` for the appended final-close fill. The case does
+not attribute a stop-loss or take-profit trigger; the execution ledger carries
+that detail. A rejection keeps `execution_id` and its `reason`, which is the
+recorded status text or the fallback `rejected` when the execution recorded none;
+it is never drawn as a fill.
+
+**Selection.** `rule: "fixed-kind-then-time-v1"` selects the earliest case of
+each observed kind in the fixed order `long_entry`, `short_entry`, `reversal`,
+`terminal_liquidation`, `open_position`, `rejected_order`, then fills the
+remaining slots with the earliest evidence. Selection never ranks by profit or
+loss. `max_cases` (8), `max_case_bars` (13), `window_before` (6) and
+`window_after` (6) are saved with the cases; `candidate_counts` and `truncated`
+state how much evidence the excerpt left out. Entries are anchored on their fill
+bar; a still-open position and a final-close liquidation are anchored on the last
+observed bar. A trade is `terminal_liquidation` only when the appended final-close
+fill closed it, and an entry on a bar where an ordinary order closed another
+position is a `reversal`, whether or not the new position is still open at the
+end; an entry from flat stays `long_entry` or `short_entry`. The excerpt is not a complete behaviour or performance sample.
+
+**Availability.** Cases are captured only for signal-mode scopes that recorded
+`open`, `high`, `low` and `close`, timestamps, an execution ledger, per-bar
+account states and the captured strategy signal and target position arrays. A run
+can complete from `close` alone, with a missing `open` defaulted to it, but such a
+scope has no case evidence and reports `missing_market_bars`. A volume-mode scope
+still saves a bundle, which reports `unsupported_volume_accounting`. A scope
+missing a captured observation reports `missing_market_bars`,
+`missing_timestamps`, `missing_execution_records` or `missing_account_history`.
+
+For a completed simulation, bars and signals are withheld together when the
+strategy's own signal is missing, boolean, a duration, non-integral, or outside
+`-1`/`0`/`1` on any bar. The case query reports
+`missing_market_bars` even when OHLC bars exist. Because the arrays are withheld
+as one unit, the detail names the bars rather than the signal, so it does not by
+itself say which input was unusable.
+The check compares recorded values before conversion, so rounding and integer
+overflow cannot turn an invalid direction into a valid one. An `object` column
+holding integral values is accepted because the signal contract allows finite
+real values. If a captured signal or applied target reaches case construction
+outside that vocabulary, the scope reports `case_evidence_failed`.
+
+A scope whose captured bars or records cannot form a consistent case, such as an
+incoherent OHLC bar, reports `case_evidence_failed` with the reason, and the
+completed backtest is still published with that scope marked unavailable. That
+handler covers construction from the arrays the engine already captured; a failure
+while the engine itself captures them, such as an OHLC column that is not numeric,
+fails the backtest before any case evidence exists. A cross-check that fails after a bundle
+was built - the artifact and the saved observations disagree - is an internal
+inconsistency, so publication fails instead of publishing evidence it cannot
+verify.
+
+A scope whose executed result declares a `rolling_trace` that records no
+coherent model provenance reports `missing_model_evidence`. Two checks apply in
+order. First every recorded roll must be structurally valid: where present,
+`trained` must be boolean and `retrain_bar` a non-negative integer, and training
+or test windows must not start after they end. A roll used as trained-model
+evidence must also retrain inside the scored bars (`0 <= retrain_bar < bar
+count`); an untrained roll or one that names a model is not range-checked, because
+it does not claim to explain those bars. A window bound is a number or an
+ISO-8601 timestamp; an impossible date, a number beside a timestamp, or a naive
+beside an aware timestamp is rejected rather than compared. A trace that cannot be digested marks the scope unavailable. A trace that can be digested but cannot be stored in
+the performance metadata is omitted there with `rolling_trace_omitted:
+"unserializable"`, and the scope's case evidence still follows its own checks.
+Either way the ordinary backtest result is published instead of failing on a
+diagnostic field. Second a model must be named: an
+available initial model (which also covers a run whose retrains were all skipped,
+because the engine keeps scoring with that model), a non-empty model/revision
+identifier string, or a roll marked `trained` that also carries its retrain bar and
+training window. An empty
+container, a malformed or backwards window, a bare `trained` flag, or a boolean or
+numeric identifier is not evidence that a model produced the signals, and an
+available initial model does not excuse a malformed roll. A scope that declares no rolling schedule records no such digest, and
+the engine has no other signal for a strategy that retrains without exposing one.
+
+An empty signal-mode input that still recorded its timestamps captures no bars to
+select from and reports `no_trades`; without them the scope reports
+`missing_timestamps`. A query for a run with no artifact returns
+`case_artifact_missing`; a trade or case outside the excerpt returns
+`not_selected` with the selection record, never an empty success.
+
+**Integrity.** The artifact is registered with its SHA-256 and read back only
+from those bytes, so any changed byte is rejected before the file is parsed.
+Before a case is returned or rendered, the reader also cross-checks it against the
+saved observations: every bar's timestamp, close and position must match the
+recorded observation at that bar index; every fill must match its recorded
+execution (bar, order, side, price and fees) and that execution's market close and
+recorded OHLC; every rejection recorded in a case bar must match a rejected
+execution on that bar, though a rejected case is not required to carry its own
+rejection; and
+every `trade_id` must match the saved entry, exit and direction; a closed trade
+must keep its exit bar, and only a position still open at the end may omit it. A foreign scope,
+an out-of-range bar or a disagreement in those fields is rejected, and a report
+refuses to publish instead of showing the mismatch.
+
+The cross-check is limited to fields that also exist in the observation artifact.
+`signal` and `target_position` have no independent saved source; `close` is
+checked on every bar while `open`/`high`/`low` are cross-checked only on bars that
+carry a fill, and only where the saved execution recorded a value for that field;
+and `slippage_cost`, the fill `reason` and the rejection `reason` are not compared
+with the execution record.
+Those values are bound by the registered digest, not re-derived. An artifact
+rewritten with a matching new digest is therefore caught only where a saved
+observation disagrees. Costs are the recorded fees; `slippage_cost` is the saved
+filled-versus-requested price difference times the saved filled size, not a
+re-estimated execution.
+
+**Reading.** `get_run_cases` and the report's `cases` section take their content
+from this file and cross-check it against the saved observations. They never
+download market data, load a strategy, open `pipeline_result.pkl` or rerun a
+backtest, and they do not write to the run. Removing the mutable market
+cache, the pipeline pickle or the strategy snapshot leaves the cases readable.
+
+A `RunPublisher` publication that intends to save cases writes a
+`.cases-required` marker in the run directory and removes it only after the
+artifact is registered. Recovery refuses a run whose marker survives without a
+registered artifact, and a repeat publication that supplies the same cases repairs
+the omission. Legacy runs never wrote the marker, so they keep their existing
+behaviour. The CLI save path (`cache_pipeline_result`) publishes the case artifact
+directly after verifying it and writes no marker. Each CLI save creates a new run
+with its own identifier, so repeating a save adds a new run; it does not restore
+an earlier run's missing artifact.
 
 ## Ranking Saved Run Scopes
 
@@ -1136,10 +1360,14 @@ or evidence that cannot be verified. See
 [optimization selection evidence](performance_artifacts.md#optimization-selection-evidence)
 for publication and historical verification rules.
 
-Trial dependence and manual searches across runs remain unknown. Raw attempts
-count tried grid positions, including completed trials whose objective is
-undefined. Training-trial Sharpe values characterize the training search.
-They cannot establish a deflated Sharpe for the selected test returns.
+Trial dependence is not estimated by this page. The single-run statistics
+analysis estimates it for the selected training scope from the same verified
+grid, and refuses test returns, other training scopes and non-Sharpe
+objectives; the page itself still does not compute a deflated Sharpe. Raw
+attempts count tried grid positions, including completed trials whose
+objective is undefined. Training-trial Sharpe values characterize the training
+search. Manual searches across runs and unrecorded trials remain outside the
+population.
 
 The trading `conditions` describe the run's submitted manifest and remain the same
 for all scopes of that run. They are not a fold's observed dates: use the scope's

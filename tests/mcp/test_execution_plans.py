@@ -13,8 +13,13 @@ from jsonschema import ValidationError, validate
 from mcp import Client
 from tests.mcp.execution_fixtures import plan_context
 
+from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tradingdev.adapters.storage.sqlite import SQLiteStore
+from tradingdev.app.artifact_service import ArtifactService
 from tradingdev.app.contracts.plans import PlanResponse
 from tradingdev.app.preflight_service import PreflightError
+from tradingdev.mcp.artifact_downloads import ArtifactDownloads
+from tradingdev.mcp.tools import artifacts as artifact_tools
 
 
 async def _call(client: Client, name: str, **arguments: Any) -> dict[str, Any]:
@@ -100,6 +105,73 @@ def test_prepare_and_read_wait_for_a_separate_explicit_decision(
             assert repeated == started
             assert len(context.runner.calls) == 1
 
+    asyncio.run(check())
+
+
+def test_shared_confirmation_original_is_verifiable_without_http_link(
+    tmp_path: Path,
+) -> None:
+    """Issue #312: a shared original can be verified when no short link is issued."""
+
+    async def check() -> None:
+        async with Client(context.server, mode="legacy") as client:
+            prepared = await _call(client, "prepare_backtest", **context.arguments)
+            artifact = prepared["confirmation_artifact"]
+            original = Path(artifact["server_path"]).read_text(encoding="utf-8")
+            short_link = await client.call_tool(
+                "get_artifact_download",
+                {
+                    "artifact_id": artifact["artifact_id"],
+                    "expected_sha256": artifact["sha256"],
+                },
+            )
+            assert short_link.structured_content is not None
+            unavailable = short_link.structured_content
+            if set(unavailable) == {"result"}:
+                unavailable = unavailable["result"]
+            assert unavailable["code"] == "artifact_delivery_unavailable"
+
+            arguments = {
+                "artifact_id": artifact["artifact_id"],
+                "include_content": True,
+                "expected_sha256": artifact["sha256"],
+            }
+            pages: list[str] = []
+            page = await _call(client, "get_artifact", **arguments)
+            while page["content_page"]["next_offset"] is not None:
+                pages.append(page["content"])
+                page = await _call(
+                    client,
+                    "get_artifact",
+                    **arguments,
+                    offset=page["content_page"]["next_offset"],
+                )
+            pages.append(page["content"])
+            delivered = "".join(pages)
+            assert delivered == original
+            assert (
+                hashlib.sha256(delivered.encode("utf-8")).hexdigest()
+                == artifact["sha256"]
+            )
+            assert (
+                hashlib.sha256(original.encode("utf-8")).hexdigest()
+                == artifact["sha256"]
+            )
+
+            retained = await _call(
+                client, "get_execution_plan", plan_id=prepared["plan_id"]
+            )
+            assert retained == prepared
+            assert retained["expires_at"] == prepared["expires_at"]
+            assert context.runner.calls == []
+            assert context.service.jobs.list_all_jobs() == []
+
+    context = plan_context(tmp_path)
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    artifact_tools.register(
+        context.server,
+        ArtifactService(workspace=workspace, store=SQLiteStore(workspace)),
+    )
     asyncio.run(check())
 
 
@@ -330,3 +402,86 @@ def test_removed_presentation_and_missing_evidence_id_fail_before_preparation(
     asyncio.run(check())
     assert not context.preflight.requests
     assert not context.runner.calls
+
+
+def test_optional_cases_are_read_only_and_never_approve(tmp_path: Path) -> None:
+    context = plan_context(tmp_path, with_cases=True)
+
+    async def check() -> None:
+        async with Client(context.server, mode="legacy") as client:
+            prepared = await _call(client, "prepare_backtest", **context.arguments)
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            annotations = tools["get_execution_plan_cases"].annotations
+            assert annotations is not None
+            assert annotations.read_only_hint is True
+            cases = await _call(
+                client, "get_execution_plan_cases", plan_id=prepared["plan_id"]
+            )
+            assert cases["available"] is True
+            assert cases["status"] == "ready"
+            assert cases["case_count"] == len(cases["cases"])
+            assert cases["cases"][0]["behaviors"]
+            assert {item["mime_type"] for item in cases["artifacts"]} == {
+                "text/html",
+                "text/plain",
+                "application/json",
+            }
+            workspace = WorkspacePaths(tmp_path / "workspace")
+            downloads = ArtifactDownloads(
+                ArtifactService(workspace=workspace, store=SQLiteStore(workspace))
+            )
+            for artifact in cases["artifacts"]:
+                issued = downloads.issue(
+                    artifact["artifact_id"], artifact["sha256"], "http://localhost"
+                )
+                assert issued.mime_type == artifact["mime_type"]
+                assert issued.sha256 == artifact["sha256"]
+                assert (
+                    hashlib.sha256(
+                        Path(artifact["server_path"]).read_bytes()
+                    ).hexdigest()
+                    == artifact["sha256"]
+                )
+            retained = await _call(
+                client, "get_execution_plan", plan_id=prepared["plan_id"]
+            )
+            assert retained["status"] == "ready"
+            assert retained["cases"]["available"] is True
+            assert context.runner.calls == []
+            assert context.service.jobs.list_all_jobs() == []
+
+    asyncio.run(check())
+
+
+def test_unavailable_cases_report_a_reason_without_blocking(tmp_path: Path) -> None:
+    context = plan_context(tmp_path)
+
+    async def check() -> None:
+        async with Client(context.server, mode="legacy") as client:
+            prepared = await _call(client, "prepare_backtest", **context.arguments)
+            cases = await _call(
+                client, "get_execution_plan_cases", plan_id=prepared["plan_id"]
+            )
+            assert cases["available"] is False
+            assert cases["reason"] == "synthetic_signals_unavailable"
+            assert cases["cases"] == []
+            assert cases["message"]
+            assert cases["disclaimer"] == "假設示意，非歷史回測、非績效證據。"
+            retained = await _call(
+                client, "get_execution_plan", plan_id=prepared["plan_id"]
+            )
+            assert retained["status"] == "ready"
+
+    asyncio.run(check())
+
+
+def test_cases_for_an_unknown_plan_are_rejected(tmp_path: Path) -> None:
+    context = plan_context(tmp_path)
+
+    async def check() -> None:
+        async with Client(context.server, mode="legacy") as client:
+            result = await _call(client, "get_execution_plan_cases", plan_id="0" * 32)
+            assert result["success"] is False
+            assert result["code"] == "execution_plan_invalid"
+
+    asyncio.run(check())

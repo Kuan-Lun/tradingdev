@@ -18,7 +18,7 @@ from tooling.environment import require_strategy_runtime
 from tooling.presentations import _toolchain
 from tooling.process_guard import run_captured
 
-_VERSION = 1
+_VERSION = 2
 # These are supplied by the snapshot runner, not inherited test settings.
 _MANAGED_ENV = frozenset(
     {
@@ -56,7 +56,7 @@ def _installed_file(path: Path) -> tuple[str, int, int, int]:
     return str(path), info.st_mode, info.st_size, info.st_mtime_ns
 
 
-def _node_installation(root: Path) -> str:
+def _installation_digest(root: Path) -> str:
     entries = []
     for directory, directories, files in os.walk(root):
         for name in directories:
@@ -115,6 +115,7 @@ def environment_fingerprint(root: Path, profile: str, env: dict[str, str]) -> st
         packages.append((dist.metadata["Name"], dist.version, _digest(sorted(files))))
     runtime = None
     if profile == "full":
+        report_browser = Path(command(["node", "tooling/report_browser.mjs", "path"]))
         image = require_strategy_runtime()
         output = command(["docker", "info", "--format", "{{json .}}"])
         info = json.loads(output)
@@ -134,6 +135,11 @@ def environment_fingerprint(root: Path, profile: str, env: dict[str, str]) -> st
         if not isinstance(info, dict) or any(key not in info for key in engine_fields):
             raise RuntimeError("Cannot identify the Docker engine for check reuse")
         runtime = {
+            "report_browser": (
+                _file_identity(report_browser),
+                command([str(report_browser), "--version"]),
+                _installation_digest(report_browser.parent),
+            ),
             "image": image,
             "engine": {key: info[key] for key in engine_fields},
         }
@@ -151,7 +157,7 @@ def environment_fingerprint(root: Path, profile: str, env: dict[str, str]) -> st
             "temporary_filesystem": Path(gettempdir()).stat().st_dev,
             "commands": binaries,
             "npm_lock": hashlib.sha256(npm_lock).hexdigest(),
-            "node_installation": _node_installation(toolchain / "node_modules"),
+            "node_installation": _installation_digest(toolchain / "node_modules"),
             "browser": (_file_identity(Path(browser)), command([browser, "--version"])),
             "runtime": runtime,
             "settings": {

@@ -422,6 +422,7 @@ def test_warmup_and_holdout_are_read_from_the_saved_pair(
         response.status == "available" and response.alignment.valid_observations == 27
     )
     assert response.alignment.overlap == 30
+    assert response.alignment.excluded_counts is not None
     assert (
         response.alignment.excluded_counts["warmup:a"]
         == response.alignment.excluded_counts["warmup:b"]

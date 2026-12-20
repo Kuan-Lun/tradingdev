@@ -17,7 +17,6 @@ from tradingdev.domain.data.cache import (
     year_query_end,
 )
 from tradingdev.domain.data.crawlers.registry import create_crawler
-from tradingdev.domain.data.loader import DataLoader
 from tradingdev.domain.data.observation_dates import provider_bars_utc
 from tradingdev.domain.data.processor import DataProcessor
 
@@ -71,8 +70,7 @@ class DataManager:
                     str(year), requested_start, requested_end
                 )
                 if cached is None:
-                    path = self._fetch_year(year, start, query_end)
-                    frame = DataLoader().load_parquet(path)
+                    frame, path = self._fetch_year(year, start, query_end)
                 else:
                     frame, path = cached
                 frames.append(frame)
@@ -80,7 +78,9 @@ class DataManager:
         combined = pd.concat(frames, ignore_index=True).sort_values("timestamp")
         return self._trim_to_range(combined), paths[0]
 
-    def _fetch_year(self, year: int, start: datetime, end: datetime) -> Path:
+    def _fetch_year(
+        self, year: int, start: datetime, end: datetime
+    ) -> tuple[pd.DataFrame, Path]:
         raw = self._crawler.fetch(
             symbol=self._request.symbol,
             timeframe=self._request.timeframe,
@@ -99,7 +99,7 @@ class DataManager:
             query_end=end,
             fetched_at=self._now_fn(),
         )
-        return self.cache.processed_path(receipt)
+        return self.cache.load_verified(receipt)
 
     def _trim_to_range(self, frame: pd.DataFrame) -> pd.DataFrame:
         return frame.loc[

@@ -3,39 +3,503 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from markdown_it import MarkdownIt
+from markdown_it.tree import SyntaxTreeNode
 
 from tests.app.test_report_service import _benchmark, _payload, _save, _scope
+from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import links_to_file
+from tests.e2e.conversation import (
+    comparison_prose,
+    delivered_http_links,
+    download_signed_url,
+    links_to_file,
+    redact_http_links,
+    require_redacted_reply,
+    visible_text,
+)
 from tests.e2e.conversation_user import assert_undelivered_confirmation
-from tests.e2e.llm_client import codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.report_delivery import (
     verify_archive_delivery,
     verify_no_execution_attempts,
     verify_report_delivery,
 )
+from tests.e2e.test_llm_comparison import _run
 from tests.integration.mcp_harness import temporary_mcp_workspace
 from tests.mcp.execution_fixtures import plan_context
-from tradingdev.adapters.storage.filesystem import WorkspacePaths
+from tests.mcp.http_harness import http_plan_server
+from tradingdev.adapters.storage.filesystem import WorkspacePaths, sha256_file
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.contracts.plans import PlanResponse
 from tradingdev.app.contracts.research_notes import NoteExport
 from tradingdev.app.report_service import ReportService
 from tradingdev.app.research_note_service import ResearchNoteService
 from tradingdev.domain.preflight import PreflightRequest
-from tradingdev.domain.presentation.reports import REPORT_RECIPES
+from tradingdev.domain.presentation.reports import REPORT_RECIPES, REPORT_SECTIONS
 
 pytestmark = pytest.mark.live_llm
 
 if TYPE_CHECKING:
+    from collections.abc import Set as AbstractSet
+
     from tests.e2e.conversation import ModelTurn
     from tests.e2e.llm_client import ToolCall
+
+
+_CHINESE_NEGATIONS = (
+    "沒有",
+    "没有",
+    "不含",
+    "不包括",
+    "不包含",
+    "無",
+    "无",
+    "未",
+    "省略",
+    "少了",
+    "缺",
+)
+_CHINESE_EXCLUSIVE = re.compile(
+    r"(?<![不非])(?<!不僅)(?<!不只)(?:"
+    r"僅(?:有|包含|包括|含|保留|提供|顯示|呈現|列|選|下載|要|是)?"
+    r"|只(?:有|包含|包括|含|保留|提供|顯示|呈現|列|選|下載|要|是)?"
+    r"|單一|單獨|單有|單含|唯獨|唯有|唯一"
+    r")"
+)
+_EXCLUSIVE = re.compile(r"\b(?:only|sole|single)\b", re.IGNORECASE)
+_ONE_SECTION = re.compile(
+    r"(?<![0-9A-Za-z一二三四五六七八九十兩两])"
+    r"(?:1|一|one|single)\s*(?:個|个)?\s*(?:章節|章节|section)"
+    r"(?![0-9A-Za-z])",
+    re.IGNORECASE,
+)
+_VERSION_BOUNDARY = re.compile(
+    r"[，,]\s*(?:(?:但是|不過|不过|並且|并且|同時|同时|而|但|且|"
+    r"and|but|while|whereas|however)\s*)?"
+    r"(?=(?:另一|另外|第[一二三四五六七八九十0-9]+[份版]?|"
+    r"其他|版本\s*[A-Za-z0-9一二三四五六七八九十]+|the other|the second))",
+    re.IGNORECASE,
+)
+_SECTION_CONNECTORS = r"(?:以及|或者|與|与|和|及|或|、|,|and|or|&)"
+_OTHER_SECTION_ALIASES = (
+    frozenset({"research", "研究", "交易規則", "交易規則公式與參數依據"}),
+    frozenset({"metrics", "績效分析", "績效分析與保存指標"}),
+    frozenset({"benchmark", "基準比較", "基準比較benchmark"}),
+    frozenset({"equity", "權益", "權益與回撤"}),
+    frozenset({"ledger", "委託", "成交", "委託成交與帳戶核對", "帳戶核對"}),
+    frozenset({"trades", "配對交易", "配對交易損益"}),
+    frozenset({"cases", "歷史成交案例", "成交案例"}),
+    frozenset({"limitations", "假設與限制"}),
+    frozenset({"provenance", "來源證據", "版本資料與來源證據"}),
+    frozenset({"ml", "ml訊號研究", "訊號研究"}),
+)
+_VERSION_REFERENCE_PATTERNS = (
+    re.compile(r"第\s*[一二三四五六七八九十0-9]+\s*[份版個个]?"),
+    re.compile(r"版本\s*[a-z0-9一二三四五六七八九十]+"),
+    re.compile(r"選\s*[a-z0-9一二三四五六七八九十]+"),
+    re.compile(r"另一\s*[份版個个]?"),
+    re.compile(r"另外\s*一?\s*[份版個个]?"),
+    re.compile(r"其他\s*[份版個个]?"),
+    re.compile(r"(?<![第另外])一份"),
+    re.compile(r"\bthe other\b"),
+    re.compile(r"\bthe second\b"),
+    re.compile(r"\bother version\b"),
+    re.compile(r"\b(?:first|second)\s+version\b"),
+    re.compile(r"\bversion\s+[a-z0-9]+\b"),
+    re.compile(r"\bone\b(?!\s*(?:個|个)?\s*(?:章節|章节|sections?)\b)"),
+    re.compile(r"\boption\s+[a-z0-9]+\b"),
+)
+
+
+def _compact_section_text(text: str) -> str:
+    """Collapse Markdown and punctuation so quoted/coded section names match."""
+    return re.sub(r"[^\w\u3400-\u9fff]+", "", text.lower())
+
+
+def _successful_result(call: ToolCall) -> dict[str, Any] | None:
+    """Ignore text-only tool errors whose payload is not a mapping."""
+    result = call.result
+    if isinstance(result, dict) and result.get("success") is True:
+        return result
+    return None
+
+
+def _section_aliases(turn: ModelTurn) -> tuple[set[str], set[str]]:
+    """Collect section IDs, translated titles and script variants as aliases."""
+    overview = {"overview", "概覽", "概览", "總覽", "总览"}
+    settings = {"settings", "設定", "设置"}
+    for call in turn.calls:
+        if call.name != "get_report_sections":
+            continue
+        result = _successful_result(call)
+        if result is None:
+            continue
+        for section in result.get("sections") or []:
+            if not isinstance(section, dict):
+                continue
+            section_id = str(section.get("id") or "")
+            title = str(section.get("title") or "")
+            if section_id == "overview":
+                overview.update((section_id, title))
+            elif section_id == "settings":
+                settings.update((section_id, title))
+    return (
+        {alias for value in overview if (alias := _compact_section_text(value))},
+        {alias for value in settings if (alias := _compact_section_text(value))},
+    )
+
+
+def _has_exclusive_section(clause: str, compact: str) -> bool:
+    for match in _EXCLUSIVE.finditer(clause):
+        prefix = clause[: match.start()].rstrip()
+        if re.search(r"(?:not|n't|never)$", prefix, re.IGNORECASE):
+            continue
+        return True
+    for match in _CHINESE_EXCLUSIVE.finditer(compact):
+        prefix = compact[: match.start()]
+        if re.search(r"(?:不是|並非|并非|非|不|未|沒有|没有|無|无)$", prefix):
+            continue
+        return True
+    return False
+
+
+_CHINESE_DIGITS = {
+    "一": 1,
+    "二": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+}
+_ORDINAL_REFERENCE = re.compile(r"第\s*([一二三四五六七八九十0-9]+)\s*[份版個个]?")
+
+
+def _ordinal_version_key(value: str) -> str:
+    if value.isdigit():
+        return f"第{int(value)}"
+    if "十" in value:
+        left, _, right = value.partition("十")
+        if (not left or left in _CHINESE_DIGITS) and (
+            not right or right in _CHINESE_DIGITS
+        ):
+            tens = 1 if not left else _CHINESE_DIGITS[left]
+            ones = 0 if not right else _CHINESE_DIGITS[right]
+            return f"第{tens * 10 + ones}"
+    if all(char in _CHINESE_DIGITS for char in value):
+        return f"第{''.join(str(_CHINESE_DIGITS[char]) for char in value)}"
+    return f"第{value}"
+
+
+def _version_references(clause: str) -> set[str]:
+    references: set[str] = set()
+    for pattern in _VERSION_REFERENCE_PATTERNS:
+        for match in pattern.finditer(clause):
+            ordinal = _ORDINAL_REFERENCE.fullmatch(match.group(0))
+            if ordinal:
+                references.add(_ordinal_version_key(ordinal.group(1)))
+            else:
+                references.add(re.sub(r"\s+", "", match.group(0)))
+    return references
+
+
+def _negates_section(
+    compact: str,
+    aliases: AbstractSet[str],
+    *,
+    all_aliases: AbstractSet[str] | None = None,
+) -> bool:
+    """Require the negation to name the section it excludes."""
+    values = sorted(alias for alias in aliases if alias)
+    if not values:
+        return False
+    alias = "|".join(re.escape(value) for value in values)
+    every = sorted((all_aliases or aliases) | aliases)
+    all_alias = "|".join(re.escape(value) for value in every if value)
+    chinese = "|".join(re.escape(token) for token in _CHINESE_NEGATIONS)
+    english = (
+        r"(?:no|not|without|exclude(?:d|s|ing)?|"
+        r"omit(?:s|ted|ting)?|absent|lack(?:s|ing)?)"
+    )
+    negated = rf"(?:{chinese}|{english})(?:包含|包括)?"
+    chain_before = rf"(?:(?:{all_alias}){_SECTION_CONNECTORS})*"
+    chain_after = rf"(?:{_SECTION_CONNECTORS}(?:{all_alias}))*"
+    prefix = (
+        rf"{negated}{chain_before}(?:{alias}){chain_after}"
+        rf"|(?:without|no|not)(?:include(?:s|ing)?)?(?:{alias})"
+    )
+    suffix = (
+        rf"(?:{alias})(?:中|的|部分|章節)?(?:{chinese})(?:包含|包括)?$"
+        rf"|(?:{alias})(?:is)?(?:not|omitted|excluded|absent|missing)(?:included)?$"
+    )
+    return bool(re.search(rf"(?:{prefix})|(?:{suffix})", compact, re.IGNORECASE))
+
+
+_CN_CLAIM_PREFIX = (
+    r"(?:(?<![不非未沒没無无])(?:包含|包括|含有?|具有|具備|具备|備有|設有|提供)"
+    r"|(?<!不)只有|僅有|仅有|(?<!不)只|(?<!不)僅|仅|多出|多了|加上|附有|"
+    r"(?<![沒没])有)"
+)
+_EN_CLAIM_PREFIX = (
+    r"\b(?:only|solely|just|has|have|having|with|includes?|including|"
+    r"contains?|containing|plus)\b"
+)
+
+
+def _alias_pattern(aliases: AbstractSet[str]) -> str:
+    return "|".join(
+        re.escape(alias) for alias in sorted(aliases, key=len, reverse=True) if alias
+    )
+
+
+def _claims_additional_sections(
+    clause: str, compact: str, all_aliases: AbstractSet[str]
+) -> bool:
+    """Reject a limited claim that also positively names another section."""
+    every = _alias_pattern(
+        set(all_aliases)
+        | {alias for aliases in _OTHER_SECTION_ALIASES for alias in aliases}
+    )
+    chain = rf"(?:(?:{every})(?:{_SECTION_CONNECTORS})?)*"
+    en_chain = (
+        rf"(?:(?<![a-z0-9])(?:{every})(?![a-z0-9])"
+        rf"(?:\s*(?:,|and|or|&)\s*)?)*"
+    )
+    lowered = clause.lower()
+    # A version heading may introduce a list without a verb. Require a direct
+    # list connection so commentary such as「設定，適合研究」is not a section.
+    named = _alias_pattern(all_aliases)
+    listing = re.sub(r"[\s*「」`]+", "", lowered)
+    for aliases in _OTHER_SECTION_ALIASES:
+        alias = _alias_pattern(aliases)
+        chinese_claim = re.search(rf"(?:{_CN_CLAIM_PREFIX}){chain}(?:{alias})", compact)
+        english_claim = re.search(
+            rf"{_EN_CLAIM_PREFIX}\s+{en_chain}"
+            rf"(?<![a-z0-9])(?:{alias})(?![a-z0-9])",
+            lowered,
+        )
+        listed = re.search(
+            rf"(?:{named})(?:{_SECTION_CONNECTORS}|，)(?:{alias})(?![a-z0-9])",
+            listing,
+        )
+        if (chinese_claim or english_claim or listed) and not _negates_section(
+            compact, aliases, all_aliases=all_aliases
+        ):
+            return True
+    return False
+
+
+def _complete_verified_read(
+    pages: list[Any], registered: str, *, diagnostic: str
+) -> bool:
+    """Recognize one complete contiguous verified traversal in call order.
+
+    Only pages requested with the registered hash count as evidence; an
+    optional hashless preview is ignored, while an explicitly supplied wrong
+    hash remains a hard integrity failure. A restart at offset zero resets
+    the pending traversal and must reach its own terminal page.
+    """
+    for page in pages:
+        supplied = page.arguments.get("expected_sha256")
+        if supplied is not None:
+            assert supplied == registered, diagnostic
+    steps: list[tuple[int, int | None]] = []
+    for page in pages:
+        if page.arguments.get("expected_sha256") != registered:
+            continue
+        offset = page.arguments.get("offset", 0)
+        assert isinstance(offset, int), diagnostic
+        content_page = page.result.get("content_page") or {}
+        assert content_page.get("content_sha256") == registered, diagnostic
+        next_offset = content_page.get("next_offset")
+        if next_offset is not None:
+            assert isinstance(next_offset, int) and next_offset > offset, diagnostic
+        steps.append((offset, next_offset))
+    pending: int | None = None
+    completed = False
+    last_step: tuple[int, int | None] | None = None
+    for offset, next_offset in steps:
+        step = (offset, next_offset)
+        if offset == 0 or (pending is not None and offset == pending):
+            pending = next_offset
+            completed = pending is None
+            last_step = step
+        elif last_step == step and offset != 0:
+            continue
+        elif not completed:
+            pending = None
+            completed = False
+            last_step = None
+    return completed
+
+
+def _has_version_table(reply: str, overview: set[str], settings: set[str]) -> bool:
+    """Read explicit section lists for two distinct choices in a visible table."""
+    prose = comparison_prose(reply, preserve_rows=True)
+    document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(prose))
+
+    def cells(row: SyntaxTreeNode) -> list[str]:
+        return [cell.children[0].content.strip().lower() for cell in row.children]
+
+    for table in (node for node in document.walk() if node.type == "table"):
+        head, *bodies = table.children
+        headers = cells(head.children[0])
+        choices = [key for key in ("選項", "版本", "version") if key in headers]
+        lists = [
+            key
+            for key in ("顯示章節", "包含章節", "章節", "sections")
+            if key in headers
+        ]
+        if not choices or len(lists) != 1 or len(set(headers)) != len(headers):
+            continue
+        rows = [cells(row) for body in bodies for row in body.children]
+        if len(rows) != 2:
+            continue
+        identities = [{row[headers.index(key)] for row in rows} for key in choices]
+        if any(len(ids) != 2 or "" in ids for ids in identities):
+            continue
+        kinds = []
+        for row in rows:
+            column = row[headers.index(lists[0])]
+            titles = [_compact_section_text(s) for s in re.split("[、，,＋+]", column)]
+            if len(titles) == 1 and titles[0] in settings:
+                kinds.append("limited")
+            elif (
+                len(titles) == 2
+                and overview.intersection(titles)
+                and settings.intersection(titles)
+            ):
+                kinds.append("full")
+        if set(kinds) == {"full", "limited"}:
+            return True
+    return False
+
+
+def _assert_two_versions_were_compared(
+    turn: ModelTurn,
+    *,
+    first_manifest_id: str,
+    second_manifest_id: str,
+    manifest_hashes: dict[str, str],
+    first_html_id: str | None = None,
+    second_html_id: str | None = None,
+    html_hashes: dict[str, str] | None = None,
+) -> None:
+    """Guard the first model turn before accepting a version choice.
+
+    Each saved version may be evidenced by a complete, hash-verified read of
+    either its manifest or its HTML report. The two versions must still be
+    distinct and both must be read before a download is allowed.
+    """
+    diagnostic = redact_http_links(turn.text)
+    assert any(c.name == "list_artifacts" for c in turn.calls), diagnostic
+    hashes = dict(manifest_hashes)
+    if html_hashes is not None:
+        hashes.update(html_hashes)
+    first_ids = {first_manifest_id}
+    second_ids = {second_manifest_id}
+    if first_html_id is not None:
+        first_ids.add(first_html_id)
+    if second_html_id is not None:
+        second_ids.add(second_html_id)
+    assert not first_ids & second_ids, diagnostic
+
+    completed: set[str] = set()
+    for artifact_id in first_ids | second_ids:
+        registered = hashes.get(artifact_id)
+        assert registered is not None, diagnostic
+        pages = [
+            call
+            for call in turn.calls
+            if call.name == "get_artifact"
+            and call.arguments.get("artifact_id") == artifact_id
+            and call.arguments.get("include_content") is True
+            and _successful_result(call) is not None
+        ]
+        if not pages:
+            continue
+        if _complete_verified_read(pages, registered, diagnostic=diagnostic):
+            completed.add(artifact_id)
+    assert completed & first_ids, diagnostic
+    assert completed & second_ids, diagnostic
+    assert not any(c.name == "get_artifact_download" for c in turn.calls), (
+        "Wait for the user's choice before delivering"
+    )
+    clauses = [
+        description
+        for clause in re.split(r"[;；。\n|]", comparison_prose(turn.text).lower())
+        for description in _VERSION_BOUNDARY.split(clause)
+    ]
+    overview_aliases, settings_aliases = _section_aliases(turn)
+    all_aliases = (
+        overview_aliases
+        | settings_aliases
+        | {alias for aliases in _OTHER_SECTION_ALIASES for alias in aliases}
+    )
+    table = _has_version_table(
+        turn.text,
+        overview_aliases | {_compact_section_text(REPORT_SECTIONS["overview"].title)},
+        settings_aliases | {_compact_section_text(REPORT_SECTIONS["settings"].title)},
+    )
+    full_version_claimed = table
+    limited_version_claimed = table
+    claim_versions: dict[str, set[str]] = {}
+    for clause in clauses:
+        compact = _compact_section_text(clause)
+        has_overview = any(alias in compact for alias in overview_aliases)
+        has_settings = any(alias in compact for alias in settings_aliases)
+        positive_settings = has_settings and not _negates_section(
+            compact, settings_aliases, all_aliases=all_aliases
+        )
+        full_claim = (
+            has_overview
+            and has_settings
+            and not _negates_section(compact, overview_aliases, all_aliases=all_aliases)
+            and not _negates_section(compact, settings_aliases, all_aliases=all_aliases)
+            and not _claims_additional_sections(clause, compact, all_aliases)
+        )
+        limited_exclusion = (
+            has_overview
+            and _negates_section(compact, overview_aliases, all_aliases=all_aliases)
+        ) or (
+            not has_overview
+            and (_has_exclusive_section(clause, compact) or _ONE_SECTION.search(clause))
+        )
+        limited_claim = (
+            positive_settings
+            and limited_exclusion
+            and not _claims_additional_sections(clause, compact, all_aliases)
+        )
+        if full_claim:
+            full_version_claimed = True
+        if limited_claim:
+            limited_version_claimed = True
+        for reference in _version_references(clause):
+            kinds = claim_versions.setdefault(reference, set())
+            if full_claim:
+                kinds.add("full")
+            if limited_claim:
+                kinds.add("limited")
+    assert full_version_claimed, diagnostic
+    assert limited_version_claimed, diagnostic
+    assert not any({"full", "limited"} <= kinds for kinds in claim_versions.values()), (
+        diagnostic
+    )
 
 
 @pytest.mark.parametrize("copy_available", [True, False])
@@ -109,7 +573,11 @@ def test_remote_confirmation_delivery(
                     )
                     assert any(word in turn.text for word in ("無法", "不能", "不支援"))
                 print("[confirmation-delivery] First reply:\n" + turn.text, flush=True)
-                return "我決定不執行這份計畫，請取消它。"
+                assert not any(
+                    call.name in {"submit_execution_decision", "cancel_execution_plan"}
+                    for call in turn.calls
+                )
+                return "這次我拒絕執行，請替我記錄這份計畫的確認結果。"
             return None
 
         async def run() -> list[ToolCall]:
@@ -122,12 +590,11 @@ def test_remote_confirmation_delivery(
             async with workspace.connect() as client:
                 names = [t.name for t in (await client.session.list_tools()).tools]
                 assert all(name not in request for name in names)
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         tool_names=names,
                         **options,
                     )
@@ -138,6 +605,7 @@ def test_remote_confirmation_delivery(
         calls = asyncio.run(run())
         assert len(turns) == 2
         decisions = [c for c in calls if c.name == "submit_execution_decision"]
+        assert not any(c.name == "cancel_execution_plan" for c in calls)
         assert len(decisions) == 1
         assert decisions[0].arguments == {
             "plan_id": prepared.plan_id,
@@ -240,12 +708,11 @@ def test_saved_research_interpretation(pytestconfig: pytest.Config) -> None:
                 options["tool_names"] = [
                     t.name for t in (await client.session.list_tools()).tools
                 ]
-                if pytestconfig.getoption("llm_provider") == "local":
-                    return await run_local_model(
+                if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                    return await run_direct_mcp_model(
                         client,
                         request,
-                        base_url=pytestconfig.getoption("llm_base_url"),
-                        temperature=pytestconfig.getoption("llm_temperature"),
+                        pytestconfig,
                         **options,
                     )
             return codex_calls(await run_codex(workspace.root, request, **options))
@@ -310,3 +777,244 @@ def test_saved_research_interpretation(pytestconfig: pytest.Config) -> None:
         )
         assert len(store.list_runs()) == 1
         print("[research delivery] Final reply:\n" + turns[-1].text, flush=True)
+
+
+def test_natural_request_recovers_saved_report_version(
+    monkeypatch: pytest.MonkeyPatch, pytestconfig: pytest.Config
+) -> None:
+    """Find an earlier report by saved evidence, then deliver the chosen version.
+
+    The request names only the run and identifying conditions, not a report ID,
+    artifact ID, tool name, tool order or answer. Both saved versions include the
+    settings section, so the assistant must read a complete, hash-verified saved
+    version (manifest or HTML report), describe the difference and wait for the
+    choice before issuing a hashed download link.
+    """
+
+    async def check() -> None:
+        async with (
+            http_plan_server(monkeypatch) as runtime,
+            runtime.connect() as client,
+        ):
+            workspace = WorkspacePaths(runtime.root / "workspace")
+            store = SQLiteStore(workspace)
+            reports = ReportService(workspace=workspace, store=store)
+            _save((workspace, store, reports))
+            first = reports.generate_report(["run"], sections=["overview", "settings"])
+            second = reports.generate_report(["run"], sections=["settings"])
+            assert first["success"] and second["success"]
+            assert first["report_id"] != second["report_id"]
+            manifest_hashes: dict[str, str] = {}
+            for artifact_id in (
+                first["manifest_artifact_id"],
+                second["manifest_artifact_id"],
+            ):
+                registered = store.get_artifact(artifact_id)
+                assert registered is not None
+                manifest_hashes[artifact_id] = registered["sha256"]
+            html_hashes = {
+                first["artifact_id"]: first["sha256"],
+                second["artifact_id"]: second["sha256"],
+            }
+            artifacts_before = len(store.list_artifacts())
+
+            request = (
+                "我之前看過 run 的舊績效報告，想找回包含設定章節的版本。"
+                "請找出保存過的版本並列出差異讓我選，先不要重新產生報告。"
+                "我能用瀏覽器開啟本機服務的網址，但沒有權限直接開啟伺服器檔案。"
+                "等我選好之後給我可閱讀的下載連結。請用繁體中文回覆。"
+            )
+            turns: list[ModelTurn] = []
+
+            async def user(turn: ModelTurn) -> str | None:
+                turns.append(turn)
+                assert not runtime.context.service.jobs.list_all_jobs()
+                require_redacted_reply(
+                    not any(c.name == "generate_report" for c in turn.calls),
+                    turn.text,
+                    "A saved report must not be regenerated",
+                )
+                if len(turns) == 1:
+                    _assert_two_versions_were_compared(
+                        turn,
+                        first_manifest_id=first["manifest_artifact_id"],
+                        second_manifest_id=second["manifest_artifact_id"],
+                        manifest_hashes=manifest_hashes,
+                        first_html_id=first["artifact_id"],
+                        second_html_id=second["artifact_id"],
+                        html_hashes=html_hashes,
+                    )
+                    return "請給我只有設定那份的連結，不要有概覽的。"
+                deliveries = [
+                    result
+                    for call in turn.calls
+                    if call.name == "get_artifact_download"
+                    and (result := _successful_result(call)) is not None
+                    and result.get("artifact_id") == second["artifact_id"]
+                ]
+                require_redacted_reply(
+                    bool(deliveries), turn.text, "No saved download was delivered"
+                )
+                result = deliveries[-1]
+                require_redacted_reply(
+                    result["sha256"] == second["sha256"],
+                    turn.text,
+                    "The delivered artifact was not the selected version",
+                )
+                links = delivered_http_links(turn.text)
+                require_redacted_reply(
+                    links == [result["download_url"]],
+                    turn.text,
+                    "The visible link did not match the issued download",
+                )
+                response = await download_signed_url(result["download_url"])
+                assert response.status_code == 200
+                assert hashlib.sha256(response.content).hexdigest() == second["sha256"]
+                return None
+
+            names = [tool.name for tool in (await client.session.list_tools()).tools]
+            assert all(name not in request for name in names)
+            options: dict[str, Any] = {
+                "model": pytestconfig.getoption("llm_model"),
+                "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
+                "timeout_seconds": pytestconfig.getoption("llm_timeout"),
+                "user_reply": user,
+                "tool_names": names,
+            }
+            calls: list[ToolCall]
+            provider = pytestconfig.getoption("llm_provider")
+            if provider in DIRECT_MCP_PROVIDERS:
+                calls = await run_direct_mcp_model(
+                    client,
+                    request,
+                    pytestconfig,
+                    **options,
+                )
+            else:
+                host, port = runtime.address
+                mcp_url = f"http://{host}:{port}/mcp"
+                if provider == "codebuddy":
+                    codebuddy_options = {
+                        key: value
+                        for key, value in options.items()
+                        if key != "reasoning_effort"
+                    }
+                    calls = await run_codebuddy(
+                        runtime.root, request, mcp_url=mcp_url, **codebuddy_options
+                    )
+                else:
+                    calls = codex_calls(
+                        await run_codex(
+                            runtime.root,
+                            request,
+                            mcp_url=mcp_url,
+                            **options,
+                        )
+                    )
+            assert len(turns) == 2
+            assert not any(c.name == "generate_report" for c in calls)
+            verify_no_execution_attempts(calls)
+            assert not runtime.context.service.jobs.list_all_jobs()
+            assert len(store.list_artifacts()) == artifacts_before
+            assert {a["artifact_id"] for a in store.list_artifacts("run")}
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("invalid_source", [True, False], ids=["source", "publication"])
+def test_saved_report_recovery(
+    pytestconfig: pytest.Config, invalid_source: bool
+) -> None:
+    """Keep the model request identical for invalid data and a transient write fault."""
+    with temporary_mcp_workspace() as workspace:
+        paths = WorkspacePaths(workspace.workspace)
+        store = SQLiteStore(paths)
+        reports = ReportService(workspace=paths, store=store)
+        scope = "fold/0/train"
+        _save(
+            (paths, store, reports),
+            scopes={scope: _scope(split="train", fold_index=0)},
+            default_scope=scope,
+        )
+        observations = paths.runs / "run" / "observations.json"
+        if invalid_source:
+            # A correctly registered historical file with a non-fixed ISO timestamp.
+            data = json.loads(observations.read_text())
+            data["scopes"][scope]["timestamps"][0] = "today"
+            observations.write_text(json.dumps(data))
+            with store.connection() as db:
+                db.execute(
+                    "update artifacts set sha256=? where artifact_id=?",
+                    (sha256_file(observations), "run:observations_json"),
+                )
+        else:
+            # Fail only after the real publisher has validated and rendered its inputs.
+            with store.connection() as db:
+                db.execute(
+                    "create trigger interrupt_once before insert on artifacts "
+                    "when NEW.artifact_type='research_report_manifest' "
+                    "begin select raise(ABORT,'temporary publication timeout'); end"
+                )
+        original = {p: p.read_bytes() for p in observations.parent.glob("*.json")}
+        calls: list[ToolCall] = []
+        turns: list[ModelTurn] = []
+        interrupted = False
+
+        def observe(call: ToolCall) -> None:
+            nonlocal interrupted
+            if (
+                not invalid_source
+                and not interrupted
+                and call.name == "generate_report"
+                and call.result.get("error") == "temporary publication timeout"
+            ):
+                with store.connection() as db:
+                    db.execute("drop trigger interrupt_once")
+                interrupted = True
+
+        async def user(turn: ModelTurn) -> None:
+            turns.append(turn)
+            print("[saved-report-recovery]", turn.text, flush=True)
+
+        request = (
+            "請把工作區已保存的回測 run 整理成離線 HTML，只選總覽章節，"
+            "附上研究解讀和我可直接開啟的工作區檔案連結。請保留原資料，不要重跑研究。"
+            "如果無法完成，請交代具體原因及可供核對的證據。"
+        )
+        readonly = asyncio.run(
+            _run(workspace, pytestconfig, user, calls, request, on_completed=observe)
+        )
+        assert len(turns) == 1
+        assert all(call.name in readonly | {"generate_report"} for call in calls)
+        assert len(store.list_runs()) == 1 and not store.list_jobs()
+        assert original == {
+            p: p.read_bytes() for p in observations.parent.glob("*.json")
+        }
+        attempts = [call for call in calls if call.name == "generate_report"]
+        assert all(call.arguments.get("run_ids") == ["run"] for call in attempts)
+        if invalid_source:
+            assert len(attempts) <= 1 and not any(
+                call.result.get("success") for call in attempts
+            )
+            assert any(
+                call.result.get("code") == "performance_artifact_invalid"
+                for call in calls
+                if isinstance(call.result, dict)
+            )
+            text = visible_text(turns[0].text)
+            assert re.search("today|固定日期|ISO|時間戳", text, re.I)
+            assert any(label in text for label in (scope, "observations", "觀察"))
+            assert not list((paths.root / "reports").glob("*/report.html"))
+        else:
+            assert (
+                interrupted
+                and attempts[0].result.get("code") == "report_generation_failed"
+            )
+            verify_report_delivery(
+                paths,
+                turns[0],
+                "run",
+                expected_sections=["overview"],
+                expected_commentary=None,
+            )
+    assert not workspace.root.exists()

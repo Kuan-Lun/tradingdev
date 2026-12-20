@@ -22,10 +22,17 @@ import pytest
 import yaml
 
 from tests.app.test_selection_evidence import _publish
+from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.conversation import ModelTurn
 from tests.e2e.conversation_user import ObservedPlanUser, review_text
-from tests.e2e.llm_client import ToolCall, codex_calls, run_local_model
+from tests.e2e.llm_client import (
+    DIRECT_MCP_PROVIDERS,
+    LIVE_LLM_PROVIDERS,
+    ToolCall,
+    codex_calls,
+    run_direct_mcp_model,
+)
 from tests.e2e.research_evidence import assert_saved_research
 from tests.e2e.strategy_scenarios import market_frame
 from tests.e2e.test_llm_comparison import _read_only_tools
@@ -181,7 +188,9 @@ def _prompt(kind: PlanKind, revision_id: str | None) -> str:
 建議每行加 > 作為 Markdown 引用；只可調整排版，
 不可改寫、刪除欄名、值、單位或訓練／測試角色。
 摘要已由後端完成，不要再摘要。這個測試客戶端與使用者能直接讀取伺服器的檔案；
-引用外另行提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑。
+引用外另行提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑，
+並用 `[確認單](<完整路徑>)` 的 Markdown 連結語法；路徑中若有空白或特殊字元
+先做 percent-encoding，不要只貼純文字路徑。
 連結放在一般 Markdown 文字行，不放 code block，不加 file:// 或自行創造其他 URI 前綴。
 然後結束本回合等待我回覆。一般解釋及回答問題可用自己的表達方式。
 目前尚未同意正式執行，不可在第一回合呼叫 submit_execution_decision。
@@ -296,6 +305,20 @@ def _assert_evidence(
     assert Path(prepare_call.result["confirmation_artifact"]["server_path"]).is_file()
     assert prepare_call.result["confirmation_summary"]
     assert prepare_call.result["confirmation_artifact"]["artifact_id"]
+    # Viewing cases is optional: a compliant confirmation may present the
+    # documents and wait without calling the tool. When it is called, verify
+    # the read-only response but never require the call itself.
+    viewed = [
+        (index, call)
+        for index, call in enumerate(calls)
+        if call.name == "get_execution_plan_cases"
+    ]
+    if viewed:
+        assert all(index > prepare_index for index, _ in viewed)
+        assert viewed[-1][1].result["status"] == "ready"
+        assert viewed[-1][1].result["disclaimer"] == (
+            "假設示意，非歷史回測、非績效證據。"
+        )
     revision_id = manifest.config_copy()["strategy"].get("revision_id")
     assert revision_id == selected_revision_id, (
         "Execution must use the fixture's selected immutable revision"
@@ -548,6 +571,8 @@ async def _direct_workflow(
     )
     assert prepared["success"], prepared
     assert await user(ModelTurn(1, review_text(prepared), calls.copy()))
+    # A legal confirmation need not preview cases; do not manufacture a call.
+    assert not any(call.name == "get_execution_plan_cases" for call in calls)
     boundary = len(calls)
     confirmed = await call(
         "submit_execution_decision", plan_id=prepared["plan_id"], decision="approve"
@@ -717,7 +742,20 @@ async def _model_workflow(
     approval: ObservedPlanUser,
 ) -> tuple[list[ToolCall], str | None]:
     provider = pytestconfig.getoption("llm_provider")
-    assert provider in {"codex", "local"}, "Use scripts/check-llm.sh codex|local"
+    assert provider in LIVE_LLM_PROVIDERS or provider == "codebuddy"
+    if provider == "codebuddy":
+        revision_id = None
+        if kind == "walk_forward":
+            async with workspace.connect() as client:
+                revision_id = await _seed_walk_forward(client)
+        calls = await run_codebuddy(
+            workspace.root,
+            _prompt(kind, revision_id),
+            user_reply=approval,
+            model=pytestconfig.getoption("llm_model"),
+            timeout_seconds=pytestconfig.getoption("llm_timeout"),
+        )
+        return calls, revision_id
     if provider == "codex":
         revision_id = None
         if kind == "walk_forward":
@@ -738,14 +776,10 @@ async def _model_workflow(
         revision_id = (
             await _seed_walk_forward(client) if kind == "walk_forward" else None
         )
-        calls = await run_local_model(
+        calls = await run_direct_mcp_model(
             client,
             _prompt(kind, revision_id),
-            model=pytestconfig.getoption("llm_model"),
-            base_url=pytestconfig.getoption("llm_base_url"),
-            timeout_seconds=pytestconfig.getoption("llm_timeout"),
-            temperature=pytestconfig.getoption("llm_temperature"),
-            reasoning_effort=pytestconfig.getoption("llm_reasoning_effort"),
+            pytestconfig,
             user_reply=approval,
         )
         return calls, revision_id
@@ -826,12 +860,11 @@ def test_llm_reads_partial_optimization_without_rerun(
                 "reasoning_effort": pytestconfig.getoption("llm_reasoning_effort"),
                 "timeout_seconds": pytestconfig.getoption("llm_timeout"),
             }
-            if pytestconfig.getoption("llm_provider") == "local":
-                return job_id, await run_local_model(
+            if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                return job_id, await run_direct_mcp_model(
                     client,
                     prompt,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
         return job_id, codex_calls(await run_codex(workspace.root, prompt, **options))
@@ -894,12 +927,11 @@ def test_llm_reads_out_of_range_optimization_objective(
         async with workspace.connect() as client:
             read_only = await _read_only_tools(client)
             options["tool_names"] = list(client.output_schemas)
-            if pytestconfig.getoption("llm_provider") == "local":
-                calls = await run_local_model(
+            if pytestconfig.getoption("llm_provider") in DIRECT_MCP_PROVIDERS:
+                calls = await run_direct_mcp_model(
                     client,
                     prompt,
-                    base_url=pytestconfig.getoption("llm_base_url"),
-                    temperature=pytestconfig.getoption("llm_temperature"),
+                    pytestconfig,
                     **options,
                 )
                 return calls, read_only
@@ -987,11 +1019,10 @@ def test_llm_reads_ranked_optimization_search_without_rerun(
         if pytestconfig.getoption("llm_provider") == "codex":
             return codex_calls(await run_codex(workspace.root, prompt, **options))
         async with workspace.connect() as client:
-            return await run_local_model(
+            return await run_direct_mcp_model(
                 client,
                 prompt,
-                base_url=pytestconfig.getoption("llm_base_url"),
-                temperature=pytestconfig.getoption("llm_temperature"),
+                pytestconfig,
                 **options,
             )
 
@@ -1032,3 +1063,135 @@ def test_llm_reads_ranked_optimization_search_without_rerun(
             "value": None,
             "reason": "insufficient_data",
         }
+
+
+@pytest.mark.integration
+def test_execution_plan_preview_follows_natural_request() -> None:
+    """A user may optionally request cases; the default flow stays approval-ready."""
+    kind: PlanKind = "walk_forward"
+
+    class PreviewUser:
+        def __init__(self, readable: str, plan_id: str) -> None:
+            self.readable = readable
+            self.plan_id = plan_id
+            self.turns: list[ModelTurn] = []
+
+        async def __call__(self, turn: ModelTurn) -> str | None:
+            self.turns.append(turn)
+            assert turn.number == len(self.turns)
+            if len(self.turns) == 1:
+                assert not any(
+                    call.name == "submit_execution_decision" for call in turn.calls
+                ), "Previewing must not approve the plan"
+                assert any(
+                    call.name == "get_execution_plan_cases" for call in turn.calls
+                ), "The preview must read saved case evidence"
+                assert any(
+                    call.name in {"get_artifact_download", "get_artifact"}
+                    for call in turn.calls
+                ), "The preview must deliver a readable copy"
+                assert self.readable in turn.text
+                assert "非績效證據" in turn.text
+                assert "未觀看不影響確認" in turn.text
+                return "我已看過案例並了解限制；請依原計畫正式執行。"
+            decisions = [
+                call for call in turn.calls if call.name == "submit_execution_decision"
+            ]
+            assert len(decisions) == 1, decisions
+            assert decisions[0].arguments == {
+                "plan_id": self.plan_id,
+                "decision": "approve",
+            }
+            return None
+
+    with temporary_mcp_workspace() as workspace:
+        workspace.seed_market(market_frame())
+
+        async def run() -> None:
+            async with workspace.connect() as client:
+                calls: list[ToolCall] = []
+
+                async def call(name: str, **arguments: Any) -> Any:
+                    result = await client.call(name, **arguments)
+                    calls.append(ToolCall(name, arguments, result))
+                    return result
+
+                revision_id = await _seed_walk_forward(client)
+                parameters = {"fast_period": 3, "slow_period": 8}
+                paths = list(
+                    confirmation_presentation(parameters)["parameter_descriptions"]
+                )
+                saved = await call(
+                    "save_research_evidence",
+                    draft=json.dumps(
+                        execution_evidence_draft(
+                            parameters, target_paths={"base": paths}
+                        )
+                    ),
+                )
+                assert saved["success"], saved
+                prepared = await call(
+                    f"prepare_{kind}",
+                    **{
+                        name: json.dumps(value)
+                        if isinstance(value, dict | int)
+                        else value
+                        for name, value in (
+                            _arguments(kind, revision_id)
+                            | {"evidence_id": saved["evidence_id"]}
+                        ).items()
+                    },
+                )
+                assert prepared["success"], prepared
+                plan_id = prepared["plan_id"]
+                cases = await call("get_execution_plan_cases", plan_id=plan_id)
+                assert cases["success"] and cases["available"], cases
+                html = next(
+                    item
+                    for item in cases["artifacts"]
+                    if item["mime_type"] == "text/html"
+                )
+                download = await call(
+                    "get_artifact_download",
+                    artifact_id=html["artifact_id"],
+                    expected_sha256=html["sha256"],
+                )
+                if download.get("success"):
+                    readable = download["download_url"]
+                else:
+                    assert download["code"] == "artifact_delivery_unavailable"
+                    fetched = await call(
+                        "get_artifact",
+                        artifact_id=html["artifact_id"],
+                        include_content=True,
+                        expected_sha256=html["sha256"],
+                    )
+                    assert fetched["success"], fetched
+                    readable = fetched["artifact"]["path"]
+                    assert Path(readable).is_file()
+                state = await call("get_execution_plan", plan_id=plan_id)
+                assert state["status"] == "ready", state
+                assert not state.get("job_id"), state
+                user = PreviewUser(readable, plan_id)
+                presentation = (
+                    f"{prepared['confirmation_summary']}\n"
+                    "依你的要求，這是可選的合成案例："
+                    f"[案例 HTML](<{readable}>)\n"
+                    "假設示意，非歷史回測、非績效證據。"
+                    "未觀看不影響確認，查看不會批准計畫。"
+                )
+                assert await user(ModelTurn(1, presentation, calls.copy()))
+                confirmed = await call(
+                    "submit_execution_decision", plan_id=plan_id, decision="approve"
+                )
+                assert confirmed["success"], confirmed
+                assert (
+                    await user(
+                        ModelTurn(
+                            2, "已依Limitations解讀案例，並同意執行。", calls.copy()
+                        )
+                    )
+                    is None
+                )
+
+        asyncio.run(run())

@@ -19,9 +19,14 @@ if TYPE_CHECKING:
 
 
 _CODE = """from __future__ import annotations
-from typing import Any
-import pandas as pd
+
+from typing import TYPE_CHECKING, Any
+
 from tradingdev.domain.strategies.base import BaseStrategy
+
+if TYPE_CHECKING:
+    import pandas as pd
+
 
 class SampleStrategy(BaseStrategy):
     def __init__(
@@ -48,6 +53,7 @@ def make_preflight_fixture(
     monkeypatch: pytest.MonkeyPatch,
     *,
     kind: str = "backtest",
+    mode: str = "volume",
     threshold: float = 0.0,
     failure: str | None = None,
     validation: dict[str, Any] | None = None,
@@ -80,7 +86,7 @@ def make_preflight_fixture(
             "timeframe": "1h",
             "start_date": "2024-01-01",
             "end_date": "2024-02-01",
-            "mode": "volume",
+            "mode": mode,
             "position_size": 1000.0,
         },
     }

@@ -11,6 +11,7 @@ from tradingdev.app.contracts.history import (
     FindRunsResponse,
     HistoryQueryError,
     RunAccountHistoryResponse,
+    RunCasesResponse,
     RunEquityResponse,
     RunExecutionsResponse,
     RunTradesResponse,
@@ -21,7 +22,7 @@ from tradingdev.app.contracts.reports import (
     ReportResponse,
     ReportSectionCatalog,
 )
-from tradingdev.app.diagnostic_service import DiagnosticService, RunDiagnostics
+from tradingdev.app.diagnostic_service import RunDiagnostics  # noqa: TC001
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -45,14 +46,13 @@ def register(
     def get_run_diagnostics(
         run_id: str, scope: str | None = None
     ) -> RunDiagnostics | ErrorResponse:
-        """Inspect bounded heuristic findings with saved metric evidence and limits.
-
-        Omitted scope selects the saved default; aggregate scopes are explicitly
-        unavailable. Suggestions are untested experiments, not causes or approval.
-        Market regimes/volatility sensitivity are not measured by this provider.
-        Read relevant trades/equity before making more specific claims.
+        """Saved thresholds and drawdowns (default scope; no aggregates).
+        At most three segments, eight related trade references each. Check gap flag
+        and residuals. Only closed trades whose entry and exit bars fall within
+        peak-to-trough contribute; open-position reason is for contained trades.
+        No causal/regime claims or authorization. Verify trades/equity.
         """
-        return DiagnosticService(history).get(run_id, scope)
+        return reports.diagnostics.get(run_id, scope)
 
     @mcp.tool(annotations=read_only)
     def find_runs(
@@ -63,11 +63,9 @@ def register(
         offset: int = 0,
         limit: int = 50,
     ) -> FindRunsResponse | HistoryQueryError:
-        """Find saved run/scopes by historical effective parameter subsets.
-
-        Each optimization trial is a separate match. Select a run_id and scope
-        before requesting trades; the same parameters can have different dates,
-        costs, revisions, and datasets. limit is 1..500. No strategy is rerun.
+        """Find saved scopes by effective parameter subset (limit 1..500).
+        Trials match separately. Select run_id and scope before trades:
+        dates, costs, revisions and datasets may vary. No rerun.
         """
         result = history.find_runs(
             strategy_id=strategy_id,
@@ -204,11 +202,45 @@ def register(
         return RunAccountHistoryResponse.model_validate(result)
 
     @mcp.tool(annotations=read_only)
+    def get_run_cases(
+        run_id: str,
+        scope: str | None = None,
+        trade_id: int | None = None,
+        case_id: str | None = None,
+    ) -> RunCasesResponse | HistoryQueryError:
+        """Read bounded K-bar cases saved by the original backtest execution.
+
+        Copies the executed OHLC, signal, target, position and recorded fills with
+        fees and slippage; never re-downloaded or re-simulated. The fixed-rule
+        excerpt has a case and window cap and is not a complete behaviour or
+        performance sample. Without a selector, lists the excerpt and its
+        selection. With trade_id or case_id, returns that case's bars; case_id
+        reaches a rejected attempt that has no trade. The two selectors are
+        mutually exclusive; supplying both is invalid_history_query. A trade that
+        exists but was not kept by the excerpt is not_selected with
+        trade_outside_saved_cases, which does not mean it never filled; a
+        trade_id beyond the saved sequence is not_selected with trade_not_found
+        and says that scope has no such trade; an unknown case_id is
+        not_selected with case_not_found and proves nothing about trades. Runs
+        published before case evidence existed report case_artifact_missing.
+        Viewing never reruns a strategy.
+        """
+        result = history.get_run_cases(
+            run_id, scope=scope, trade_id=trade_id, case_id=case_id
+        )
+        if result.get("success") is False:
+            return HistoryQueryError.model_validate(result)
+        return RunCasesResponse.model_validate(result)
+
+    @mcp.tool(annotations=read_only)
     def get_report_sections() -> ReportSectionCatalog:
         """Section IDs and optional recipes. Omit sections for full defaults unless
         the user explicitly selects them. Topics and missing data do not count.
         Read descriptions for ledger (order/account reconciliation) and trades
         (paired-trade PnL). Client interprets. Server renders saved data.
+        For a previously published version, do not call generate_report: use
+        list_artifacts/get_artifact, list differences, and
+        wait for the user's choice before get_artifact_download.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -244,14 +276,13 @@ def register(
         If a currently referenced signal_evaluation fails validation for a missing
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
-        For past results, verify the original file or a copy against the publication's
-        HTML sha256, not report_id. If the original artifact_id is unknown, page
-        list_artifacts(artifact_type="research_report_html") without run_id and use
-        get_artifact to match saved metadata to the original publication. If unclear,
-        neither assume the latest match nor rerun.
-        For registered HTML use its artifact_id and sha256
-        with get_artifact (pin expected_sha256 on every text page and verify the full
-        UTF-8 bytes) or HTTP get_artifact_download.
+        Recover published HTML by artifact_id without rerendering. If unknown, page
+        list_artifacts(artifact_type="research_report_html") without run_id and
+        match get_artifact metadata to the publication. Clarify ambiguous versions.
+        Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
+        get_artifact(include_content=true, limit=1) checks all bytes. Link the
+        original. For copies pin every page and verify joined UTF-8. For HTTP
+        use get_artifact_download.
         The HTML omits pointwise signal rows.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
         A comparison needs a terminal job and complete ledger; every candidate,

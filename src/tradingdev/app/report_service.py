@@ -6,7 +6,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from tradingdev.adapters.reporting.bokeh_tables import bokeh_provenance
 from tradingdev.adapters.reporting.html import render_report
@@ -29,7 +29,7 @@ from tradingdev.adapters.storage.evaluation_series import EvaluationSeriesStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.reports import ReportAnalysis
-from tradingdev.app.diagnostic_service import DiagnosticService
+from tradingdev.app.diagnostic_service import DiagnosticService, diagnostic_context
 from tradingdev.app.report_comparison import load_report_comparison
 from tradingdev.app.report_ml import (
     MLReportError,
@@ -42,8 +42,12 @@ from tradingdev.app.trade_history_service import (
     LoadedHistoryRun,
     TradeHistoryService,
 )
-from tradingdev.domain.diagnostics import DiagnosticContext
+from tradingdev.domain.diagnostics import DiagnosticProvider  # noqa: TC001
 from tradingdev.domain.execution import ManifestError
+from tradingdev.domain.performance.trade_cases import (
+    TradeCaseArtifacts,
+    verify_trade_cases,
+)
 from tradingdev.domain.presentation.ledger import build_ledger
 from tradingdev.domain.presentation.reports import (
     REPORT_RECIPES,
@@ -54,13 +58,24 @@ from tradingdev.domain.presentation.reports import (
     report_navigation_instructions,
 )
 
+if TYPE_CHECKING:
+    from tradingdev.domain.ml.evaluation.series import EvaluationSeriesManifest
 
-def _validate_report_series_scope(manifest: Any, scope: dict[str, Any]) -> None:
+
+def _validate_report_series_scope(
+    manifest: EvaluationSeriesManifest, scope: dict[str, Any]
+) -> None:
     """A cited series must describe the exact scope being published."""
     metadata = scope.get("metadata", {})
-    settings = manifest.settings or {}
-    candidate = settings.get("candidate") or {}
-    pairs = {
+    settings = manifest.settings
+    candidate = settings.get("candidate")
+    if not isinstance(candidate, dict):
+        raise ValueError(
+            "cited evaluation series does not match report scope: "
+            f"{manifest.artifact_id} needs a candidate object"
+        )
+    pairs: dict[str, tuple[object, object]] = {
+        "kind": (manifest.kind, "signal_evaluation"),
         "entry_id": (manifest.entry_id, scope.get("scope_id")),
         "dataset_id": (manifest.dataset_id, metadata.get("dataset_id")),
         "training_dataset_id": (
@@ -78,17 +93,24 @@ def _validate_report_series_scope(manifest: Any, scope: dict[str, Any]) -> None:
         "row_count": (manifest.row_count, metadata.get("n_observations")),
         "method_family": (manifest.method_family, metadata.get("method_family")),
         "method_name": (
-            candidate.get("method_name") or "",
+            candidate.get("method_name", ""),
             metadata.get("method_name"),
         ),
-        "model_id": (candidate.get("model_id") or "", metadata.get("model_id")),
+        "model_id": (candidate.get("model_id", ""), metadata.get("model_id")),
         "parameters": (candidate.get("parameters"), scope.get("parameters")),
         "horizon": (settings.get("horizon"), metadata.get("horizon")),
         "window": (settings.get("window"), metadata.get("window")),
         "n_quantiles": (settings.get("n_quantiles"), metadata.get("n_quantiles")),
     }
+    # Older entries may lack a recorded dataset hash. Only compare known hashes.
+    if manifest.dataset_hash and metadata.get("data_fingerprint"):
+        pairs["dataset_hash"] = (manifest.dataset_hash, metadata["data_fingerprint"])
+    # Compare the stored JSON types recursively, including bool versus int.
     mismatched = [
-        name for name, (actual, expected) in pairs.items() if actual != expected
+        name
+        for name, (actual, expected) in pairs.items()
+        if json.dumps(actual, sort_keys=True, allow_nan=False)
+        != json.dumps(expected, sort_keys=True, allow_nan=False)
     ]
     if mismatched:
         raise ValueError(
@@ -105,13 +127,21 @@ class ReportService:
         *,
         workspace: WorkspacePaths | None = None,
         store: SQLiteStore | None = None,
+        diagnostic_providers: tuple[DiagnosticProvider, ...] | None = None,
     ) -> None:
         self._workspace = workspace or WorkspacePaths()
         self._store = store or get_sqlite_store(self._workspace)
         self._history = TradeHistoryService(
             workspace=self._workspace, store=self._store
         )
-        self._diagnostics = DiagnosticService(self._history)
+        self._diagnostics = DiagnosticService(
+            self._history, providers=diagnostic_providers
+        )
+
+    @property
+    def diagnostics(self) -> DiagnosticService:
+        """The one provider composition shared by MCP queries and reports."""
+        return self._diagnostics
 
     def get_report_sections(self) -> dict[str, Any]:
         """Offer recipes without requiring their use or accepting raw HTML."""
@@ -393,6 +423,22 @@ class ReportService:
                             "account_history_count": _record_count(
                                 scope["observations"], "account_history"
                             ),
+                            "case_count": len(scope["cases"]["cases"]),
+                            "case_status": scope["cases"]["status"],
+                            "case_reason": scope["cases"]["reason"],
+                        }
+                        for scope in run["scopes"]
+                    }
+                    for run in payload["runs"]
+                },
+                "cases": {
+                    run["identity"]["run_id"]: {
+                        scope["scope_id"]: {
+                            "status": scope["cases"]["status"],
+                            "reason": scope["cases"]["reason"],
+                            "empty_reason": scope["cases"]["empty_reason"],
+                            "case_count": len(scope["cases"]["cases"]),
+                            "kinds": [case["kind"] for case in scope["cases"]["cases"]],
                         }
                         for scope in run["scopes"]
                     }
@@ -487,8 +533,15 @@ class ReportService:
                 )
             scopes: list[dict[str, Any]] = []
             config = loaded.manifest.config_copy() if loaded.manifest else None
+            case_evidence = self._history.load_cases(run_id)
+            if case_evidence is not None:
+                try:
+                    verify_trade_cases(case_evidence, loaded.observations)
+                except ValueError as exc:
+                    raise HistoryReadError("case_evidence_invalid", str(exc)) from exc
             for scope_id, scope in bundle.scopes.items():
                 entry = {"scope_id": scope_id, **scope.model_dump(mode="json")}
+                entry["cases"] = _case_payload(case_evidence, scope_id)
                 benchmark = bundle.benchmarks.get(scope_id)
                 entry["benchmark"] = (
                     None if benchmark is None else benchmark.model_dump(mode="json")
@@ -501,9 +554,7 @@ class ReportService:
                 entry["diagnostics"] = [
                     result.model_dump(mode="json")
                     for result in self._diagnostics.diagnose(
-                        DiagnosticContext(
-                            scope, loaded.observations.scopes.get(scope_id)
-                        )
+                        diagnostic_context(loaded, scope_id)
                     )
                 ]
                 entry["definitions"] = {
@@ -628,6 +679,34 @@ def _encode(value: dict[str, Any]) -> bytes:
 
 def _error(code: str, message: str) -> dict[str, Any]:
     return {"success": False, "code": code, "error": message}
+
+
+def _case_payload(
+    artifacts: TradeCaseArtifacts | None, scope_id: str
+) -> dict[str, Any]:
+    """Keep an absent artifact distinct from a scope that saved no cases."""
+    bundle = None if artifacts is None else artifacts.scopes.get(scope_id)
+    if bundle is None:
+        return {
+            "status": "unavailable",
+            "reason": "case_artifact_missing"
+            if artifacts is None
+            else "case_scope_missing",
+            "detail": None,
+            "empty_reason": None,
+            "selection": None,
+            "cases": [],
+        }
+    return {
+        "status": bundle.status,
+        "reason": bundle.reason,
+        "detail": bundle.detail,
+        "empty_reason": bundle.empty_reason,
+        "selection": None
+        if bundle.selection is None
+        else bundle.selection.model_dump(mode="json"),
+        "cases": [case.model_dump(mode="json") for case in bundle.cases],
+    }
 
 
 def _record_count(observations: dict[str, Any] | None, field: str) -> int | None:

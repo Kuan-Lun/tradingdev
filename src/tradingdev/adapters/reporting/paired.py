@@ -203,7 +203,9 @@ def render_paired_comparison_html(payload: dict[str, Any]) -> str:
     counts = {
         "原始長度": alignment["original_lengths"],
         "共同時間 / 有效觀察": (
-            f"{alignment['overlap']} / {alignment['valid_observations']}"
+            "未計算"
+            if alignment["overlap"] is None
+            else f"{alignment['overlap']} / {alignment['valid_observations']}"
         ),
         "共同期間": alignment["common_period"],
         "排除原因與筆數": alignment["excluded_counts"],

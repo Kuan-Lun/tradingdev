@@ -170,11 +170,13 @@ def test_tool_description_overflow_fails_at_the_model_tools_budget(
     room = BUDGETS["model_tools"] - sizes["model_tools"]
     tool = next(item for item in candidate.tools if item["name"] == "get_artifact")
     original = tool["description"]
-    overflow = "指" * (room // 3 + 1)
-    assert len(overflow) <= room < len(overflow.encode("utf-8"))
-    tool["description"] = original + overflow
+    tool["description"] = original + "x" * room
+    limit = BUDGETS["model_tools"]
+    assert check_snapshot(candidate)["checked_utf8_bytes"]["model_tools"] == limit
+    tool["description"] += "指"
     with pytest.raises(
-        ValueError, match=r"model_tools: \d+ UTF-8 bytes exceeds model_tools budget"
+        ValueError,
+        match=rf"model_tools: {limit + 3} UTF-8 bytes exceeds model_tools budget",
     ):
         check_snapshot(candidate)
     tool["description"] = original

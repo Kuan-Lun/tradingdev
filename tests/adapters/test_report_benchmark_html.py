@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pandas as pd
 import pytest
 
-from tradingdev.adapters.reporting.html import _benchmark
+from tradingdev.adapters.reporting.html import _benchmark, _case_candle_chart
 from tradingdev.adapters.reporting.tables import _benchmark_row
 
 
@@ -110,6 +111,14 @@ def test_invalid_benchmark_execution_has_an_explanatory_label() -> None:
     assert "未識別原因" not in html
 
 
+def test_alignment_failure_has_an_explanatory_label() -> None:
+    """Issue #318: a refused alignment stays readable in the saved report."""
+    benchmark = _available(status="unavailable", reason="benchmark_alignment_failed")
+    html = _benchmark(_scope(benchmark=benchmark))
+    assert "基準與回測 K 線的時間戳無法對齊" in html
+    assert "未識別原因" not in html
+
+
 def test_benchmark_details_do_not_repeat_the_full_series() -> None:
     count = 1000
     stamps = _bars(count)
@@ -150,7 +159,7 @@ def test_normalized_baseline_withholds_amounts_instead_of_mixing_units() -> None
     )
     row = fragment.split("<th>總淨損益</th>", 1)[1].split("</tr>", 1)[0]
     cells = _cells(row)
-    assert cells[0] != "—"  # the strategy's realized amount stays visible
+    assert cells[0] != "—"  # the strategy's net P&L stays visible
     assert cells[1] == "—"  # a one-unit baseline amount is not comparable
     assert cells[2] == "—"  # so no difference is computed
 
@@ -172,3 +181,91 @@ def test_partial_baseline_never_subtracts_returns_from_different_periods() -> No
     fragment = _benchmark(scope)
     result_row = fragment.split("<th>累積報酬率</th>", 1)[1].split("</tr>", 1)[0]
     assert _cells(result_row)[2] == "—"
+
+
+def _case_with_slipped_fill() -> dict[str, Any]:
+    def bar(index: int, fills: tuple[dict[str, Any], ...]) -> dict[str, Any]:
+        return {
+            "bar_index": index,
+            "timestamp": f"2024-01-01T0{index}:00:00Z",
+            "open": 100.0,
+            "high": 100.01,
+            "low": 99.99,
+            "close": 100.0,
+            "signal": 0,
+            "target_position": 0,
+            "position_after": 0.0 if not fills else 1.0,
+            "fills": fills,
+            "rejections": (),
+        }
+
+    return {
+        "case_id": "long_entry-trade-0",
+        "kind": "long_entry",
+        "trade_id": 0,
+        "direction": "long",
+        "anchor_bar_index": 1,
+        "entry_bar_index": 1,
+        "exit_bar_index": None,
+        "entry_in_window": True,
+        "exit_in_window": False,
+        "window_start_index": 0,
+        "bars": [
+            bar(0, ()),
+            bar(
+                1,
+                (
+                    {
+                        "execution_id": 0,
+                        "order_id": 0,
+                        "side": "buy",
+                        "price": 100.05,
+                        "fees": 0.1,
+                        "slippage_cost": 0.05,
+                        "reason": "order",
+                    },
+                ),
+            ),
+        ],
+    }
+
+
+def test_case_chart_keeps_a_slipped_fill_inside_the_plot() -> None:
+    """A fill outside the candle range must not be drawn off the viewBox."""
+    svg = _case_candle_chart(_case_with_slipped_fill())
+    centres = [
+        float(value) for value in re.findall(r'<circle [^>]*cy="([-\d.]+)"', svg)
+    ]
+    assert centres
+    assert all(0.0 <= centre <= 300.0 for centre in centres)
+
+
+def test_saved_benchmark_matches_utc_instants_and_explains_missing_values() -> None:
+    stamps = [stamp.replace("Z", "+00:00") for stamp in _bars(3)]
+    scope = _scope(benchmark=_available(timestamps=stamps))
+    observations = scope["observations"]
+    observations["trades"] = [{"status": "open"}]
+    assert _benchmark(scope).count("<polyline") == 2
+    scope["benchmark"]["timestamps"] = _bars(3)
+    assert _benchmark(scope).count("<polyline") == 2
+    scope["benchmark"]["equity_curve"][1] = None
+    fragment = _benchmark(scope)
+    assert "缺少對應值" in fragment
+    assert fragment.count("<polyline") == 1
+    assert fragment.count("<circle") == 2
+    observations["timestamps"] = None
+    assert "沒有初始本金或時間戳" in _benchmark(scope)
+    assert "<polyline" not in _benchmark(scope)
+    scope["benchmark"]["capital_basis"] = "normalized_unit"
+    fragment = _benchmark(scope)
+    assert "期末估值" in fragment and "實際成交金額" not in fragment
+
+
+@pytest.mark.parametrize("middle", ["today", "2024-01-01T00:00:00+00:00"])
+def test_ambiguous_baseline_preserves_table_and_omits_overlay(middle: str) -> None:
+    stamps = _bars(3)
+    stamps[1] = middle
+    fragment = _benchmark(_scope(benchmark=_available(timestamps=stamps)))
+    assert "無法唯一對齊" in fragment
+    assert "策略與基準對照" in fragment
+    assert "<svg" not in fragment

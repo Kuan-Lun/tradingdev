@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import math
-import re
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-
-import pandas as pd
 
 from tradingdev.adapters.storage.execution_manifests import ExecutionManifestStore
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
@@ -18,9 +15,15 @@ from tradingdev.adapters.storage.performance import (
 )
 from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.adapters.storage.submitted_research import SubmittedResearchStore
+from tradingdev.adapters.storage.trade_cases import (
+    TradeCaseArtifactError,
+    TradeCaseStore,
+)
 from tradingdev.domain.data.calendar_periods import calendar_bound
 from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.execution import ManifestError
+from tradingdev.domain.performance.artifacts import observation_time_index
+from tradingdev.domain.performance.trade_cases import verify_trade_cases
 from tradingdev.domain.research_scope import (
     effective_scope_parameters,
     scope_parameter_sources,
@@ -29,6 +32,7 @@ from tradingdev.domain.research_scope import (
 from tradingdev.domain.strategies.execution import finite_strategy_value
 
 if TYPE_CHECKING:
+    import pandas as pd
     from pydantic import JsonValue
 
     from tradingdev.domain.approved_research import ApprovedResearch
@@ -39,6 +43,11 @@ if TYPE_CHECKING:
         PerformanceBundle,
         PerformanceScope,
         ScopeObservations,
+    )
+    from tradingdev.domain.performance.trade_cases import (
+        TradeCase,
+        TradeCaseArtifacts,
+        TradeCaseBundle,
     )
     from tradingdev.domain.research_evidence import BoundParameterProvenance
 
@@ -106,6 +115,7 @@ class TradeHistoryService:
         self._store = store or get_sqlite_store(self._workspace)
         self._performance = PerformanceStore(self._workspace, self._store)
         self._manifests = ExecutionManifestStore(self._workspace)
+        self._cases = TradeCaseStore(self._workspace, self._store)
 
     @property
     def workspace(self) -> WorkspacePaths:
@@ -191,6 +201,15 @@ class TradeHistoryService:
             if evidence is not None
             else None,
         )
+
+    def load_cases(self, run_id: str) -> TradeCaseArtifacts | None:
+        """Load saved case evidence once per run; ``None`` means it never existed."""
+        try:
+            return self._cases.load(run_id)
+        except TradeCaseArtifactError as exc:
+            if exc.code == "trade_case_artifact_unavailable":
+                return None
+            raise HistoryReadError(exc.code, str(exc)) from exc
 
     def load_scope(self, run_id: str, scope: str | None = None) -> LoadedHistoryScope:
         """Load a whole original scalar scope for reports, never a page or replay."""
@@ -469,6 +488,145 @@ class TradeHistoryService:
         except HistoryReadError as exc:
             return exc.response()
 
+    def get_run_cases(
+        self,
+        run_id: str,
+        scope: str | None = None,
+        trade_id: int | None = None,
+        case_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Read bounded saved execution cases; never download, infer or re-run.
+
+        A run published before case evidence existed states that it has none.
+        Selecting a trade that the bounded rule did not keep is ``not_selected``,
+        which never means the trade did not happen. ``case_id`` selects any saved
+        case, including a rejected order attempt with no trade reference.
+        """
+        # Reject an impossible selector pair before any read, so the answer does
+        # not depend on whether this run happens to have case evidence.
+        if trade_id is not None and case_id is not None:
+            return _query_error(
+                HistoryReadError(
+                    "invalid_history_query",
+                    "Select a trade_id or a case_id, not both",
+                )
+            )
+        try:
+            loaded = self.load_run(run_id)
+            scope_id = loaded.performance.default_scope if scope is None else scope
+            selected = self.select_scope(loaded, scope_id)
+        except HistoryReadError as exc:
+            return exc.response()
+        base: dict[str, Any] = {
+            "success": True,
+            **_identity(selected),
+            "availability": "available",
+            "source": "saved_execution",
+            "reason": None,
+            "detail": None,
+            "case_count": 0,
+            "empty_reason": None,
+            "selection": None,
+            "cases": [],
+            "case": None,
+            "next_step": None,
+        }
+        try:
+            artifacts = self._cases.load(run_id)
+        except TradeCaseArtifactError as exc:
+            if exc.code == "trade_case_artifact_unavailable":
+                return {
+                    **base,
+                    "availability": "unavailable",
+                    "reason": "case_artifact_missing",
+                    "detail": "此執行未保存案例資料",
+                    "next_step": (
+                        "舊 run 無法補寫案例；重新授權的執行會建立新 run，"
+                        "不會覆蓋這筆來源。"
+                    ),
+                }
+            return _query_error(HistoryReadError(exc.code, str(exc)))
+        try:
+            verify_trade_cases(artifacts, loaded.observations)
+        except ValueError as exc:
+            return _query_error(HistoryReadError("case_evidence_invalid", str(exc)))
+        bundle = artifacts.scopes.get(scope_id)
+        if bundle is None:
+            return {
+                **base,
+                "availability": "unavailable",
+                "reason": "case_scope_missing",
+                "detail": "此 scope 沒有保存的案例證據",
+            }
+        if bundle.status == "unavailable":
+            return {
+                **base,
+                "availability": "unavailable",
+                "reason": bundle.reason,
+                "detail": bundle.detail,
+            }
+        assert bundle.selection is not None
+        selection = bundle.selection.model_dump()
+        if case_id is not None:
+            match = next(
+                (case for case in bundle.cases if case.case_id == case_id), None
+            )
+            if match is None:
+                return {
+                    **base,
+                    "availability": "not_selected",
+                    "reason": "case_not_found",
+                    "detail": "此案例不在已保存的有限節選內。",
+                    "selection": selection,
+                    **_case_listing(bundle),
+                }
+            return {
+                **base,
+                "selection": selection,
+                "case_count": 1,
+                "cases": [_case_summary(match)],
+                "case": {"case_id": match.case_id, "bars": _case_bars(match)},
+            }
+        if trade_id is not None:
+            if type(trade_id) is not int or trade_id < 0:
+                return _query_error(
+                    HistoryReadError(
+                        "invalid_history_query",
+                        "trade_id must be a non-negative integer",
+                    )
+                )
+            if trade_id >= len(selected.observations.trades):
+                return {
+                    **base,
+                    "availability": "not_selected",
+                    "reason": "trade_not_found",
+                    "detail": f"此 scope 沒有 trade_id {trade_id}",
+                    "selection": selection,
+                }
+            match = next(
+                (case for case in bundle.cases if case.trade_id == trade_id), None
+            )
+            if match is None:
+                return {
+                    **base,
+                    "availability": "not_selected",
+                    "reason": "trade_outside_saved_cases",
+                    "detail": (
+                        "此交易存在，但不在固定規則選出的有限案例內；"
+                        "這不代表它沒有成交。"
+                    ),
+                    "selection": selection,
+                    **_case_listing(bundle),
+                }
+            return {
+                **base,
+                "selection": selection,
+                "case_count": 1,
+                "cases": [_case_summary(match)],
+                "case": {"case_id": match.case_id, "bars": _case_bars(match)},
+            }
+        return {**base, "selection": selection, **_case_listing(bundle)}
+
     def get_run_account_history(
         self,
         run_id: str,
@@ -517,6 +675,46 @@ def _identity(scope: LoadedHistoryScope) -> dict[str, Any]:
         "parameters_complete": scope.parameters_complete,
         "calendar_timezone": "UTC",
     }
+
+
+def _case_listing(bundle: TradeCaseBundle) -> dict[str, Any]:
+    """Only case_id identifies a specific excerpt even when there was no fill."""
+    return {
+        "case_count": len(bundle.cases),
+        "empty_reason": bundle.empty_reason,
+        "cases": [_case_summary(case) for case in bundle.cases],
+        "next_step": (
+            "案例是依固定規則挑選的節選，無法代表完整行為或績效。"
+            "請用 cases 中的 case_id 查詢該案例的 K 棒、訊號與執行明細。"
+            if bundle.cases
+            else "此執行沒有可保存的案例，原因見 empty_reason。"
+        ),
+    }
+
+
+def _case_summary(case: TradeCase) -> dict[str, Any]:
+    """Summarize one saved case without repeating its full bar sequence."""
+    return {
+        "case_id": case.case_id,
+        "kind": case.kind,
+        "trade_id": case.trade_id,
+        "direction": case.direction,
+        "anchor_bar_index": case.anchor_bar_index,
+        "entry_bar_index": case.entry_bar_index,
+        "exit_bar_index": case.exit_bar_index,
+        "entry_in_window": case.entry_in_window,
+        "exit_in_window": case.exit_in_window,
+        "window_start_index": case.window_start_index,
+        "bar_count": len(case.bars),
+        "fills": [fill.model_dump() for bar in case.bars for fill in bar.fills],
+        "rejections": [
+            item.model_dump() for bar in case.bars for item in bar.rejections
+        ],
+    }
+
+
+def _case_bars(case: TradeCase) -> list[dict[str, Any]]:
+    return [bar.model_dump() for bar in case.bars]
 
 
 def _ledger_identity(scope: LoadedHistoryScope, records: object) -> dict[str, Any]:
@@ -605,16 +803,7 @@ def _page(total: int, matched: int, offset: int, limit: int) -> dict[str, Any]:
 
 def _parse_time(value: str) -> pd.Timestamp:
     try:
-        if not isinstance(value, str) or not re.match(
-            r"^\d{4}-\d{2}-\d{2}(?:$|T| )", value
-        ):
-            raise ValueError("Expected an ISO calendar date or timestamp")
-        moment = pd.Timestamp(value)
-        if pd.isna(moment):
-            raise ValueError("Missing date/time")
-        if moment.tzinfo is None:
-            moment = moment.tz_localize("UTC")
-        return moment.tz_convert("UTC")
+        return observation_time_index([value])[0]
     except (TypeError, ValueError, OverflowError) as exc:
         raise HistoryReadError(
             "invalid_history_query", f"Invalid ISO date/time: {value}"

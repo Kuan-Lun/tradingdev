@@ -58,6 +58,10 @@ def _script_environment(tmp_path: Path) -> dict[str, str]:
     shutil.copy2(
         _REPOSITORY / "scripts/check-llm.sh", tmp_path / "scripts/check-llm.sh"
     )
+    shutil.copy2(
+        _REPOSITORY / "scripts/check-llm-codebuddy.sh",
+        tmp_path / "scripts/check-llm-codebuddy.sh",
+    )
     shutil.copy2(_REPOSITORY / "tests/llm_plugin.py", tmp_path / "conftest.py")
     (tmp_path / "tooling").mkdir()
     (tmp_path / "tooling/__init__.py").touch()
@@ -81,6 +85,7 @@ def probe(name):
 environment.require_strategy_runtime = lambda: probe("runtime")
 environment.require_codex = lambda: probe("codex")
 environment.require_local_service = lambda _url: probe("local")
+environment.require_codebuddy = lambda _model: probe("codebuddy")
 """)
     (tmp_path / "pytest.ini").write_text(
         "[pytest]\nmarkers =\n    live_llm: offline launcher fixture\n",
@@ -198,6 +203,14 @@ environment.require_local_service = lambda _url: probe("local")
         "pytestmark = pytest.mark.live_llm\n"
         "def test_http_delivery_only():\n"
         "    Path('http_delivery.ran').write_text('done', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests/e2e/test_llm_trade_cases.py").write_text(
+        "from pathlib import Path\n"
+        "import pytest\n"
+        "pytestmark = pytest.mark.live_llm\n"
+        "def test_trade_cases_only():\n"
+        "    Path('trade_cases.ran').write_text('done', encoding='utf-8')\n",
         encoding="utf-8",
     )
     (tmp_path / "tests/e2e/test_llm_automatic_walk_forward.py").write_text(
@@ -361,6 +374,7 @@ def test_script_streams_progress_through_pipe_and_stops_at_first_failure(
         "research_proposal",
         "research_delivery",
         "http_delivery",
+        "trade_cases",
         "automatic_walk_forward",
     ],
 )
@@ -512,3 +526,66 @@ def test_live_launcher_preserves_unverified_cleanup_exit_status(
     assert result.returncode == 86
     assert '"code": "process_cleanup_unverified"' in result.stderr
     assert not (script_workspace / "cleanup.ran").exists()
+
+
+@pytest.mark.parametrize("override", ("--llm-provider codex", "--llm-provider=codex"))
+def test_codebuddy_launcher_rejects_provider_override(
+    script_workspace: Path, override: str
+) -> None:
+    environment = _script_environment(script_workspace)
+    result = run_captured(
+        [
+            "bash",
+            "scripts/check-llm-codebuddy.sh",
+            *override.split(" "),
+        ],
+        cwd=script_workspace,
+        env=environment,
+        timeout=20,
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "already selects the codebuddy provider" in result.stderr
+    assert not (script_workspace / "environment.ran").exists()
+
+
+@pytest.mark.parametrize("source", ["arguments", "response_file"])
+@pytest.mark.parametrize(
+    ("provider", "override"),
+    [
+        ("local", "codebuddy"),
+        ("codex", "codebuddy"),
+        ("local", "codex"),
+        ("codex", "local"),
+        ("local", "gemini"),
+    ],
+)
+def test_live_launcher_rejects_cross_provider_selection_before_probes(
+    script_workspace: Path, provider: str, override: str, source: str
+) -> None:
+    environment = _script_environment(script_workspace)
+    # Use a supported CodeBuddy scenario so its selection filter cannot hide a
+    # launcher routing failure. All environment checks are local recorders.
+    scenario = "test_natural_request_recovers_saved_report_version"
+    (script_workspace / "tests/e2e/test_llm_research_delivery.py").write_text(
+        "from pathlib import Path\nimport pytest\n@pytest.mark.live_llm\n"
+        f"def {scenario}():\n    Path('model.ran').touch()\n",
+        encoding="utf-8",
+    )
+    options = ["--llm-provider", override]
+    if source == "response_file":
+        path = script_workspace / "options"
+        path.write_text(f"--llm-provider={override}\n", encoding="utf-8")
+        options = [f"@{path}"]
+    result = run_captured(
+        ["bash", "scripts/check-llm.sh", provider, *options, "-k", scenario],
+        cwd=script_workspace,
+        env=environment,
+        timeout=20,
+    )
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR, (
+        result.stdout + result.stderr
+    )
+    assert f"fixed to {provider}" in result.stderr
+    assert f"got --llm-provider {override!r}" in result.stderr
+    assert not (script_workspace / "environment.ran").exists()
+    assert not (script_workspace / "model.ran").exists()

@@ -90,7 +90,7 @@ Bundled 策略隨 Git／套件發佈；生成策略、行情與執行結果存�
 | `scripts/`、`.githooks/` | Shell 操作與 Git hook 入口，選定 repository 與 interpreter 後呼叫 Python 模組 |
 | `tooling/quality.py` | 共用品質檢查與格式化，涵蓋 `src/`、`tests/`、`tooling/`、`research/` |
 | `tooling/environment.py` | 按開發操作組合套件、工具鏈、策略 runtime 與模型服務的前置確認，供各入口共用 |
-| `tooling/llm_check.py` | 選取並啟動真實模型測試情境，在實際執行前確認環境，保留 pytest 資訊與選測模式 |
+| `tooling/llm_check.py`、`tooling/gemini_llm_check.py` | 選取並啟動真實模型測試情境，在實際執行前確認環境，保留 pytest 資訊與選測模式 |
 | `tooling/requirements.py` | SRS 編號、欄位、導航與引用檢查；`DOCUMENT_SCOPES` 共用於需求文件驗證與審查責任選取 |
 | `tooling/git/` | 候選 snapshot／合併 tree 的建立與驗證，以及 hook、本機 full、PR 檢查與分支清理流程 |
 | `tooling/review_evidence.py` | 擷取固定 Git 版本的完整來源、diff 與內容身分 |
@@ -195,8 +195,9 @@ StrategyCleanupService 共用 lifecycle lock，僅在明確授權後清理無引
 
 ResearchPreparationService 解析研究需求與已保存的研究說明，固定 manifest。
 ExecutionPlanService 經 PreflightService 在受監督的子程序檢查程式與設定，確認
-程序清理後才發布摘要與 HTML。準備不建立正式 job、不載入真實行情、不訓練或回測；
-合成訊號檢查的適用範圍與未驗證項目隨收據保存。
+程序清理後才發布摘要與 HTML。準備不建立正式 job、不載入真實行情、不訓練，也不執行
+正式或歷史回測；可選合成案例只在固定測資上使用同一套引擎。合成訊號檢查的適用範圍與
+未驗證項目隨收據保存。
 
 模型提供白話規則與參數說明，後端提供有效值、執行假設及檢查證據；兩者共同固定於
 確認文件。助手交付摘要與 HTML 連結，結束回合等待後續明確決策。
@@ -205,6 +206,13 @@ ExecutionPlanService 經 PreflightService 在受監督的子程序檢查程式�
 該文件。文字與 HTML adapters 共用同一份確認文件。
 `submit_execution_decision` 只在同意時提交原計畫；拒絕或修改要求取消計畫。
 修改需重新準備、檢查與確認。最初請求、提問或沉默不構成同意。
+
+`domain.confirmation_cases` 在既有 240 根合成測資上以同一套回測引擎推導有限長度的
+示意案例；可用案例綁定 manifest 與測資身分，不可用案例可沒有測資身分，同一 manifest
+的計畫可共用等效證據。案例存於計畫目錄，由 `get_execution_plan_cases` 唯讀提供，
+查看不改變批准狀態。內容邊界、容量、失效與失敗語意見
+[執行計畫契約](docs/execution_plans.md#execution-plans-and-confirmation-documents)與
+[產物交付契約](docs/run_artifacts.md#reading-artifact-delivery)。
 
 伺服器信任助手如實轉交決策，不能證明人類已閱讀或同意。提交仍檢查期限、來源、
 設定與執行政策，並以 reservation 防止重複啟動。確認不依賴 MCP elicitation；
@@ -262,10 +270,16 @@ CLI 透過 ArtifactService 保存，均共用儲存 adapters。SQLite 保存索�
 
 RunService 查詢 run 與指標，ArtifactService 探索與讀取檔案。Dashboard 使用已保存的
 PipelineResult；最佳化沒有此 pickle。讀取依保存路徑，不用目前 YAML 重建查找鍵，
-也不自動重用以前的回測。格式與查詢入口見[執行產物契約](docs/run_artifacts.md)。
+也不自動重用以前的回測。有 pipeline 的 signal 模式執行（回測、walk-forward 與比較子結果、
+CLI 儲存）另由 `domain/performance/trade_cases.py` 擷取有限案例；最佳化發布只有績效產物，
+不產生案例。`adapters/storage/trade_cases.py` 負責在 run 的 publication guard 內發布，
+發布與完整性語意由儲存契約維護。歷史查詢與報告讀該檔案並與保存的觀察值交叉核對，
+不重跑策略。格式與查詢入口見
+[執行產物契約](docs/run_artifacts.md)、[保存案例](docs/run_artifacts.md#saved-trade-cases)。
 
 `ArtifactService.read_download` 透過 storage adapter 核對已登錄確認單、報告、
-研究 ZIP 與 `PlateauStore` 登錄之參數平臺 JSON 的固定路徑、雜湊及實際回傳 bytes；
+合成案例的 HTML／文字／JSON、研究 ZIP 與 `PlateauStore` 登錄之參數平臺 JSON
+的固定路徑、雜湊及實際回傳 bytes；
 研究封存附件也共用此讀取驗證。
 MCP 的 `ArtifactDownloads` 負責短效網址、公開路徑設定與 HTTP 回應，簽發與下載
 皆核對檔案，不把簽章或 HTTP 細節放進 domain。完整交付與失敗語意見
@@ -274,11 +288,13 @@ MCP 的 `ArtifactDownloads` 負責短效網址、公開路徑設定與 HTTP 回�
 ### 行情快取
 
 `app/data_manager.py` 協調年度查詢及更新，`domain/data/cache.py` 定義共用身分、
-成功查詢證據與重用政策，`adapters/storage/data_cache.py` 負責鎖、不可變版本與
-原子發布。DataService 的正式載入、只讀載入、可用性、檢查與取樣使用相同身分；
-不同來源、市場及原始代號不共用價格。保留舊版本讓讀取端不受更新影響，
-失敗只清除尚未發布的檔案。格式及限制見
-[Market Data Cache](docs/run_artifacts.md#market-data-cache)。
+成功查詢證據、已發布內容指紋與重用政策，`adapters/storage/data_cache.py` 負責鎖、
+不可變版本與原子發布。DataService 的正式載入、只讀載入、可用性、檢查與取樣使用
+相同身分；不同來源、市場及原始代號不共用價格。保留舊版本讓讀取端不受更新影響，
+失敗只清除尚未發布的檔案。正式載入、只讀載入與檢查核對內容指紋；正式取得可依
+既有規則重取不符的版本，只讀與檢查路徑回報原因而不下載或補簽。庫存與可用性只讀
+收據；有界取樣分批讀取有限的已發布 K 棒，但不核對內容指紋，且不重用無指紋收據。
+格式及限制見 [Market Data Cache](docs/run_artifacts.md#market-data-cache)。
 
 `app/dvol_data.py` 管理未指定本機路徑的 DVOL，以精確 UTC 區間建立獨立查詢身分，
 共用上述儲存與重用政策。準備執行時固定資料目錄，仍保留自動查詢模式；
@@ -332,8 +348,8 @@ Leaderboard 保存候選參數、訊號指紋與評估條件，依 domain 指標
 `ReportService` 將選取內容固定於獨立 ML 報告，或附加到 run／固定比較報告；MCP 與
 report CLI 共用此路徑。
 HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源關聯。排行榜後續替換不改變
-已發布報告；未選取 ML 時不加入 ML 區塊。新產生報告採用包含研究解讀與診斷的
-模板 24，報告身分會隨內容與模板更新；已保存報告不改寫。
+已發布報告；未選取 ML 時不加入 ML 區塊。新產生報告採用包含研究解讀、
+門檻診斷、具型別回撤證據及歷史成交案例的模板 26，報告身分會隨內容與模板更新；已保存報告不改寫。
 這些報告另行登錄為 SQLite artifacts；選取、呈現與保存契約見[報告文件](docs/reports.md)。
 
 ## 績效計算與對話摘要
@@ -383,8 +399,11 @@ Bootstrap 內部的 `comparison.align_returns` 拒絕非有限報酬後取標籤
 時間戳、交易紀錄與明示的原始本金、頻率、年化及無風險利率設定，依績效契約獨立驗算。
 `sharpe.py` 的 `sharpe_ratio` 計算比率，`sharpe_interval_outcome` 提供 bootstrap
 區間或不可用原因；`probabilistic_sharpe_ratio` 與 `deflated_sharpe_ratio` 分別計算
-相對指定門檻及搜尋調整門檻的機率。各函式的 docstring 維護報酬輸入、年化設定、
-不可用條件與推論假設。`comparison.py` 提供配對差值推論與各序列的個別區間，
+相對指定門檻及搜尋調整門檻的機率。`trials.estimate_effective_trials` 由對齊的
+trial 報酬估計平均相關與 implied independent trials，
+`deflated_sharpe_ratio_with_effective_trials` 以該實數計數評估同一門檻，與整數
+`n_trials` 契約分開；兩者的輸入、邊界與不可用條件見各函式 docstring。各函式的
+docstring 維護報酬輸入、年化設定、不可用條件與推論假設。`comparison.py` 提供配對差值推論與各序列的個別區間，
 `benchmark.py` 提供研究用的買進持有報酬與策略迴歸比較，後者與前述產品基準的
 保存值不是同一種測量；兩者的公開入口、回傳契約與解讀限制見各模組與函式 docstring
 （`domain/statistics/comparison.py`、`domain/statistics/benchmark.py`）。
@@ -407,8 +426,14 @@ Bootstrap 內部的 `comparison.align_returns` 拒絕非有限報酬後取標籤
 測試也可直接注入 provider tuple。不是把 Maverick 套件當成 domain 基類。
 
 深度診斷應保留 provider／版本、證據、不可用原因與限制，先加入可重現的離線測試。
-目前 evidence 是具單位的數值指標；若需時間區段、交易索引或情境分類，應擴充正式
-證據模型並同步更新 HTML、工具 schema 與測試，而非把新事實藏在 LLM 文字中。
+`MetricEvidence` 可攜帶具型別的 `DrawdownSegmentEvidence`；`DiagnosticContext` 攜帶
+run／scope、資料身分與模式，各 provider 回傳的 `DiagnosticResult` 再附加算法版本。
+MCP 與 ReportService 共用同一個 `DiagnosticService` 實例與 provider tuple，
+替換 provider 時兩端同時生效。
+`DrawdownContributionDiagnostics` 是與門檻規則並存的可替換 provider，只做保存資料的
+會計／路徑描述，不加入 OHLCV、市場制度或因果分析，也不授權新回測。
+區段選取、損益歸屬、缺值降級、容量上限與交付格式見
+[報告與診斷契約](docs/reports.md#research-interpretation-and-diagnostic-providers)。
 行情型態／波動診斷若需要 OHLCV，須另以固定資料身分載入並驗證對齊後加入 context；
 目前 context 沒有承諾原始行情。資料不足回報 unavailable，不由 provider 隱式抓取行情或回測。
 規則或契約改變須更新 provider／報告版本；既有報告及封存保持原樣。
@@ -452,7 +477,7 @@ Codex CLI 專用入口由 `adapters/clients/` 驅動 app-server，轉譯可見�
 
 ### 歷史查詢與報告組裝
 
-TradeHistoryService 從已核驗 JSON 與 manifest 提供參數、交易、委託及帳戶查詢，
+TradeHistoryService 從已核驗 JSON 與 manifest 提供參數、交易、委託、帳戶及已保存案例查詢，
 保留 scope、來源與分頁身分；不能用配對交易補造缺失委託，或將聚合 fold 變成權益序列。
 Signal 的原生 order attempts 與帳戶紀錄由共用執行記錄模型保存，使用 generic accounting，
 不宣稱是交易所錢包、保證金或資金費率帳本。
@@ -484,7 +509,7 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 [開發指南](docs/development.md#量測模型上下文)。
 
 `StrictMCPServer` 拒絕未知頂層參數，application DTO 驗證回覆。動態策略參數仍保有明確 JSON 邊界。
-客戶端以 `tools/list` 的 `name` 識別工具。若 `inputSchema` 根層的 `title` 等於 `<工具名稱>Arguments`，伺服器會在回覆中省略該標題。
+客戶端以 `tools/list` 的 `name` 識別工具。若 `inputSchema` 根層的 `title` 等於 `<工具名稱>Arguments`，伺服器會在回覆中省略該標題。頂層參數標題若等於將欄位名稱的底線換成空格後的英文標題式大小寫，也會省略。欄位名稱、其他標題、巢狀結構與輸出契約保留。
 客戶端按 `outputSchema` 讀取 `structuredContent`。
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 

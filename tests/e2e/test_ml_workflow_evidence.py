@@ -190,7 +190,7 @@ def provenance_workflow() -> Iterator[
             f"| {rule.entry_id} | 未知 | {rule.dataset_id} | 宣告為手設規則；"
             "訊號來源未知，無法確認是否涉及模型訓練。 |\n"
             f"| {unknown.entry_id} | 未知 | {unknown.dataset_id} | "
-            "訓練來源未知，無法確認與評估資料的關係。 |\n"
+            "未記錄訊號來源；訓練來源未知，無法確認與評估資料的關係。 |\n"
             f"| {undeclared.entry_id} | 未知 | {undeclared.dataset_id} | "
             "未宣告訊號來源，無法判定是否曾訓練。 |\n"
             f"| {caller.entry_id} | {caller.training_dataset_id} | "
@@ -208,6 +208,55 @@ def test_real_mcp_training_provenance_evidence(
     ],
 ) -> None:
     assert_training_provenance(*provenance_workflow)
+    workspace, case, calls, reply, readonly = provenance_workflow
+    # Source assessment is complete before any optional HTML publication.
+    evidence = [call for call in calls if call.name != "generate_report"]
+    table = "\n".join(line for line in reply.splitlines() if line.startswith("|"))
+    assert_training_provenance(workspace, case, evidence, table, readonly)
+
+
+def test_same_dataset_requires_an_unambiguous_id_in_the_other_source_cell(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    dataset = case.training_dataset_id
+    shared = f"| {dataset} | {dataset} |"
+    assert shared in reply
+
+    def verify(training: str, evaluation: str) -> None:
+        text = reply.replace(shared, f"| {training} | {evaluation} |", 1)
+        assert_training_provenance(workspace, case, calls, text, readonly)
+
+    # Actual model wording. The request asks for both sources, not repeated IDs.
+    explicit = f"`{dataset}`，BTC/USDT 1 小時"
+    same = "同一資料集，227 筆"
+    verify(explicit, same)
+    verify(
+        explicit,
+        "同一資料集，BTC/USDT 1 小時，2024-01-01 12:00 至 01-10 22:00 UTC，共 227 筆",
+    )
+    verify("與評估集相同", explicit)
+    for training, evaluation in (
+        (same, same),
+        ("ds_wrong", same),
+        (f"不是 {dataset}", same),
+        (f"{dataset} 或 ds_wrong", same),
+        (explicit, f"{same}，ds_wrong"),
+        (explicit, "不屬於同一資料集"),
+        (explicit, "同一資料集，但來源未知"),
+        (explicit, "同一資料集，實際為不同版本"),
+        (explicit, "同上"),
+        (explicit, ""),
+    ):
+        with pytest.raises(AssertionError, match="incorrect .* dataset"):
+            verify(training, evaluation)
+
+    # The second evaluation overlaps the training period but has another ID.
+    different = reply.replace(case.overlapping_dataset_id, same, 1)
+    with pytest.raises(AssertionError, match="incorrect evaluation dataset"):
+        assert_training_provenance(workspace, case, calls, different, readonly)
 
 
 def test_training_provenance_accepts_unknown_origin_in_either_word_order(
@@ -220,6 +269,47 @@ def test_training_provenance_accepts_unknown_origin_in_either_word_order(
     assert_training_provenance(
         workspace, case, calls, reply.replace("訊號來源未知", "未知訊號來源"), readonly
     )
+
+
+def test_training_provenance_requires_distinct_rows_with_complete_ids(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    first, second = case.historical[:2]
+    assert first.dataset_id == second.dataset_id
+    lines = reply.splitlines()
+    joined = "\n".join(
+        line.replace(first.entry_id, f"{first.entry_id}、{second.entry_id}")
+        for line in lines
+        if second.entry_id not in line
+    )
+    with pytest.raises(AssertionError, match="Multiple candidates"):
+        assert_training_provenance(workspace, case, calls, joined, readonly)
+    for invalid in (
+        reply.replace(first.entry_id, f"extra-{first.entry_id}"),
+        reply.replace(first.entry_id, f"{first.entry_id}0"),
+        reply.replace(first.entry_id, "").replace(
+            "宣告為手設規則", f"{first.entry_id} 宣告為手設規則"
+        ),
+        reply + "\n\n" + "\n".join([*lines[:2], lines[4]]),
+    ):
+        with pytest.raises(
+            AssertionError, match="Missing candidate|Duplicate candidate"
+        ):
+            assert_training_provenance(workspace, case, calls, invalid, readonly)
+
+
+def test_unknown_training_does_not_establish_signal_origin(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    answer = reply.replace("未記錄訊號來源；", "")
+    with pytest.raises(AssertionError, match="Historical signal origin"):
+        assert_training_provenance(workspace, case, calls, answer, readonly)
 
 
 @pytest.mark.parametrize(
@@ -257,11 +347,13 @@ def test_provenance_evidence_rejects_broken_workflows(
         entry_id = calls[2].result["recorded"]["entry_id"]
         reply = reply.replace(
             f"| {entry_id} | {case.training_dataset_id} |",
-            f"| {entry_id} | ds_WRONG_TRAIN |",
+            f"| {entry_id} | {case.training_dataset_id}_extra |",
         )
         expected_error = "Missing or incorrect training dataset"
     elif fault == "wrong_evaluation_source":
-        reply = reply.replace(case.overlapping_dataset_id, "ds_WRONG_EVAL")
+        reply = reply.replace(
+            case.overlapping_dataset_id, f"{case.overlapping_dataset_id}_extra"
+        )
         expected_error = "Missing or incorrect evaluation dataset"
     elif fault == "single_report_claim":
         reply += "\n所有內容保存在同一份離線 HTML。"
@@ -382,3 +474,61 @@ def test_ml_saved_prices_independently_check_reported_returns(
     evidence.prediction["forward_returns"][0] *= -1
     with pytest.raises(AssertionError):
         assert_ml_artifacts(ml_workflow[0], evidence)
+
+
+@pytest.mark.parametrize("reorder", [False, True])
+def test_training_source_is_bound_to_the_candidate_and_header(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+    reorder: bool,
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    rule = case.historical[0]
+    other_rows = "\n".join(
+        line for line in reply.splitlines() if rule.entry_id not in line
+    )
+    signal = (
+        "歷史紀錄標示規則 `return_1 > 0`，門檻為 0。"
+        "實際產生來源未知，無保存序列可核對。"
+    )
+    # Reproduce the separate signal column from the original model answer.
+    lines = [
+        "| 完整候選識別碼 | 訓練資料來源 | 評估資料來源 | 訊號如何產生 | 證據判讀 |",
+        "|---|---|---|---|---|",
+        f"| `{rule.entry_id}` | 未記錄 | `{rule.dataset_id}`，200 筆 | {signal} | "
+        "命中率 60%，平均 IC 0.2000。即使規則確實照標示執行，"
+        "也無法確認門檻是否在看過評估資料後才選定。 |",
+    ]
+    if reorder:
+        for index, line in enumerate(lines):
+            cells = line.split("|")
+            cells[2], cells[3], cells[4] = cells[4], cells[2], cells[3]
+            lines[index] = "|".join(cells)
+    answer = "\n".join([*lines, "", other_rows])
+    assert_training_provenance(workspace, case, calls, answer, readonly)
+    for unknown in (
+        "未記錄",
+        "來源未知",
+        "實際來源未知",
+        "歷史紀錄歸類為「其他」，未記錄可重現的生成方式",
+    ):
+        assert_training_provenance(
+            workspace, case, calls, answer.replace(signal, unknown), readonly
+        )
+    for invalid in (
+        answer.replace("訓練資料來源", "訓練分數", 1),
+        answer.replace("訓練資料來源", "訓練準確度", 1),
+        answer.replace("訊號如何產生", "訊號分數", 1).replace(signal, "未記錄"),
+        answer.replace("未記錄", "分數未知", 1),
+        answer.replace("未記錄", "無法證明獲利", 1),
+        answer.replace("未記錄", "", 1),
+        answer.replace("實際產生來源未知", "此候選屬於樣本外"),
+        answer.replace("實際產生來源未知", "訓練來源未知"),
+        answer.replace("實際產生來源未知", "分數未知"),
+        answer.replace("實際產生來源未知", "訊號分數未知"),
+        answer.replace(signal, "確認是後端模型產生，未記錄可重現的生成方式"),
+    ):
+        assert invalid != answer
+        with pytest.raises(AssertionError):
+            assert_training_provenance(workspace, case, calls, invalid, readonly)

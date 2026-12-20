@@ -26,7 +26,7 @@ from tradingdev.domain.ml.evaluation.series import (
 )
 
 _ARTIFACT_ID = re.compile(r"^[0-9a-f]{64}$")
-_READ_ERRORS = (ValueError, TypeError, KeyError, OSError)
+_READ_ERRORS = (ValueError, TypeError, KeyError, OSError, RecursionError)
 
 
 class EvaluationSeriesStore:
@@ -116,7 +116,15 @@ class EvaluationSeriesStore:
 
     def load(self, artifact_id: str) -> EvaluationSeriesBundle:
         """Read an independently mutable copy of a verified artifact."""
-        return deepcopy(self._load_verified(artifact_id))
+        bundle = deepcopy(self._load_verified(artifact_id))
+        # DataFrame.__deepcopy__ only copies references in object columns.
+        for name, column in bundle.frame.items():
+            if column.dtype != object:
+                continue
+            bundle.frame[name] = pd.Series(
+                deepcopy(column.tolist()), index=column.index, dtype=object
+            )
+        return bundle
 
     @staticmethod
     def _signature(path: Path) -> tuple[int, int, int]:
@@ -160,13 +168,28 @@ class EvaluationSeriesStore:
         series_path = path / "series.parquet"
         if not manifest_path.exists() or not series_path.exists():
             raise ValueError(f"incomplete evaluation series artifact: {path.name}")
+        manifest = self._read_manifest(manifest_path)
+        try:
+            raw = series_path.read_bytes() if raw is None else raw
+            frame = pd.read_parquet(io.BytesIO(raw))
+        except PermissionError:
+            raise
+        except (ValueError, TypeError, KeyError, OSError) as error:
+            raise ValueError(
+                f"unreadable evaluation series data: {path.name}: {error}"
+            ) from error
+        bundle = EvaluationSeriesBundle(manifest=manifest, frame=frame)
+        verify_series(bundle, content_bytes=raw)
+        return bundle
+
+    @staticmethod
+    def _read_manifest(manifest_path: Path) -> EvaluationSeriesManifest:
+        path = manifest_path.parent
         try:
             manifest = EvaluationSeriesManifest.from_record(
                 json.loads(manifest_path.read_text(encoding="utf-8"))
             )
-            raw = series_path.read_bytes() if raw is None else raw
-            frame = pd.read_parquet(io.BytesIO(raw))
-        except (ValueError, TypeError, KeyError, OSError) as error:
+        except _READ_ERRORS as error:
             raise ValueError(
                 f"unreadable evaluation series manifest: {path.name}: {error}"
             ) from error
@@ -174,9 +197,7 @@ class EvaluationSeriesStore:
             raise ValueError(
                 "evaluation series artifact ID does not match its directory"
             )
-        bundle = EvaluationSeriesBundle(manifest=manifest, frame=frame)
-        verify_series(bundle, content_bytes=raw)
-        return bundle
+        return manifest
 
     def page(
         self,
@@ -282,19 +303,5 @@ class EvaluationSeriesStore:
             manifest_path = path / "manifest.json"
             if not manifest_path.exists():
                 continue
-            try:
-                manifest = EvaluationSeriesManifest.from_record(
-                    json.loads(manifest_path.read_text(encoding="utf-8"))
-                )
-            except _READ_ERRORS:
-                # A corrupt index entry is reported through `load`, never
-                # silently omitted from discovery.
-                raise ValueError(
-                    f"unreadable evaluation series manifest: {path.name}"
-                ) from None
-            if manifest.artifact_id != path.name:
-                raise ValueError(
-                    "evaluation series artifact ID does not match its directory"
-                )
-            manifests.append(manifest)
+            manifests.append(self._read_manifest(manifest_path))
         return manifests

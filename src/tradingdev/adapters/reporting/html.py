@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from tradingdev.adapters.presentation.html import (
@@ -35,6 +36,7 @@ from tradingdev.adapters.reporting.research import (
     render_research_documents,
 )
 from tradingdev.adapters.reporting.tables import render_table
+from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.presentation.reports import (
     REPORT_SECTIONS,
     SCOPED_REPORT_SECTIONS,
@@ -400,7 +402,7 @@ def _benchmark_table(scope: dict[str, Any], benchmark: dict[str, Any]) -> str:
             ""
             if comparable_amounts
             else "此結果沒有初始本金，基準以 1 個報價貨幣單位計算，"
-            "因此金額類指標不與策略並列（策略金額仍為實際成交金額），"
+            "金額類指標不與策略並列（策略總淨損益包含未平倉部位的期末估值），"
             "也不計算差異。"
         )
     )
@@ -431,13 +433,19 @@ def _benchmark_chart(
             "<p class='muted'>此結果沒有初始本金或時間戳，無法把策略與基準換算成"
             "相同的成長倍數；對照表仍為保存值。</p>"
         )
-    baseline = dict(
-        zip(
-            benchmark.get("timestamps") or [],
-            benchmark.get("equity_curve") or [],
-            strict=True,
+    try:
+        strategy_index = observation_time_index(stamps)
+        reference_index = observation_time_index(benchmark.get("timestamps") or [])
+        if not strategy_index.is_unique or not reference_index.is_unique:
+            raise ValueError("Duplicate UTC timestamp")
+        baseline = dict(
+            zip(reference_index, benchmark.get("equity_curve") or [], strict=True)
         )
-    )
+    except ValueError, OverflowError:
+        return (
+            "<p class='muted'>時間戳無效、重複或與權益筆數不符，無法唯一對齊，"
+            "因此不繪製基準疊圖。對照表仍為保存值。</p>"
+        )
     capital = init_cash
     strategy = [
         None if value is None else value / capital
@@ -445,9 +453,14 @@ def _benchmark_chart(
     ]
     reference = [
         None if baseline.get(stamp) is None else baseline[stamp] / capital
-        for stamp in stamps
+        for stamp in strategy_index
     ]
-    return _chart(
+    note = (
+        "<p class='muted'>基準缺少對應值的時點留白，不代表零報酬。</p>"
+        if None in reference
+        else ""
+    )
+    return note + _chart(
         strategy,
         stamps,
         "策略與基準的權益成長倍數",
@@ -619,11 +632,15 @@ def _chart(
             current.append(f"{x:.3f},{y:.3f}")
         if current:
             segments.append(" ".join(current))
-        paths += "".join(
-            f'<polyline points="{segment}" fill="none" '
-            f'stroke="{stroke}" stroke-width="1.6"/>'
-            for segment in segments
-        )
+        for segment in segments:
+            if " " not in segment:
+                cx, cy = segment.split(",")
+                paths += f'<circle cx="{cx}" cy="{cy}" r="2.5" fill="{stroke}"/>'
+            else:
+                paths += (
+                    f'<polyline points="{segment}" fill="none" '
+                    f'stroke="{stroke}" stroke-width="1.6"/>'
+                )
     legend = ""
     if overlay is not None:
         legend = (
@@ -737,6 +754,267 @@ def _ledger(scope: dict[str, Any], run_index: int, scope_index: int) -> str:
             key=f"{run_index}:{scope_index}:ledger",
         )
     )
+
+
+_CASE_KIND_LABELS = {
+    "long_entry": "多單進場",
+    "short_entry": "空單進場",
+    "reversal": "多空反轉",
+    "terminal_liquidation": "期末平倉",
+    "open_position": "期末未平倉",
+    "rejected_order": "委託被拒絕",
+}
+_CASE_REASONS = {
+    "case_artifact_missing": "此執行未保存案例資料；舊 run 沒有案例 artifact。",
+    "case_scope_missing": "此 scope 沒有保存的案例證據。",
+    "unsupported_volume_accounting": (
+        "固定金額模式沒有逐筆委託與帳戶紀錄，因此不提供成交案例。"
+    ),
+    "missing_market_bars": "執行時沒有保存 OHLC K 棒，因此不提供成交案例。",
+    "missing_timestamps": "執行時沒有保存 UTC 時間，因此不提供成交案例。",
+    "missing_execution_records": "執行時沒有保存委託／成交紀錄，因此不提供成交案例。",
+    "missing_account_history": "執行時沒有保存逐根帳戶狀態，因此不提供成交案例。",
+    "case_evidence_failed": "執行資料無法組成一致的 K 棒案例，因此不提供案例。",
+    "missing_model_evidence": (
+        "此 scope 宣告了重訓排程，但沒有記錄任何重訓資訊，因此不提供案例。"
+    ),
+    "no_trades": "此執行沒有成交，因此沒有成交案例。",
+}
+_CASE_UP = "#c0392b"
+_CASE_DOWN = "#1e8449"
+_CASE_SIGNAL = "#6f42c1"
+
+
+def _case_number(value: float) -> str:
+    return format(Decimal(str(value)), "f")
+
+
+def _case_direction(value: int) -> str:
+    return "多" if value == 1 else "空" if value == -1 else "空手"
+
+
+def _case_position(value: float) -> str:
+    if value == 0:
+        return "空手"
+    return ("多 " if value > 0 else "空 ") + _case_number(abs(value))
+
+
+def _case_outcome(bar: dict[str, Any]) -> str:
+    parts = []
+    for fill in bar["fills"]:
+        side = "買入" if fill["side"] == "buy" else "賣出"
+        reason = (
+            "期末平倉" if fill["reason"] == "terminal_liquidation" else "依委託規則"
+        )
+        parts.append(
+            f"<strong>{side} {_case_number(fill['price'])}</strong>"
+            f"<br><small>{reason}；手續費 {_case_number(fill['fees'])}；"
+            f"滑價成本 {_case_number(fill['slippage_cost'])}</small>"
+        )
+    for rejection in bar["rejections"]:
+        parts.append(
+            f"<span class='reject'>拒絕（{escape(rejection['reason'])}）</span>"
+            "<br><small>未成交，不是買入或賣出</small>"
+        )
+    return "<br>".join(parts) if parts else "—"
+
+
+def _case_candle_chart(case: dict[str, Any]) -> str:
+    """Draw saved candles, then signals and fills as separate, labelled marks."""
+    bars = case["bars"]
+    if not bars:
+        return "<p>此案例沒有可繪製的 K 棒。</p>"
+    # Fills can print outside the candle range: slippage moves the executed
+    # price past the bar's high or low. Include them so every mark stays inside
+    # the viewBox and the chart can be used to compare signal and fill.
+    lows = [float(bar["low"]) for bar in bars]
+    highs = [float(bar["high"]) for bar in bars]
+    fills = [float(fill["price"]) for bar in bars for fill in bar["fills"]]
+    low = min([*lows, *fills])
+    high = max([*highs, *fills])
+    padding = (high - low) * 0.14 or max(abs(high) * 0.01, 1.0)
+    low, high = low - padding, high + padding
+    width, height, left, right, top, bottom = 900, 300, 84, 24, 28, 52
+    plot_width, plot_height = width - left - right, height - top - bottom
+    slot = plot_width / len(bars)
+    body_width = max(min(slot * 0.55, 26.0), 2.0)
+
+    def x(index: int) -> float:
+        return left + slot * (index + 0.5)
+
+    def y(price: float) -> float:
+        return top + (high - price) / (high - low) * plot_height
+
+    grid = []
+    for step in range(5):
+        tick = low + (high - low) * step / 4
+        position = top + plot_height * (1 - step / 4)
+        grid.append(
+            f'<line x1="{left}" x2="{width - right}" y1="{position:.2f}" '
+            f'y2="{position:.2f}" stroke="#e3eaf2"/>'
+            f'<text x="{left - 9}" y="{position + 4:.2f}" text-anchor="end">'
+            f"{_case_number(tick)}</text>"
+        )
+    anchor = case["anchor_bar_index"] - case["window_start_index"]
+    marks = [
+        f'<rect x="{left + slot * anchor:.2f}" y="{top}" width="{slot:.2f}" '
+        f'height="{plot_height}" fill="#f4f7fb"/>'
+    ]
+    candles = []
+    for index, bar in enumerate(bars):
+        centre = x(index)
+        colour = _CASE_UP if bar["close"] >= bar["open"] else _CASE_DOWN
+        body_top = y(max(bar["open"], bar["close"]))
+        body_bottom = y(min(bar["open"], bar["close"]))
+        candles.append(
+            f'<line x1="{centre:.2f}" x2="{centre:.2f}" y1="{y(bar["high"]):.2f}" '
+            f'y2="{y(bar["low"]):.2f}" stroke="{colour}" stroke-width="1"/>'
+            f'<rect x="{centre - body_width / 2:.2f}" y="{body_top:.2f}" '
+            f'width="{body_width:.2f}" '
+            f'height="{max(body_bottom - body_top, 1.0):.2f}" fill="{colour}"/>'
+        )
+        if bar["signal"] == 1:
+            candles.append(
+                f'<path d="M{centre:.2f},{y(bar["low"]) + 6:.2f} l-5,9 l10,0 z" '
+                f'fill="{_CASE_SIGNAL}"/>'
+            )
+        elif bar["signal"] == -1:
+            candles.append(
+                f'<path d="M{centre:.2f},{y(bar["high"]) - 6:.2f} l-5,-9 l10,0 z" '
+                f'fill="{_CASE_SIGNAL}"/>'
+            )
+        for _rejection in bar["rejections"]:
+            candles.append(
+                f'<text x="{centre:.2f}" y="{y(bar["high"]) - 8:.2f}" '
+                f'text-anchor="middle" fill="#8a6d3b">×</text>'
+            )
+        for fill in bar["fills"]:
+            fill_colour = "#8e2b20" if fill["side"] == "buy" else "#14663a"
+            candles.append(
+                f'<circle cx="{centre:.2f}" cy="{y(fill["price"]):.2f}" r="4.5" '
+                f'fill="{fill_colour}" stroke="#ffffff" stroke-width="1"/>'
+            )
+    first = _utc(bars[0]["timestamp"]).strftime("%Y-%m-%d %H:%M UTC")
+    last = _utc(bars[-1]["timestamp"]).strftime("%Y-%m-%d %H:%M UTC")
+    title = f"{case['case_id']} K 棒、訊號與成交"
+    return (
+        f'<svg role="img" aria-label="{escape(title)}" '
+        f'viewBox="0 0 {width} {height}"><title>{escape(title)}</title>'
+        + "".join(grid)
+        + "".join(marks)
+        + "".join(candles)
+        + f'<text x="{left}" y="{height - 14}">{escape(first)}</text>'
+        + f'<text x="{width - right}" y="{height - 14}" text-anchor="end">'
+        + escape(last)
+        + "</text></svg>"
+        + "<p class='muted'>"
+        + f"<span style='color:{_CASE_SIGNAL}'>▲▼</span> 訊號（策略在第 N 根收盤）　"
+        + f"<span style='color:{_CASE_UP}'>■</span> 上漲 K 棒　"
+        + f"<span style='color:{_CASE_DOWN}'>■</span> 下跌 K 棒　"
+        + "● 成交（第 N+1 根開盤或引擎規則價格，買入深紅、賣出深綠）　"
+        + "× 拒單"
+        + "</p>"
+    )
+
+
+def _case_table(case: dict[str, Any]) -> str:
+    rows = []
+    for offset, bar in enumerate(case["bars"]):
+        rows.append(
+            "<tr>"
+            f"<td>{case['window_start_index'] + offset}</td>"
+            f"<td>{escape(bar['timestamp'])}</td>"
+            f"<td>{_case_number(bar['open'])}</td>"
+            f"<td>{_case_number(bar['high'])}</td>"
+            f"<td>{_case_number(bar['low'])}</td>"
+            f"<td>{_case_number(bar['close'])}</td>"
+            f"<td>{_case_direction(bar['signal'])}</td>"
+            f"<td>{_case_direction(bar['target_position'])}</td>"
+            f"<td>{escape(_case_position(bar['position_after']))}</td>"
+            f"<td>{_case_outcome(bar)}</td>"
+            "</tr>"
+        )
+    return (
+        "<table><thead><tr><th>K 線</th><th>時間 (UTC)</th><th>開</th><th>高</th>"
+        "<th>低</th><th>收</th><th>訊號</th><th>目標持倉</th><th>收盤後持倉</th>"
+        "<th>成交或拒絕</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
+
+
+def _case_section(case: dict[str, Any]) -> str:
+    label = _CASE_KIND_LABELS.get(case["kind"], case["kind"])
+    if case["trade_id"] is not None:
+        side = _case_direction(1 if case["direction"] == "long" else -1)
+        reference = f"交易 #{case['trade_id']}（{side}）"
+    else:
+        reference = "沒有交易引用（委託被拒絕）"
+    entry = (
+        f"進場 K 線 {case['entry_bar_index']}"
+        + ("（窗內）" if case["entry_in_window"] else "（窗外）")
+        if case["entry_bar_index"] is not None
+        else "沒有進場"
+    )
+    exit_ = (
+        f"出場 K 線 {case['exit_bar_index']}"
+        + ("（窗內）" if case["exit_in_window"] else "（窗外）")
+        if case["exit_bar_index"] is not None
+        else "期末未出場"
+    )
+    return (
+        f"<h4>{escape(case['case_id'])}：{escape(label)}</h4>"
+        f"<p>{escape(reference)}｜{escape(entry)}｜{escape(exit_)}｜"
+        f"窗口 {case['window_start_index']}–"
+        f"{case['window_start_index'] + len(case['bars']) - 1}｜"
+        f"共 {len(case['bars'])} 根 K 棒</p>"
+        + _case_candle_chart(case)
+        + _case_table(case)
+    )
+
+
+def _cases(scope: dict[str, Any]) -> str:
+    evidence = scope.get("cases")
+    if evidence is None:
+        return "<p>此 scope 沒有保存的案例證據。</p>"
+    if evidence["status"] != "available":
+        reason = str(evidence.get("reason"))
+        message = _CASE_REASONS.get(reason, reason)
+        detail = evidence.get("detail")
+        return (
+            f"<p data-availability='unavailable'><strong>案例不可取得：</strong>"
+            f"{escape(message)}</p>"
+            + (f"<p class='muted'>{escape(str(detail))}</p>" if detail else "")
+        )
+    if not evidence["cases"]:
+        message = _CASE_REASONS.get(
+            str(evidence.get("empty_reason")), "此執行沒有可保存的案例。"
+        )
+        return f"<p data-availability='empty'>{escape(message)}</p>"
+    selection = evidence["selection"]
+    available = "、".join(
+        _CASE_KIND_LABELS.get(kind, kind) for kind in selection["available_kinds"]
+    )
+    shown = "、".join(
+        _CASE_KIND_LABELS.get(kind, kind) for kind in selection["selected_kinds"]
+    )
+    intro = (
+        "<p><strong>來源：已保存執行案例（非合成、非重新執行）</strong></p>"
+        "<p>以下案例在正式執行期間保存，價格、成本與成交來自當時的 execution；"
+        "沒有重新下載行情、重新執行策略或以今天的模型補算。"
+        f"選例規則 <code>{escape(str(selection['rule']))}</code>、"
+        f"演算法 <code>{escape(str(selection['algorithm_version']))}</code>："
+        f"每個出現的事件類型先取最早一例，再依時間補滿，最多 "
+        f"{selection['max_cases']} 例、每例前後 "
+        f"{selection['window_before']}／{selection['window_after']} 根，"
+        f"共 {selection['max_case_bars']} 根上限。"
+        "這是節選，不是完整行為或績效代表；未被選入的交易仍存在於交易查詢。"
+        f"已出現類型：{available or '無'}；本次呈現：{shown or '無'}。"
+        + ("部分證據因上限未列入。" if selection["truncated"] else "")
+        + "</p>"
+        "<p class='muted'>訊號欄是策略在第 N 根收盤的判斷；成交欄是同一套規則在"
+        "第 N+1 根開盤（或引擎規則價格）的實際紀錄。拒單只標示拒絕，不會畫成成交。"
+        "每例的窗口固定，出場落在窗外時仍保留原始 K 線索引供核對。</p>"
+    )
+    return intro + "".join(_case_section(case) for case in evidence["cases"])
 
 
 def _parameters_html(parameters: dict[str, Any]) -> str:
@@ -1019,6 +1297,8 @@ def _scoped_section(payload: dict[str, Any], section: str) -> str:
                 result += _metrics(scope, ri, si)
             elif section == "benchmark":
                 result += _benchmark(scope)
+            elif section == "cases":
+                result += _cases(scope)
             elif scope["observations"] is None:
                 result += (
                     "<p>折疊摘要沒有單一交易帳本或權益曲線；"
