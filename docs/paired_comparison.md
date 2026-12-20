@@ -240,7 +240,12 @@ MCP 取得大型來源引用時，可呼叫 `get_evaluation_series_page`，指�
 
 送出前可用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 驗證選擇器。要保留原始欄位，請直接保存 `compare()` 回傳的字典。讀取訊號比較時，請使用支援訊號的 `PairedComparisonResponse.model_validate`。若來源只含引用，請用 `artifact_id` [核驗完整訊號產物](#核驗與復原訊號來源)。
 
-與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
+與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。
+`schema_version` 仍為 1。舊讀取端須更新 `AlignmentRecord`，MCP 用戶端請重新取得
+`compare_saved_series` 或 `compare_signal_series` 的 `outputSchema`。比較對齊計數前先判斷是否為
+`null`，避免將尚未計算的交集當成零。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，
+值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能
+拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
 
 ## 分折產物的配對契約
 

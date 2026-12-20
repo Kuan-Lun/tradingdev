@@ -22,7 +22,10 @@
 | fingerprint 與 `training_dataset_id` | 來源或訓練資料的紀錄身分；不足時明確為未知。 | 證明評估資料未被使用、證明跨 horizon 使用同一來源行情。 |
 | 逐點序列 | 由原評估保存的序列 artifact；`signal_evaluation` 帶 dataset、`training_status` 與 `holdout_relationship`，`fold_validation` 的列才帶 fold 與 train/eval 範圍。 | 由 scalar 值或名稱重算、補齊缺失歷史。 |
 
-`market_comparison` 只能回報已驗證、不符或未知及原因；不同的 dataset id 可能重疊，相同的名稱也不證明資料來源一致。缺證據時要說不能分析，不能靠推定的來源補齊。
+訊號排名的 [`market_comparison`](ml_research.md#recorded-signal-evaluations) 分開檢查原始行情與評估資料列。
+舊紀錄缺少原始行情綁定時，`raw_baseline` 可能為 `unknown`。預設仍可排名，但不能宣稱行情已核驗。
+要限定相同的已核驗行情，請指定 `require_verified_baseline=True`。不同 dataset id 可能重疊，
+相同名稱也不能證明來源一致。
 
 ## 比較兩個已保存候選的資料流與適用條件
 
@@ -31,8 +34,8 @@
 | 證據／條件 | 呼叫端核對的事實／入口實際檢查 |
 | --- | --- |
 | 來源 | 候選 id 的前綴、指標前綴、數值是保存的 scalar 還是逐點序列；序列必須來自原評估。 |
-| 時間交集 | `align_returns` 只取共同 index 標籤並回報 `overlap` 與 `sufficient`；交集不足時由 `difference_interval_outcome` 回報不可用，不補零、不對齊到近似時間。 |
-| 頻率 | K 棒頻率、日觀察是否完整、年化期數與無風險設定由呼叫端在推論入口提供；`align_returns` 不檢查這些設定，不同定義不可放在同一欄。 |
+| 時間交集 | [保存序列配對](paired_comparison.md)先載入兩側並核對相容性，再按共同 UTC 時刻對齊。直接呼叫 `align_returns` 只取共同 index 標籤，回報 `overlap` 與 `sufficient`。 |
+| 頻率 | 保存序列配對由服務查核來源與頻率，沒有年化或無風險利率覆寫選項。直接呼叫 `align_returns` 時，呼叫端須自行核對頻率、日觀察完整性與適用的年化及無風險設定。 |
 | 成本 | 由呼叫端核對：`simulated_returns` 明確排除成本，回測指標含當時的手續費與滑價；研究用價格基準不收成本，產品基準收進場與期末出場成本。`align_returns` 不檢查成本。 |
 | 缺失證據 | 缺值保留 `null` 與原因；沒有序列時不重新 predict、不從 fingerprint 推定 holdout。 |
 | 統計問題 | 排名只回答給定定義下的先後，不是顯著性檢定；何時能用配對 bootstrap 見[方法導覽](statistics_bootstrap_methods.md#方法選擇)。 |
@@ -54,7 +57,8 @@ assert result.ranked_total == 1
 assert result.skipped[0].reason
 ```
 
-缺少逐點序列時，先讓對齊入口報告交集是否足夠，再決定能否分析：
+若服務回報來源載入失敗，尚未計算時間交集。`alignment.overlap` 為 `null`，請依 `unavailable.next_step` 查證原件。
+以下範例直接以兩條已取得的合成序列呼叫 `align_returns`，示範共同觀察數不足的情況。
 
 ```python
 import pandas as pd
@@ -71,7 +75,9 @@ assert aligned.overlap == 2
 assert not aligned.sufficient
 ```
 
-`aligned.sufficient` 為假時，後續推論回報 `insufficient_observations` 或 `None`，並保留原因；不要把兩筆 scalar 指標湊成一條序列，也不要以最後一次重新訓練的模型預測替代原評估的 fold 預測。
+本例按預設下限判定交集不足。需要保留 `insufficient_observations` 原因時請呼叫
+`difference_interval_outcome`，`difference_interval` 只回傳 `None`。
+不要把兩筆 scalar 指標湊成一條序列，也不要以最後一次重新訓練的模型預測替代原評估的 fold 預測。
 
 ## 適用範圍
 
@@ -85,5 +91,5 @@ assert not aligned.sufficient
 - `signal.` 指標搭配 run/scope 參數，或 `run.` 指標搭配訊號篩選，服務會拒絕；不要靠忽略參數讓它「看起來可以」。
 - 代表解析、重複選擇、scope 資格、skip reason 與最佳化試驗證據的正式定義見[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)；整合端只要求原樣保留回傳理由，不補零、不以 fold 摘要冒充整段回測。
 - volume 模式的 not-applicable 由產品分析層回報，不屬於排名核心的 skip reason。
-- 時區混用、重複時間戳或非有限報酬會在對齊時拋出 `ValueError`；交集不足則回報不可用。
+- 直接呼叫 `align_returns` 時，混用帶時區與無時區的日期索引、索引標籤重複或報酬非有限值都會觸發 `ValueError`。已保存序列的失敗處理見[配對比較契約](paired_comparison.md#處理不可用的結果)。
 - 需要欄位定義時查實作與其契約；需要使用者操作限制時查 README；需要方法與覆蓋率邊界時查方法導覽。本文不承擔這些文件的責任。

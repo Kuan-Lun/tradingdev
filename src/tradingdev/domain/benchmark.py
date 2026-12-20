@@ -291,8 +291,9 @@ def aligned_closes(
     observation is reported, not replaced by the previous close. The shared
     bars keep the scope's order.
 
-    Bars pair on the exact UTC instant, so a baseline stored in microseconds
-    and a scope stored in nanoseconds still match. Precision only decides
+    Both indexes must be timezone-aware or both naive. Mixing them raises
+    ValueError. Bars pair on the exact UTC instant, so a baseline stored in
+    microseconds and a scope stored in nanoseconds still match. Precision only decides
     which instants can be represented, never which ones are equal: a price
     one nanosecond away is a different bar and is never substituted.
     """

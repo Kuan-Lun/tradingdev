@@ -400,13 +400,6 @@ def deflated_sharpe_ratio(
     the trials' per-period Sharpe ratios, ``gamma`` the Euler-Mascheroni
     constant, and ``Z^-1`` the standard normal quantile function.
 
-    The expected-maximum expression is floored at zero. Its asymptotic form
-    turns negative below about ``N = 1.28``, while the expected maximum of at
-    least one zero-mean trial cannot be negative; without the floor a nearly
-    redundant search would deflate below its PSR. For ``1 < N < 1.28`` the
-    floored expression is zero, so the result equals the PSR: that band carries
-    no selection correction.
-
     Units: ``returns`` are the selected strategy's per-period returns, as
     for :func:`sharpe_ratio`. ``annualised_trial_sharpes`` are annualised
     Sharpe ratios, as :func:`sharpe_ratio` returns them, all computed with
@@ -554,10 +547,10 @@ def deflated_sharpe_ratio_with_effective_trials(
     recorded attempt count. The paper derives ``N`` as the number of
     independent trials and interpolates it between 1 and ``M``; the expected
     maximum is continuous in ``N``, so the interpolation is used directly.
-    The expected-maximum expression is floored at zero for the same reason as
-    :func:`deflated_sharpe_ratio`; for ``1 < N < 1.28`` the floor makes the
-    result equal to the PSR, so a nearly redundant search carries no
-    correction.
+    For nearly redundant trials with ``N`` just above 1, the asymptotic
+    expression turns negative below about ``N = 1.28``. A negative hurdle
+    would raise the DSR above the PSR against zero. Flooring the hurdle at
+    zero makes the two probabilities equal in that range.
 
     ``annualised_trial_sharpes`` are the annualised Sharpes of the comparable
     trials, all computed with the same ``periods_per_year``. ``raw_attempted``
@@ -567,8 +560,8 @@ def deflated_sharpe_ratio_with_effective_trials(
     never enters the integer ``n_trials`` contract of
     :func:`deflated_sharpe_ratio`.
 
-    The correlation estimate, its alignment rules and its computation bounds
-    belong to :func:`tradingdev.domain.statistics.trials.estimate_effective_trials`.
+    Callers align returns before using
+    :func:`tradingdev.domain.statistics.trials.estimate_effective_trials`.
     This function trusts the supplied ``effective_trials`` but validates its
     range. With ``N = 1`` there is no selection correction and the result
     equals the PSR against zero. The iid-return assumption of the PSR is
@@ -576,8 +569,7 @@ def deflated_sharpe_ratio_with_effective_trials(
     the selection.
 
     Returns ``None`` when :func:`probabilistic_sharpe_ratio` is undefined for
-    ``returns``, or when ``N >= 2`` but fewer than two trial Sharpes are
-    given.
+    ``returns`` against zero or the selection hurdle.
 
     Raises:
         ValueError: If ``periods_per_year`` is not positive and finite, a
@@ -679,10 +671,7 @@ def _per_period_hurdle(
     expected_max = -(1.0 - EULER_MASCHERONI) * normal.inv_cdf(
         tail
     ) - EULER_MASCHERONI * normal.inv_cdf(tail / math.e)
-    # The paper's asymptotic expected-maximum expression is not valid as N
-    # approaches 1: it turns negative below about N = 1.28, while the expected
-    # maximum of at least one zero-mean trial cannot be negative. Flooring the
-    # expression keeps a nearly redundant search from deflating below its PSR.
+    # A negative expected maximum near N = 1 would raise DSR above PSR.
     hurdle = std_annualised / scale * max(expected_max, 0.0)
     if not math.isfinite(hurdle):
         raise ValueError(_DISPERSED_TRIALS)
