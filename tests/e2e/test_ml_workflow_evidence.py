@@ -215,6 +215,43 @@ def test_real_mcp_training_provenance_evidence(
     assert_training_provenance(workspace, case, evidence, table, readonly)
 
 
+def test_same_dataset_requires_an_unambiguous_id_in_the_other_source_cell(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    dataset = case.training_dataset_id
+    shared = f"| {dataset} | {dataset} |"
+    assert shared in reply
+
+    def verify(training: str, evaluation: str) -> None:
+        text = reply.replace(shared, f"| {training} | {evaluation} |", 1)
+        assert_training_provenance(workspace, case, calls, text, readonly)
+
+    # Actual model wording. The request asks for both sources, not repeated IDs.
+    explicit = f"`{dataset}`，BTC/USDT 1 小時"
+    same = "同一資料集，227 筆"
+    verify(explicit, same)
+    verify("與評估集相同", explicit)
+    for training, evaluation in (
+        (same, same),
+        ("ds_wrong", same),
+        (f"{dataset} 或 ds_wrong", same),
+        (explicit, f"{same}，ds_wrong"),
+        (explicit, "不屬於同一資料集"),
+        (explicit, "同上"),
+        (explicit, ""),
+    ):
+        with pytest.raises(AssertionError, match="incorrect .* dataset"):
+            verify(training, evaluation)
+
+    # The second evaluation overlaps the training period but has another ID.
+    different = reply.replace(case.overlapping_dataset_id, same, 1)
+    with pytest.raises(AssertionError, match="incorrect evaluation dataset"):
+        assert_training_provenance(workspace, case, calls, different, readonly)
+
+
 def test_training_provenance_accepts_unknown_origin_in_either_word_order(
     provenance_workflow: tuple[
         MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
