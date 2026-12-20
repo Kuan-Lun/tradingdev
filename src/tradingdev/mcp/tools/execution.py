@@ -244,13 +244,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         )
     )
     def get_execution_plan_cases(plan_id: str) -> CaseResponse | PlanRejected:
-        """Read optional synthetic cases; never approval or execution.
+        """Preview optional synthetic cases without approval or execution.
 
-        Returns bounded case summaries and offline HTML/text/JSON descriptors.
-        Cases are fixed synthetic illustrations, not history or performance.
-        If stale, disclose that saved fill labels may differ from current rules.
-        Viewing changes no state. Explain missing cases and continue confirmation.
-        Deliver only returned descriptors via get_artifact_download with ID/hash.
+        Fixed illustrations, no historical or performance evidence. If stale,
+        warn separately that historical fill labels, timing and cost explanations
+        may differ. Explain missing cases and continue confirmation.
+        Use returned HTML/text/JSON IDs and hashes with get_artifact_download.
         If no URL is available or it fails, page get_artifact with expected_sha256.
         Link the verified original if user-readable. For a private path, deliver
         a hash-verified copy via the host or report the delivery limit."""

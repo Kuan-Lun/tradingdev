@@ -285,7 +285,8 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   error can produce `cases.reason="case_integrity_failed"` in a successful plan
   response. Keep the plan status and handle the preview failure separately.
 - Before relying on the evidence, call `get_execution_plan_cases(plan_id)`.
-  With no registrations it returns an unavailable reason without descriptors,
+  It first verifies the saved plan and the digests of both main confirmation
+  files. With no case registrations it returns an unavailable reason without descriptors,
   as for fixed comparisons and older plans. Otherwise it checks all three
   canonical files against their registered digests. It parses the same bounded
   `cases.json` bytes it verified, validates the binding against the saved plan
@@ -302,8 +303,8 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   original wording and gain no current warning on download. For example, v1
   notices can imply that every signal fills and that slippage always adjusts
   the price. The `confirmation-case-v2` notices distinguish conditional fills,
-  price bases and mode-specific costs. Saved fill labels may also differ from
-  current rules.
+  price bases and mode-specific costs. Saved fill labels and cost explanations
+  may differ from current rules.
 - To deliver a file, use its descriptor ID and SHA-256 with
   [HTTP delivery](run_artifacts.md#reading-artifact-delivery) or `get_artifact`
   paging. A direct download verifies the selected registration, canonical path

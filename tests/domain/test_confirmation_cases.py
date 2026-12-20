@@ -217,7 +217,7 @@ def test_unavailable_evidence_keeps_the_confirmation_flow() -> None:
         assert "目前不提供案例" in document
         assert CASE_DISCLAIMER in document
         assert "委託可能不成交" in document
-        assert "停損停利出場不另計滑價" in document
+        assert "訊號模式的一般成交價反映滑價，停損停利出場不另計滑價" in document
         assert "固定金額模式保留成交價，滑價另計" in document
 
     trained = unavailable_case_evidence(
@@ -481,6 +481,10 @@ def test_html_and_text_are_offline_and_bounded() -> None:
     assert len(documents.text.encode()) <= MAX_CASE_TEXT_BYTES
     assert CASE_DISCLAIMER in documents.html
     assert CASE_DISCLAIMER in documents.text
+    for document in (documents.html, documents.text):
+        assert "一般成交與期末平倉價已含滑價" in document
+        assert "訊號模式停損停利出場不另計滑價" in document
+        assert "固定金額模式的滑價另計" in document
 
 
 def test_html_draws_k_bars_with_signal_and_fill_markers() -> None:
