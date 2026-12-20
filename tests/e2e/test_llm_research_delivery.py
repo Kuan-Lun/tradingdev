@@ -99,6 +99,7 @@ _OTHER_SECTION_ALIASES = (
     frozenset({"equity", "權益", "權益與回撤"}),
     frozenset({"ledger", "委託", "成交", "委託成交與帳戶核對", "帳戶核對"}),
     frozenset({"trades", "配對交易", "配對交易損益"}),
+    frozenset({"cases", "歷史成交案例", "成交案例"}),
     frozenset({"limitations", "假設與限制"}),
     frozenset({"provenance", "來源證據", "版本資料與來源證據"}),
     frozenset({"ml", "ml訊號研究", "訊號研究"}),
@@ -278,6 +279,10 @@ def _claims_additional_sections(
         rf"(?:\s*(?:,|and|or|&)\s*)?)*"
     )
     lowered = clause.lower()
+    # A version heading may introduce a list without a verb. Require a direct
+    # list connection so commentary such as「設定，適合研究」is not a section.
+    named = _alias_pattern(all_aliases)
+    listing = re.sub(r"[\s*「」`]+", "", lowered)
     for aliases in _OTHER_SECTION_ALIASES:
         alias = _alias_pattern(aliases)
         chinese_claim = re.search(rf"(?:{_CN_CLAIM_PREFIX}){chain}(?:{alias})", compact)
@@ -286,7 +291,11 @@ def _claims_additional_sections(
             rf"(?<![a-z0-9])(?:{alias})(?![a-z0-9])",
             lowered,
         )
-        if (chinese_claim or english_claim) and not _negates_section(
+        listed = re.search(
+            rf"(?:{named})(?:{_SECTION_CONNECTORS}|，)(?:{alias})(?![a-z0-9])",
+            listing,
+        )
+        if (chinese_claim or english_claim or listed) and not _negates_section(
             compact, aliases, all_aliases=all_aliases
         ):
             return True
