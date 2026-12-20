@@ -543,9 +543,11 @@ scope from the request: it may name one run even when the report covered several
 Always page both `list_artifacts(run_id=..., artifact_type="research_report_manifest")`
 and the matching `research_report_html` rows, and page
 `list_artifacts(artifact_type="research_report_manifest")` without a run filter.
-The unfiltered lookup is required regardless of whether the scope is known, because
-a multi-run report is registered with `run_id=None` and the run-scoped filter cannot
-find it. Treat `metadata.run_ids` as a discovery hint only.
+The unfiltered lookup is required regardless of whether the scope is known.
+Registration uses the sole manifest `run_ids` entry when there is one, otherwise
+`run_id=None`. Even a report registered to one run can cover additional failed
+candidates that a filter on their run ID would miss. Treat `metadata.run_ids`
+as a discovery hint only.
 
 Read each manifest before filtering by scope. Call
 `get_artifact(include_content=true, expected_sha256=...)` with the registered
