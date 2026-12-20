@@ -605,7 +605,13 @@ async def run_codebuddy(
                     assert turn_number < max_turns, (
                         f"Model exceeded {max_turns} conversation turns"
                     )
+                    # A synchronous reply need not yield. Let read_events drain
+                    # complete lines already buffered in stdout into its unbounded
+                    # queue before assigning any activity to the next turn.
+                    await asyncio.sleep(0)
+                    check_deadline()
                     audit_between_turns()
+                    check_deadline()
                     turn_number += 1
                     turn_call_start = len(calls)
                     stage = f"turn {turn_number}"
