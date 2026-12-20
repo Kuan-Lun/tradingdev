@@ -76,9 +76,11 @@ schema 1, binding the bundle hash and ordered candidate IDs to individual schema
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies. Each candidate's elapsed time runs from the start of the shared
 worker preparation to that candidate's receipt. These cumulative times overlap.
-Use `get_execution_plan(plan_id)` to retrieve the summary and artifact descriptor.
-For both preparation and lookup, quote `confirmation_summary` verbatim only after
+Use `get_execution_plan(plan_id)` to retrieve the status and any job ID.
+When presenting a `ready` plan after preparation or lookup, quote
+`confirmation_summary` verbatim only after
 [delivering the complete confirmation HTML](#plan-states-and-confirmation-delivery).
+For other states, report the saved status and any job ID without seeking approval.
 The explicit walk-forward confirmation shows
 each complete [UTC split](strategy_contract.md#strategy-walk-forward-settings).
 The confirmation identifies what remains unchecked, including data coverage, usable
@@ -318,8 +320,10 @@ Plan states are `ready`, `awaiting_confirmation`, `submitting`, `submitted`,
 serialize transitions; only one submission reservation can be active. The plan
 stays `ready` while the user reads it. Before first submission, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
-and again before submitting. A policy change requires a newly prepared plan;
-historical plan lookup keeps the saved wording. Before a first launch,
+and again before submitting. A policy change requires a newly prepared plan.
+Lookup preserves the saved document and its HTML and text files. It renders
+`confirmation_summary` from that document with the installed renderer, so
+the chat wording can change after an upgrade. Before a first launch,
 the [retired optimization policies](run_artifacts.md#execution-manifest) require
 fresh preparation and approval, even if the plan still says `ready`.
 An internal server-owned challenge binds the submission to the same plan content;
@@ -334,8 +338,11 @@ its manifest matches and it has a complete worker-control identity; it records
 queued records lacking that identity remain inspectable through the returned job
 ID but are not reported as successfully started work.
 
-Preparation and lookup return `confirmation_summary` and `confirmation_artifact`
-as defined by `app/contracts/plans.py:ConfirmationArtifact`. The artifact descriptor
+Successful preparation and lookup return a
+[`PlanResponse`](../src/tradingdev/app/contracts/plans.py) with
+`confirmation_summary` and a nested `ConfirmationArtifact` in
+`confirmation_artifact`. MCP clients can inspect the corresponding tool's
+`outputSchema` through `tools/list`. The artifact descriptor
 binds the registered HTML to its saved SHA-256 and server-local storage path; it is
 not a user-facing link. For the separate `cases` summary, see
 [case verification](#binding-and-reading-the-saved-files). The former
@@ -367,13 +374,19 @@ special path characters. Once a client copy is delivered, omit the inaccessible
 server path. Reading MCP text alone or formatting a path as a link cannot
 establish delivery. A synthetic case preview cannot replace the confirmation.
 
-If the complete confirmation cannot be verified or delivered, explain the
-obstacle and stop. Withhold `confirmation_summary` even if the user asks for
-it. Do not claim the document is readable, request approval or launch a job.
-The same rule applies after `get_execution_plan`. The plan remains `ready`,
-waiting for confirmation. A later explicit refusal can still be relayed as
-`decline`. Delivery retries keep the plan state and expiry unchanged. Use
-the same artifact ID and hash and restart paging at offset zero.
+When presenting a `ready` plan after preparation or `get_execution_plan`, explain
+any failure to verify or deliver the complete confirmation and stop. Withhold
+`confirmation_summary` even on request. Do not claim the document is readable,
+seek approval or launch a job. A pending plan remains `ready`, waiting for confirmation.
+Delivery retries keep the plan state and expiry unchanged. Use the same artifact
+ID and hash and restart paging at offset zero.
+
+If the reader cannot open the file but the saved plan and both confirmation
+files are intact, a later explicit refusal (`decline`) or revision request
+(`revise`) can still cancel the pending plan. A revision requires a new plan,
+complete HTML delivery and fresh approval. If either saved confirmation file
+is missing or fails its digest check, lookup, structured case preview and
+cancellation fail with `execution_plan_invalid`. Do not report a cancellation.
 
 Full confirmation text remains in the saved plan; it is not copied into ordinary
 tool responses. The short summary starts with the model's
@@ -385,6 +398,9 @@ for the user to review it. Reading or transferring the artifact does not
 submit a job or extend plan expiry.
 
 `submit_execution_decision(plan_id, decision)` relays an explicit later user reply.
+The client must verify and deliver the HTML and obtain explicit later consent
+before calling `approve`. The server checks the plan and saved files but cannot
+prove delivery or human consent.
 `approve` submits the fixed manifest; `decline` cancels without running;
 `revise` cancels and returns `confirmation_adjustment_requested`, requiring a new
 plan and fresh confirmation after changes. Questions, ambiguous replies and the

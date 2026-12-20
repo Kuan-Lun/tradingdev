@@ -200,7 +200,9 @@ ExecutionPlanService 經 PreflightService 在受監督的子程序檢查程式�
 未驗證項目隨收據保存。
 
 模型提供白話規則與參數說明，後端提供有效值、執行假設及檢查證據；兩者共同固定於
-確認文件。助手交付摘要與 HTML 連結，結束回合等待後續明確決策。
+確認文件。助手呈現待核准的計畫時，先核驗並交付完整 HTML，再引用摘要，
+結束回合等待後續明確決策。重新查詢時也適用此規則。交付失敗時停止呈現，
+後續拒絕與修改的處理見[確認單交付](docs/execution_plans.md#plan-states-and-confirmation-delivery)。
 `domain.presentation.confirmation_contract` 定義確認文件型別、固定章節及參數說明的
 完整性驗證；`confirmation.build_confirmation_document` 將固定設定與檢查證據轉成
 該文件。文字與 HTML adapters 共用同一份確認文件。
@@ -214,7 +216,7 @@ ExecutionPlanService 經 PreflightService 在受監督的子程序檢查程式�
 [執行計畫契約](docs/execution_plans.md#execution-plans-and-confirmation-documents)與
 [產物交付契約](docs/run_artifacts.md#reading-artifact-delivery)。
 
-伺服器信任助手如實轉交決策，不能證明人類已閱讀或同意。提交仍檢查期限、來源、
+伺服器信任助手如實轉交決策，不能證明交付、人類已閱讀或同意。提交仍檢查期限、來源、
 設定與執行政策，並以 reservation 防止重複啟動。確認不依賴 MCP elicitation；
 完整狀態、重試與啟動後寫入失敗的恢復規則見[執行計畫契約](docs/execution_plans.md)。
 
@@ -226,8 +228,10 @@ sequenceDiagram
     participant Submit as ExecutionSubmissionService
     participant Worker as Supervisor／Worker
     MCP->>Plan: prepare_* 固定需求與證據
-    Plan-->>MCP: 簡短摘要與 HTML 連結
-    MCP->>User: 交付確認單，結束回合
+    Plan-->>MCP: 簡短摘要與 HTML 產物描述子
+    MCP->>MCP: 依產物身分與雜湊核驗完整 HTML
+    MCP->>User: 交付可讀確認單連結
+    MCP->>User: 逐字引用摘要，結束回合
     User-->>MCP: 後續明確同意
     MCP->>Plan: submit_execution_decision
     Plan->>Submit: 已確認 manifest
