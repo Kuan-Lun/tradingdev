@@ -362,6 +362,8 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
     ):
         assert phrase in artifact, phrase
     for phrase in (
+        "For ZIP use get_research_archive",
+        "failed or unreachable text/HTML links",
         "choose delivery by what the reader can actually open",
         "verify that exact file with get_artifact",
         "encode special path characters",

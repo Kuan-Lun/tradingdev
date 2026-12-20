@@ -210,7 +210,8 @@ def register(
     ) -> RunCasesResponse | HistoryQueryError:
         """Signal cases saved by the original backtest execution, never re-downloaded or
         re-simulated. Viewing never reruns a strategy. Volume is unsupported.
-        Legacy and optimization runs lack cases (case_artifact_missing).
+        Legacy/optimization: case_artifact_missing requires readable observations
+        and a scalar scope.
         Omit scope for default. For walk-forward select train/test fold even
         with ID (test_summary has no observations).
         Omit trade_id and case_id for selection limits and summaries with fills,
@@ -218,8 +219,7 @@ def register(
         trade_id gets first saved match. case_id picks a window and reaches a
         rejected attempt that has no trade. Both IDs give invalid_history_query.
         Only a match adds OHLC, signals and positions by bar.
-        Signals are close decisions. Saved targets apply after a one-bar delay
-        already reflected in each row.
+        Signals are close decisions. Row targets apply after a one-bar delay.
         Existing stops or take-profits can fill independently on a decision bar.
         For not_selected, trade_outside_saved_cases means a trade outside
         the excerpt. trade_not_found means no such trade. An unknown
@@ -277,9 +277,9 @@ def register(
         If a currently referenced signal_evaluation fails validation for a missing
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
-        Recover published HTML by artifact_id without rerendering. For a known
-        report_id use report:<report_id>:html. Otherwise follow list_artifacts
-        for verified manifest lookup and resolve ambiguity before delivery.
+        Redeliver by ID alone via report:<report_id>:html or
+        HTML artifact_id. For any scope constraint or search follow list_artifacts
+        to verify manifests and resolve ambiguity first. Never rerender for lookup.
         Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
         get_artifact(include_content=true, limit=1) checks all bytes. Link the
         original. For copies pin every page and verify joined UTF-8. For HTTP

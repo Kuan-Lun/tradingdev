@@ -551,24 +551,30 @@ validation while the earlier HTML remains readable. The manifest records `sectio
 analysis, so earlier versions can be distinguished from saved evidence alone.
 
 For redelivery by exact HTML artifact ID or `report_id` alone, go directly
-to HTML verification below. When identifying a version by run or description
-("the earlier one", "the one with only settings"), do not call `generate_report`.
+to HTML verification below. A scope constraint still requires manifest
+verification even with a known ID. Never call `generate_report` for lookup.
 Do not infer the saved report's scope from the request. It may name one run
 even when the report covered several.
-Always page both `list_artifacts(run_id=..., artifact_type="research_report_manifest")`
-and the matching `research_report_html` rows, and page
-`list_artifacts(artifact_type="research_report_manifest")` without a run filter.
-The unfiltered lookup is required regardless of whether the scope is known.
+For a search by description or run, page
+`list_artifacts(artifact_type="research_report_manifest")` without a run filter
+regardless of whether the scope is known. If a run ID is available, also
+page both `list_artifacts(run_id=..., artifact_type="research_report_manifest")`
+and the matching `research_report_html` rows. Follow each list's `next_offset` to null.
 Registration uses the sole manifest `run_ids` entry when there is one, otherwise
 `run_id=None`. Even a report registered to one run can cover additional failed
 candidates that a filter on their run ID would miss. Treat `metadata.run_ids`
 as a discovery hint only.
 
 Read each manifest before filtering by scope. Call
-`get_artifact(include_content=true, expected_sha256=...)` with the registered
-`artifact.sha256` on every page, starting at `offset=0`. Follow `next_offset`
-until null and concatenate the pages before parsing the JSON. Report incomplete
-or failed reads. For an ordinary report, the saved scope is the manifest
+`get_artifact(artifact_id=artifact.artifact_id, include_content=true, offset=0, expected_sha256=artifact.sha256)`
+with the registered manifest ID and hash. Follow `content_page.next_offset`
+until null, pinning the same hash on every page. Join the pages before parsing
+the JSON. If a listing or manifest read fails or remains incomplete, report
+the gap. A single verified match may have alternatives. Retry or ask the user
+to select a verified version or provide an exact ID before delivery. Keep any
+scope constraint in force.
+
+For an ordinary report, the saved scope is the manifest
 `run_ids`. For a fixed comparison, use every `run_id` in
 `fixed_comparison.candidates`, including failed, cancelled and not-run candidates.
 The manifest's `run_ids` lists only successful candidates in that case.
@@ -580,9 +586,16 @@ requested scope is unknown. A search using B as a clue should find the A+B
 report even when B failed. Compare the complete saved scope, `sections`,
 `template_version`, commentary and publication time with the user's identifying
 conditions. If more than one version matches, show the run sets and list the
-differences. Give each version's section titles and explicitly identify missing
-sections that distinguish the choices. Then wait for the user's choice.
+differences. Identify the missing sections that distinguish the choices.
+A side-by-side table listing each version's complete section set can make
+these differences clear. Then wait for the user's choice.
 Do not pick one silently or regenerate a substitute.
+
+Manifest `sections` are saved IDs. `get_report_sections` describes the current
+template. Compare versions using the saved IDs without reading the larger HTML
+files. If original titles are requested, read each saved HTML with `get_artifact`
+using the HTML registration and the same verified paging procedure as above.
+If the titles cannot be verified, give the saved IDs and explain the limitation.
 
 **HTML verification.** Look up the HTML artifact ID with `get_artifact`.
 If you have a `report_id` from the user or the selected manifest, the ID is
@@ -591,14 +604,15 @@ run-filtered listing. Pin the HTML registration's `sha256` for delivery.
 
 Over HTTP, pass the ID and hash to `get_artifact_download`. The server
 checks the file before issuing a short-lived URL and again when serving it.
-An MCP-only client can deliver that link with its expiry. A client with
-HTTP access should also fetch it and verify the response bytes against
-the registered SHA-256. Server checks alone do not establish reader access.
-For stdio or when URL delivery is unavailable, verify a shared original with
+Deliver the link with its expiry only if the reader can reach the endpoint.
+A client with HTTP access should also fetch it and verify the response bytes
+against the registered SHA-256. Server checks alone do not establish reader
+access. For stdio or when the reader cannot use the URL, verify a shared original with
 `get_artifact(include_content=true, offset=0, limit=1, expected_sha256=...)`
 before linking it. For a client copy, page `get_artifact` with
-`expected_sha256` on every read and verify the concatenated saved bytes. If the
-original saved sources (`performance.json` or `observations.json`) become
+`expected_sha256` on every read and verify the concatenated saved bytes.
+If no reader-accessible route works, report the delivery failure.
+If the original saved sources (`performance.json` or `observations.json`) become
 unreadable later, an intact registered HTML is still delivered;
 never regenerate it. A changed or missing HTML fails with an explicit artifact error and
 no content, without falling back to the manifest, another version or a fresh

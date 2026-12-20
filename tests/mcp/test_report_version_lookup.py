@@ -167,9 +167,14 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "scope may be unknown" in flat_listing
     assert "metadata.run_ids" in listing
     assert "both" in flat_listing
+    assert "artifact_id=artifact.artifact_id" in flat_listing
     assert "include_content=true" in flat_listing
     assert "expected_sha256=artifact.sha256" in flat_listing
-    assert "next_offset" in flat_listing
+    assert "offset=0" in flat_listing
+    assert "content_page.next_offset" in flat_listing
+    assert "incomplete" in flat_listing
+    assert "Compare manifest section IDs" in flat_listing
+    assert "verified HTML" in flat_listing
     assert "before filtering by scope" in flat_listing
     assert "sections" in flat_listing
     for description in (sections, listing):
@@ -180,6 +185,12 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "expected_sha256" in reading
     assert "including the first" in reading
     assert "mid-read changes" in reading
+    assert "content_page.next_offset" in reading
+
+    generation = " ".join(descriptions["generate_report"].split())
+    assert "ID alone" in generation
+    assert "scope constraint" in generation
+    assert "list_artifacts" in generation
 
     assert "Finding a previously published report version" in report_doc
     assert "run_id=None" in report_doc
