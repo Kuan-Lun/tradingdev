@@ -773,12 +773,20 @@ def test_section_table_surrounded_by_visible_paragraphs() -> None:
     _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
 
 
+def test_only_one_version_has_overview_in_addition_to_settings() -> None:
+    reply = _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有總覽")
+    _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
 @pytest.mark.parametrize(
     "reply",
     [
         _SAVED_VERSION_TABLE.replace("省略「參數", "包含「參數"),
         _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "省略總覽"),
         _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "這份只有總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有總覽，且只有總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有設定"),
         _SAVED_VERSION_TABLE.replace("省略「參數與結果比較總覽」", "省略設定"),
         _SAVED_VERSION_TABLE + "\n版本 A 包含總覽與設定。",
         _SAVED_VERSION_TABLE + "\n選項 A 包含總覽與設定。",
@@ -798,6 +806,9 @@ def test_section_table_surrounded_by_visible_paragraphs() -> None:
         "adds-overview",
         "denies-overview",
         "only-overview",
+        "version-only-overview",
+        "contradictory-only-overview",
+        "claims-unique-settings",
         "denies-settings",
         "contradictory-prose",
         "contradictory-option",

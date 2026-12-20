@@ -364,6 +364,13 @@ def _check_section_note(
         excluded = _negates_section(compact, overview, all_aliases=aliases)
         assert excluded == (kind == "limited"), diagnostic
     if kind == "full" and mentions_overview != mentions_settings:
+        if mentions_overview:
+            # 「只有這份有總覽」 singles out the version, unlike 「這份只有總覽」.
+            compact = re.sub(
+                r"(?:只有|僅有|仅有)[這这此]一?(?:份|版本?)(?=有|包含|包括|含|提供)",
+                "",
+                compact,
+            )
         assert not _has_exclusive_section(note, compact), diagnostic
 
 
