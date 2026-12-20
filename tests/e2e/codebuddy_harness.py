@@ -302,6 +302,8 @@ def codebuddy_calls(
             by_id[block_id] = block
 
     # Results can arrive out of order. Preserve the original order of tool calls.
+    if results.keys() - uses.keys():
+        raise AssertionError("Unmatched CodeBuddy tool_result ID")
     calls: list[ToolCall] = []
     for block_id, block in uses.items():
         name = block.get("name")
@@ -358,6 +360,50 @@ def final_turn_text(events: list[dict[str, Any]]) -> str:
             text = event.get("result")
             return text if isinstance(text, str) else ""
     return ""
+
+
+async def _drain_between_turns(
+    stdout: asyncio.StreamReader,
+    audit: Callable[[], None],
+    check_deadline: Callable[[], None],
+) -> None:
+    """Audit both buffered events and already readable POSIX pipe data.
+
+    Pause the subprocess transport so it cannot compete for the pipe. A marker
+    behind pending pipe callbacks lets the line reader publish complete events
+    to the unbounded queue. Feed each additional chunk through that same reader
+    to preserve ordering, parsing and output limits. Only EAGAIN ends the drain.
+    """
+    transport = getattr(stdout, "_transport", None)
+    if transport is None:
+        raise AssertionError("CodeBuddy stdout transport unavailable between turns")
+    loop = asyncio.get_running_loop()
+    transport.pause_reading()
+    try:
+        while True:
+            flushed = asyncio.Event()
+            loop.call_soon(flushed.set)
+            await flushed.wait()
+            check_deadline()
+            audit()
+            if transport.is_closing() or stdout.at_eof():
+                raise AssertionError("CodeBuddy CLI exited before returning a result")
+            pipe = transport.get_extra_info("pipe")
+            if pipe is None or os.get_blocking(pipe.fileno()):
+                raise AssertionError("Cannot audit CodeBuddy stdout between turns")
+            try:
+                data = os.read(pipe.fileno(), 65536)
+            except BlockingIOError:
+                if getattr(stdout, "_buffer", None):
+                    raise AssertionError(
+                        "Incomplete CodeBuddy event between turns"
+                    ) from None
+                return
+            if not data:
+                raise AssertionError("CodeBuddy CLI exited before returning a result")
+            stdout.feed_data(data)
+    finally:
+        transport.resume_reading()
 
 
 async def run_codebuddy(
@@ -607,12 +653,10 @@ async def run_codebuddy(
                     assert turn_number < max_turns, (
                         f"Model exceeded {max_turns} conversation turns"
                     )
-                    # A synchronous reply need not yield. Let read_events drain
-                    # complete lines already buffered in stdout into its unbounded
-                    # queue before assigning any activity to the next turn.
-                    await asyncio.sleep(0)
-                    check_deadline()
-                    audit_between_turns()
+                    assert process.stdout is not None
+                    await _drain_between_turns(
+                        process.stdout, audit_between_turns, check_deadline
+                    )
                     check_deadline()
                     turn_number += 1
                     turn_call_start = len(calls)

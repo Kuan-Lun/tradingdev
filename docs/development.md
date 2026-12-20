@@ -630,7 +630,8 @@ Google AI Pro 等帳號登入訂閱不提供此金鑰，須另於 Google AI Stud
 免費層每日請求數有限，多回合情境可能在完成前耗盡配額。
 Gemini 測試會將提示詞與 MCP 工具回覆（含測試工作區的短效下載連結）送往所選端點；請在可信的測試主機、端點與 HTTPS 代理／憑證設定下執行，且不在測試情境放入私密資料。
 
-CodeBuddy 使用已登入的 CodeBuddy Code CLI（`codebuddy /login`，國際版 `.ai` 帳號）。
+CodeBuddy 測試需要 POSIX 程序群組、非阻塞管線及已登入的 CodeBuddy Code CLI
+（`codebuddy /login`，國際版 `.ai` 帳號）。
 `check-llm-codebuddy.sh` 已固定 `codebuddy` provider，不要再傳 `codebuddy` 位置參數，
 也不要用 `--llm-provider`（含 `--llm-provider=...`）覆寫；兩種寫法都會以結束碼 2 拒絕。
 pytest 的 `@檔案` 參數會在解析時展開，因此 provider 在展開後、環境確認與模型呼叫前
@@ -702,9 +703,11 @@ HTTP client 請求日誌，避免 signed URL 進入輸出；失敗診斷的連�
 同一回合依非空白 ID 配對工具呼叫和結果，各自的 ID 不可重複。
 工具參數 `params` 須為 JSON 物件，只有省略時才視為空物件。
 stdout 讀取失敗會立即結束對話或 finalization 並保留原始例外，不等待逾時；
-每個成功回合在解析結果、列印工具輸出與同步回呼後再次檢查期限，期限已到不接受該回合；
-`result` 事件之後或使用者回覆期間送出的任何工具活動（含 discovery 工具）都會被拒絕，
-不視為成功回合或下一回合證據。
+每個成功回合在解析結果、列印工具輸出與同步回呼後再次檢查期限，期限已到不接受該回合。
+收到 `result` 後，測試會在送出下一則使用者回覆前讀完 stdout 緩衝區與管線中已可讀的資料。
+若此時仍有未結束的事件行，測試會失敗並停止送出回覆。
+回合間或最後一回合後讀到的工具活動（含 discovery 工具）也會使測試失敗。
+stdout 與 stdin 是獨立管線，無法判定最後一次讀取與寫入回覆之間才抵達的事件屬於哪一回合。
 非預期的對話例外（例如使用者回呼的 `RuntimeError`）會被記錄為原始失敗，finalization 只附加
 診斷，不把它換成 reader 或等待錯誤；保留的 `ProcessCleanupError` 仍優先。
 關閉 stdin 的等待有獨立上限，逾時會使該次執行失敗並進入清理；identity capture 失敗路徑
