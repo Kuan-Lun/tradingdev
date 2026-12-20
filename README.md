@@ -919,7 +919,8 @@ uv run --locked tradingdev-statistics \
 
 命令沿用已保存的資料與設定，輸出 JSON。另存 Markdown 時，請依[統計分析檔保存說明](docs/statistics_analysis.md#衍生-artifact)使用 `--save-artifact`。
 預設分析該 run 的預設範圍，也可指定個別回測，例如 `--scope trial/1/train`。
-要查看 [DSR](docs/statistics_analysis.md)，請指定以 Sharpe 最大化為目標的完整網格選出的訓練範圍。所有試驗都須有可比較的報酬序列。
+要查看 [DSR](docs/statistics_analysis.md)，先從最佳化結果的統計輸出讀取 `source.selected_train_scope`，
+再將該值傳給 `--scope`。這必須是以 Sharpe 最大化為目標的完整網格選出的訓練範圍，所有試驗都須有可比較的報酬序列。
 若預設是 walk-forward 彙總 `test_summary`，請從 `available_scopes` 選一個有原始觀察值的範圍重試；
 清單為空時改選其他 run。
 

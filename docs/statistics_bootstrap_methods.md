@@ -14,7 +14,9 @@
 | 兩條序列的差額是否可分辨？ | `difference_interval` / `difference_interval_outcome` | 先對齊共同 index 標籤（保存時間序列時即 UTC 時間戳），再由差值統計量的 jackknife influence values 估計區塊長度；leave-one-out 未定義時退回原始差值序列，並用同一組抽樣索引重抽兩側。 | p 值由同一組 percentile 分位數反推，不是獨立的顯著性檢定；不處理多重比較。 |
 | 只是描述這段期間嗎？ | `summarize_performance` | 期間損益描述 std 用 `ddof=0`，Sharpe 的樣本 std 用 `ddof=1`。 | 兩者用途不同，不可互換；描述標準差不是區間推論。 |
 
-直接使用 domain 函式時，呼叫端須確認兩側逐點序列的頻率與成本口徑。
+直接使用 domain 函式時，呼叫端須確認逐點序列的頻率與成本口徑。
+`estimate_effective_trials` 只以序列長度檢查對齊，呼叫端須先逐點核對所有 trial 的時間座標。
+分析保存網格時，統計服務會依[DSR 母體契約](statistics_analysis.md#有效獨立試驗數與-dsr-母體)核對時刻。
 分析已保存結果時，使用 [`compare_saved_series`](paired_comparison.md) 核對來源、定義及時間交集。
 排名無法判斷差異是否顯著。操作入口與失敗路徑見[整合開發者導覽](statistics_leaderboard_integration.md)。
 

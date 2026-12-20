@@ -400,11 +400,11 @@ class InferenceSection(ContractModel):
             "trial evaluation, available_trials and comparable_trials are null. "
             "Null is not a measured zero. A null annualised hurdle or trial "
             "dispersion has a reason in unavailable and guidance in "
-            "metric_guidance. DSR is "
-            "computed only for the selected training scope of a verified "
-            "Sharpe-maximizing grid; test returns and other objectives are "
-            "refused, and correlated trials can still make the correction "
-            "conservative."
+            "metric_guidance. DSR requires the selected training scope of a "
+            "verified Sharpe-maximizing grid. Every trial must match the selected "
+            "scope's UTC bar instants and daily return dates. Offsets and timestamp "
+            "precision may differ for the same instants. The correction can "
+            "be conservative for correlated trials."
         )
     )
     limitations: list[str]

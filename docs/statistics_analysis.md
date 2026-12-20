@@ -10,10 +10,9 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 排名與報告結果的接線邊界，以及 `RankingService.rank_candidates`、`RunService.compare_runs` 的適用範圍見[整合開發者導覽](statistics_leaderboard_integration.md)。
 兩份導覽不重複本契約的欄位與錯誤碼。
 
-成功回覆與新存 Markdown 內的 JSON 已從 `schema_version` 2 升至 3，舊檔維持原樣。
-更新讀取端時，請重新取得 MCP `outputSchema`，並依 CLI 或檔案內的 `schema_version` 解讀 JSON。
-只支援版本 2 的讀取端可能拒收新回覆。新版 DSR 移除 `n_trials` 與 `trial_scope_count`，
-請從 `inference.dsr.population` 查核搜尋母體與 `raw_attempted`，從 `inference.dsr.result`
+成功回覆與新存 Markdown 內的 JSON 沿用 `schema_version` 3。讀取舊檔時，請依檔內標示的版本解讀。
+若讀取端仍依賴舊欄位 `n_trials` 或 `trial_scope_count`，請重新取得 MCP `outputSchema`。
+版本 3 從 `inference.dsr.population` 查核搜尋母體與 `raw_attempted`，從 `inference.dsr.result`
 查詢算入門檻的 `effective_trials`。
 
 ## 輸入與來源綁定
@@ -97,12 +96,17 @@ trial 的對齊日超額報酬序列估計平均相關，再依 Bailey 與 Lópe
 manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選不參與。回覆同時保留：
 
 - `raw_attempted`：實際嘗試的網格位置數。
-- `available_trials` 只計成功讀取且保存 Sharpe 有限的 trial。保存值為 `null` 時，即使權益可重算出 Sharpe，也以 `saved_sharpe_missing` 排除。
+- `available_trials` 只計成功讀取且保存 Sharpe 可用的 trial。保存值為 `null`、布林值或無法表示為有限浮點數時，
+  即使權益可重算出 Sharpe，也以 `saved_sharpe_missing` 排除。
 - `comparable_trials` 計算通過逐筆檢查的 trial 數。即使全數通過，整體仍可能不符合相關估計的條件。
 - `effective_trials` 是 DSR 結果中用於計算門檻的實數 `N`。
 - `excluded_trials` 按原因彙總排除數。只要有 trial 被排除，就不以剩餘子集估計。
 
-選擇目標不是 `sharpe_ratio` 時回報 `objective_not_sharpe`，方向不是最大化時回報
+所選訓練範圍可形成日超額報酬後，DSR 會核驗完整網格。若訓練 trial 的參數不符網格位置，或保存的頻率、年化係數、
+無風險利率等設定與 manifest 衝突，會回報 `search_evidence_incomplete` 並在 `unavailable.detail`
+指出該 trial。此時尚未逐筆計算排除數，`population` 為 `null`。
+
+網格核驗通過後，選擇目標不是 `sharpe_ratio` 時回報 `objective_not_sharpe`，方向不是最大化時回報
 `selection_not_max_sharpe`，超過 1000 個 trial 時回報 `search_population_too_large`。
 服務依序檢查，遇到首項不符就停止。此時 `population` 保留網格計數，`excluded_trials` 為
 `{"not_evaluated": M}`，`available_trials` 與 `comparable_trials` 皆為 `null`。
@@ -122,7 +126,8 @@ manifest 的訓練期內（含起訖兩個 UTC 日）。即使所有 trial 同�
 - 保存 Sharpe 通過檢查後才比對凍結設定，再檢查時刻與間隔。設定不符時回報
   `trial_basis_differs`，時刻超出奈秒範圍時回報 `unsupported_timestamp_range`。
   缺期時回報 `observation_gap_unsupported`。間隔符合後，每個原始 UTC 時刻和重算的日報酬日期
-  都須與所選 trial 逐一相符，否則回報 `unaligned_trial_returns`。無觀察值或無法重算 Sharpe 也會排除。
+  都須與所選 trial 逐一相符，否則回報 `unaligned_trial_returns`。時區偏移或時間戳精度不同，
+  只要代表同一時刻就符合時刻核對要求。無觀察值或無法重算 Sharpe 也會排除。
 - 保存的目標值用於核驗選擇與 trial 資格，重算的 Sharpe 用於估計離散度與門檻。
   服務不檢查兩值是否相等，也不依重算結果改選。
 
@@ -138,8 +143,7 @@ manifest 的訓練期內（含起訖兩個 UTC 日）。即使所有 trial 同�
   `population` 為 `null`。
 - `test` 與其他 `train` 範圍回報 `not_selected_training_scope`。沒有可核驗的執行 manifest
   或完整網格時回報 `search_population_unverifiable` 或 `search_evidence_incomplete`。
-  例如其他訓練 trial 的參數不符固定網格位置時，核驗就會以 `search_evidence_incomplete`
-  停止。這些情況下 `population` 為 `null`。
+  這些情況下 `population` 為 `null`。
 - `coverage` 固定為 `single_complete_grid_only`，不涵蓋部分搜尋、跨 run 手動搜尋或其他
   未記錄的嘗試。反覆查看保留區間並據以選策略是另一個尚未記錄的選擇程序。
 

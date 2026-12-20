@@ -22,8 +22,11 @@
 | fingerprint 與 `training_dataset_id` | 來源或訓練資料的紀錄身分；不足時明確為未知。 | 證明評估資料未被使用、證明跨 horizon 使用同一來源行情。 |
 | 逐點序列 | 由原評估保存的序列 artifact；`signal_evaluation` 帶 dataset、`training_status` 與 `holdout_relationship`，`fold_validation` 的列才帶 fold 與 train/eval 範圍。 | 由 scalar 值或名稱重算、補齊缺失歷史。 |
 
-訊號排名的 [`market_comparison`](ml_research.md#recorded-signal-evaluations) 分開檢查原始行情與評估資料列。
-舊紀錄缺少原始行情綁定時，`raw_baseline` 可能為 `unknown`。預設仍可排名，但不能宣稱行情已核驗。
+訊號排名在候選涵蓋至少兩種 horizon 或指定 `require_verified_baseline=True` 時，
+才會透過 [`market_comparison`](ml_research.md#recorded-signal-evaluations) 分開檢查原始行情與評估資料列。
+`market_comparison` 為 `null` 表示未執行比較。候選須先符合排名的可比較性規則。
+允許跨 horizon 排名且未要求核驗基準時，舊紀錄缺少原始行情綁定可使
+`raw_baseline.status` 為 `unknown`。此時仍可排名，但不能宣稱行情已核驗。
 要限定相同的已核驗行情，請指定 `require_verified_baseline=True`。不同 dataset id 可能重疊，
 相同名稱也不能證明來源一致。
 
