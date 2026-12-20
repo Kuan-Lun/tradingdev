@@ -2548,6 +2548,36 @@ def real_document_repository(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def _full_corpus_plan(
+    evidence: str, *, limit: int = review_docs.MAX_EVIDENCE_BYTES
+) -> review_plan.ReviewPlan:
+    # A conservative fallback can require the entire repository fixture. Bound
+    # these content checks by its serialized size, with no change to CLI limits.
+    plan = build_review_plan(
+        evidence, max_prompt_bytes=1_500_000, max_evidence_bytes=len(evidence.encode())
+    )
+    # Exercise rejection at the original limit, or one byte below the selected
+    # originals if a smaller corpus would fit that limit.
+    too_small = min(limit, plan.manifest["evidence_utf8_bytes"] - 1)
+    with pytest.raises(ReviewError, match=rf"exceeding the {too_small}-byte budget"):
+        build_review_plan(
+            evidence, max_prompt_bytes=1_500_000, max_evidence_bytes=too_small
+        )
+    return plan
+
+
+def _source_partitions(
+    batches: list[dict[str, Any]], original: dict[str, Any], source: str
+) -> list[dict[str, Any]]:
+    owners = [batch for batch in batches if source in batch["assigned_paths"]]
+    assert owners, source
+    for index, owner in enumerate(owners, start=1):
+        assert owner["context_partition"] == {"index": index, "count": len(owners)}
+        assert owner["candidate_files"][source] == original["candidate_files"][source]
+        assert owner["path_diffs"][source] == original["path_diffs"][source]
+    return owners
+
+
 @pytest.mark.parametrize(
     ("sources", "operations", "required", "excluded"),
     [
@@ -3056,11 +3086,10 @@ def test_real_document_corpus_keeps_ml_contracts_without_unrelated_interface_con
         else build_review_plan(evidence, max_prompt_bytes=budget)
     )
     batches = [_payload(prompt) for prompt in plan.prompts]
-    owner = next(batch for batch in batches if source in batch["assigned_paths"])
-    assert owner["scope"] == "interfaces"
-    assert owner["candidate_files"][source] == current
-    assert owner["path_diffs"][source] == original["path_diffs"][source]
-    sections = owner["document_sections"]
+    owners = _source_partitions(batches, original, source)
+    assert all(owner["scope"] == "interfaces" for owner in owners)
+    assert original["candidate_files"][source] == current
+    sections = [section for owner in owners for section in owner["document_sections"]]
     selected = {
         (section["path"], heading)
         for section in sections
@@ -3312,9 +3341,7 @@ def test_unknown_research_module_preserves_known_and_conservative_context(
     # insufficient budget rather than silently discard the unknown obligation.
     with pytest.raises(ReviewError, match="budget|capacity"):
         build_review_plan(raw, max_prompt_bytes=1_000)
-    plan = build_review_plan(
-        raw, max_prompt_bytes=1_500_000, max_evidence_bytes=800_000
-    )
+    plan = _full_corpus_plan(raw, limit=800_000)
     batch = next(
         _payload(p) for p in plan.prompts if known in _payload(p)["assigned_paths"]
     )
@@ -3515,26 +3542,27 @@ def test_non_ml_entrypoints_keep_original_contracts_and_complete_changes(
     plan = build_review_plan(raw, max_prompt_bytes=500_000)
     batches = [_payload(prompt) for prompt in plan.prompts]
     for source in sources:
-        batch = next(part for part in batches if source in part["assigned_paths"])
+        owners = _source_partitions(batches, original, source)
         assert requirements <= set(
             plan.manifest["behavior_contexts"][source]["requirement_ids"]
         )
-        assert batch["candidate_files"][source] == original["candidate_files"][source]
-        assert batch["path_diffs"][source] == original["path_diffs"][source]
-        sections = batch["document_sections"]
+        sections = [
+            section for owner in owners for section in owner["document_sections"]
+        ]
         selected = {
             (s["path"], s["headings"][-1]): s["text"] for s in sections if s["headings"]
         }
-        for path, text in batch["candidate_files"].items():
-            if path.endswith(".md"):
-                assert text == original["candidate_files"][path]
-                selected.update(
-                    {
-                        (path, section.headings[-1]): section.text
-                        for section in markdown_sections(path, text)
-                        if section.headings
-                    }
-                )
+        for owner in owners:
+            for path, text in owner["candidate_files"].items():
+                if path.endswith(".md"):
+                    assert text == original["candidate_files"][path]
+                    selected.update(
+                        {
+                            (path, section.headings[-1]): section.text
+                            for section in markdown_sections(path, text)
+                            if section.headings
+                        }
+                    )
         assert contracts <= selected.keys()
         assert requirements <= {heading.split()[0] for _, heading in selected}
         # Verify complete original records and contracts, not just selected IDs.
@@ -3697,9 +3725,7 @@ def test_architecture_section_review_keeps_uncertain_edits_conservative(
     _write(repo, "ARCHITECTURE.md", source)
     raw = build_evidence(repo, base, _tree(repo))
     original = json.loads(raw)
-    plan = build_review_plan(
-        raw, max_prompt_bytes=1_500_000, max_evidence_bytes=800_000
-    )
+    plan = _full_corpus_plan(raw, limit=800_000)
     owners = [
         _payload(p)
         for p in plan.prompts
@@ -3934,8 +3960,9 @@ def test_deleted_registered_source_uses_base_dependencies(
     base = _tree(repo)
     (repo / COMPARISON).unlink()
     _write(repo, SHARPE, "VALUE = 'new helper after removal'\n")
-    raw = json.loads(build_evidence(repo, base, _tree(repo)))
-    plan = build_review_plan(json.dumps(raw), max_prompt_bytes=1_500_000)
+    evidence = build_evidence(repo, base, _tree(repo))
+    raw = json.loads(evidence)
+    plan = _full_corpus_plan(evidence)
     owners = [
         _payload(prompt)
         for prompt in plan.prompts
@@ -3957,9 +3984,7 @@ def test_statistics_rename_does_not_register_the_new_unknown_path(
     base = _tree(repo)
     renamed = STATISTICS + "future_comparison.py"
     (repo / COMPARISON).rename(repo / renamed)
-    plan = build_review_plan(
-        build_evidence(repo, base, _tree(repo)), max_prompt_bytes=1_500_000
-    )
+    plan = _full_corpus_plan(build_evidence(repo, base, _tree(repo)))
     assert plan.manifest["behavior_contexts"][renamed] == {"fallback_scope": "results"}
     assert {COMPARISON, renamed} <= plan.manifest["path_owners"].keys()
 
