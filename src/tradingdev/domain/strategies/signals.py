@@ -183,8 +183,10 @@ def check_signal_frame(
         )
         return diagnostics
     signals = result["signal"]
+    # NumPy durations are Real scalars and can compare equal to integers.
     real_values = signals.dtype.kind in "biuf" or all(
-        isinstance(value, Real) for value in signals
+        isinstance(value, Real) and not isinstance(value, np.timedelta64)
+        for value in signals
     )
     if not real_values or not signals.isin((-1, 0, 1)).all():
         reject(
@@ -244,6 +246,11 @@ def signal_analysis(result: object) -> dict[str, Any]:
     if not result.columns.is_unique or "signal" not in result.columns:
         return analysis
     signals = result["signal"]
+    # Object comparisons could count a rejected duration as an active position.
+    if signals.dtype.kind == "O" and any(
+        isinstance(value, np.timedelta64) for value in signals
+    ):
+        return analysis
     try:
         distribution = {
             str(key): int(value)

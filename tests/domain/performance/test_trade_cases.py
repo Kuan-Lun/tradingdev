@@ -1059,6 +1059,27 @@ def test_inexact_directions_cannot_be_published_as_case_evidence(
     _assert_unavailable_capture(result)
 
 
+@pytest.mark.parametrize("dtype", [object, np.timedelta64])
+@pytest.mark.parametrize("field", ["bar_signals", "bar_targets"])
+def test_timedeltas_cannot_be_published_as_directions(field: str, dtype: type) -> None:
+    base = fixture_result("rejected")
+    # Keep NumPy scalars in the object array. np.full converts them to Python
+    # timedelta values, which never compared equal to a numeric direction.
+    values: npt.NDArray[Any] = np.array(
+        [np.timedelta64(i % 3 - 1, "s") for i in range(len(base.equity_curve))],
+        dtype=dtype,
+    )
+    assert isinstance(values[0], np.timedelta64)
+    result = (
+        replace(base, bar_signals=values)
+        if field == "bar_signals"
+        else replace(base, bar_targets=values)
+    )
+    with pytest.raises(ValueError, match="not an integer direction"):
+        _bundle(result)
+    _assert_unavailable_capture(result)
+
+
 def test_exact_object_signals_and_unsigned_targets_remain_available() -> None:
     base = fixture_result("open")
     assert base.bar_signals is not None and base.bar_targets is not None

@@ -41,9 +41,9 @@ class BacktestResult:
             are not exchange wallet balances or perpetual margin snapshots.
         market_bars: Per-bar ``open``/``high``/``low``/``close`` copied from the
             executed frame. ``None`` when the frame lacked any of those columns or
-            when the signal column was missing, null, boolean, non-integral, or
-            outside ``-1``/``0``/``1``, because bars and signals are captured
-            together; an empty frame instead records empty arrays.
+            when the signal column was missing, null, boolean, a duration,
+            non-integral, or outside ``-1``/``0``/``1``. Bars and signals are captured
+            together. An empty frame records empty arrays.
             Captured for bounded case evidence only; it is not a market-data cache.
         bar_signals: The strategy's own per-bar signal before the one-bar
             execution delay, or ``None`` when the capture was withheld.
