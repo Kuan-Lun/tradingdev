@@ -29,6 +29,11 @@ _TOOLING_FILES = frozenset(
         # beginning with the separate change that first adds those files.
         ".github/workflows/pr-agent.yml",
         "docs/pr_review.md",
+        # tests/tooling/test_statistics_docs_243.py reads these guides and
+        # executes the integration guide's Python examples.
+        "docs/statistics_analysis.md",
+        "docs/statistics_bootstrap_methods.md",
+        "docs/statistics_leaderboard_integration.md",
         "tests/tooling/git_check_scenarios.py",
         "tooling/documentation.py",
         "tooling/requirements.py",

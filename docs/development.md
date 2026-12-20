@@ -108,6 +108,12 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 手動執行 `check-full.sh` 一律跑完整預設套件。`check-tooling.sh` 執行開發工具套件；
 交付時先[產生整個任務差異的檢查計畫](#1-分階段提交並推送)，依 `delivery_profile` 執行相應命令。
 
+[統計文件測試](../tests/tooling/test_statistics_docs_243.py) 會讀取
+[統計分析](statistics_analysis.md)、[抽樣方法](statistics_bootstrap_methods.md) 與
+[排行榜整合](statistics_leaderboard_integration.md)，並在同一命名空間依序執行
+排行榜整合的 Python 範例。這三份檔案的修改須執行開發工具分流或完整分流，
+不能沿用修改前的測試證據。`check-docs.sh` 只做靜態檢查。
+
 只有實際跑到原生 QuantStats 圖表的特定測試時，才會向 PyPI 查詢版本；每個 pytest
 程序最多查一輪，沿用檢查證據時不重新查詢。查詢不會安裝或更新套件。若有新版、
 版本與已驗證組合不符，或離線查不到版本，測試仍驗證報告，並保留原警告與維護提醒。

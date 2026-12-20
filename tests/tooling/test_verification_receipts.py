@@ -86,6 +86,7 @@ def test_documentation_refresh_reuses_success_without_relabelling_tested_tree(
         "tooling_helper",
         "wait_skill",
         "pr_review_instructions",
+        "statistics_examples",
         "prompt",
         "mode",
         "symlink",
@@ -118,6 +119,7 @@ def test_executable_or_unknown_changes_invalidate_even_after_a_docs_commit(
             "tooling_helper": "tests/tooling/git_check_scenarios.py",
             "wait_skill": ".agents/skills/wait-for-check/SKILL.md",
             "pr_review_instructions": "docs/pr_review.md",
+            "statistics_examples": "docs/statistics_leaderboard_integration.md",
             "prompt": "src/prompt.md",
             "presentation": "docs/talks/tradingdev-introduction/slides.md",
         }[change]
