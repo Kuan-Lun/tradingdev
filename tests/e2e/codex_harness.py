@@ -46,6 +46,7 @@ LIFECYCLE_TOOLS = [
     "prepare_walk_forward",
     "prepare_optimization",
     "get_execution_plan",
+    "get_execution_plan_cases",
     "submit_execution_decision",
     "get_job_status",
     "list_runs",

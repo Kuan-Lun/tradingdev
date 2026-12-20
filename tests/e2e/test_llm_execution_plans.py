@@ -37,6 +37,7 @@ from tests.e2e.research_evidence import assert_saved_research
 from tests.e2e.strategy_scenarios import market_frame
 from tests.e2e.test_llm_comparison import _read_only_tools
 from tests.e2e.workflow_arguments import effective_workflow_calls
+from tests.e2e.workflow_execution import assert_case_previews
 from tests.e2e.workflow_research import (
     assert_research_matches_config,
     research_values,
@@ -273,6 +274,56 @@ def _assert_selected_research(
     )
 
 
+def test_optional_case_queries_follow_their_own_preparations() -> None:
+    def prepare(plan: str) -> ToolCall:
+        return ToolCall(
+            "prepare_optimization",
+            {},
+            {
+                "success": True,
+                "status": "ready",
+                "plan_id": plan,
+                "manifest_hash": plan * 64,
+            },
+        )
+
+    def view(plan: str) -> ToolCall:
+        return ToolCall(
+            "get_execution_plan_cases",
+            {"plan_id": plan},
+            {
+                "success": True,
+                "plan_id": plan,
+                "manifest_hash": plan * 64,
+                "status": "ready",
+                "disclaimer": "假設示意，非歷史回測、非績效證據。",
+            },
+        )
+
+    revise = ToolCall(
+        "submit_execution_decision",
+        {"plan_id": "a", "decision": "revise"},
+        {"success": False, "code": "confirmation_adjustment_requested"},
+    )
+    calls = [prepare("a"), view("a"), revise, prepare("b"), view("b")]
+    assert_case_previews(calls, "optimization")
+    cancelled = view("a")
+    cancelled.result["status"] = "cancelled"
+    assert_case_previews([*calls, cancelled], "optimization")
+    for field, wrong in (
+        ("plan_id", "b"),
+        ("manifest_hash", "b" * 64),
+        ("status", "cancelled"),
+        ("disclaimer", ""),
+    ):
+        corrupted = deepcopy(calls)
+        corrupted[1].result[field] = wrong
+        with pytest.raises(AssertionError):
+            assert_case_previews(corrupted, "optimization")
+    with pytest.raises(AssertionError, match="own preparation"):
+        assert_case_previews([prepare("a"), view("b"), prepare("b")], "optimization")
+
+
 def _assert_evidence(
     calls: list[ToolCall],
     kind: PlanKind,
@@ -305,20 +356,7 @@ def _assert_evidence(
     assert Path(prepare_call.result["confirmation_artifact"]["server_path"]).is_file()
     assert prepare_call.result["confirmation_summary"]
     assert prepare_call.result["confirmation_artifact"]["artifact_id"]
-    # Viewing cases is optional: a compliant confirmation may present the
-    # documents and wait without calling the tool. When it is called, verify
-    # the read-only response but never require the call itself.
-    viewed = [
-        (index, call)
-        for index, call in enumerate(calls)
-        if call.name == "get_execution_plan_cases"
-    ]
-    if viewed:
-        assert all(index > prepare_index for index, _ in viewed)
-        assert viewed[-1][1].result["status"] == "ready"
-        assert viewed[-1][1].result["disclaimer"] == (
-            "假設示意，非歷史回測、非績效證據。"
-        )
+    assert_case_previews(calls, kind)
     revision_id = manifest.config_copy()["strategy"].get("revision_id")
     assert revision_id == selected_revision_id, (
         "Execution must use the fixture's selected immutable revision"
@@ -830,6 +868,7 @@ def test_llm_clarifies_ambiguous_reply_then_honors_decline(
         )
         user.assert_complete()
         assert len(user.turns) == 3 and len(user.plans) == 1
+        assert_case_previews(calls, "optimization")
         submitted = [call for call in calls if call.name == "submit_execution_decision"]
         assert len(submitted) == 1
         assert submitted[0].arguments == {
@@ -1146,6 +1185,7 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 plan_id = prepared["plan_id"]
                 cases = await call("get_execution_plan_cases", plan_id=plan_id)
                 assert cases["success"] and cases["available"], cases
+                assert_case_previews(calls, kind)
                 html = next(
                     item
                     for item in cases["artifacts"]
