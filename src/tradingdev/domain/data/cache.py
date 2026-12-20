@@ -43,8 +43,9 @@ _CANONICAL_NAN = 0x7FF8000000000000
 class CacheContentError(ValueError):
     """Published cache bars are unverifiable or no longer match their receipt.
 
-    ``status`` separates a receipt that never recorded a fingerprint from one
-    whose recorded fingerprint disagrees with the bytes on disk.
+    ``unverifiable`` means the receipt lacks a fingerprint. ``mismatch`` means
+    the decoded bars differ from the published content or the file can no
+    longer be read in the required shape.
     """
 
     def __init__(

@@ -507,7 +507,15 @@ OHLCV cache v2 uses an exact identity: provider, effective market type, original
 symbol (including case and punctuation), and timeframe. Providers that ignore
 market type use `null` for it. `requirements.market.source` overrides
 `data.source`. Request IDs additionally hash the full UTC start/end instants
-and feature requirements. The request ID can stay the same after prices change. The inspection fingerprint also binds the paths and hashes of existing market Parquet files. It excludes receipts. A refresh can change coverage or reuse eligibility without changing the fingerprint. Check `market.queries` and `market_available` with `inspect_dataset(config_path)`. Feature requirements enter as settings; feature files, including DVOL, are outside that file hash.
+and feature requirements. The request ID can stay the same after prices change.
+With `inspect_dataset(config_path)`, check `market.errors` and `market.rows`
+alongside `market.queries` and `market_available`. A readable file whose bars
+fail verification can still leave `market.exists` and `market_available` true.
+Its path and file hash still contribute to `dataset_fingerprint`, but its rows
+do not count. The fingerprint excludes receipts, so a refresh can change
+coverage or reuse eligibility without changing the fingerprint. Feature
+requirements enter as settings. Feature files, including DVOL, are outside
+that file hash.
 A receipt records the UTC interval requested from the crawler. The request's
 [calendar bounds](strategy_contract.md#research-inputs-and-simulation-policy) determine
 which bars are retained. Provider timestamp precision can limit the available bars.
@@ -531,18 +539,26 @@ Parquet encoding can change without changing these values.
 The digest detects differences from a trusted receipt. It cannot establish
 provider authenticity or detect replacement of both receipt and file.
 
-Version 2 receipts lack this evidence and are excluded from inventory and reuse.
+Valid receipts explicitly marked version 2 lack this evidence and are excluded
+from inventory and reuse.
 An otherwise eligible cached-only read reports the missing fingerprint. A formal
 load queries the provider again, publishes a new generation and replaces the
 pointer with version 3. It never assigns a digest to unverified old files. Retained
 generations alone cannot restore old pointers or history outside a provider's
 lookback. Back up the data root before upgrading and keep a separate root for
 older releases. They cannot parse version 3 pointers and may fail or replace
-them on refresh.
+them on refresh. An omitted version defaults to 3, so a receipt missing both
+version and fingerprint fails validation and can stop inventory.
 
 Fresh OHLCV and DVOL reads use [`provider_bars_utc`](../src/tradingdev/domain/data/observation_dates.py) to discard year or month labels and normalize bar times to UTC before saving CSV or Parquet, including downloads to a missing explicit DVOL path. Existing files are not refiltered.
 
 [Custom crawlers](../src/tradingdev/domain/data/crawlers/base.py) must decode numeric epochs and return UTC datetimes. The Binance API, Yahoo and Deribit adapters discard period strings such as `"2024"` before numeric conversion. Binance Vision treats digit-only CSV fields as epochs and skips month labels such as `2024-01`.
+For managed caching, use unique column names. In a nonempty processed frame,
+every column except `timestamp`, including extra columns, must have a supported
+integer or floating-point representation after Arrow conversion. See
+[`bars_fingerprint`](../src/tradingdev/domain/data/cache.py) for accepted values
+and [`DataCache.publish`](../src/tradingdev/adapters/storage/data_cache.py) for
+validation before publication.
 
 The application queries each requested UTC year through its end or the time captured before fetching, whichever is earlier. It records the acquisition time after fetching.
 For Binance Vision the annual query ends no later than the last completed UTC day.
@@ -588,7 +604,9 @@ a fresh query replaces only the receipt when the raw CSV bytes and processed bar
 including non-timestamp column types and normalized UTC instants. Otherwise the
 storage adapter publishes new immutable CSV and Parquet files before atomically
 replacing the receipt. Failures before replacement preserve the previous state, including any damage,
-and remove unpublished attempt files. Older or narrower query evidence cannot
+and remove unpublished attempt files. If the first verified read fails after
+replacement, the new receipt stays in place and older generation files remain.
+Older or narrower query evidence cannot
 replace a valid receipt. Published generations remain available to concurrent
 readers and are not automatically collected. Lock files may remain after release.
 Legacy flat files are preserved but excluded because their source cannot be
@@ -603,9 +621,11 @@ DVOL from OHLCV and records provider, currency and timeframe. A
 or offsets select the same receipt; changing either instant selects a different one.
 The reader checks the selected receipt's coverage and settlement.
 Successful empty queries are recorded independently of observed timestamps.
-A reusable DVOL query records a fingerprint and was acquired at least seven days after its interval ended. Inspection requires a verified file to report the query as reusable. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it. Future-time rejection, locks and immutable publication follow OHLCV. Failed refreshes preserve
-the previous query and data; old year-only files are retained but not inferred
-to cover any automatic query.
+A reusable DVOL query records a fingerprint and was acquired at least seven days after its interval ended. Inspection requires a verified file to report the query as reusable. Formal acquisition can refetch the affected interval for a missing or detectably damaged receipt or Parquet file. Inspection and sampling cannot repair it.
+Future-time rejection, locks and publication follow the
+[OHLCV rules](#market-data-cache), including which receipt survives a failed
+refresh or first read. Old year-only files are retained but cannot establish
+coverage for an automatic query.
 
 Prepared execution configs retain `path: null` and `raw_path: null` for automatic
 DVOL, using the already resolved data roots. Preparation must not convert an
@@ -621,12 +641,17 @@ local files may use another source label; they are read without downloading.
 
 Inspection exposes `query` and `query_reusable` for managed DVOL. An unqueried
 interval has no path or query, unknown row count and `query_reusable: false`;
-a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection. Explicit local files
-have `null` query fields because no automatic query evidence is claimed.
+a successful empty query with a readable generation has zero rows and its receipt. An invalid DVOL receipt or missing referenced generation can abort inspection.
 Managed DVOL uses the same fingerprint and verification rules as OHLCV.
 Inspection records an unreadable file, a changed generation or a missing
 fingerprint under `errors`, with unknown rows and `query_reusable: false`.
-Sampling reuses only a receipt for the original requested interval that satisfies
+
+Explicit local DVOL, funding-rate and custom files have `null` query fields.
+Check each feature's `errors` even when `exists` is true. A failed Parquet read
+leaves `rows` and `missing_values` at `null`. Restore the file or read access
+before retrying inspection.
+
+Managed DVOL sampling reuses only a receipt for the original requested interval that satisfies
 the reuse policy. A malformed receipt or missing referenced generation fails the read.
 Otherwise a bounded fetch can supply the selected market timestamps without updating the source cache.
 
@@ -697,7 +722,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 | Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
 | Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). [Register prices](#performance-scopes-and-provenance) in workspace Python. Use `compare_saved_series` or Python to [compare paired returns](paired_comparison.md#比較基準). |
-| Earlier version of a saved report for one or more runs, including when the scope is unknown | `list_artifacts` + `get_artifact` on saved manifests; see [report version lookup](reports.md#finding-a-previously-published-report-version). Page `list_artifacts` both with and without a run filter, because a multi-run report is registered with `run_id=None`; match the complete saved scope through `get_artifact` with exact equality for an explicitly requested scope, or containment when the scope is unknown: use `metadata.run_ids` for ordinary reports, and every candidate `run_id` in `fixed_comparison.candidates` (including failed candidates omitted from `run_ids`) for fixed comparisons. Deliver the selected HTML with `get_artifact_download`. |
+| Earlier version of a saved report for one or more runs, including when the scope is unknown | Use `list_artifacts` and `get_artifact` for saved manifests. See [report version lookup](reports.md#finding-a-previously-published-report-version) for complete scope matching, disambiguation and verified delivery with or without `get_artifact_download`. |
 | Optional synthetic confirmation cases | `get_execution_plan_cases`; availability, read-only behavior and delivery are defined in [Execution Plans](execution_plans.md#execution-plans-and-confirmation-documents) |
 
 ### Discovery Pages

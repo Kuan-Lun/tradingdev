@@ -1,8 +1,8 @@
 """Published market bars must still match the receipt that points at them.
 
-A receipt records the provider query, not the bytes that were published for it.
-These cases rewrite a published generation in place, keeping its path, columns,
-timestamps and receipt, and require every read path to notice.
+Formal loads, cached-only loads and configuration inspection verify bar
+content against the receipt. Inventory, availability checks and bounded
+sampling skip full-generation verification.
 """
 
 from __future__ import annotations
