@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import re
+import threading
 import time
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -37,8 +40,10 @@ from tests.llm_plugin import (
     GEMINI_25_PRO_REASONING_EFFORTS,
     GEMINI_31_PRO_REASONING_EFFORTS,
     GEMINI_38_FLASH_REASONING_EFFORTS,
+    GEMINI_HELIUM_REASONING_EFFORTS,
     GEMINI_REASONING_EFFORTS,
     gemini_supports_temperature,
+    is_gemini_25_model,
     normalize_gemini_model,
     validate_gemini_model_reasoning_effort,
     validate_gemini_reasoning_effort,
@@ -46,7 +51,7 @@ from tests.llm_plugin import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from tests.e2e.conversation import UserReply
     from tests.integration.mcp_harness import MCPClient
@@ -58,6 +63,7 @@ __all__ = [
     "GEMINI_31_PRO_REASONING_EFFORTS",
     "GEMINI_38_FLASH_REASONING_EFFORTS",
     "GEMINI_API_BASE_URL",
+    "GEMINI_HELIUM_REASONING_EFFORTS",
     "GEMINI_REASONING_EFFORTS",
     "gemini_json_schema",
     "gemini_service_url",
@@ -89,6 +95,74 @@ _MESSAGE_RETRY_RE = re.compile(
 )
 _ZERO_LIMIT_RE = re.compile(r"\blimit:\s*0(?![.\d])", re.IGNORECASE)
 _LIMIT_ENTRY_RE = re.compile(r"\blimit:\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
+_EXPLICIT_DAILY_QUOTA_RE = re.compile(
+    r"(?<!\bnot\s)(?<!n't\s)(?:\b(?:per[\s_-]day|daily)\b|(?:perday|per_day)\b)"
+    r"(?:\s+(?:free|tier|input|output|content|generate|request|requests|"
+    r"token|tokens|quota|limit|limits)){0,4}"
+    r"(?:\s+(?:is|was|are|were|has\s+been|have\s+been))?"
+    r"\s+(?:exceeded|exhausted|reached)\b"
+    r"|(?<!\bnot\s)(?<!n't\s)\b(?:exceeded|exhausted|reached)\s+(?:the\s+|your\s+)?"
+    r"(?:(?:free|tier|input|output|requests?|tokens?)\s+){0,3}"
+    r"(?:per[\s_-]day|daily)\s+(?:(?:free|tier|request|requests|token|tokens)\s+){0,2}"
+    r"(?:quota|limit|limits)\b"
+    r"|(?<!\bnot\s)(?<!n't\s)\b(?:exceeded|exhausted|reached)\s+(?:the\s+|your\s+)?"
+    r"(?:requests?|tokens?)\s+per[\s_-]day\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_RETRYABLE_INTERVAL_RE = re.compile(
+    r"(?<!\bnot\s)(?<!n't\s)\bper[\s_-](?:minute|second)\b"
+    r"(?:\s+(?:free|tier|input|output|content|generate|request|requests|"
+    r"token|tokens|quota|limit|limits)){0,4}"
+    r"(?:\s+(?:is|was|are|were|has\s+been|have\s+been))?"
+    r"\s+(?:exceeded|exhausted|reached)\b"
+    r"|(?<!\bnot\s)(?<!n't\s)\b(?:exceeded|exhausted|reached)\s+(?:the\s+|your\s+)?"
+    r"(?:(?:free|tier|input|output|requests?|tokens?)\s+){0,3}"
+    r"per[\s_-](?:minute|second)\b",
+    re.IGNORECASE,
+)
+_CLAUSE_METADATA_RE = re.compile(
+    r"\b(?:model|region|location|description|project|zone|version|service|tier)"
+    r"\s*:\s*[^\s,;]+",
+    re.IGNORECASE,
+)
+_CLAUSE_ANCHOR_RE = re.compile(
+    r"\b(?:for|metrics?|quota(?:[\s_-]?(?:id|metric))?s?\s*:|quota[\s_-](?:id|metric))",
+    re.IGNORECASE,
+)
+_CLAUSE_LABEL_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])(?:quota(?:[\s_-]?(?:id|metric))?s?|metrics?)"
+    r"(?:\s*:\s*|\s+)",
+    re.IGNORECASE,
+)
+_CLAUSE_QUOTA_SPLIT_RE = re.compile(r"\s*(?:,|&)\s*|\s+(?:and|or)\s+", re.IGNORECASE)
+_CLAUSE_QUOTA_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "exceeded",
+        "exhausted",
+        "for",
+        "free",
+        "in",
+        "limit",
+        "limits",
+        "metric",
+        "metrics",
+        "of",
+        "on",
+        "or",
+        "please",
+        "quota",
+        "quota_id",
+        "quota_metric",
+        "quotas",
+        "reached",
+        "retry",
+        "the",
+        "tier",
+    }
+)
 _QUOTA_TOKEN_RE = re.compile(r"[A-Za-z0-9_./-]+")
 _STRIPPED_SCHEMA_KEYS = frozenset(
     {"$defs", "$schema", "discriminator", "propertyNames"}
@@ -97,6 +171,87 @@ _STRIPPED_SCHEMA_KEYS = frozenset(
 
 def _progress(message: str) -> None:
     print(f"[gemini-llm] {message}", flush=True)
+
+
+class _DropHttpDependencyLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        name = record.name
+        return (
+            name != "httpx"
+            and name != "httpcore"
+            and not name.startswith(("httpx.", "httpcore."))
+        )
+
+
+_HTTP_LOG_SUPPRESS_LOCK = threading.Lock()
+_http_log_suppress_depth = 0
+_http_log_filter: _DropHttpDependencyLogFilter | None = None
+_saved_http_logger_disabled: dict[logging.Logger, bool] = {}
+_saved_http_filter_targets: list[logging.Filterer] = []
+
+
+def _restore_http_dependency_logs_locked() -> None:
+    for logger, was_disabled in _saved_http_logger_disabled.items():
+        logger.disabled = was_disabled
+    _saved_http_logger_disabled.clear()
+    if _http_log_filter is not None:
+        for target in _saved_http_filter_targets:
+            target.removeFilter(_http_log_filter)
+    _saved_http_filter_targets.clear()
+
+
+@contextmanager
+def _suppress_http_dependency_logs() -> Iterator[None]:
+    """Suppress raw httpx/httpcore logs (INFO/DEBUG) safely across concurrency."""
+    global _http_log_suppress_depth, _http_log_filter
+    with _HTTP_LOG_SUPPRESS_LOCK:
+        if _http_log_suppress_depth == 0:
+            log_filter = _DropHttpDependencyLogFilter()
+            _http_log_filter = log_filter
+            try:
+                root_logger = logging.getLogger()
+                for target in (root_logger, *root_logger.handlers):
+                    target.addFilter(log_filter)
+                    _saved_http_filter_targets.append(target)
+                logger_names = ["httpx", "httpcore"]
+                for name in list(logging.root.manager.loggerDict):
+                    if name.startswith(("httpx.", "httpcore.")):
+                        logger_names.append(name)
+                for name in logger_names:
+                    logger = logging.getLogger(name)
+                    _saved_http_logger_disabled[logger] = logger.disabled
+                    logger.disabled = True
+            except Exception:
+                _restore_http_dependency_logs_locked()
+                _http_log_filter = None
+                raise
+        _http_log_suppress_depth += 1
+    try:
+        yield
+    finally:
+        with _HTTP_LOG_SUPPRESS_LOCK:
+            _http_log_suppress_depth -= 1
+            if _http_log_suppress_depth == 0:
+                _restore_http_dependency_logs_locked()
+                _http_log_filter = None
+
+
+def _clause_named_quotas(scope: str) -> set[str]:
+    normalized = _CLAUSE_METADATA_RE.sub(",", re.sub(r"[\"'()]+", " ", scope))
+    anchor = _CLAUSE_ANCHOR_RE.search(normalized)
+    if anchor is None:
+        return set()
+    tail = _CLAUSE_LABEL_RE.sub(",", normalized[anchor.start() :])
+    named: set[str] = set()
+    for chunk in _CLAUSE_QUOTA_SPLIT_RE.split(tail):
+        cleaned = chunk.strip().strip(",:").lower()
+        if not cleaned:
+            continue
+        words = cleaned.split()
+        if all(word in _CLAUSE_QUOTA_STOPWORDS for word in words):
+            continue
+        named.update(word for word in words if word not in _CLAUSE_QUOTA_STOPWORDS)
+    return named
 
 
 def gemini_thinking_config(
@@ -112,7 +267,7 @@ def gemini_thinking_config(
     if re.fullmatch(r"-?\d+", validated):
         budget = int(validated)
         return {"thinkingBudget": budget, "includeThoughts": budget != 0}
-    if normalized_model.lower().startswith("gemini-2.5"):
+    if is_gemini_25_model(normalized_model):
         budget = _GEMINI_25_BUDGETS[validated]
         return {"thinkingBudget": budget, "includeThoughts": budget > 0}
     if validated == "none":
@@ -345,13 +500,14 @@ def _build_gemini_request(
     timeout: float,
 ) -> httpx.Request:
     __tracebackhide__ = True
+    headers = {"content-type": "application/json"}
+    key_value = secret.reveal()
+    if key_value:
+        headers["x-goog-api-key"] = key_value
     return http.build_request(
         "POST",
         endpoint,
-        headers={
-            "x-goog-api-key": secret.reveal(),
-            "content-type": "application/json",
-        },
+        headers=headers,
         content=body_bytes,
         timeout=timeout,
     )
@@ -512,16 +668,9 @@ def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
                     or "per_day" in quota_metric.lower()
                 ):
                     return True
-                if isinstance(description, str) and (
-                    "per day" in description.lower()
-                    or _ZERO_LIMIT_RE.search(description) is not None
-                ):
-                    return True
-                parsed_quota = _parse_quota_value(quota_value)
-                if parsed_quota is not None and parsed_quota <= 0:
-                    return True
-                for text in (quota_id, quota_metric):
-                    if isinstance(text, str) and any(
+                id_is_retryable_interval = any(
+                    isinstance(text, str)
+                    and any(
                         token in text.lower()
                         for token in (
                             "perminute",
@@ -529,12 +678,35 @@ def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
                             "persecond",
                             "per_second",
                         )
-                    ):
-                        saw_retryable_interval = True
-                if isinstance(description, str) and any(
-                    token in description.lower()
-                    for token in ("per minute", "per second")
+                    )
+                    for text in (quota_id, quota_metric)
+                )
+                desc_has_per_day = (
+                    isinstance(description, str) and "per day" in description.lower()
+                )
+                desc_is_retryable_interval = isinstance(description, str) and (
+                    _EXPLICIT_RETRYABLE_INTERVAL_RE.search(description) is not None
+                    or (
+                        not desc_has_per_day
+                        and any(
+                            token in description.lower()
+                            for token in ("per minute", "per second")
+                        )
+                    )
+                )
+                violation_is_retryable_interval = (
+                    id_is_retryable_interval or desc_is_retryable_interval
+                )
+                if isinstance(description, str) and (
+                    _EXPLICIT_DAILY_QUOTA_RE.search(description) is not None
+                    or _ZERO_LIMIT_RE.search(description) is not None
+                    or (not violation_is_retryable_interval and desc_has_per_day)
                 ):
+                    return True
+                parsed_quota = _parse_quota_value(quota_value)
+                if parsed_quota is not None and parsed_quota <= 0:
+                    return True
+                if violation_is_retryable_interval:
                     saw_retryable_interval = True
                 has_positive_value = parsed_quota is not None and parsed_quota > 0
                 violation_ids = [
@@ -564,8 +736,11 @@ def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
         matched_non_positive = _matches_quota_clause(
             scope, clause_tokens, non_positive_matcher
         )
-        if not matched_positive or matched_non_positive:
+        has_unlisted_quota = bool(_clause_named_quotas(scope) - confirmed_positive_ids)
+        if not matched_positive or matched_non_positive or has_unlisted_quota:
             return True
+    if _EXPLICIT_DAILY_QUOTA_RE.search(message) is not None:
+        return True
     return not saw_retryable_interval and "per day" in message.lower()
 
 
@@ -614,6 +789,40 @@ def _rate_limit_retry_delay(response: httpx.Response, attempt: int) -> float | N
     )
 
 
+def _normalized_tool_result(wire_payload: dict[str, Any], *, is_error: bool) -> Any:
+    """Keep structured results unchanged and normalize text-only MCP errors."""
+    content = wire_payload.get("content")
+    text_blocks = (
+        [
+            block
+            for block in content
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+        ]
+        if isinstance(content, list)
+        else []
+    )
+    parsed_payload = tool_payload(
+        {
+            "structuredContent": wire_payload.get("structuredContent"),
+            "content": text_blocks,
+        }
+    )
+    if not is_error or (
+        isinstance(parsed_payload, dict) and parsed_payload.get("success") is False
+    ):
+        return parsed_payload
+    error_texts = [
+        block["text"].strip() for block in text_blocks if block["text"].strip()
+    ]
+    return {
+        "success": False,
+        "error": "; ".join(error_texts) or "MCP tool rejected the request",
+        "mcp_result": wire_payload,
+    }
+
+
 async def run_gemini_model(
     client: MCPClient,
     prompt: str,
@@ -641,11 +850,20 @@ async def run_gemini_model(
         raise AssertionError(
             "MCP initialization instructions must be forwarded to the model"
         )
-    resolved_key = _resolve_secret_key(api_key)
     model_id = normalize_gemini_model(model)
     service_url = gemini_service_url(base_url)
     endpoint = f"{service_url}/models/{model_id}:generateContent"
-    trust_env = urlsplit(service_url).scheme == "https"
+    is_https = urlsplit(service_url).scheme == "https"
+    trust_env = is_https
+    if is_https:
+        resolved_key = _resolve_secret_key(api_key)
+    else:
+        if api_key is not None:
+            raise AssertionError(
+                "Refusing to send an API key over plaintext loopback HTTP; "
+                "omit api_key or use HTTPS"
+            )
+        resolved_key = _SecretKey("")
     checked_temperature = validate_gemini_temperature(model_id, temperature)
     thinking_config = gemini_thinking_config(model_id, reasoning_effort)
 
@@ -657,6 +875,7 @@ async def run_gemini_model(
     turn_number = 1
     turn_start = 0
     cleanup_timed_out = False
+    cleanup_error: Exception | None = None
     contents: list[dict[str, Any]] = [
         {"role": "user", "parts": [{"text": prompt}]},
     ]
@@ -731,7 +950,8 @@ async def run_gemini_model(
                         )
                         started = time.monotonic()
                         try:
-                            response = await http.send(attempt_request)
+                            with _suppress_http_dependency_logs():
+                                response = await http.send(attempt_request)
                         except httpx.TimeoutException:
                             raise
                         except httpx.HTTPError as exc:
@@ -753,7 +973,8 @@ async def run_gemini_model(
                             )
                             remaining = deadline - time.monotonic()
                             if delay is not None and delay < remaining:
-                                await response.aclose()
+                                with _suppress_http_dependency_logs():
+                                    await response.aclose()
                                 attempt = next_attempt
                                 _progress(
                                     f"model round {round_number}: "
@@ -824,10 +1045,16 @@ async def run_gemini_model(
                             "Gemini content parts must be a list, "
                             f"got {type(parts).__name__}"
                         )
-                    if not all(isinstance(part, dict) for part in parts):
-                        raise AssertionError(
-                            "Gemini content parts must contain only JSON objects"
-                        )
+                    for part in parts:
+                        if not isinstance(part, dict):
+                            raise AssertionError(
+                                "Gemini content parts must contain only JSON objects"
+                            )
+                        if "text" in part and not isinstance(part["text"], str):
+                            raise AssertionError(
+                                "Gemini content part text must be a string, "
+                                f"got {type(part['text']).__name__}"
+                            )
 
                     requested = [
                         part["functionCall"] for part in parts if "functionCall" in part
@@ -835,8 +1062,7 @@ async def run_gemini_model(
                     reasoning_chars = sum(
                         len(part["text"])
                         for part in parts
-                        if part.get("thought") is True
-                        and isinstance(part.get("text"), str)
+                        if part.get("thought") is True and "text" in part
                     )
                     version_summary = _gemini_model_version_summary(
                         model_id, payload, secret=resolved_key
@@ -859,8 +1085,7 @@ async def run_gemini_model(
                             "".join(
                                 part["text"]
                                 for part in parts
-                                if part.get("thought") is not True
-                                and isinstance(part.get("text"), str)
+                                if part.get("thought") is not True and "text" in part
                             ),
                             resolved_key,
                         )
@@ -959,7 +1184,12 @@ async def run_gemini_model(
                         call = ToolCall(
                             name,
                             _redact_value(arguments, resolved_key),
-                            _redact_value(tool_payload(wire_payload), resolved_key),
+                            _redact_value(
+                                _normalized_tool_result(
+                                    wire_payload, is_error=bool(result.is_error)
+                                ),
+                                resolved_key,
+                            ),
                         )
                         calls.append(call)
                         summary = _redact_secret(
@@ -995,17 +1225,37 @@ async def run_gemini_model(
                     ):
                         stage = "backtest polling pause"
                         await asyncio.sleep(0.5)
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Gemini model scenario deadline exceeded")
         finally:
+            cleanup_deadline = time.monotonic() + _CLIENT_CLEANUP_TIMEOUT_SECONDS
             try:
                 async with asyncio.timeout(_CLIENT_CLEANUP_TIMEOUT_SECONDS):
-                    await http.aclose()
+                    with _suppress_http_dependency_logs():
+                        await http.aclose()
             except TimeoutError:
                 cleanup_timed_out = True
                 _progress("HTTP client cleanup timed out")
+            except Exception as exc:
+                cleanup_error = exc
+                redacted_cleanup = _redact_secret(
+                    f"{type(exc).__name__}: {exc}", resolved_key
+                )
+                _progress(f"HTTP client cleanup failed: {redacted_cleanup}")
+            else:
+                if time.monotonic() >= cleanup_deadline:
+                    cleanup_timed_out = True
+                    _progress("HTTP client cleanup timed out")
         if cleanup_timed_out:
             raise TimeoutError("Gemini HTTP client cleanup timed out")
-        if time.monotonic() >= deadline:
-            raise TimeoutError("Gemini model scenario deadline exceeded")
+        if cleanup_error is not None:
+            redacted_cleanup = _redact_secret(
+                f"{type(cleanup_error).__name__}: {cleanup_error}",
+                resolved_key,
+            )
+            raise RuntimeError(
+                f"Gemini HTTP client cleanup failed: {redacted_cleanup}"
+            ) from None
         return calls
     except (TimeoutError, httpx.TimeoutException) as exc:
         recent = " | ".join(recent_results[-3:]) or "none"
@@ -1016,12 +1266,17 @@ async def run_gemini_model(
                 f"stage: {stage}; recent tool results: {recent}"
             )
         else:
-            cleanup_note = (
-                "; HTTP client cleanup timed out" if cleanup_timed_out else ""
-            )
+            if cleanup_timed_out:
+                cleanup_note = "; HTTP client cleanup timed out"
+            elif cleanup_error is not None:
+                cleanup_note = (
+                    f"; HTTP client cleanup failed ({type(cleanup_error).__name__})"
+                )
+            else:
+                cleanup_note = ""
             msg = (
                 f"Gemini model exceeded {timeout_seconds:g}s after {len(calls)} "
                 f"MCP calls; stage: {stage}; recent tool results: {recent}"
                 f"{cleanup_note}"
             )
-        raise AssertionError(msg) from exc
+        raise AssertionError(msg) from None

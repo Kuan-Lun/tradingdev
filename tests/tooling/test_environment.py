@@ -441,12 +441,14 @@ def test_codex_probe_only_reads_login_and_cleans_its_workspace(
         f"#!{sys.executable}\nimport json, os, sys\nfrom pathlib import Path\n"
         f"Path({str(record)!r}).write_text(json.dumps(\n"
         "    {'args': sys.argv[1:], 'cwd': str(Path.cwd()),\n"
-        "     'cache': os.environ['XDG_CACHE_HOME']}))\n"
+        "     'cache': os.environ['XDG_CACHE_HOME'],\n"
+        "     'has_gemini_key': 'GEMINI_API_KEY' in os.environ}))\n"
         "print('credential-like diagnostic must not be forwarded')\n"
         f"raise SystemExit({exit_code})\n"
     )
     binary.chmod(0o755)
     monkeypatch.setenv("TRADINGDEV_CODEX_BIN", str(binary))
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini-must-not-reach-codex-probe")
     if exit_code:
         with pytest.raises(
             environment.EnvironmentCheckError, match="not logged in"
@@ -457,6 +459,7 @@ def test_codex_probe_only_reads_login_and_cleans_its_workspace(
         assert environment.require_codex() == str(binary)
     observed = json.loads(record.read_text())
     assert observed["args"] == ["login", "status"]
+    assert observed["has_gemini_key"] is False
     assert not Path(observed["cwd"]).exists()
     assert not Path(observed["cache"]).exists()
 
@@ -700,6 +703,20 @@ def test_gemini_api_probe_checks_key_and_endpoint_without_network_or_leak(
         environment.require_gemini_api("http://[::1]:8080/v1beta/")
         == "http://[::1]:8080/v1beta"
     )
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert (
+        environment.require_gemini_api("http://127.0.0.1:8080/v1beta/")
+        == "http://127.0.0.1:8080/v1beta"
+    )
+    assert (
+        environment.require_gemini_api("http://[::1]:8080/v1beta/")
+        == "http://[::1]:8080/v1beta"
+    )
+    with pytest.raises(environment.EnvironmentCheckError, match="GEMINI_API_KEY"):
+        environment.require_gemini_api(
+            "https://generativelanguage.googleapis.com/v1beta/"
+        )
+    monkeypatch.setenv("GEMINI_API_KEY", secret)
     for bad_url in (
         "http://example.com/v1beta",
         "https://generativelanguage.googleapis.com/v1beta?",
