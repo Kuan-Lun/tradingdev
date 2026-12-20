@@ -195,7 +195,11 @@ id -g
 編輯 `.env`，將 `TRADINGDEV_UID`、`TRADINGDEV_GID` 分別填入最後兩個命令的數字，
 使用能寫入 `workspace` 的一般帳號。容器以該身分執行，避免以 root 建立研究檔案。
 若要另存到 NAS 共享資料夾，將 `TRADINGDEV_DATA_DIR` 改為該資料夾的絕對路徑，
-例如 `/volume1/docker/tradingdev-workspace`，先建立它並授予該帳號讀寫權限。若要在該處保存成交案例或建立[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)，檔案系統也須支援硬連結。
+例如 `/volume1/docker/tradingdev-workspace`，先建立它並授予該帳號讀寫權限。
+工作區所在的檔案系統須支援硬連結。保存研究證據、執行設定與績效，以及建立
+[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)都會用到硬連結。
+回測也會自動保存[成交案例或不可用原因](docs/run_artifacts.md#saved-trade-cases)，
+即使不要求查看案例，缺少硬連結支援仍可能導致回測無法準備或保存。
 遇到 `Permission denied` 時核對 UID／GID 與 NAS 資料夾權限；部署不會自動變更既有檔案擁有者。
 
 MCP 容器需要連接同一個 Docker daemon 來建立策略執行單元。Linux 上先用
