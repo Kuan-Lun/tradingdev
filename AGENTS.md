@@ -138,7 +138,8 @@
   建置工具與初始化方式見開發指南；瀏覽器操作及視覺排版仍須另行驗證。
 - `scripts/check-fast.sh` 執行唯讀 Ruff、格式、strict Mypy、上述文件檢查及
   MCP 契約探索／上下文預算檢查。
-  手動執行 `scripts/check-full.sh` 一律執行快速檢查及完整預設 pytest 套件，
+  手動執行 `scripts/check-full.sh` 依序執行快速檢查、[離線 ML 報告瀏覽器](docs/development.md#離線-ml-報告瀏覽器)
+  與完整預設 pytest 套件，任一步失敗即停止，
   不因工作樹只有文件變更而縮減範圍。乾淨 checkout 透過不可變 snapshot
   執行並自動保存本機檢查證據；未提交內容仍會檢查，但不產生可重用證據。
 - `scripts/check-tooling.sh` 執行快速檢查及完整 `tests/tooling`，不執行產品
