@@ -371,11 +371,11 @@ def test_untrusted_ml_fields_are_escaped_in_html_and_embedded_json() -> None:
 
 
 def test_report_without_ml_pins_the_unselected_section_list() -> None:
-    # Template 26 includes the cases section. It is unselected here, so it appears
+    # The report includes the cases section. It is unselected here, so it appears
     # only in the unselected list; this hash protects that list as it grows.
     payload = {"runs": [], "sections": ["limitations"], "commentary": []}
     document = render_report(payload, "legacy-report")
-    assert REPORT_TEMPLATE_VERSION == "26"
+    assert REPORT_TEMPLATE_VERSION == "27"
     assert hashlib.sha256(document.encode()).hexdigest() == (
         "a740e5531ee5327f8606c3143318a83230ae9ecc4cc3cbeefa12ba916c403867"
     )

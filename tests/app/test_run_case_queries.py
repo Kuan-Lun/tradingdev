@@ -389,6 +389,8 @@ def test_report_marks_a_rejected_attempt_without_a_fill(tmp_path: Path) -> None:
     assert result["success"] is True, result
     html = _html(published, result)
     assert "沒有交易引用（委託被拒絕）" in html
+    assert "期末未出場" not in html
+    assert "出場不適用" in html
     assert "拒絕（size_is_zero）" in html
     assert "未成交，不是買入或賣出" in html
     assert "依委託規則" not in html

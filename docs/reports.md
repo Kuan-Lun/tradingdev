@@ -17,7 +17,7 @@ alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs 
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
 Newly generated reports include interpretation, threshold diagnostics and typed
-drawdown evidence and saved cases under template version 26, so their identity differs from
+drawdown evidence and saved cases under template version 27, so their identity differs from
 earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
@@ -146,7 +146,7 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 4 / template 26 uses two navigation levels within one offline HTML
+Report schema 4 / template 27 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, `trades`, or `cases`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
@@ -630,7 +630,7 @@ Kelly/risk-reward checks lack a corresponding saved metric and are explicitly
 unavailable. No finding is not a suitability verdict. Neither provider diagnoses
 market regimes or volatility sensitivity, fetches market data, or starts a run.
 Evidence shows what was observed; suggested checks are untested and do not
-authorize execution. Reports with template 26 render the typed segment table and
+authorize execution. Reports with template 27 render the typed segment table and
 the full diagnostic JSON in the self-contained HTML; older saved reports and
 research ZIPs keep their original bytes and template version.
 

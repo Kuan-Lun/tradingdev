@@ -958,7 +958,7 @@ def _case_section(case: dict[str, Any]) -> str:
         f"出場 K 線 {case['exit_bar_index']}"
         + ("（窗內）" if case["exit_in_window"] else "（窗外）")
         if case["exit_bar_index"] is not None
-        else "期末未出場"
+        else ("出場不適用" if case["trade_id"] is None else "期末未出場")
     )
     return (
         f"<h4>{escape(case['case_id'])}：{escape(label)}</h4>"
