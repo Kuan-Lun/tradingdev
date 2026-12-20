@@ -82,7 +82,11 @@ each walk-forward fold frame, each fixed-comparison candidate, each optimization
 training trial and the optimization's selected `test` evaluation. For bundled
 ML strategies it is recorded for both automatic and named geometry; other
 strategies that do not implement the hook retain their existing metadata.
-If the publisher cannot encode a declared trace or read it back as JSON, it
+For every scope, including a single backtest,
+[`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
+checks the normalized JSON inside the deepest walk-forward summary structure.
+A trace can pass a standalone JSON round trip and fail at this depth.
+If the publisher cannot encode a declared trace or read it back there, it
 omits the trace and records `rolling_trace_omitted: "unserializable"` in the
 metadata. The completed backtest can still be published. See
 [Saved Trade Cases](run_artifacts.md#saved-trade-cases) for how this affects
@@ -114,15 +118,18 @@ available in the saved artifact rather than in the compact query projection.
 | `unavailable_counts` | Counts by unavailable reason; definitions are maintained in [UnavailableReason](../src/tradingdev/domain/ml/rolling_gen/engine.py). |
 | `rolls` | One entry per roll, in order. |
 
-Each `rolls` entry carries `index`; `retrain_bar`, its position in the scored
-frame of the scheduled retrain attempt (fitting can be skipped); `train_start` and `train_end`, half-open
-positions in the concatenated history-plus-scored frame, ending at the bar being
-scored; `test_start` and `test_end`, the scored-frame interval that model was
-assigned to score; `n_train_rows`, the labelled rows the window offered — zero
-when the raw window could not contain one mature feature row and transformation
-was not attempted;
-`trained`, false when the window was too small and the previous model was kept;
-and `bars_scored`, the subset of its interval that was actually scored.
+Each bundled `rolls` entry records its `index` and the scored-frame position
+of the scheduled attempt (`retrain_bar`), even if fitting was skipped.
+`train_start` and `train_end` delimit a half-open interval in the concatenated
+history-plus-scored frame, ending at the bar being scored. `test_start` and
+`test_end` delimit the assigned interval in the scored frame. `bars_scored`
+counts the bars actually scored in that interval. `n_train_rows` counts the
+labelled rows offered by the window. It is zero when the raw window could not
+contain one mature feature row and transformation was skipped. `trained` is
+false when the window was too small and the previous model was kept.
+
+Custom hooks may use dates for window bounds. The stored representation uses
+ISO-8601 strings. Generated strategies send these strings directly.
 
 `get_run_metrics` and `compare_runs` return a compact projection of every
 `rolling_trace`, including nested `test_summary.metadata.fold_metadata` traces.
@@ -145,14 +152,14 @@ the SQLite trial ledger and sets
 `artifact_id` and `json_pointer`. The current query API exposes only the summary
 for these scopes.
 
-Bundled positional traces use two frames. Custom hooks may supply date-valued
-window bounds. [`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
-saves those dates as ISO-8601 strings. For positional traces,
+Bundled positional traces use two frames.
 `train_start` and `train_end` are positions in the concatenated
 history-plus-scored frame. `retrain_bar`, `test_start`, `test_end` and every entry
-of `unscored_bars` are positions in the scored frame alone. A bar's model is
-therefore the roll whose `test_start`–`test_end` interval contains its
-scored-frame position, unless that position appears in `unscored_bars`.
+of `unscored_bars` are positions in the scored frame alone. The half-open
+interval `[test_start, test_end)` identifies the scheduled roll. Positions
+in `unscored_bars` received no score. For a scored bar, the model comes from
+the most recent successful fit (`trained=true`) up to and including that roll,
+or from the available initial model if no fit has succeeded.
 
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while

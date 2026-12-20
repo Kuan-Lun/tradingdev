@@ -42,11 +42,11 @@ _CONTRACT_SECTIONS = (
     {"id": "example", "description": "Complete Python and YAML example to adapt."},
     {
         "id": "configuration",
-        "description": "Full execution YAML schema and metric settings.",
+        "description": "Full execution YAML schema, costs and metric settings.",
     },
     {
         "id": "runtime",
-        "description": "Generated isolation, resource policy and failure recovery.",
+        "description": "Isolation, resource limits, rolling traces and recovery.",
     },
 )
 
@@ -175,6 +175,19 @@ def strategy_contract_payload(
                 "Training state stays within one "
                 "instance; application services and backtest engines remain on "
                 "the host and cannot be constructor parameters.",
+                "For signal-mode trade cases, each rolling_trace.rolls entry must "
+                "be an object. If a flag, position or window is unknown, omit it "
+                "instead of sending null. "
+                "If present, trained must be boolean and retrain_bar a non-negative "
+                "integer. Supply both train_start and train_end or neither. The "
+                "same applies to test_start and test_end. Use ordered numeric "
+                "bounds or ordered ISO dates/times with consistent timezone "
+                "awareness. One malformed roll can make cases unavailable with "
+                "missing_model_evidence even if the trace was saved. To support "
+                "cases, a trace needs initial_model_available=true, a roll with "
+                "a nonblank model, model_id, revision or revision_id string, "
+                "or a roll with trained=true, a training window and a retrain_bar "
+                "inside the scored frame.",
             ],
             "operation": [
                 "An operator must provide a local Unix Docker endpoint with "
@@ -298,6 +311,8 @@ def strategy_contract_payload(
                 "research section. See prepare_walk_forward for explicit windows. "
                 "The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
+                "Backtest fees and slippage must be finite and non-negative. "
+                "Both accept zero. Specify any explicit MCP rates in research.",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "
                 "Use validation training/test windows for training-required "

@@ -51,8 +51,9 @@ The optional `rolling_trace()` hook defaults to `None`. Generated strategies
 must return `None` or a JSON object with string keys and finite numbers that
 describes the signals for that scored frame. Unsupported values such as NumPy
 arrays can fail at the worker boundary before storage. For traces that reach
-publication, each frame gets an independent snapshot only if the normalized
-object can be encoded and read back at the required nesting depth. Otherwise
+publication, every scope uses the deepest walk-forward summary nesting for
+the encoding and readback check, even in a single backtest. Each frame gets
+an independent snapshot if the normalized trace passes. Otherwise
 the performance metadata omits that trace and records `rolling_trace_omitted`.
 See [Performance Scopes and Provenance](performance_artifacts.md#performance-scopes-and-provenance)
 for storage limits and locations, [Saved Trade Cases](run_artifacts.md#saved-trade-cases)
@@ -388,9 +389,9 @@ are rejected. Optional fields must be omitted to request their defaults.
 Use the shared policy reference above for current omitted capital and cost values.
 They are simulation assumptions, not live fees: capital is in quote currency and
 costs are decimal rates. Explicit valid numbers take priority, including zero
-costs. Strings and booleans are rejected. The execution ledger records
-non-negative costs and cannot represent rebates. See the
-[YAML contract](#yaml-contract) for rate validation. Volume mode has no capital-return basis:
+costs. MCP preparation rejects negative or non-finite fees and slippage,
+including rebates. Strings and booleans are rejected. For CLI and Python runs
+see the [YAML contract](#yaml-contract). Volume mode has no capital-return basis:
 omitted capital stays `null`, and explicit capital does not change its semantics.
 Strategy parameters with similar names are not synchronized with execution costs.
 
