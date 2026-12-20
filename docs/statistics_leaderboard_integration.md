@@ -5,7 +5,7 @@
 ## 已實作於最新主線
 
 - 共用排序核心是 [`domain/ranking.py`](../src/tradingdev/domain/ranking.py) 的 `rank_candidates`：統計整合端只消費排名結果，不重建排序規則。`signal:` 與 `run:` 是候選 id 的來源前綴，不是兩種不同的排序規則；完整規則見[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)。
-- [`RankingService.rank_candidates`](../src/tradingdev/app/ranking_service.py) 依指標前綴選來源。`signal.<metric>` 用篩選條件讀取已記錄的訊號評估，Python 呼叫端建立 `RankingService` 時須用 `ml_service=` 傳入同一工作區的 [`MLService`](../src/tradingdev/app/ml_service.py)。`run.<metric>` 讀取已保存回測 scope。兩種來源不能同表，混用參數會被拒絕。
+- [`RankingService.rank_candidates`](../src/tradingdev/app/ranking_service.py) 依指標前綴選來源。`signal.<metric>` 用篩選條件讀取已記錄的訊號評估。Python 呼叫端建立 `RankingService` 時，須用 `ml_service=` 傳入指向該批評估所在工作區的 [`MLService`](../src/tradingdev/app/ml_service.py)。`run.<metric>` 讀取已保存回測 scope。兩種來源不能同表，混用參數會被拒絕。
 - 回測排名可直接指定 run/scope；Python 服務以 `representatives` 傳入代表 ref（每筆為 `{representative_id, version}`），MCP 的 `rank_candidates` 工具也接受代表物件的串列，呼叫契約見[mcp/tools/ml.py](../src/tradingdev/mcp/tools/ml.py)。代表解析與重複選擇由[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)維護；代表納入評比不代表已證明樣本外表現。
 - [`RunService.compare_runs`](../src/tradingdev/app/run_service.py) 以 `(run_id, scope)` 為比較鍵，可比較同一 run 的不同 scope；它讀取保存值，不重跑，並回報每個指標的相容性與環境差異。
 - 固定候選的 ML 報告由 [`load_ml_report`](../src/tradingdev/app/report_ml.py) 呼叫 `RankingService.rank_signal_entries`，取得所選候選的完整排名，再交給 [`ml_report_block`](../src/tradingdev/domain/ml/report.py) 組裝；報告與排名共用同一次讀取，不另行推算。
@@ -26,13 +26,19 @@
 候選涵蓋至少兩種 horizon 或指定 `require_verified_baseline=True` 時，
 服務會透過 [`market_comparison`](ml_research.md#recorded-signal-evaluations) 分開檢查原始行情與評估資料列。
 `market_comparison` 為 `null` 表示未執行比較。
+只要指定 `dataset_id`，即使只有一種 horizon，服務也會先核驗資料集及候選的評估脈絡與列數。
+比較行情時還會核驗有原始行情綁定的候選所引用的資料集。若資料集失驗或候選紀錄與它不符，
+查詢就會失敗，`allow_mixed=True` 也無法放行。請依[訊號評估契約](ml_research.md#recorded-signal-evaluations)核對原始資料集版本。
 允許跨 horizon 排名且未要求核驗基準時，舊紀錄缺少原始行情綁定可使
 `raw_baseline.status` 為 `unknown`。此時仍可排名，但不能宣稱行情已核驗。
 指定 `require_verified_baseline=True` 時，即使允許混合排名，原始行情不明或不一致仍會拒絕排名。
 原始行情核驗通過時，評估資料列仍可能不同。不同 dataset id 可能重疊，相同名稱也不能證明來源一致。
 
-解讀訊號排名的選擇偏誤提示時，[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py)
-只計入篩選後有可用分數的候選，計數早於分頁或套用 `top_k`。略過的評估與先前未列入排名的研究嘗試都不在內。
+篩選後至少有兩個候選得分可用時，[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py) 才會提示選擇偏誤。
+計數早於分頁或套用 `top_k`，不含略過的評估或未列入排名的研究嘗試。
+只有排序指標有對應的 IC t 統計量，且勝者保存了可用值時，提示才會判斷該值是否達到
+[`required_t_stat`](../src/tradingdev/domain/ml/leaderboard.py) 的門檻。
+有效期數少時，這項常態近似偏樂觀。即使達到門檻，也無法據此判斷前兩名的差異是否顯著。
 
 ## 比較兩個已保存候選的資料流與適用條件
 
