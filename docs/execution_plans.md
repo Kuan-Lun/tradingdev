@@ -192,10 +192,13 @@ notice, then attempts case generation under a separate short budget. A simulatio
 failure, an invalid optional binding or expiry of the optional budget yields an
 unavailable reason. A completed response atomically replaces the checkpoint.
 
-On a worker deadline, `PreflightService` can recover only from
-`preflight_timeout` with verified process cleanup and a
-valid saved success response for the request. It uses the response already on
-disk, which may contain the earlier notice or completed cases. An early timeout
+On `preflight_timeout`, recovery requires verified process cleanup and a valid
+response in that invocation's result file. As on normal completion,
+[`PreflightService`](../src/tradingdev/app/preflight_service.py) requires
+`success: true`, validates the manifest, receipt and any case bindings, and
+checks that the manifest kind matches the request. It does not compare each
+resolved input with the original request arguments. The saved response may
+contain the earlier notice or completed cases. An early timeout
 without a valid response, unverified process cleanup or failed temporary-file
 cleanup blocks preparation. A failed mandatory check or invalid worker response
 also blocks preparation. If case rendering fails, the service tries to render

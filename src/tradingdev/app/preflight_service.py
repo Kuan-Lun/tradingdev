@@ -145,7 +145,10 @@ class PreflightService:
             raw = json.loads(result_path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
                 raise ValueError("Preflight response must be an object")
-            if raw.get("success") is False:
+            success = raw.get("success")
+            if not isinstance(success, bool):
+                raise ValueError("Preflight success must be a boolean")
+            if not success:
                 code = str(raw["code"])
                 raw_guidance = raw.get("execution_guidance")
                 guidance = None

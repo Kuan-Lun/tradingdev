@@ -626,6 +626,46 @@ def test_worker_response_validation_accepts_matching_guidance(
     assert caught.value.execution_guidance.strategy_id == "sample"
 
 
+@pytest.mark.parametrize(
+    ("envelope", "timed_out"),
+    [({}, False), ({"success": 1}, False), ({"success": None}, True)],
+    ids=["missing", "integer", "invalid-checkpoint"],
+)
+def test_preflight_requires_explicit_success_even_with_a_valid_receipt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    envelope: dict[str, object],
+    timed_out: bool,
+) -> None:
+    request = PreflightRequest(kind="backtest", arguments={})
+    fixture = plan_context(tmp_path).preflight
+    payload = PreflightPayload(
+        manifest=fixture.prepared.manifest,
+        original_config_path=str(fixture.prepared.original_config_path),
+        receipt=fixture.prepare(request).receipt,
+    )
+    response = {**envelope, "result": payload.model_dump(mode="json")}
+    written: list[Path] = []
+
+    def run(
+        _runner: ProcessRunner, module: str, *args: str, timeout_seconds: float
+    ) -> None:
+        path = Path(args[1])
+        path.write_text(json.dumps(response), encoding="utf-8")
+        written.append(path)
+        if timed_out:
+            raise BoundedWorkerError(
+                "preflight_timeout", "timeout", cleanup_verified=True
+            )
+
+    monkeypatch.setattr(ProcessRunner, "run_module", run)
+    with pytest.raises(PreflightError) as failure:
+        PreflightService(WorkspacePaths(tmp_path / "workspace")).prepare(request)
+    expected = "preflight_timeout" if timed_out else "invalid_preflight_response"
+    assert failure.value.code == expected
+    assert len(written) == 1 and not written[0].parent.exists()
+
+
 def test_worker_response_validation_rejects_a_kind_mismatch(
     tmp_path: Path,
 ) -> None:
