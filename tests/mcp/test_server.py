@@ -402,6 +402,22 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
         assert phrase in readme, phrase
 
 
+def test_report_references_are_nested_in_the_advertised_analysis(
+    runtime_root: Path,
+) -> None:
+    server = create_server(WorkspacePaths(runtime_root / "workspace"))
+    tool = next(
+        item
+        for item in asyncio.run(server.list_tools())
+        if item.name == "generate_report"
+    )
+    assert "analysis.references" in (server.instructions or "")
+    assert "analysis.references" in (tool.description or "")
+    schema = tool.input_schema
+    assert "references" not in schema["properties"]
+    assert "references" in schema["$defs"]["ReportAnalysis"]["required"]
+
+
 def test_preparation_schema_separates_code_checks_from_historical_execution(
     runtime_root: Path,
 ) -> None:

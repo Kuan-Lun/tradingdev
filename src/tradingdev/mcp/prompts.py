@@ -123,8 +123,9 @@ Strategy development workflow
      aligned data and defined regimes or must be marked unverified.
      Supply analysis in the user's language: summary, observations with evidence,
      hypotheses_and_limits, and a few concrete next_steps explaining what to test.
-     Bind exact run/scope references, distinguish training from test, and identify
-     scopes not analysed. For a failed comparison explain failures without metrics.
+     Put exact run_id/scope pairs in analysis.references. Distinguish training
+     from test and identify scopes not analysed. For a failed comparison explain
+     failures without metrics.
      Retain these explanations in HTML, not just chat. Supplementary commentary is
      optional. Recommendations do not authorize another run or parameter search.
    - Fixed comparisons require comparison_job_id even if all fail; never handpick runs.

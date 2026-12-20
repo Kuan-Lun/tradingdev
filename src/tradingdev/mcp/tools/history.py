@@ -298,8 +298,9 @@ def register(
         result and a detail section.
         Every report embeds all loaded scopes/config/trades/equity even with []; section
         selection does not redact data. Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
+        observations, hypotheses_and_limits, next_steps and references. Nest exact
+        backtest run_id/scope pairs in analysis.references. Never pass references
+        at top level. For ML alone use [] and name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled
