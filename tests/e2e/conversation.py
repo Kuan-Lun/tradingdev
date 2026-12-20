@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
 
+import httpx
 from markdown_it import MarkdownIt
 
 if TYPE_CHECKING:
@@ -27,6 +30,16 @@ UserReply = Callable[[ModelTurn], Awaitable[str | None]]
 
 _HTTP_URL = re.compile(
     r"https?://(?:\[[^\]\s]+\]|[^\s<>\"')\]（）】。；，！？、]+)"
+    r"[^\s<>\"')\]（）】。；，！？、]*",
+    re.IGNORECASE,
+)
+_SCHEME_SEPARATOR = (
+    r"(?::|&#0*58;|&#[xX]0*3[aA];|&colon;|\\:)"
+    r"(?:(?:\\?/){2}|(?:&#0*47;){2}|(?:&#[xX]0*2[fF];){2}|(?:&sol;){2})"
+)
+_REDACTABLE_HTTP_URL = re.compile(
+    rf"https?{_SCHEME_SEPARATOR}"
+    r"(?:\[[^\]\s]+\]|[^\s<>\"')\]（）】。；，！？、]+)"
     r"[^\s<>\"')\]（）】。；，！？、]*",
     re.IGNORECASE,
 )
@@ -107,6 +120,17 @@ def _http_href(value: str | None) -> str | None:
     except ValueError:
         return None
     return value if scheme in {"http", "https"} else None
+
+
+def _mark_anchors_visible(anchors: list[_AnchorCandidate]) -> list[str]:
+    """Mark anchors as having visible content and return newly emitted hrefs."""
+    emitted: list[str] = []
+    for anchor in anchors:
+        anchor.visible = True
+        if not anchor.emitted and anchor.href is not None:
+            emitted.append(anchor.href)
+            anchor.emitted = True
+    return emitted
 
 
 _HTML_VOID_ELEMENTS = frozenset(
@@ -386,19 +410,21 @@ class _AnchorHrefs(_HTMLVisibility):
     def note_text(self, data: str) -> None:
         if not data.strip() or self.hidden:
             return
-        for anchor in self.anchors:
-            anchor.visible = True
-            if not anchor.emitted and anchor.href is not None:
-                self.hrefs.append(anchor.href)
-                anchor.emitted = True
+        self.note_visible_content()
+
+    def note_visible_content(self) -> None:
+        self.hrefs.extend(_mark_anchors_visible(self.anchors))
 
     def handle_data(self, data: str) -> None:
         self.note_text(data)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         super().handle_starttag(tag, attrs)
-        if tag.lower() == "a":
+        lowered = tag.lower()
+        if lowered == "a":
             self._record_anchor(attrs)
+        elif lowered == "img" and not self.hidden and not _hidden_attribute(attrs):
+            self.note_visible_content()
 
 
 class _VisibleBlockHTML(_HTMLVisibility):
@@ -410,9 +436,13 @@ class _VisibleBlockHTML(_HTMLVisibility):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         super().handle_starttag(tag, attrs)
+        lowered = tag.lower()
         self.tokens.append(("separator", _html_separator(tag)))
-        if tag.lower() == "a":
+        if lowered == "a":
             self._record_anchor(attrs)
+        elif lowered == "img" and not self.hidden and not _hidden_attribute(attrs):
+            for href in _mark_anchors_visible(self.anchors):
+                self.tokens.append(("link", href))
 
     def handle_data(self, data: str) -> None:
         if self.hidden:
@@ -421,11 +451,8 @@ class _VisibleBlockHTML(_HTMLVisibility):
             self.tokens.append(("text", data))
         if not data.strip():
             return
-        for anchor in self.anchors:
-            anchor.visible = True
-            if not anchor.emitted and anchor.href is not None:
-                self.tokens.append(("link", anchor.href))
-                anchor.emitted = True
+        for href in _mark_anchors_visible(self.anchors):
+            self.tokens.append(("link", href))
 
     def handle_endtag(self, tag: str) -> None:
         super().handle_endtag(tag)
@@ -492,6 +519,8 @@ def delivered_http_links(text: str) -> list[str]:
             flush(block_text)
         elif block.type in {"fence", "code_block"}:
             if not visibility.hidden:
+                for href in _mark_anchors_visible(visibility.anchors):
+                    add(href)
                 add_visible(block.content)
         elif block.type == "inline":
             parts: list[str] = []
@@ -525,8 +554,17 @@ def delivered_http_links(text: str) -> list[str]:
                         add(href)
                     parts.append(separator)
                 elif child.type == "image":
-                    if markdown_link_depth and not visibility.hidden:
+                    if visibility.hidden:
+                        continue
+                    if markdown_link_depth and markdown_visible:
                         markdown_visible[-1] = True
+                    before = len(anchors.hrefs)
+                    anchors.note_visible_content()
+                    new_hrefs = anchors.hrefs[before:]
+                    if new_hrefs:
+                        flush(parts)
+                    for href in new_hrefs:
+                        add(href)
                 elif child.type in {"text", "code_inline"}:
                     if not visibility.hidden:
                         if markdown_link_depth:
@@ -550,9 +588,41 @@ def delivered_http_links(text: str) -> list[str]:
     return links
 
 
+class SignedUrlLogFilter(logging.Filter):
+    """Drop log records that would expose a signed download URL."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self._url = url
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            return self._url not in record.getMessage()
+        except Exception:
+            return True
+
+
+@contextmanager
+def suppress_signed_url_logging(url: str) -> Iterator[None]:
+    """Keep one signed request URL out of HTTP client logs."""
+    logger = logging.getLogger("httpx")
+    signed_filter = SignedUrlLogFilter(url)
+    logger.addFilter(signed_filter)
+    try:
+        yield
+    finally:
+        logger.removeFilter(signed_filter)
+
+
+async def download_signed_url(url: str) -> httpx.Response:
+    async with httpx.AsyncClient() as reader:
+        with suppress_signed_url_logging(url):
+            return await reader.get(url)
+
+
 def redact_http_links(text: str) -> str:
     """Remove signed HTTP(S) destinations from diagnostic output."""
-    return _HTTP_URL.sub("[redacted]", text)
+    return _REDACTABLE_HTTP_URL.sub("[redacted]", text)
 
 
 def require_redacted_reply(condition: bool, reply: str, detail: str) -> None:
