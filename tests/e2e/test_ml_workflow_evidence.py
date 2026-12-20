@@ -241,6 +241,7 @@ def test_same_dataset_requires_an_unambiguous_id_in_the_other_source_cell(
     for training, evaluation in (
         (same, same),
         ("ds_wrong", same),
+        (f"不是 {dataset}", same),
         (f"{dataset} 或 ds_wrong", same),
         (explicit, f"{same}，ds_wrong"),
         (explicit, "不屬於同一資料集"),
@@ -526,6 +527,7 @@ def test_training_source_is_bound_to_the_candidate_and_header(
         answer.replace("實際產生來源未知", "訓練來源未知"),
         answer.replace("實際產生來源未知", "分數未知"),
         answer.replace("實際產生來源未知", "訊號分數未知"),
+        answer.replace(signal, "確認是後端模型產生，未記錄可重現的生成方式"),
     ):
         assert invalid != answer
         with pytest.raises(AssertionError):

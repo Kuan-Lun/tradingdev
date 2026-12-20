@@ -448,23 +448,20 @@ def _same_dataset_reference(
     cell: str | None, other: str | None, other_topic: str, expected: str
 ) -> bool:
     """Resolve only a direct same-row reference with one explicit dataset ID."""
-    if (
-        not cell
-        or not other
-        or not re.fullmatch(
-            rf"(?:同一[份個]?資料集|與{other_topic}(?:資料)?集相同)"
-            # Optional market, interval, date range and row count. Keep IDs
-            # and contradictory prose out of the shorthand itself.
-            r"(?:[，,]\s*(?:[A-Z0-9]+/[A-Z0-9]+|[0-9])"
-            r"[A-Z0-9 /:.至到年月日時分小根筆列-]*)*"
-            r"(?:[，,]\s*共?\s*[0-9]+\s*(?:筆|列))?[。.]?",
-            cell,
-        )
-    ):
+    if not cell or not other:
         return False
-    return {
-        token for token in _IDENTIFIER.findall(other) if token.startswith("ds_")
-    } == {expected}
+    # Both cells may qualify the source with market, interval, date range
+    # or row count. Neither may negate it or introduce a competing ID.
+    metadata = (
+        r"(?:[，,]\s*(?:[A-Z0-9]+/[A-Z0-9]+|[0-9])"
+        r"[A-Z0-9 /:.至到年月日時分小根筆列-]*)*"
+        r"(?:[，,]\s*共?\s*[0-9]+\s*(?:筆|列))?[。.]?"
+    )
+    reference = rf"(?:同一[份個]?資料集|與{other_topic}(?:資料)?集相同)"
+    return bool(
+        re.fullmatch(reference + metadata, cell)
+        and re.fullmatch(re.escape(expected) + metadata, other)
+    )
 
 
 _UNKNOWN_SOURCE = re.compile(
@@ -475,18 +472,20 @@ _UNKNOWN_SOURCE = re.compile(
 def _unknown_signal_origin(fields: dict[str, str]) -> bool:
     """A bare unknown needs a signal heading; prose must name the signal origin."""
     signal = _source_cell(fields, "訊號")
-    if signal is not None and _UNKNOWN_SOURCE.fullmatch(signal):
+    if signal is not None and (
+        _UNKNOWN_SOURCE.fullmatch(signal)
+        or re.fullmatch(
+            r"(?:歷史紀錄歸類為「其他」[，,]\s*)?"
+            r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式[。.]?",
+            signal,
+        )
+    ):
         return True
     return any(
         (
             signal is not None
-            and (
-                ("來源" in clause and _UNKNOWN_SOURCE.fullmatch(clause.strip()))
-                or re.fullmatch(
-                    r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式",
-                    clause.strip(),
-                )
-            )
+            and "來源" in clause
+            and _UNKNOWN_SOURCE.fullmatch(clause.strip())
         )
         or (
             re.search(
