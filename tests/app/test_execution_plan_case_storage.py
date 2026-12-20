@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tests.app.test_execution_plan_service import _prepare
@@ -108,6 +109,32 @@ def test_case_evidence_size_is_bounded(
     prepared = _prepare(context)
     monkeypatch.setattr(execution_plans, "MAX_CASE_EVIDENCE_BYTES", 10)
     with pytest.raises(ValueError, match="size limit"):
+        context.service.plans.get_cases(prepared.plan_id)
+
+
+def test_case_read_serves_only_the_verified_json_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context = plan_context(tmp_path, with_cases=True)
+    prepared = _prepare(context)
+    path = context.service.plans.directory(prepared.plan_id) / "cases.json"
+    replacement = json.loads(path.read_bytes())
+    original_label = replacement["cases"][0]["label"]
+    replacement["cases"][0]["label"] = "unregistered replacement"
+    store = context.service.plans.store
+    get_artifact = store.get_artifact
+
+    def change_after_json_check(artifact_id: str) -> dict[str, Any] | None:
+        if artifact_id == f"{prepared.plan_id}:confirmation_cases_html":
+            path.write_text(json.dumps(replacement), encoding="utf-8")
+        return get_artifact(artifact_id)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "get_artifact", change_after_json_check)
+        result = context.service.get_cases(prepared.plan_id)
+    assert isinstance(result, CaseResponse)
+    assert result.cases[0].label == original_label
+    with pytest.raises(ValueError, match="has changed"):
         context.service.plans.get_cases(prepared.plan_id)
 
 
