@@ -54,7 +54,7 @@ def load_signal_source(
     timestamps = bundle.frame["timestamp"]
     series = pd.Series(
         raw.to_numpy(dtype="float64", na_value=np.nan),
-        index=pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True)),
+        index=pd.DatetimeIndex(pd.to_datetime(timestamps, utc=True, format="mixed")),
         name=column,
     )
     settings = dict(manifest.settings)
