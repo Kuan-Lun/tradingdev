@@ -49,18 +49,19 @@ def register(
         expected_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
         ctx: Context[Any, Any],
     ) -> ArtifactDownload | ErrorResponse:
-        """15-minute HTTP bearer URL for inline confirmation/report HTML (any recipe),
-        synthetic case HTML/text/JSON,
-        research ZIP (extract all, open index.html) or full fixed plateau JSON with
-        sources. Paired files use get_artifact. Get ID/hash from producer or
-        get_artifact. Issue and GET verify bytes. Missing/changed/unsupported files
-        or >64 MiB fail. Link download_url unchanged. Explain bearer expiry (Unix
-        download_expires_at). Restart invalidates. Refresh without rerun, plan
-        extension or approval. Stdio returns artifact_delivery_unavailable.
-        For ZIP use get_research_archive. For failed or unreachable text/HTML links,
-        choose delivery by what the reader can
-        actually open: verify that exact file with get_artifact before linking
-        a shared original (encode special path characters). For a private
+        """15-minute HTTP bearer URL: inline confirmation/report HTML (any recipe),
+        synthetic case HTML/text/JSON, research ZIP (extract all, open index.html),
+        full fixed plateau JSON with sources. Paired files use get_artifact.
+        ID/hash from producer or get_artifact. Issue and GET verify bytes.
+        Missing/changed/unsupported or >64 MiB fail. Link download_url unchanged.
+        Explain bearer expiry (Unix download_expires_at). Restart invalidates.
+        Refresh never reruns, extends or approves plans.
+        Stdio: artifact_delivery_unavailable.
+        For ZIP use get_research_archive(archive_id) for HTTP refresh or server path.
+        No reachable HTTP? Share ZIP or transfer bytes via client, else report failure.
+        For failed or unreachable text/HTML links, choose delivery by what the
+        reader can actually open: verify that exact file with get_artifact before
+        linking a shared original (encode special path characters). For a private
         server path, page from offset=0 and deliver a verified copy.
         """
         return downloads.for_context(artifact_id, expected_sha256, ctx)
@@ -89,15 +90,15 @@ def register(
         metadata.run_ids is a hint. Read each manifest before filtering by scope.
         Use get_artifact(artifact_id=artifact.artifact_id, include_content=true,
         expected_sha256=artifact.sha256) from offset=0. Follow content_page.next_offset
-        to null on the same hash.
-        Join then parse. If incomplete, disclose gaps and ask for a verified choice
-        or exact ID. Match sections, version and run_ids. For fixed reports use all
-        fixed_comparison.candidates run IDs (run_ids omits failed candidates).
-        An explicit scope requires exact equality of the complete run set, else
-        use containment. Compare manifest section IDs without reading HTML.
-        Only quote original titles from verified HTML. For multiple matches show
-        run sets, differences and missing sections. Await user choice.
-        Pin HTML sha256 from get_artifact("report:<report_id>:html") for delivery.
+        to null with same hash. Join then parse. If incomplete, disclose gaps and
+        ask for a verified choice or exact ID. Match sections, version and run_ids.
+        Fixed: all fixed_comparison.candidates run IDs (run_ids omits
+        failed candidates).
+        For explicit scope require exact equality of complete run set, else
+        containment. Compare manifest section IDs. During comparison read
+        verified HTML only for requested original titles. If ambiguous show run
+        sets, differences and missing sections. Await user choice.
+        Pin HTML sha256 via get_artifact("report:<report_id>:html").
         """
         return service.list_artifacts_page(
             run_id=run_id, artifact_type=artifact_type, offset=offset, limit=limit

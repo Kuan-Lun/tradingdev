@@ -239,9 +239,9 @@ def register(
         Read descriptions for ledger (order/account reconciliation) and trades
         (paired-trade PnL). Client interprets. Server renders saved data.
         For a previously published version, do not call generate_report.
-        Follow list_artifacts and get_artifact to verify the original.
-        If several match, list differences including missing sections for each
-        version and wait for the user's choice.
+        Compare verified manifests via list_artifacts/get_artifact by default.
+        If several match, show differences and missing sections per version
+        and wait for the user's choice.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -277,13 +277,12 @@ def register(
         If a currently referenced signal_evaluation fails validation for a missing
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
-        Redeliver by ID alone via report:<report_id>:html or
-        HTML artifact_id. For any scope constraint or search follow list_artifacts
-        to verify manifests and resolve ambiguity first. Never rerender for lookup.
-        Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
-        get_artifact(include_content=true, limit=1) checks all bytes. Link the
-        original. For copies pin every page and verify joined UTF-8. For HTTP
-        use get_artifact_download.
+        Redeliver by ID alone via report:<report_id>:html. With a scope constraint
+        first verify report:<report_id>:manifest and its full run set directly.
+        Search via list_artifacts. Never rerender for lookup.
+        Pin HTML sha256 as expected_sha256. Before linking a shared original,
+        get_artifact(include_content=true, limit=1) checks all bytes. For copies
+        pin every page and verify joined UTF-8. HTTP: get_artifact_download.
         The HTML omits pointwise signal rows.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
         A comparison needs a terminal job and complete ledger; every candidate,

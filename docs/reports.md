@@ -563,8 +563,12 @@ validation while the earlier HTML remains readable. The manifest records `sectio
 analysis, so earlier versions can be distinguished from saved evidence alone.
 
 For redelivery by exact HTML artifact ID or `report_id` alone, go directly
-to HTML verification below. A scope constraint still requires manifest
-verification even with a known ID. Never call `generate_report` for lookup.
+to HTML verification below. With an exact ID and a scope constraint, retrieve
+the registration for `report:<report_id>:manifest` with `get_artifact`.
+Verify that manifest and its complete run set as described below before
+delivery. Neither exact-ID path requires listing other versions.
+
+Never call `generate_report` for lookup.
 Do not infer the saved report's scope from the request. It may name one run
 even when the report covered several.
 For a search by description or run, page
@@ -577,7 +581,7 @@ Registration uses the sole manifest `run_ids` entry when there is one, otherwise
 candidates that a filter on their run ID would miss. Treat `metadata.run_ids`
 as a discovery hint only.
 
-Read each manifest before filtering by scope. Call
+Read each manifest before filtering by scope or offering versions. Call
 `get_artifact(artifact_id=artifact.artifact_id, include_content=true, offset=0, expected_sha256=artifact.sha256)`
 with the registered manifest ID and hash. Follow `content_page.next_offset`
 until null, pinning the same hash on every page. Join the pages before parsing

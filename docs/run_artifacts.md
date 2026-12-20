@@ -732,7 +732,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 | Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
 | Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). [Register prices](#performance-scopes-and-provenance) in workspace Python. Use `compare_saved_series` or Python to [compare paired returns](paired_comparison.md#比較基準). |
-| Earlier version of a saved report for one or more runs, including when the scope is unknown | Use `list_artifacts` and `get_artifact` for saved manifests. See [report version lookup](reports.md#finding-a-previously-published-report-version) for complete scope matching, disambiguation and verified delivery with or without `get_artifact_download`. |
+| Earlier version of a saved report for one or more runs, including when the scope is unknown | Search by description or run with `list_artifacts` and `get_artifact`. For an exact ID, use `get_artifact` directly and verify the manifest if scope is constrained. See [report version lookup](reports.md#finding-a-previously-published-report-version) for scope matching, disambiguation and verified delivery. |
 | Optional synthetic confirmation cases | `get_execution_plan_cases`; availability, read-only behavior and delivery are defined in [Execution Plans](execution_plans.md#execution-plans-and-confirmation-documents) |
 
 ### Discovery Pages
@@ -836,6 +836,13 @@ must expose the common route and configure public addressing as described in the
 file. Do not infer file access from the transport, invent a URL or append an
 inaccessible server path. A successful issuance verifies server bytes, not human
 access or approval; clients must report delivery failures.
+
+For a saved ZIP, `get_research_archive(archive_id)` can refresh the HTTP link
+through the same delivery service. With the ZIP artifact ID and registered
+hash, use `get_artifact_download` directly. Refreshing cannot make an endpoint
+reachable. Over stdio, `get_research_archive` returns server-local paths.
+Delivery requires shared access to the verified ZIP or a client able to
+transfer the binary file. Text pages cannot carry a ZIP.
 
 ### Completed Run Files
 

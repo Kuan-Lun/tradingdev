@@ -158,6 +158,7 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "If several match" in sections
     assert "wait for the user's choice" in sections
     assert "do not call generate_report" in sections
+    assert "Compare verified manifests" in " ".join(sections.split())
 
     listing = descriptions["list_artifacts"]
     assert "research_report_manifest" in listing
@@ -174,6 +175,7 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "content_page.next_offset" in flat_listing
     assert "incomplete" in flat_listing
     assert "Compare manifest section IDs" in flat_listing
+    assert "only for requested original titles" in flat_listing
     assert "verified HTML" in flat_listing
     assert "before filtering by scope" in flat_listing
     assert "sections" in flat_listing
