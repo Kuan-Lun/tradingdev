@@ -1151,7 +1151,7 @@ async def run_gemini_model(
                         if raw_id is not None:
                             if (
                                 not isinstance(raw_id, str)
-                                or not raw_id
+                                or not raw_id.strip()
                                 or raw_id in seen_ids
                             ):
                                 raise AssertionError(
@@ -1160,8 +1160,7 @@ async def run_gemini_model(
                                 )
                             seen_ids.add(raw_id)
                             call_id = raw_id
-                        raw_args = function_call.get("args")
-                        arguments = {} if raw_args is None else raw_args
+                        arguments = function_call.get("args", {})
                         if not isinstance(arguments, dict):
                             raise AssertionError(
                                 f"Gemini tool {name} arguments must be an object, "
