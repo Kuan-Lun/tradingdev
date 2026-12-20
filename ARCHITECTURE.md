@@ -588,6 +588,7 @@ extension dtype 與任意 Python 物件不受支援。`attrs` 與 object 儲存�
 底層容器呼叫契約如下。
 
 1. 建立 `DockerRuntime(control_root)`，以可保留的獨立目錄保存執行歸屬紀錄。
+   啟動宿主的 Docker CLI 時移除繼承的 `GEMINI_API_KEY`。這項規則僅適用於該環境變數。
    Adapter 固定所選本機 Docker 端點，後續 Docker context 變更不會改變清理目標。
    `resolve(image=..., limits=...)` 核對 daemon 能力與預建映像，回傳固定 image ID
    及有效政策的 `RuntimeSpec`，不自動下載映像。政策欄位與限制由

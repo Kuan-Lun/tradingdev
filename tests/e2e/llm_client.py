@@ -244,13 +244,14 @@ async def run_local_model(
     tool_names: list[str] | None = None,
     on_tool_call: Callable[[ToolCall], None] | None = None,
 ) -> list[ToolCall]:
-    """Bridge local Chat Completions tool calls to real stdio MCP, with bounds.
+    """Bridge local Chat Completions tool calls to a real MCP session with bounds.
 
     No shell or file tool is exposed. MCP errors are returned to the model so it
     can repair drafts. A confirmed provider tool serialization failure receives
     explicit model feedback at most twice per conversation, before any tool from
     that response runs. Other malformed responses and budget exhaustion fail.
-    The caller owns the MCP session and its worker/file cleanup.
+    The caller owns the stdio or HTTP session and its worker/file cleanup.
+    Missing or blank initialization instructions fail before tool discovery.
     An optional observer receives an isolated completed call before the next
     model request, so a later failure does not discard that evidence.
     """

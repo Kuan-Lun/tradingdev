@@ -790,7 +790,7 @@ def _rate_limit_retry_delay(response: httpx.Response, attempt: int) -> float | N
 
 
 def _normalized_tool_result(wire_payload: dict[str, Any], *, is_error: bool) -> Any:
-    """Keep structured results unchanged and normalize text-only MCP errors."""
+    """Wrap MCP errors unless the parsed payload already has success=False."""
     content = wire_payload.get("content")
     text_blocks = (
         [

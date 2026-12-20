@@ -1,4 +1,4 @@
-"""Verify real active workers and temporary artifacts are cleaned on all exits."""
+"""Verify worker shutdown, artifact cleanup and retention after cleanup errors."""
 
 from __future__ import annotations
 

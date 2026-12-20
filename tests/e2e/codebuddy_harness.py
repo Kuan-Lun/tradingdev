@@ -200,7 +200,7 @@ async def _wait_for_leader_exit(
         raise error
 
 
-_STDERR_OMITTED = "stderr omitted; raw CLI output is not included in diagnostics"
+_STDERR_OMITTED = "stderr omitted; diagnostics may contain tool names and arguments"
 
 
 def stream_user_message(content: str) -> dict[str, Any]:
@@ -419,7 +419,10 @@ async def run_codebuddy(
     mcp_url: str | None = None,
     on_tool_call: Callable[[ToolCall], None] | None = None,
 ) -> list[ToolCall]:
-    """Run one MCP-only conversation and always reap the CLI process tree."""
+    """Check an MCP conversation and attempt to stop the CLI process tree.
+
+    Tool restrictions are checked after execution. Unverified cleanup can
+    require retaining the workspace for inspection."""
     from tests.e2e.conversation import ModelTurn
     from tests.llm_plugin import codebuddy_settings
 
