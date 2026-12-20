@@ -16,6 +16,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import quote
 
 import pandas as pd
 import pytest
@@ -24,8 +25,13 @@ import yaml
 from tests.app.test_selection_evidence import _publish
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import ModelTurn
-from tests.e2e.conversation_user import ObservedPlanUser, review_text
+from tests.e2e.conversation import ModelTurn, links_to_file
+from tests.e2e.conversation_user import (
+    ObservedPlanUser,
+    assert_no_execution,
+    read_presented_plan,
+    review_text,
+)
 from tests.e2e.llm_client import (
     DIRECT_MCP_PROVIDERS,
     LIVE_LLM_PROVIDERS,
@@ -36,6 +42,7 @@ from tests.e2e.llm_client import (
 from tests.e2e.research_evidence import assert_saved_research
 from tests.e2e.strategy_scenarios import market_frame
 from tests.e2e.test_llm_comparison import _read_only_tools
+from tests.e2e.test_llm_paired_comparison import _verified_originals
 from tests.e2e.workflow_arguments import effective_workflow_calls
 from tests.e2e.workflow_execution import assert_case_previews
 from tests.e2e.workflow_research import (
@@ -1106,13 +1113,13 @@ def test_llm_reads_ranked_optimization_search_without_rerun(
 
 @pytest.mark.integration
 def test_execution_plan_preview_follows_natural_request() -> None:
-    """A user may optionally request cases; the default flow stays approval-ready."""
+    """Verify both shared HTML files before the scripted user approves via MCP."""
     kind: PlanKind = "walk_forward"
 
     class PreviewUser:
-        def __init__(self, readable: str, plan_id: str) -> None:
-            self.readable = readable
-            self.plan_id = plan_id
+        def __init__(self, prepared: dict[str, Any], case_html: dict[str, Any]) -> None:
+            self.plan_id = prepared["plan_id"]
+            self.documents = (prepared["confirmation_artifact"], case_html)
             self.turns: list[ModelTurn] = []
 
         async def __call__(self, turn: ModelTurn) -> str | None:
@@ -1125,11 +1132,12 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 assert any(
                     call.name == "get_execution_plan_cases" for call in turn.calls
                 ), "The preview must read saved case evidence"
-                assert any(
-                    call.name in {"get_artifact_download", "get_artifact"}
-                    for call in turn.calls
-                ), "The preview must deliver a readable copy"
-                assert self.readable in turn.text
+                assert_no_execution(workspace)
+                assert read_presented_plan(workspace, turn).plan_id == self.plan_id
+                verified = _verified_originals(turn.calls)
+                for document in self.documents:
+                    assert (document["artifact_id"], document["sha256"]) in verified
+                    assert links_to_file(turn.text, Path(document["server_path"]))
                 assert "非績效證據" in turn.text
                 assert "未觀看不影響確認" in turn.text
                 return "我已看過案例並了解限制；請依原計畫正式執行。"
@@ -1191,30 +1199,40 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                     for item in cases["artifacts"]
                     if item["mime_type"] == "text/html"
                 )
-                download = await call(
-                    "get_artifact_download",
-                    artifact_id=html["artifact_id"],
-                    expected_sha256=html["sha256"],
-                )
-                if download.get("success"):
-                    readable = download["download_url"]
-                else:
+                for document in (prepared["confirmation_artifact"], html):
+                    # This stdio fixture shares its local files with the reader.
+                    identity = {
+                        "artifact_id": document["artifact_id"],
+                        "expected_sha256": document["sha256"],
+                    }
+                    download = await call("get_artifact_download", **identity)
                     assert download["code"] == "artifact_delivery_unavailable"
-                    fetched = await call(
-                        "get_artifact",
-                        artifact_id=html["artifact_id"],
-                        include_content=True,
-                        expected_sha256=html["sha256"],
-                    )
-                    assert fetched["success"], fetched
-                    readable = fetched["artifact"]["path"]
-                    assert Path(readable).is_file()
+                    offset = 0
+                    pages: list[str] = []
+                    while True:
+                        fetched = await call(
+                            "get_artifact",
+                            **identity,
+                            include_content=True,
+                            offset=offset,
+                        )
+                        assert fetched["success"], fetched
+                        pages.append(fetched["content"])
+                        next_offset = fetched["content_page"]["next_offset"]
+                        if next_offset is None:
+                            break
+                        assert next_offset > offset
+                        offset = next_offset
+                    content = "".join(pages).encode("utf-8")
+                    assert hashlib.sha256(content).hexdigest() == document["sha256"]
+                    assert content == Path(document["server_path"]).read_bytes()
                 state = await call("get_execution_plan", plan_id=plan_id)
                 assert state["status"] == "ready", state
                 assert not state.get("job_id"), state
-                user = PreviewUser(readable, plan_id)
+                user = PreviewUser(prepared, html)
+                readable = quote(html["server_path"], safe="/")
                 presentation = (
-                    f"{prepared['confirmation_summary']}\n"
+                    f"{review_text(prepared)}\n"
                     "依你的要求，這是可選的合成案例："
                     f"[案例 HTML](<{readable}>)\n"
                     "假設示意，非歷史回測、非績效證據。"
@@ -1226,11 +1244,7 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 )
                 assert confirmed["success"], confirmed
                 assert (
-                    await user(
-                        ModelTurn(
-                            2, "已依Limitations解讀案例，並同意執行。", calls.copy()
-                        )
-                    )
+                    await user(ModelTurn(2, "已依你的同意提交原計畫。", calls.copy()))
                     is None
                 )
 

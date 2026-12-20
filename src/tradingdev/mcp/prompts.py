@@ -63,21 +63,20 @@ Strategy development workflow
      training/validation to bypass a rejection. Preparation does not establish data
      availability or successful full execution.
 
-5. Present the prepared plan for review (all prepare_* tools).
-   - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP
-     delivery. If unavailable, use get_artifact to verify a shared
-     original or copy a private server path. Link server_path only when the user
-     can open that exact path; transport alone does not prove access. Present one
-     Markdown HTML link; preserve its destination (encode
-     special path characters). No code block, file:// or invented URI. Do not
-     paste the plan or append an inaccessible original link.
-   - If delivery is unavailable, explain and stop; do not claim the user can read
-     the HTML or ask for approval before delivery. Retry with the same
-     ID/hash; delivery retries do not change plan state or expiry.
-   - Offer get_execution_plan_cases for optional synthetic examples.
-   - After delivery, quote confirmation_summary verbatim, preferably as a Markdown
-     blockquote. Preserve every label, value, unit and train/test role; do not
-     recalculate or shorten approval assumptions.
+5. Present a ready plan (prepare_* or get_execution_plan).
+   - Use get_artifact_download with confirmation_artifact's ID/hash for HTTP.
+     If unavailable, use get_artifact to verify a shared original or copy a
+     private server path. Link server_path only if user-readable; transport
+     alone does not prove access. Give one Markdown HTML link; preserve its
+     destination (encode special path characters). No code block, file:// or
+     invented URI. Do not paste the plan or append an inaccessible original link.
+   - No readable file? Explain and stop. Even on request, withhold confirmation_summary
+     and do not claim the user can read the HTML or request approval. Tool reads
+     alone are not delivery. Retry with the same ID/hash; delivery retries do not
+     change plan state or expiry.
+   - Only after delivery, quote confirmation_summary verbatim, preferably as a
+     Markdown blockquote. Preserve every label, value, unit and train/test role.
+     Offer get_execution_plan_cases for optional synthetic examples.
      Wait for a reply. The initial request never approves an unseen plan.
 
 6. Relay the user's later decision for that exact plan.

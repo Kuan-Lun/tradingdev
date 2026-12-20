@@ -122,8 +122,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         recursively overrides base parameters; costs belong only in research,
         backtest_overrides changes other execution settings. Explicit inheritance
         of a generated strategy requires revision_id.
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
+        Deliver confirmation_artifact as readable HTML first. Only then quote
+        confirmation_summary verbatim, end the turn and await
         explicit approval."""
         args = {
             "strategy_id": strategy_id,
@@ -149,8 +149,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         backtest strategies only; training-required research needs walk-forward.
         evidence_id must cover every candidate's effective parameter leaves;
         see get_strategy_contract(section="evidence"). Preparation is synthetic only.
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
+        Deliver confirmation_artifact as readable HTML first. Only then quote
+        confirmation_summary verbatim, end the turn and await
         whole-set approval.
         Report the completed set with generate_report(comparison_job_id=job_id)."""
         return await prepare(
@@ -181,9 +181,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         Modes: automatic, explicit, purged (positive label_horizon). Research must
         cover each full UTC day in explicit splits; next midnight is excluded.
         Naive times are UTC. If an exact cutoff conflicts, ask before proceeding;
-        never widen it yourself. Supply evidence_id. Quote confirmation_summary
-        verbatim, deliver confirmation_artifact as readable HTML, end the turn
-        and await explicit approval."""
+        never widen it yourself. Supply evidence_id.
+        Deliver confirmation_artifact as readable HTML first. Only then quote
+        confirmation_summary verbatim, end the turn and await explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -217,8 +217,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         train_start < train_end < test_start < test_end. Omit outer dates or match
         the split bounds. See get_strategy_contract(section="research").
         For search bindings read get_strategy_contract(section="evidence").
-        Follow the shared confirmation workflow: quote confirmation_summary verbatim,
-        deliver confirmation_artifact as readable HTML, end the turn and await
+        Deliver confirmation_artifact as readable HTML first. Only then quote
+        confirmation_summary verbatim, end the turn and await
         explicit approval."""
         args = {
             "strategy_id": strategy_id,
@@ -251,7 +251,7 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         If stale, disclose that saved fill labels may differ from current rules.
         Viewing changes no state. Explain missing cases and continue confirmation.
         Deliver only returned descriptors via get_artifact_download with ID/hash.
-        If the link fails, read all get_artifact pages with expected_sha256.
+        If no URL is available or it fails, page get_artifact with expected_sha256.
         Link the verified original if user-readable. For a private path, deliver
         a hash-verified copy via the host or report the delivery limit."""
         return service.get_cases(plan_id)
@@ -267,7 +267,9 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     def get_execution_plan(plan_id: str) -> PlanResponse | PlanRejected:
         """Read saved confirmation and program-check evidence without rerunning code.
 
-        Use the shared confirmation workflow when presenting a ready plan."""
+        Deliver readable confirmation HTML first. If unavailable, explain and
+        withhold confirmation_summary even on request. Never solicit approval
+        without delivery. A later explicit decline is still valid."""
         return service.get(plan_id)
 
     @mcp.tool(
@@ -293,11 +295,11 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     async def submit_execution_decision(
         plan_id: str, decision: ExecutionDecision
     ) -> PlanStarted | PlanRejected:
-        """Relay the user's explicit later decision about this exact reviewed plan.
+        """Relay the user's explicit later decision about this exact plan.
 
-        approve submits; repeated approval returns the verified job. decline/revise
-        cancel a pending plan. Changes, expiry or retired policy before submission
-        require a new plan and fresh approval.
+        approve requires HTML delivery and submits; repeats return the verified job.
+        decline/revise can cancel without delivery. Before submission, changes,
+        expiry or retired policy require a new plan and fresh approval.
         The backend cannot prove the decision's human origin."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)

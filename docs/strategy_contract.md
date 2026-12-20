@@ -715,15 +715,17 @@ current changes. Bundled strategies are Git-managed with `revision_id: null`.
 
 ### Execution and Parameter Experiments
 
-For formal execution, save research evidence, prepare the requested plan, present
-its summary and complete HTML, then wait for explicit user approval in a later
-turn before submission. Preparation executes generated code and, for an eligible
-single-execution plan using a generated strategy, runs the shared engine on the
-captured synthetic frame even when cases are never viewed; it does not load
-market history, train, or run a
-formal or historical backtest. Viewing optional cases is separate. The complete
-workflow, preflight
-coverage and failure recovery live in [Execution Plans](execution_plans.md).
+For formal execution through MCP, save research evidence and prepare the plan.
+Deliver the complete [confirmation HTML](execution_plans.md#plan-states-and-confirmation-delivery)
+before quoting the summary. If delivery fails, explain the obstacle and stop.
+Wait for explicit user approval in a later turn before submission.
+
+For an eligible single-execution plan using a generated strategy, preparation
+executes generated code and attempts to run the shared engine on the captured
+synthetic frame even when cases are never viewed. It does not load market
+history, train, or run a formal or historical backtest. See
+[Optional Synthetic Cases](execution_plans.md#optional-synthetic-cases) for
+preflight coverage and failure recovery.
 Evidence fields and authoring guidance are available through
 `get_strategy_contract(section="evidence")`; binding and capacity semantics live
 in [Research Evidence Records](run_artifacts.md#research-evidence-records).

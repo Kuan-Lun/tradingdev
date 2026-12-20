@@ -289,9 +289,20 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "No code block, file:// or invented URI" in instructions
     assert "append an inaccessible original link" in instructions
     assert "do not claim the user can read the HTML" in instructions
+    assert "withhold confirmation_summary" in instructions
+    assert "prepare_* or get_execution_plan" in instructions
+    evidence = asyncio.run(
+        server.call_tool("get_strategy_contract", {"section": "evidence"})
+    )
+    assert isinstance(evidence, CallToolResult)
+    assert evidence.structured_content is not None
+    rules = evidence.structured_content["content"]["confirmation_and_results"]
+    assert "readable confirmation HTML before quoting" in " ".join(rules)
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     assert "get_artifact" in tools
     assert "get_artifact_download" in tools
+    lookup = " ".join((tools["get_execution_plan"].description or "").split())
+    assert "withhold confirmation_summary" in lookup
     for name in (
         "prepare_backtest",
         "prepare_comparison",
@@ -301,6 +312,9 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
         description = " ".join((tools[name].description or "").split())
         assert "confirmation_summary" in description and "verbatim" in description, name
         assert "confirmation_artifact" in description, name
+        assert description.index("confirmation_artifact") < description.index(
+            "confirmation_summary"
+        ), name
         assert "HTML" in description and "end the turn" in description, name
         schema = tools[name].output_schema
         assert schema is not None

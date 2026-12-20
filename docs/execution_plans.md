@@ -56,9 +56,10 @@ The version 2 receipt records:
 - `manifest_hash` and `elapsed_seconds`. The parent records elapsed time for
   the overall preflight, including any optional simulation and timeout recovery,
   before temporary-file cleanup.
-- `checked_paths`: `configuration`, `execution_capabilities`, `parameter_binding`
-  and `manifest_serialization`, plus `signal_contract` for generated strategies
-  and `candidate_binding` for optimization;
+- `checked_paths` includes `configuration`, `execution_capabilities`,
+  `parameter_binding` and `manifest_serialization`. Generated strategies and
+  every fixed-comparison candidate, including bundled ones, also record
+  `signal_contract`. Optimization adds `candidate_binding`.
 - `synthetic_fixture_rows` lists the fixture sizes used for the signal checks.
   It is empty for standalone bundled strategies.
 - `signal_check`: `synthetic_contract_passed`, `deferred_until_training` or
@@ -75,8 +76,10 @@ schema 1, binding the bundle hash and ordered candidate IDs to individual schema
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
 strategies. Each candidate's elapsed time runs from the start of the shared
 worker preparation to that candidate's receipt. These cumulative times overlap.
-Use `get_execution_plan(plan_id)` for the confirmation summary and artifact descriptor.
-Quote `confirmation_summary` verbatim. The explicit walk-forward confirmation shows
+Use `get_execution_plan(plan_id)` to retrieve the summary and artifact descriptor.
+For both preparation and lookup, quote `confirmation_summary` verbatim only after
+[delivering the complete confirmation HTML](#plan-states-and-confirmation-delivery).
+The explicit walk-forward confirmation shows
 each complete [UTC split](strategy_contract.md#strategy-walk-forward-settings).
 The confirmation identifies what remains unchecked, including data coverage, usable
 folds, training, execution costs and performance. After execution, `get_run_metrics`
@@ -181,15 +184,16 @@ start a job. The following rules govern case generation during preparation.
 - Fixed comparisons save no case files. Both synthetic signal checks still run
   for every candidate, including bundled strategies.
 
-The [supervised worker](../src/tradingdev/adapters/execution/preflight_worker.py)
-disables Numba JIT for preflight only. For a single execution, `main` first
-saves a complete response with the mandatory receipt and an unavailable notice,
-then attempts case generation under a separate short budget. A simulation
+`PreflightService.prepare` [sets `NUMBA_DISABLE_JIT=1`](../src/tradingdev/app/preflight_service.py)
+for the preflight worker only. For a single execution, the
+[worker's `main`](../src/tradingdev/adapters/execution/preflight_worker.py)
+first saves a complete response with the mandatory receipt and an unavailable
+notice, then attempts case generation under a separate short budget. A simulation
 failure, an invalid optional binding or expiry of the optional budget yields an
 unavailable reason. A completed response atomically replaces the checkpoint.
 
-On a worker deadline, [`PreflightService`](../src/tradingdev/app/preflight_service.py)
-can recover only from `preflight_timeout` with verified process cleanup and a
+On a worker deadline, `PreflightService` can recover only from
+`preflight_timeout` with verified process cleanup and a
 valid saved success response for the request. It uses the response already on
 disk, which may contain the earlier notice or completed cases. An early timeout
 without a valid response, unverified process cleanup or failed temporary-file
@@ -221,11 +225,16 @@ signals. In [saved historical cases](run_artifacts.md#saved-trade-cases),
 the target instead describes the direction applied after the delay.
 
 An ordinary signal order, if filled, uses bar N+1's open as the price basis.
-Stops and other engine exits follow their own timing. A remaining position
-is closed using the final close. A final-bar entry or reversal followed by
+Stops and other engine exits follow their own timing. The final close is the
+price basis for liquidating any remaining position. A final-bar entry or reversal followed by
 liquidation appears in the behavior list even though `position_after` shows
 the final flat position. Fills keep the simulated bar, side, execution price,
-size, fees and slippage cost.
+size, fees and slippage cost. In signal mode, ordinary fills and terminal
+liquidation already reflect slippage in the execution price. The displayed
+slippage cost is the absolute difference between the requested and filled
+prices times the filled size. Do not deduct it twice. Stop-loss and take-profit
+exits in this mode add no slippage. Volume mode keeps the execution price
+and charges slippage separately. Both modes apply the configured fees.
 
 Only a fill with reason `signal` links to the preceding bar via `signal_bar_index`.
 Both `engine` and `terminal_liquidation` leave that link null. Only the separate
@@ -273,18 +282,25 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   error can produce `cases.reason="case_integrity_failed"` in a successful plan
   response. Keep the plan status and handle the preview failure separately.
 - Before relying on the evidence, call `get_execution_plan_cases(plan_id)`.
-  This read-only lookup checks the full set of canonical files and registered
-  digests, validates the JSON binding against the plan manifest and checks any
-  saved fixture identity against the current fixture. Damaged files, partial
-  registrations or a fixture mismatch cause rejection. With no registrations,
-  it returns an unavailable reason without descriptors, as for fixed comparisons
-  and older plans. Otherwise it returns bounded summaries and three descriptors.
-- After these checks, structured lookup marks a different case algorithm
-  version as `stale=true`. With `confirmation-case-v2`, saved v1 cases remain
-  readable as historical illustrations. They may omit a final-bar reversal
-  or mislabel an engine fill. The flag leaves saved files, plan approval and
-  expiry unchanged. A fixture mismatch blocks lookup before the flag can be
-  reported.
+  With no registrations it returns an unavailable reason without descriptors,
+  as for fixed comparisons and older plans. Otherwise it checks all three
+  canonical files against their registered digests. It parses the same bounded
+  `cases.json` bytes it verified, validates the binding against the saved plan
+  manifest and compares any saved fixture identity with the current fixture.
+  Partial registrations, failed integrity checks or a fixture mismatch block
+  lookup. Success returns bounded summaries and three descriptors.
+- Each file is verified separately. If a file changes after its read, the
+  current response can still describe the verified snapshot. A later lookup
+  or download checks the file again and can fail.
+- Only structured lookup reports `stale=true` when the saved case algorithm
+  differs from the current version. This leaves plan approval and expiry
+  unchanged. Treat the case as a historical illustration and disclose the
+  warning separately when delivering it. Saved HTML and text retain their
+  original wording and gain no current warning on download. For example, v1
+  notices can imply that every signal fills and that slippage always adjusts
+  the price. The `confirmation-case-v2` notices distinguish conditional fills,
+  price bases and mode-specific costs. Saved fill labels may also differ from
+  current rules.
 - To deliver a file, use its descriptor ID and SHA-256 with
   [HTTP delivery](run_artifacts.md#reading-artifact-delivery) or `get_artifact`
   paging. A direct download verifies the selected registration, canonical path
@@ -344,22 +360,25 @@ failures.
 
 Present one readable HTML link, preserving the exact destination and encoding
 special path characters. Once a client copy is delivered, omit the inaccessible
-server path. If the complete file cannot be obtained, or its bytes no longer match
-the descriptor, explain the delivery failure and stop while the plan remains
-`ready`, waiting for confirmation; do not claim the document is readable or request
-approval. Inspect the saved plan instead of silently accepting new content or
-submitting a job. Delivery retries keep the plan state and expiry unchanged: read
-again from offset zero with the same artifact ID and hash. A retry is not approval,
-does not start a job, and does not refresh the one-hour deadline. Neither MCP text
-retrieval nor a valid Markdown path proves a human can open the file.
+server path. Reading MCP text alone or formatting a path as a link cannot
+establish delivery. A synthetic case preview cannot replace the confirmation.
+
+If the complete confirmation cannot be verified or delivered, explain the
+obstacle and stop. Withhold `confirmation_summary` even if the user asks for
+it. Do not claim the document is readable, request approval or launch a job.
+The same rule applies after `get_execution_plan`. The plan remains `ready`,
+waiting for confirmation. A later explicit refusal can still be relayed as
+`decline`. Delivery retries keep the plan state and expiry unchanged. Use
+the same artifact ID and hash and restart paging at offset zero.
 
 Full confirmation text remains in the saved plan; it is not copied into ordinary
 tool responses. The short summary starts with the model's
 strategy explanation, omits the title and saved name, and includes capital/cost
 origins plus annualization settings, sampling basis and the inclusive bar-timestamp
-boundaries of the research interval. The assistant presents the
-short summary and delivered HTML link, ends the turn and waits for the user to review
-it. Reading or transferring the artifact does not submit a job or extend plan expiry.
+boundaries of the research interval. Only after delivering the complete HTML
+may the assistant quote `confirmation_summary` verbatim, end the turn and wait
+for the user to review it. Reading or transferring the artifact does not
+submit a job or extend plan expiry.
 
 `submit_execution_decision(plan_id, decision)` relays an explicit later user reply.
 `approve` submits the fixed manifest; `decline` cancels without running;

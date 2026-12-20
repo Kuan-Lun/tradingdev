@@ -118,7 +118,7 @@ def research_evidence_contract() -> dict[str, Any]:
         "confirmation_and_results": [
             "Preparation checks only code/settings/synthetic fixtures. It adds the "
             "backend's versioned execution assumptions to the saved confirmation. "
-            "Present the returned plain-language summary and HTML link, then wait "
+            "Deliver readable confirmation HTML before quoting the summary, then wait "
             "for explicit approval. Do not download history, train or backtest first.",
             "The resulting HTML preserves formulas, origins, sources, limitations "
             "and saved execution assumptions. Report sections are discoverable "
