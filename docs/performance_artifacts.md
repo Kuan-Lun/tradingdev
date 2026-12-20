@@ -77,11 +77,13 @@ folds cannot overwrite earlier snapshots. The summary retains those values in
 A strategy can report
 `metadata.rolling_trace`: the rolls it actually ran, each with its training
 window, labelled rows, whether a model was fitted, and how many bars it scored.
-The optional trace hook is saved beside `strategy_parameters` for a full backtest,
-each walk-forward fold frame, each fixed-comparison candidate, each optimization
-training trial and the optimization's selected `test` evaluation. For bundled
-ML strategies it is recorded for both automatic and named geometry; other
-strategies that do not implement the hook retain their existing metadata.
+When the publication check below passes, the trace is saved beside
+`strategy_parameters` for a full backtest, each walk-forward fold frame, each
+fixed-comparison candidate, each optimization training trial and the
+optimization's selected `test` evaluation.
+`XGBoostStrategy` and `SafetyVolumeStrategy` produce traces for both automatic
+and named geometry. Both require training and support walk-forward execution
+only. Strategies without the hook retain their existing metadata.
 For every scope, including a single backtest,
 [`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
 checks the normalized JSON inside the deepest walk-forward summary structure.
@@ -90,9 +92,7 @@ If the publisher cannot encode a declared trace or read it back there, it
 omits the trace and records `rolling_trace_omitted: "unserializable"` in the
 metadata. The completed backtest can still be published. See
 [Saved Trade Cases](run_artifacts.md#saved-trade-cases) for how this affects
-case availability and the trace digest. These
-bundled strategies require training and support walk-forward execution only;
-the hook on the other paths does not expand their supported modes. A supported
+case availability and the trace digest. A supported
 comparison candidate is a backtest in its own right, so its `full` scope can
 carry the trace.
 A fold captures an independent deep snapshot of the trace of each
@@ -291,9 +291,13 @@ costs before interpreting the difference.
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
-existing different content is not overwritten. Retrying a background job's same
-result also checks all registered artifact files and hashes before reporting
-success. For runs with registered cases, the supplied pipeline must produce
+existing different content is not overwritten. Retrying a background job's
+publication compares the rebuilt performance and observations with the saved
+bundles before checking all registered files and hashes for reuse.
+If the current depth check omits a trace saved by an earlier
+publisher, the retry fails with `performance_artifact_invalid` even with an
+unchanged pipeline and intact files. Historical reads keep the saved trace.
+For runs with registered cases, the supplied pipeline must produce
 matching [case evidence](run_artifacts.md#saved-trade-cases). The saved
 pickle omits the full capture arrays. Missing or corrupted registered files
 are explicit errors. File publication and SQLite writes

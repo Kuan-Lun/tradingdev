@@ -409,7 +409,7 @@ callers are validated before rolling refits or scoring.
 Insufficient actual history or missing/degenerate values can still leave a bar
 unavailable even with valid geometry.
 
-The schedule, execution and saved trace consume one resolved `RollingGeometry`.
+The schedule, execution and scoring trace use one resolved `RollingGeometry`.
 For Python inspection, use `FeatureContext.for_features(fe)` and
 `resolve_geometry(scheme, lookback=..., retrain_interval=..., context=...,
 history_bars=..., label_horizon=...)`, then
@@ -450,20 +450,22 @@ prediction and never determines which bars are scored. SafetyVolume applies its
 holding policy. Neither consumer borrows a neighbouring score or substitutes a
 numerical probability for an unavailable estimate.
 
-Both geometry modes record `rolling_trace` in metric metadata. Each roll reports
+Both geometry modes produce a trace during scoring. Each roll reports
 its training window, mature row count, whether it fitted a model and how many
 bars it scored. Windows too short for even one mature feature row are skipped
 before transformation and record zero measured training rows. Unscored positions
 and reason counts remain available in the trace. An unsuccessful scoring call
 clears the strategy's previous trace rather than exposing stale evidence.
-Saved traces are independent snapshots for each walk-forward train/test frame.
+For each walk-forward train/test frame, the publisher saves an independent
+`rolling_trace` snapshot in metric metadata only if it can encode and read
+back the trace. Otherwise it records `rolling_trace_omitted`.
 SafetyVolume's optional ML direction also uses this core and records its own
 trace under `direction`; both models obey the same replay causality boundary.
 These bundled strategies still require training and support walk-forward
 execution; the trace hook does not add simple backtest or optimization support.
-Metric queries return compact summaries and a reference to the complete saved
-artifact. [Performance artifacts](performance_artifacts.md#performance-scopes-and-provenance)
-defines trace fields, coordinates and paged evidence retrieval.
+For saved traces, metric queries return compact summaries and a reference to
+the complete artifact. See [Performance artifacts](performance_artifacts.md#performance-scopes-and-provenance)
+for omission handling, trace fields, coordinates and paged evidence retrieval.
 
 This is not fold validation. `validation_schemes` cut one dataset into
 train/test folds to estimate the training procedure; `rolling_gen` decides how

@@ -78,9 +78,10 @@ class BaseStrategy(ABC):
             return a JSON object with string keys and finite numbers or ``None``.
             Unsupported values can fail in the worker. If the publisher cannot
             store and read back the trace, it records ``rolling_trace_omitted``
-            instead. A stored trace can still lack usable model evidence for
-            historical trade cases. See ``get_strategy_contract(section="runtime")``
-            for roll fields and window requirements. Never search over this
-            evidence as a parameter.
+            instead. When building signal cases with captured market bars,
+            omitting a declared trace or saving one without usable model
+            evidence makes cases unavailable with ``missing_model_evidence``.
+            See ``get_strategy_contract(section="runtime")`` for roll fields and
+            window requirements. Never search over this evidence as a parameter.
         """
         return None

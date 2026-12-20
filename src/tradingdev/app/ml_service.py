@@ -194,9 +194,9 @@ _ML_GUIDANCE = {
         "later dates and is retrospective, not a past-only deployment simulation."
     ),
     "rolling_schemes": (
-        "Bundled ML strategies share a rolling core using only prior mature "
-        "labels. Enable rolling_gen to override automatic geometry. roll_sd "
-        "slides a fixed window, roll_ex expands from the first bar. Named "
+        "XGBoostStrategy and SafetyVolumeStrategy share a rolling core using "
+        "only prior mature labels. Enable rolling_gen to override automatic geometry. "
+        "roll_sd slides a fixed window, roll_ex expands from the first bar. Named "
         "schemes default to step=retrain_interval, roll_sd "
         "window_size=10*lookback and min_train_bars=lookback+10. Unset "
         "predict_lookback uses the feature pipeline's preferred history."
