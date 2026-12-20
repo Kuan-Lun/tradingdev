@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
-from tests.trade_case_fixtures import PublishedCaseRun, publish_case_run
+import pytest
+from tests.trade_case_fixtures import PublishedCaseRun, fixture_result, publish_case_run
 
 from tradingdev.app.contracts.history import RunCasesResponse
 from tradingdev.app.report_service import ReportService
@@ -152,10 +154,6 @@ def test_query_reports_a_scope_without_case_evidence(tmp_path: Path) -> None:
 
 
 def test_query_reports_an_unavailable_volume_scope(tmp_path: Path) -> None:
-    from dataclasses import replace as replace_dataclass
-
-    from tests.trade_case_fixtures import fixture_result
-
     from tradingdev.adapters.storage.trade_cases import TradeCaseStore
     from tradingdev.domain.performance.trade_cases import (
         TradeCaseIdentity,
@@ -167,7 +165,7 @@ def test_query_reports_an_unavailable_volume_scope(tmp_path: Path) -> None:
     bundle = build_trade_cases(
         run_id=published.run_id,
         scope="full",
-        result=replace_dataclass(fixture_result("flat"), mode="volume"),
+        result=replace(fixture_result("flat"), mode="volume"),
         identity=TradeCaseIdentity(strategy_id="fixture"),
         manifest_hash=None,
         split="full",
@@ -291,6 +289,13 @@ def test_report_renders_the_same_saved_bars_offline(tmp_path: Path) -> None:
     assert "來源：已保存執行案例（非合成、非重新執行）" in html
     assert "節選" in html
     assert "不是完整行為或績效代表" in html
+    assert "空手訊號請看表格" in html
+    assert "成交（按實際成交棒標示" in html
+    assert "訊號是本根收盤決策" in html
+    assert "目標持倉是延後一根後套用於本根的方向" in html
+    assert "一般訊號委託若成交，以次根開盤價為基準" in html
+    assert "停損、停利與期末平倉" in html
+    assert "第 N+1 根開盤或引擎規則價格" not in html
 
 
 def test_report_states_missing_case_evidence(tmp_path: Path) -> None:
@@ -405,10 +410,43 @@ def test_report_marks_an_open_position_without_an_exit(tmp_path: Path) -> None:
     assert "（窗外）" in html
 
 
-def test_report_states_no_trades_for_an_empty_scope(tmp_path: Path) -> None:
-    published = publish_case_run(tmp_path, kind="flat")
+@pytest.mark.parametrize(
+    ("reason", "explanation"),
+    [
+        ("missing_market_bars", "OHLC、訊號或目標持倉"),
+        ("missing_model_evidence", "無法確認使用的模型"),
+    ],
+)
+def test_report_explains_unusable_capture_without_claiming_absent_data(
+    tmp_path: Path, reason: str, explanation: str
+) -> None:
+    result = fixture_result("open")
+    if reason == "missing_market_bars":
+        result = replace(result, bar_targets=None)
+    else:
+        trace = {"rolls": [{"model_id": "m1", "trained": None}]}
+        result = replace(result, metric_metadata={"rolling_trace": trace})
+    published = publish_case_run(tmp_path, source=result)
+    scope = published.cases.scopes["full"]
+    assert scope.reason == reason and scope.detail
+    report = _report(published, ["cases"])
+    assert report["success"], report
+    html = _html(published, report)
+    assert explanation in html
+    assert scope.detail in html
+
+
+def test_report_does_not_infer_no_fills_from_an_empty_excerpt(tmp_path: Path) -> None:
+    source = fixture_result("open")
+    assert source.execution_records and source.execution_records[0].status == "filled"
+    trade = {
+        key: value for key, value in source.trades[0].items() if key != "entry_idx"
+    }
+    published = publish_case_run(tmp_path, source=replace(source, trades=[trade]))
+    assert published.cases.scopes["full"].empty_reason == "no_trades"
     result = _report(published, ["overview", "cases"])
     assert result["success"] is True, result
     html = _html(published, result)
-    assert "此執行沒有成交，因此沒有成交案例。" in html
+    assert "沒有符合選例條件的事件" in html
+    assert "此執行沒有成交" not in html
     assert "data-availability='empty'" in html

@@ -1039,18 +1039,29 @@ separate from a real exit. Signal equity is account value; volume observations
 are cumulative PnL, without fabricated account capital. Queries read verified
 saved JSON only: no replay, current strategy loading, pickle, or data download.
 
-`get_run_cases` reads bounded saved execution cases: without a selector it lists
-the fixed-rule excerpt with its selection limits, and with `trade_id` or `case_id`
-it returns that case's bars, signals, positions and recorded fills. `case_id`
-reaches a rejected attempt, which has no trade. The two selectors cannot be
-combined; supplying both returns `invalid_history_query`. An omitted `scope`
-reads the run's saved default scope, and an aggregate scope such as
-`test_summary` is rejected because it holds no single execution. `not_selected` has two
-causes: a `trade_id` beyond the saved sequence returns `trade_not_found` and says
-that scope has no such trade, while a trade that exists but was not kept by the
-fixed-rule excerpt returns `trade_outside_saved_cases` and does not mean it never
-filled. An unknown `case_id` returns `case_not_found` and proves nothing about
-trades. See [Saved Trade Cases](#saved-trade-cases).
+`get_run_cases` uses the saved default scope when `scope` is omitted. For
+walk-forward runs, choose a listed train or test fold even when selecting a
+specific event. The aggregate `test_summary` has no single execution.
+
+With no selector, the tool returns the bounded, unpaged case summaries and
+selection limits. A trade can have multiple windows, such as its entry and
+terminal liquidation. `trade_id` selects the first saved match. Use the exact
+`case_id` from the list for a particular event or a rejected attempt with no
+trade. Only a match returns detail bars. Supplying both selectors returns
+`invalid_history_query`.
+
+For `availability="not_selected"`, the query succeeds with the selection record.
+Check the reason before interpreting the summary list.
+
+| Reason | Meaning and continuation |
+| --- | --- |
+| `trade_not_found` | The ID is beyond this scope's saved trade sequence. No summaries are returned. Check the scope and `get_run_trades`. |
+| `trade_outside_saved_cases` | The trade exists outside the excerpt. Inspect the trade record or choose a different event from the returned summaries. |
+| `case_not_found` | The case ID is absent from the excerpt. Check the returned summaries. This says nothing about whether a trade exists. |
+
+For the response schema, inspect `get_run_cases` in MCP `tools/list` or
+[`RunCasesResponse`](../src/tradingdev/app/contracts/history.py) in Python.
+See [Saved Trade Cases](#saved-trade-cases) for availability and selection.
 
 `get_run_executions` reads `records` with optional filled/ignored/rejected status,
 buy/sell side and timestamp filters. Side refers to filled order direction;
@@ -1064,68 +1075,47 @@ aligned to their original bar indices after filtering and paging.
 
 ## Saved Trade Cases
 
-`runs/<run_id>/trade_cases.json` holds bounded case evidence copied while an
-authorized backtest executed. It answers only what happened on the bars that
-execution observed: the strategy signal, the target and position the engine
-applied, and the fills or rejections it recorded. It is not a re-download of
-market data, a replay of the strategy, or a second simulation. Runs published
-before this artifact existed have no case evidence, and viewing them never
-creates it.
+The publisher builds `runs/<run_id>/trade_cases.json` from evidence captured
+during the authorized backtest. The bounded JSON is the persistent record.
+[`BacktestResult.__getstate__`](../src/tradingdev/domain/backtest/result.py)
+drops the full bar, signal and target arrays from the pipeline pickle.
+Optimization runs and runs published before case capture have no case file.
 
-The file is one JSON object per run:
+For the stored format, see the [case models](../src/tradingdev/domain/performance/trade_cases.py).
+`TradeCaseArtifacts` binds the run and manifest to a `TradeCaseBundle` per
+executed scalar scope, using the scope IDs in `performance.json`.
+`TradeCase` and `CaseBar` define each event window and its original bar indices,
+UTC times and recorded evidence. `CaseSelection` defines the saved limits,
+candidate counts and truncation flag. For the query format and selectors see
+[Historical Observation Queries](#historical-observation-queries).
 
-| Field | Meaning |
-| --- | --- |
-| `schema_version`, `run_id`, `manifest_hash` | Artifact format and the exact run/execution identity it belongs to. |
-| `scopes` | One bundle per executed scalar scope, keyed by the same scope IDs as `performance.json` (`full`, `fold/<n>/train`, `fold/<n>/test`). |
+**Reading a bar.** `signal` is the strategy's decision at the bar close.
+`target_position` is the direction applied on that bar after the one-bar
+delay. Compare it with the actual end-of-bar position in `position_after`.
+A signal-driven order can fill on the following bar. Stops and take-profit
+orders follow their own execution rules and can fill on the signal bar.
+The case labels these fills `order`. Neither that label nor the execution
+ledger establishes the trigger. Only the appended final-close fill is marked
+`terminal_liquidation`. Rejections retain the recorded status text or the
+fallback `rejected` and are never shown as fills.
 
-Each scope bundle records `algorithm_version`, `split`, `fold_index`, `mode`,
-`calendar_timezone` (`UTC`), the `identity` copied from the run (strategy ID,
-revision, source hash, effective parameters, dataset ID, symbol, timeframe and
-`rolling_trace_sha256`), the `selection` record, and `cases`. `rolling_trace_sha256`
-records the digest of the `rolling_trace` the executed signals came from. It is
-`null` when the strategy declared no rolling schedule, and also when a declared
-trace could not be stored or digested. A null digest alone does not prove
-that no schedule was declared. The digest is taken over
-the same storable form that is saved in `performance.json`, where dates are
-written as ISO-8601, so the trace a reader finds there is the record the digest
-names. The case reader does not re-verify that digest against `performance.json`. An unavailable scope instead carries `status:
-"unavailable"` with an explicit `reason` and no cases; an available scope with
-no events carries `empty_reason: "no_trades"`. Availability is a value, never an
-omitted key.
-
-**Case fields.** Each case has `case_id`, `kind`, `trade_id` and `direction` for
-trade cases (`null` for a rejected attempt), `anchor_bar_index`,
-`entry_bar_index`, `exit_bar_index`, `entry_in_window`, `exit_in_window`,
-`window_start_index`, and `bars`. Every bar keeps its original `bar_index`, UTC
-`timestamp`, `open`/`high`/`low`/`close`, the strategy `signal`, the applied
-`target_position`, `position_after`, and the `fills` and `rejections` recorded on
-that bar. `signal` is the strategy's decision at that bar's close, before the
-one-bar execution delay; `target_position` is the direction the engine applied on
-that bar, so a signal-driven fill appears on the bar after the signal that caused
-it. A stop-loss or take-profit fill is also labelled `order` but follows its own
-execution rule and can land on the signal bar itself. A fill keeps `execution_id`, `order_id`, `side`, `price`, `fees`,
-`slippage_cost` and `reason`: `order` for any fill the engine produced from an
-order, or `terminal_liquidation` for the appended final-close fill. The case does
-not attribute a stop-loss or take-profit trigger; the execution ledger carries
-that detail. A rejection keeps `execution_id` and its `reason`, which is the
-recorded status text or the fallback `rejected` when the execution recorded none;
-it is never drawn as a fill.
-
-**Selection.** `rule: "fixed-kind-then-time-v1"` selects the earliest case of
-each observed kind in the fixed order `long_entry`, `short_entry`, `reversal`,
-`terminal_liquidation`, `open_position`, `rejected_order`, then fills the
-remaining slots with the earliest evidence. Selection never ranks by profit or
-loss. `max_cases` (8), `max_case_bars` (13), `window_before` (6) and
-`window_after` (6) are saved with the cases; `candidate_counts` and `truncated`
-state how much evidence the excerpt left out. Entries are anchored on their fill
+**Selection.** The publisher takes the earliest event of each observed kind
+in `CASE_KIND_ORDER`, then fills remaining slots with the earliest unused
+events. It orders the excerpt by anchor bar, breaking ties by kind and case ID.
+Selection never ranks by profit or loss. Check the saved selection limits,
+counts and truncation flag to see what was left out. Entries are anchored on their fill
 bar; a still-open position and a final-close liquidation are anchored on the last
 observed bar. A trade is `terminal_liquidation` only when the appended final-close
 fill closed it, and an entry on a bar where an ordinary order closed another
 position is a `reversal`, whether or not the new position is still open at the
 end; an entry from flat stays `long_entry` or `short_entry`. The excerpt is not a complete behaviour or performance sample.
 
-**Availability.** Cases are captured only for signal-mode scopes that recorded
+**Availability.** An unavailable scope has an explicit reason and no cases.
+An available scope with `empty_reason="no_trades"` had no eligible events.
+A recorded rejection can produce a case without a fill. Trade records without
+a usable entry index or direction produce no candidates.
+
+Cases are available only for signal-mode scopes that recorded
 `open`, `high`, `low` and `close`, timestamps, an execution ledger, per-bar
 account states and the captured strategy signal and target position arrays. A run
 can complete from `close` alone, with a missing `open` defaulted to it, but such a
@@ -1134,8 +1124,9 @@ still saves a bundle, which reports `unsupported_volume_accounting`. A scope
 missing a captured observation reports `missing_market_bars`,
 `missing_timestamps`, `missing_execution_records` or `missing_account_history`.
 
-For a completed simulation, bars and signals are withheld together when the
-strategy's own signal is missing, boolean, a duration, non-integral, or outside
+The signal engine requires a signal column on a nonempty frame. For a completed
+simulation, bars and signals are withheld together when a signal value is
+null, boolean, a duration, non-integral, or outside
 `-1`/`0`/`1` on any bar. The case query reports
 `missing_market_bars` even when OHLC bars exist. Because the arrays are withheld
 as one unit, the detail names the bars rather than the signal, so it does not by
@@ -1156,9 +1147,22 @@ was built - the artifact and the saved observations disagree - is an internal
 inconsistency, so publication fails instead of publishing evidence it cannot
 verify.
 
-A scope whose executed result declares a `rolling_trace` that records no
-coherent model provenance reports `missing_model_evidence`. Two checks apply in
-order. First every recorded roll must be structurally valid: where present,
+An empty signal-mode input that still recorded its timestamps captures no bars to
+select from and reports `no_trades`. Without timestamps the scope reports
+`missing_timestamps`. A query for a scalar scope with no registered case file
+returns `case_artifact_missing`.
+
+**Rolling evidence.** `rolling_trace_sha256` identifies the trace stored in
+`performance.json` with dates written as ISO-8601. The case reader does not
+recompute this digest. It is null both when no schedule was declared and
+when the publisher cannot encode a declared trace or read it back. In the
+latter case, performance metadata records `rolling_trace_omitted: "unserializable"`.
+The ordinary result can still be published. A signal scope with captured
+market bars reports `missing_model_evidence`. Volume mode and missing market
+bars retain their earlier failure reasons.
+
+A stored trace with a digest can still yield `missing_model_evidence`.
+First, every recorded roll must be structurally valid. Where present,
 `trained` must be boolean and `retrain_bar` a non-negative integer, and training
 or test windows must not start after they end. A roll used as trained-model
 evidence must also retrain inside the scored bars (`0 <= retrain_bar < bar
@@ -1169,12 +1173,6 @@ at most nanosecond precision. Offset-aware bounds are compared by instant.
 A null bound, an impossible date, or a mix of naive and aware timestamps
 makes the roll invalid.
 
-If the publisher cannot encode a declared trace or read it back, the
-performance metadata records `rolling_trace_omitted: "unserializable"`.
-The ordinary result can still be published. The trace digest is null and a
-signal scope with captured market bars reports `missing_model_evidence`.
-Volume mode and missing market bars retain their earlier failure reasons.
-
 Second, the trace must identify a model. Accepted evidence includes an
 available initial model (which also covers a run whose retrains were all skipped,
 because the engine keeps scoring with that model), a non-empty model/revision
@@ -1182,17 +1180,17 @@ identifier string, or a roll marked `trained` that also carries its retrain bar 
 training window. An empty
 container, a malformed or backwards window, a bare `trained` flag, or a boolean or
 numeric identifier is not evidence that a model produced the signals, and an
-available initial model does not excuse a malformed roll. A scope that declares no rolling schedule records no such digest, and
-the engine has no other signal for a strategy that retrains without exposing one.
+available initial model does not excuse a malformed roll. The engine cannot
+detect retraining that a strategy does not declare.
 
-An empty signal-mode input that still recorded its timestamps captures no bars to
-select from and reports `no_trades`; without them the scope reports
-`missing_timestamps`. A query for a run with no artifact returns
-`case_artifact_missing`; a trade or case outside the excerpt returns
-`not_selected` with the selection record, never an empty success.
-
-**Integrity.** The artifact is registered with its SHA-256 and read back only
-from those bytes, so any changed byte is rejected before the file is parsed.
+**Integrity.** New files require hard-link support in the run directory.
+[`TradeCaseStore`](../src/tradingdev/adapters/storage/trade_cases.py) defines
+the canonical workspace path in `path`, publication in `publish` and read
+checks in `load`. Publication can reuse identical bytes and the matching
+registration but refuses conflicts. Reads require the run's registration
+and its canonical path without symlinks. A standalone copy cannot substitute.
+The reader checks the registered SHA-256 before parsing, then checks the run
+and manifest identities.
 Before a case is returned or rendered, the reader also cross-checks it against the
 saved observations: every bar's timestamp, close and position must match the
 recorded observation at that bar index; every fill must match its recorded
@@ -1200,8 +1198,10 @@ execution (bar, order, side, price and fees) and that execution's market close a
 recorded OHLC; every rejection recorded in a case bar must match a rejected
 execution on that bar, though a rejected case is not required to carry its own
 rejection; and
-every `trade_id` must match the saved entry, exit and direction; a closed trade
-must keep its exit bar, and only a position still open at the end may omit it. A foreign scope,
+every `trade_id` must match the saved entry and direction. A case must keep
+the exit index supplied by a closed trade. If that record has no usable exit
+index, the check accepts a missing exit and cannot establish that one existed.
+A foreign scope,
 an out-of-range bar or a disagreement in those fields is rejected, and a report
 refuses to publish instead of showing the mismatch.
 
@@ -1213,9 +1213,9 @@ and `slippage_cost`, the fill `reason` and the rejection `reason` are not compar
 with the execution record.
 Those values are bound by the registered digest, not re-derived. An artifact
 rewritten with a matching new digest is therefore caught only where a saved
-observation disagrees. Costs are the recorded fees; `slippage_cost` is the saved
-filled-versus-requested price difference times the saved filled size, not a
-re-estimated execution.
+observation disagrees. Fees are copied from the fill. The publisher computes
+`slippage_cost` as `abs(filled_price - requested_price) * filled_size` using
+the recorded execution.
 
 **Reading.** `get_run_cases` and the report's `cases` section take their content
 from this file and cross-check it against the saved observations. They never
@@ -1225,10 +1225,16 @@ cache, the pipeline pickle or the strategy snapshot leaves the cases readable.
 
 A `RunPublisher` publication that intends to save cases writes a
 `.cases-required` marker in the run directory and removes it only after the
-artifact is registered. Recovery refuses a run whose marker survives without a
-registered artifact, and a repeat publication that supplies the same cases repairs
-the omission. Legacy runs never wrote the marker, so they keep their existing
-behaviour. The CLI save path (`cache_pipeline_result`) publishes the case artifact
+artifact is registered. `RunPublisher.verify_published` rejects a surviving
+marker without a registration. It checks registered cases against saved
+observations before clearing the result-publication marker.
+
+Retrying `RunPublisher.publish` with registered cases requires a pipeline
+that produces matching evidence, even when the metrics and files are intact.
+Reloading the pickle alone cannot restore the original capture arrays.
+When the marker survives without a registration, a retry supplying cases
+can complete the missing publication. Legacy runs never wrote the marker.
+The CLI save path (`cache_pipeline_result`) publishes the case artifact
 directly after verifying it and writes no marker. Each CLI save creates a new run
 with its own identifier, so repeating a save adds a new run; it does not restore
 an earlier run's missing artifact.

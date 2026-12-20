@@ -1103,6 +1103,11 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
         for phrase in (
             "saved by the original backtest execution",
             "never re-downloaded or re-simulated",
+            "test_summary",
+            "first saved match",
+            "targets apply after a one-bar delay",
+            "optimization",
+            "Volume is unsupported",
             "reaches a rejected attempt that has no trade",
             "trade_outside_saved_cases",
             "trade_not_found",

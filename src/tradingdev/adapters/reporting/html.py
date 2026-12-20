@@ -770,15 +770,15 @@ _CASE_REASONS = {
     "unsupported_volume_accounting": (
         "固定金額模式沒有逐筆委託與帳戶紀錄，因此不提供成交案例。"
     ),
-    "missing_market_bars": "執行時沒有保存 OHLC K 棒，因此不提供成交案例。",
+    "missing_market_bars": "未能完整擷取 OHLC、訊號或目標持倉，無法提供成交案例。",
     "missing_timestamps": "執行時沒有保存 UTC 時間，因此不提供成交案例。",
     "missing_execution_records": "執行時沒有保存委託／成交紀錄，因此不提供成交案例。",
     "missing_account_history": "執行時沒有保存逐根帳戶狀態，因此不提供成交案例。",
     "case_evidence_failed": "執行資料無法組成一致的 K 棒案例，因此不提供案例。",
     "missing_model_evidence": (
-        "此 scope 宣告了重訓排程，但沒有記錄任何重訓資訊，因此不提供案例。"
+        "此範圍宣告了重訓排程，但依保存的證據無法確認使用的模型，因此不提供案例。"
     ),
-    "no_trades": "此執行沒有成交，因此沒有成交案例。",
+    "no_trades": "沒有符合選例條件的事件。請從交易與委託紀錄核對成交情形。",
 }
 _CASE_UP = "#c0392b"
 _CASE_DOWN = "#1e8449"
@@ -908,10 +908,10 @@ def _case_candle_chart(case: dict[str, Any]) -> str:
         + escape(last)
         + "</text></svg>"
         + "<p class='muted'>"
-        + f"<span style='color:{_CASE_SIGNAL}'>▲▼</span> 訊號（策略在第 N 根收盤）　"
+        + f"<span style='color:{_CASE_SIGNAL}'>▲▼</span> 多空訊號（空手訊號請看表格）　"
         + f"<span style='color:{_CASE_UP}'>■</span> 上漲 K 棒　"
         + f"<span style='color:{_CASE_DOWN}'>■</span> 下跌 K 棒　"
-        + "● 成交（第 N+1 根開盤或引擎規則價格，買入深紅、賣出深綠）　"
+        + "● 成交（按實際成交棒標示，買入深紅、賣出深綠）　"
         + "× 拒單"
         + "</p>"
     )
@@ -998,7 +998,7 @@ def _cases(scope: dict[str, Any]) -> str:
     )
     intro = (
         "<p><strong>來源：已保存執行案例（非合成、非重新執行）</strong></p>"
-        "<p>以下案例在正式執行期間保存，價格、成本與成交來自當時的 execution；"
+        "<p>以下案例取自正式執行當時記錄的行情、成本與成交，"
         "沒有重新下載行情、重新執行策略或以今天的模型補算。"
         f"選例規則 <code>{escape(str(selection['rule']))}</code>、"
         f"演算法 <code>{escape(str(selection['algorithm_version']))}</code>："
@@ -1010,8 +1010,9 @@ def _cases(scope: dict[str, Any]) -> str:
         f"已出現類型：{available or '無'}；本次呈現：{shown or '無'}。"
         + ("部分證據因上限未列入。" if selection["truncated"] else "")
         + "</p>"
-        "<p class='muted'>訊號欄是策略在第 N 根收盤的判斷；成交欄是同一套規則在"
-        "第 N+1 根開盤（或引擎規則價格）的實際紀錄。拒單只標示拒絕，不會畫成成交。"
+        "<p class='muted'>訊號是本根收盤決策，目標持倉是延後一根後套用於本根的方向。"
+        "一般訊號委託若成交，以次根開盤價為基準。停損、停利與期末平倉依引擎規則執行，"
+        "請看成交欄記錄的 K 棒與價格。拒單只標示拒絕，不會畫成成交。"
         "每例的窗口固定，出場落在窗外時仍保留原始 K 線索引供核對。</p>"
     )
     return intro + "".join(_case_section(case) for case in evidence["cases"])

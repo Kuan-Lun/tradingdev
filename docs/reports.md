@@ -364,20 +364,25 @@ The `cases` section renders the bounded execution cases saved with the run: an
 offline SVG candlestick chart with signal and fill marks kept apart, plus a text
 table of the same bars. The chart's price axis spans the saved highs, lows and
 fill prices, so a fill that slipped outside the bar range stays visible. Each
-mark sits on the bar that recorded it: the strategy decision on the bar whose
-close produced it, and a signal-driven fill on the following bar. Stop and
-take-profit fills follow their own rules and may land on the signal bar. Prices,
-fees and slippage come from the saved execution; the report never downloads market
-data or reruns the strategy. When cases are
-available the section states the selection rule, the case and window caps, the
+signal mark identifies a long or short decision at that bar's close. Read
+the signal column for flat decisions, which can close a position on the
+following bar without a chart marker for the decision. The target column
+shows the direction applied on the current bar after the one-bar delay.
+Fills appear on the recorded bar. Signal-driven orders use the next bar's
+open as the price reference. Stop and take-profit fills may occur on the
+signal bar, and terminal liquidation uses the final close. Prices, fees and
+slippage come from the saved execution. The report never downloads market
+data or reruns the strategy. For a nonempty excerpt the section states the
+selection rule, the case and window caps, the
 kinds actually observed, and that the excerpt is not a complete behaviour or
 performance sample; a scope whose selected cases are empty shows only the
-no-trades notice, and an unavailable scope shows its reason instead. A run without
-saved cases states that the evidence is unavailable instead of drawing a
-reconstruction. A cited case artifact that fails the checks in the
-[Saved Trade Cases](run_artifacts.md#saved-trade-cases) contract - its digest or
-its recorded bars, fills, rejections and trade references - blocks generation
-instead of publishing inconsistent evidence, like any other corrupt source.
+notice that no event qualified, and an unavailable scope shows its reason.
+
+The report service looks for registered cases on every loaded run before
+composing sections. An absent registration or missing scope produces an
+unavailable entry. A registered file that cannot be read or fails the
+[saved case checks](run_artifacts.md#saved-trade-cases) against its digest
+or the saved observations blocks generation and reuse, even with `sections=[]`.
 
 All saved scopes are validated, including sources of omitted sections. Scalar
 observations and aggregate fold statistics remain distinct. Missing or corrupt

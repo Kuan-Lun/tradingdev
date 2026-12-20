@@ -145,7 +145,9 @@ the SQLite trial ledger and sets
 `artifact_id` and `json_pointer`. The current query API exposes only the summary
 for these scopes.
 
-Coordinates are positions rather than timestamps, and they use two frames.
+Bundled positional traces use two frames. Custom hooks may supply date-valued
+window bounds. [`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
+saves those dates as ISO-8601 strings. For positional traces,
 `train_start` and `train_end` are positions in the concatenated
 history-plus-scored frame. `retrain_bar`, `test_start`, `test_end` and every entry
 of `unscored_bars` are positions in the scored frame alone. A bar's model is
@@ -284,7 +286,10 @@ artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
 existing different content is not overwritten. Retrying a background job's same
 result also checks all registered artifact files and hashes before reporting
-success; missing or corrupted files are explicit errors. File publication and SQLite writes
+success. For runs with registered cases, the supplied pipeline must produce
+matching [case evidence](run_artifacts.md#saved-trade-cases). The saved
+pickle omits the full capture arrays. Missing or corrupted registered files
+are explicit errors. File publication and SQLite writes
 are not a cross-system transaction. A per-run `.result-publication` marker prevents
 concurrent publishers. Handled exceptions restore the prior files and remove new
 run/artifact records. An externally terminated process can leave the marker;
@@ -294,8 +299,11 @@ Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests, and the complete performance/observations pair before removing a leftover
-marker and recording success. Partial or corrupt output remains unavailable;
+digests, and the complete performance/observations pair. It also checks
+registered cases against observations and refuses a required case publication
+without a registration. See [case recovery](run_artifacts.md#saved-trade-cases)
+for the marker and retry rules. Only then can it remove the result-publication
+marker and record success. Partial or corrupt output remains unavailable;
 recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.

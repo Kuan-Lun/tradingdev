@@ -210,20 +210,21 @@ def register(
     ) -> RunCasesResponse | HistoryQueryError:
         """Read bounded K-bar cases saved by the original backtest execution.
 
-        Copies the executed OHLC, signal, target, position and recorded fills with
-        fees and slippage; never re-downloaded or re-simulated. The fixed-rule
-        excerpt has a case and window cap and is not a complete behaviour or
-        performance sample. Without a selector, lists the excerpt and its
-        selection. With trade_id or case_id, returns that case's bars; case_id
-        reaches a rejected attempt that has no trade. The two selectors are
-        mutually exclusive; supplying both is invalid_history_query. A trade that
-        exists but was not kept by the excerpt is not_selected with
-        trade_outside_saved_cases, which does not mean it never filled; a
-        trade_id beyond the saved sequence is not_selected with trade_not_found
-        and says that scope has no such trade; an unknown case_id is
-        not_selected with case_not_found and proves nothing about trades. Runs
-        published before case evidence existed report case_artifact_missing.
-        Viewing never reruns a strategy.
+        Signal mode needs recorded evidence. Volume is unsupported.
+        Legacy and optimization runs lack cases (case_artifact_missing). Omit scope
+        for saved default. For walk-forward choose a listed train/test fold
+        even with an ID, since test_summary has no observations.
+        List summaries and selection limits first. This fixed excerpt cannot
+        represent full performance. trade_id returns the first saved match.
+        case_id selects a specific window and reaches a rejected attempt that
+        has no trade. Both together give invalid_history_query.
+        Only a match includes OHLC, signals, targets, positions, fills, fees
+        and slippage, never re-downloaded or re-simulated. Viewing never reruns
+        a strategy. Signals are close decisions. Saved targets apply after a
+        one-bar delay.
+        For not_selected, trade_outside_saved_cases means the trade exists
+        outside the excerpt. trade_not_found means no such trade. An unknown
+        case_id gives case_not_found and proves nothing about trades.
         """
         result = history.get_run_cases(
             run_id, scope=scope, trade_id=trade_id, case_id=case_id
@@ -238,9 +239,9 @@ def register(
         the user explicitly selects them. Topics and missing data do not count.
         Read descriptions for ledger (order/account reconciliation) and trades
         (paired-trade PnL). Client interprets. Server renders saved data.
-        For a previously published version, do not call generate_report: use
-        list_artifacts/get_artifact, list differences, and
-        wait for the user's choice before get_artifact_download.
+        For a previously published version, do not call generate_report.
+        Follow list_artifacts and get_artifact to verify the original.
+        If several match, list differences and wait for the user's choice.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
