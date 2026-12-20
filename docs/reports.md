@@ -28,14 +28,16 @@ unexecuted rows show reasons without fake metrics or detail links. Even `section
 retains the complete candidate table and effective parameters/rationales. Zero
 successful runs still produce a report. The report identity includes the bundle,
 ledger, verified snapshot/receipt and successful child artifacts. A failed or
-cancelled job with only `not_run` candidates may have no snapshot if loading failed
-before publication; missing evidence for any attempted candidate is an error.
+cancelled job with only `not_run` candidates can omit the snapshot only when
+neither the snapshot nor its receipt exists and the job records no data acquisition
+or dataset binding. Otherwise the report requires both files and verifies them.
 For each successful child, the report service checks the `full` timestamp list
 in [observations.json](performance_artifacts.md#performance-scopes-and-provenance)
 against the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
 It converts the snapshot timestamps to UTC with `timestamp_index` and requires
 an exact ordered match to their `isoformat()` strings. If publication returns
-`comparison_report_invalid`, inspect the order and spelling of the child labels.
+`comparison_report_invalid`, read the error detail first. For a timestamp
+mismatch, inspect the order and spelling of the child labels.
 A label ending in `Z` can pass observation validation yet fail this check
 against `+00:00` for the same instant.
 Final conversational delivery may identify the complete comparison by its exact
@@ -492,12 +494,10 @@ For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
 [reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
 short-lived link, verification and refresh contract.
 
-To retrieve a published report, see the `generate_report` description in MCP
-`tools/list`. Calling it again uses current records and can fail even when
-the original HTML is intact. If the HTML artifact ID is unknown, page
-`list_artifacts` by `artifact_type="research_report_html"` without a run ID.
-Inspect saved metadata with `get_artifact` to identify the original
-publication. If it remains ambiguous, ask for identifying details.
+To retrieve a published report, follow the
+[version lookup](#finding-a-previously-published-report-version) below.
+Calling `generate_report` again uses current records and can fail even when
+the original HTML is intact.
 
 Over stdio or HTTP, `get_artifact` supports
 [paged text retrieval and reassembly](run_artifacts.md#reading-artifact-text)
@@ -545,9 +545,11 @@ validation while the earlier HTML remains readable. The manifest records `sectio
 `omitted_sections`, `template_version`, `run_ids`, `content_sha256`, commentary and
 analysis, so earlier versions can be distinguished from saved evidence alone.
 
-When a request refers to a report the user saw before ("the earlier one", "the one
-with only settings"), do not call `generate_report`. Do not infer the saved report's
-scope from the request: it may name one run even when the report covered several.
+For redelivery by exact HTML artifact ID or `report_id` alone, go directly
+to HTML verification below. When identifying a version by run or description
+("the earlier one", "the one with only settings"), do not call `generate_report`.
+Do not infer the saved report's scope from the request. It may name one run
+even when the report covered several.
 Always page both `list_artifacts(run_id=..., artifact_type="research_report_manifest")`
 and the matching `research_report_html` rows, and page
 `list_artifacts(artifact_type="research_report_manifest")` without a run filter.
@@ -572,14 +574,22 @@ satisfies a request for only A, even if B failed. Use containment when the
 requested scope is unknown. A search using B as a clue should find the A+B
 report even when B failed. Compare the complete saved scope, `sections`,
 `template_version`, commentary and publication time with the user's identifying
-conditions. If more than one version matches, list the differences that let
-the user tell them apart and wait for the user's choice. Do not pick one
-silently or regenerate a substitute.
+conditions. If more than one version matches, show the run sets and list the
+differences. Give each version's section titles and explicitly identify missing
+sections that distinguish the choices. Then wait for the user's choice.
+Do not pick one silently or regenerate a substitute.
 
-Use the selected HTML artifact ID and registered `sha256` from `list_artifacts`
-or `get_artifact`. Over HTTP, `get_artifact_download` issues a short-lived URL.
-Fetch it and verify the response bytes against that SHA-256. For stdio or
-when URL delivery is unavailable, verify a shared original with
+**HTML verification.** Look up the HTML artifact ID with `get_artifact`.
+If you have a `report_id` from the user or the selected manifest, the ID is
+`report:<report_id>:html`. This works even if the HTML is absent from the
+run-filtered listing. Pin the HTML registration's `sha256` for delivery.
+
+Over HTTP, pass the ID and hash to `get_artifact_download`. The server
+checks the file before issuing a short-lived URL and again when serving it.
+An MCP-only client can deliver that link with its expiry. A client with
+HTTP access should also fetch it and verify the response bytes against
+the registered SHA-256. Server checks alone do not establish reader access.
+For stdio or when URL delivery is unavailable, verify a shared original with
 `get_artifact(include_content=true, offset=0, limit=1, expected_sha256=...)`
 before linking it. For a client copy, page `get_artifact` with
 `expected_sha256` on every read and verify the concatenated saved bytes. If the

@@ -240,7 +240,8 @@ def register(
         (paired-trade PnL). Client interprets. Server renders saved data.
         For a previously published version, do not call generate_report.
         Follow list_artifacts and get_artifact to verify the original.
-        If several match, list differences and wait for the user's choice.
+        If several match, list differences including missing sections for each
+        version and wait for the user's choice.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -276,9 +277,9 @@ def register(
         If a currently referenced signal_evaluation fails validation for a missing
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
-        Recover published HTML by artifact_id without rerendering. If unknown, page
-        list_artifacts(artifact_type="research_report_html") without run_id and
-        match get_artifact metadata to the publication. Clarify ambiguous versions.
+        Recover published HTML by artifact_id without rerendering. For a known
+        report_id use report:<report_id>:html. Otherwise follow list_artifacts
+        for verified manifest lookup and resolve ambiguity before delivery.
         Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
         get_artifact(include_content=true, limit=1) checks all bytes. Link the
         original. For copies pin every page and verify joined UTF-8. For HTTP

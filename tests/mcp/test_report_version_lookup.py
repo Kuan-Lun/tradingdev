@@ -172,6 +172,8 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "next_offset" in flat_listing
     assert "before filtering by scope" in flat_listing
     assert "sections" in flat_listing
+    for description in (sections, listing):
+        assert "missing sections" in " ".join(description.split())
 
     reading = descriptions["get_artifact"]
     assert "saved report manifest" in reading

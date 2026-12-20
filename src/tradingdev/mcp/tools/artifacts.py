@@ -78,22 +78,24 @@ def register(
         offset: PageOffset = 0,
         limit: PageLimit = DEFAULT_PAGE_LIMIT,
     ) -> Page[ArtifactIdentity]:
-        """Exact filters; created_at desc, artifact_id asc. total counts matches.
-        Follow next_offset; restart at 0 on changes. Find paired_comparison and
-        paired_comparison_html separately, omit run_id. For each file verify
-        hash, requested sources/settings and full result/audit via get_artifact.
-        Deliver verified files even if one is missing. Equal content cannot
-        identify a call.
-        For reports, page both research_report_manifest and research_report_html
-        by run_id. Always page manifests also without it. Report scope may be unknown.
-        Treat metadata.run_ids as a hint. Read each manifest before filtering by
-        scope. Use get_artifact(include_content=true, expected_sha256=artifact.sha256)
-        on every page, following next_offset to null. Join then parse. Compare
-        sections, version and manifest run_ids. For fixed comparisons use all
-        fixed_comparison.candidates run IDs instead (run_ids omits failed candidates).
-        An explicit scope requires exact equality of the complete run set.
-        Otherwise use containment. Show all matches with full sets and differences
-        and await selection if several match.
+        """Exact filters. created_at desc, artifact_id asc. total counts matches.
+        Follow next_offset. Restart at 0 on changes. List paired_comparison and
+        paired_comparison_html separately, omit run_id. Verify hash, sources,
+        settings and full result/audit via get_artifact. Deliver verified files
+        even if one is missing. Equal content cannot identify a call.
+        Report scope may be unknown. Page both research_report_manifest and
+        research_report_html by run_id. Always page manifests also without it.
+        metadata.run_ids is a hint. Read each manifest before filtering by scope.
+        Use get_artifact(include_content=true, expected_sha256=artifact.sha256)
+        on each page to next_offset=null. Join then parse. Match sections, version
+        and run_ids. For fixed comparisons use all fixed_comparison.candidates
+        run IDs (run_ids omits failed candidates).
+        An explicit scope requires exact equality of the complete run set, else
+        use containment. If several match, show each run set and differences.
+        List exact section titles per version. Name missing sections explicitly
+        when they distinguish versions. Wait for the user's choice.
+        For known or chosen report_id pin the HTML sha256 from
+        get_artifact("report:<report_id>:html") for delivery.
         """
         return service.list_artifacts_page(
             run_id=run_id, artifact_type=artifact_type, offset=offset, limit=limit
