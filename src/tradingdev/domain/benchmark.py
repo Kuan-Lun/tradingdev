@@ -262,12 +262,6 @@ def _coarser_resolution(left: pd.DatetimeIndex, right: pd.DatetimeIndex) -> str:
     return max((left.unit, right.unit), key=_RESOLUTION_NANOSECONDS.__getitem__)
 
 
-def _utc_values(index: pd.DatetimeIndex) -> npt.NDArray[np.datetime64]:
-    """Return the index as naive UTC instants, so they compare as values."""
-    naive = index.tz_convert("UTC").tz_localize(None) if index.tz else index
-    return naive.to_numpy()
-
-
 def _on_resolution(
     index: pd.DatetimeIndex, resolution: str
 ) -> tuple[pd.DatetimeIndex, npt.NDArray[np.bool_]]:
@@ -279,12 +273,11 @@ def _on_resolution(
     """
     if index.unit == resolution:
         return index, np.ones(len(index), dtype=bool)
-    values = _utc_values(index)
-    # Truncate to the coarser grid and back; only exact instants survive the
-    # round trip. ``round_ok=False`` then keeps the cast self-checking: a value
-    # that is not on the grid must fail rather than be silently truncated.
-    narrowed = values.astype(f"datetime64[{resolution}]").astype(values.dtype)
-    exact = values == narrowed
+    # Check divisibility in the original UTC ticks. A datetime64 cast can
+    # overflow near its lower bound even for an exact multiple of the new unit.
+    step = _RESOLUTION_NANOSECONDS[resolution] // _RESOLUTION_NANOSECONDS[index.unit]
+    ticks = index.astype("int64").to_numpy(dtype=np.int64)
+    exact = ticks % step == 0
     return index[exact].as_unit(resolution, round_ok=False), exact
 
 
