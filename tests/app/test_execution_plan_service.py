@@ -663,6 +663,7 @@ def test_viewing_optional_cases_never_changes_plan_state(tmp_path: Path) -> None
     state = (prepared.status, prepared.expires_at)
     viewed = context.service.get_cases(prepared.plan_id)
     assert isinstance(viewed, CaseResponse) and viewed.available
+    assert not viewed.stale
     assert viewed.status == "ready"
     assert viewed.case_count == prepared.cases.case_count
     assert viewed.cases[0].behaviors
@@ -671,6 +672,35 @@ def test_viewing_optional_cases_never_changes_plan_state(tmp_path: Path) -> None
     retained = context.service.get(prepared.plan_id)
     assert isinstance(retained, PlanResponse)
     assert (retained.status, retained.expires_at) == state
+
+
+def test_v1_preview_remains_readable_and_stale_without_invalidating_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as previous:
+        previous.setattr(
+            "tradingdev.domain.confirmation_cases.CASE_ALGORITHM_VERSION",
+            "confirmation-case-v1",
+        )
+        context = plan_context(tmp_path, with_cases=True)
+        prepared = _prepare(context)
+
+    plan, _ = context.service.plans.get(prepared.plan_id)
+    viewed = context.service.get_cases(prepared.plan_id)
+    assert isinstance(viewed, CaseResponse) and viewed.available
+    assert viewed.algorithm_version == "confirmation-case-v1"
+    assert viewed.stale
+    assert viewed.status == "ready" and not context.runner.calls
+    assert prepared.cases and viewed.artifacts == prepared.cases.artifacts
+    started = context.service.decide(prepared.plan_id, decision="approve")
+    assert isinstance(started, PlanStarted)
+    assert started.manifest_hash == plan.manifest.manifest_hash
+    assert len(context.runner.calls) == 1
+    retained, _ = context.service.plans.get(prepared.plan_id)
+    assert retained.plan_hash == plan.plan_hash
+    for artifact in viewed.artifacts:
+        data = Path(artifact.server_path).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == artifact.sha256
 
 
 def test_case_summary_accepts_json_string_metadata(

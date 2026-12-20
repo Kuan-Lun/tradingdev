@@ -241,8 +241,11 @@ class ExecutionPlanService:
     ) -> PlanStarted | PlanRejected:
         """Apply the client's report of the user's explicit conversation decision.
 
-        The caller must collect that decision after presenting the saved HTML.
-        This service validates the plan, not the human origin of the decision.
+        The client must deliver verified HTML and obtain later explicit consent
+        before approval. This service verifies the saved plan and confirmation
+        files. It cannot prove delivery or the decision's human origin. An
+        explicit decline or revision can cancel an intact pending plan even
+        if the reader could not open the link.
         """
         if decision not in {"approve", "decline", "revise"}:
             return PlanRejected(

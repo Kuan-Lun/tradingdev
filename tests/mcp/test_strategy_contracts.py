@@ -94,6 +94,9 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
     assert "section=runtime" in " ".join(content["requirements"])
     assert "-1 means short, never sell-only" in " ".join(content["requirements"])
     base_source = content["base_strategy_source"]
+    assert "JSON object" in base_source and "finite numbers" in base_source
+    assert "rolling_trace_omitted" in base_source
+    assert 'get_strategy_contract(section="runtime")' in base_source
     assert 'In ``mode="signal"``, each row specifies a position state' in base_source
     assert "``signal_as_position`` has no effect in this mode" in base_source
     assert "Zero closes an existing position when ``signal_as_position=True``" in (
@@ -117,6 +120,24 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
     from tradingdev.domain.runtime import RuntimeLimits
 
     assert sections["runtime"]["limits_schema"] == RuntimeLimits.model_json_schema()
+    trace_rules = " ".join(
+        note
+        for note in sections["runtime"]["boundary"]
+        if "missing_model_evidence" in note
+    )
+    for rule in (
+        "omit",
+        "null",
+        "trained=true",
+        "initial_model_available",
+        "model_id",
+        "retrain_bar",
+        "train_start",
+        "train_end",
+        "test_start",
+        "test_end",
+    ):
+        assert rule in trace_rules
     schema = sections["configuration"]["config_schema"]
     assert schema["additionalProperties"] is False
     assert "random_seed" in schema["properties"]
@@ -214,6 +235,10 @@ def test_invalid_config_guidance_leads_to_the_configuration_schema(
     )
     assert isinstance(contract, CallToolResult)
     assert contract.structured_content is not None
+    assert any(
+        "fees" in note and "slippage" in note and "finite and non-negative" in note
+        for note in contract.structured_content["content"]["notes"]
+    )
     schema = contract.structured_content["content"]["config_schema"]
     assert "random_seed" in schema["properties"]
     assert "random_seed" not in schema["$defs"]["BacktestConfig"]["properties"]

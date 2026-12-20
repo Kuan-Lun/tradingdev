@@ -11,12 +11,13 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+from pydantic import JsonValue, TypeAdapter
 
 from tradingdev.shared.utils.json_values import normalize_json_object
 
-if TYPE_CHECKING:
-    from pydantic import JsonValue
+_TRACE_JSON = TypeAdapter(dict[str, JsonValue])
 
 
 def storable_trace(trace: Any) -> tuple[dict[str, JsonValue] | None, str | None]:
@@ -28,15 +29,25 @@ def storable_trace(trace: Any) -> tuple[dict[str, JsonValue] | None, str | None]
     """
     if trace is None:
         return None, None
-    prepared = _iso_ready(trace)
-    if not isinstance(prepared, dict):
-        return None, None
     try:
+        prepared = _iso_ready(trace)
+        if not isinstance(prepared, dict):
+            return None, None
         normalized = normalize_json_object(prepared)
-    except TypeError, ValueError:
+        payload = json.dumps(normalized, sort_keys=True, ensure_ascii=False).encode(
+            "utf-8"
+        )
+        # Check integer and nesting limits at the deepest publication site.
+        # Fold summaries embed each test scope's metadata a second time.
+        summary = {"fold_metadata": {"test": {"rolling_trace": normalized}}}
+        scopes = {"test_summary": {"metadata": summary}}
+        _TRACE_JSON.validate_json(
+            json.dumps({"performance": {"scopes": scopes}}, ensure_ascii=False),
+            strict=True,
+        )
+    except TypeError, ValueError, RecursionError:
         return None, None
-    payload = json.dumps(normalized, sort_keys=True, ensure_ascii=False)
-    return normalized, hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return normalized, hashlib.sha256(payload).hexdigest()
 
 
 def _iso_ready(value: Any) -> Any:

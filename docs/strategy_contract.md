@@ -40,18 +40,31 @@ Generated code must:
 - preserve the input DataFrame without mutation;
 - preserve every input row in order, the exact index (including its metadata),
   and the original timestamp/OHLCV columns; use separate columns for features;
-- return uniquely named columns and a `signal` value on every row: finite real
-  `1`, `-1`, or `0`; warm-up rows use zero, not missing values or dropped rows;
+- return uniquely named columns and a finite real `signal` of `1`, `-1` or `0`
+  on every row. Keep warm-up rows and use zero. Durations, including NumPy
+  `timedelta64` values in an object column, are invalid even if their tick
+  counts equal a direction.
 - avoid network, subprocess, destructive filesystem, dynamic import, `eval`, and
   `exec`.
 
-The optional `rolling_trace()` hook defaults to `None`. A returned mapping is
-saved as an independent snapshot for each scored frame; it must describe that
-frame's actual signals. Use the [ML retraining contract](ml_research.md#rolling-retraining-schemes)
-for schedule semantics and [performance artifacts](performance_artifacts.md) for
-the payload and saved locations.
+The optional `rolling_trace()` hook defaults to `None`. Generated strategies
+must return `None` or a JSON object with string keys and finite numbers that
+describes the signals for that scored frame. Unsupported values such as NumPy
+arrays can fail at the worker boundary before storage. For traces that reach
+publication, every scope uses the deepest walk-forward summary nesting for
+the encoding and readback check, even in a single backtest. Each frame gets
+an independent snapshot if the normalized trace passes. Otherwise
+the performance metadata omits that trace and records `rolling_trace_omitted`.
+See [Performance Scopes and Provenance](performance_artifacts.md#performance-scopes-and-provenance)
+for storage limits and locations, [Saved Trade Cases](run_artifacts.md#saved-trade-cases)
+for trace provenance and [ML retraining](ml_research.md#rolling-retraining-schemes)
+for schedule semantics.
 
-The shared frame checker enforces these structural rules on synthetic fixtures
+Use numeric directions. A boolean `signal` column can pass the frame check
+because its values compare equal to zero or one, but it prevents
+[historical case capture](run_artifacts.md#saved-trade-cases).
+
+The shared frame checker enforces the signal and frame rules on synthetic fixtures
 and the actual frames used by simple backtests, fixed comparisons, optimization
 trials and both sides of walk-forward folds. Invalid frames fail before their
 engine call. Execution supplies detached copies of data, ordinary nested feature
@@ -73,9 +86,10 @@ In signal mode, each row specifies a position state: `1` long, `-1` short,
 `0` flat. Repeat the state while it should persist. An entry pulse followed by
 zero closes the position on the next signal change. `signal_as_position` has no
 effect in this mode. In either mode, `-1` selects a short position; it is not a
-sell-only instruction to close a long. Both modes shift signals by one bar and
-execute signal-driven entries and exits at the following bar's open, falling back
-to close when open is absent. Stop-loss and take-profit rules are separate.
+sell-only instruction to close a long. Both modes shift signals by one bar.
+Signal-driven orders that fill use the following bar's open as their price
+basis, falling back to close when open is absent. Stop-loss and take-profit
+rules are separate.
 
 Signal execution explicitly fixes the critical vectorbt 1.2.0 sizing, reversal,
 order-cost and stop defaults under the versioned execution policy. An omitted
@@ -98,7 +112,7 @@ mode. These are historical simulation assumptions, not exchange execution
 guarantees or isolation from every possible global vectorbt setting.
 
 At the end of each backtest scope, any remaining position is forcibly closed
-at the final bar's close after ordinary signal and stop executions. This also
+using the final close as the price basis after signal and stop executions. This also
 applies to a position opened or reversed at the final open. Signal-mode closing
 fills apply the configured per-side commission and slippage, retain the original
 bar timestamp, and appear in the trade and execution records. The final account
@@ -118,8 +132,11 @@ the `open` column is absent. On bars with logged order attempts (filled, ignored
 or rejected), execution-record validation additionally requires nonmissing `high`
 and `low` values to be finite and strictly positive. Absent or missing values
 (including NaN) are recorded as `null` in those market fields, without filling
-them from `close`. This additional high/low check does not apply to bars without
-logged order attempts. Volume mode checks OHLC across all bars, using `close` for
+them from `close`. The additional positivity check applies only to logged
+order bars. Separately, [signal-mode case capture](run_artifacts.md#saved-trade-cases)
+converts all four OHLC columns to numeric values when all are present and the
+signals are capturable. A nonnumeric high or low can fail the run even on a
+bar without an order. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
 When supplied, the `timestamp` column or DatetimeIndex must contain valid,
@@ -372,9 +389,9 @@ are rejected. Optional fields must be omitted to request their defaults.
 Use the shared policy reference above for current omitted capital and cost values.
 They are simulation assumptions, not live fees: capital is in quote currency and
 costs are decimal rates. Explicit valid numbers take priority, including zero
-costs; strings and booleans are rejected. A negative fee or slippage rate is
-rejected before the run starts, because a rebate is not a cost and the execution
-ledger records non-negative amounts. Volume mode has no capital-return basis:
+costs. MCP preparation rejects negative or non-finite fees and slippage,
+including rebates. Strings and booleans are rejected. For CLI and Python runs
+see the [YAML contract](#yaml-contract). Volume mode has no capital-return basis:
 omitted capital stays `null`, and explicit capital does not change its semantics.
 Strategy parameters with similar names are not synchronized with execution costs.
 
@@ -440,6 +457,10 @@ YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
+
+For a new CLI or Python run, `BacktestRunConfig` validates the complete
+configuration before loading market data. It rejects negative or non-finite
+`backtest.fees` and `backtest.slippage` rates. Zero is valid for both.
 
 Quote year labels and fractional timestamps in YAML to preserve their text. A date-only end now includes bars after midnight on a fresh run. Specify `2024-01-31T00:00:00Z` to retain that midnight cutoff.
 The following is a complete execution example. MCP authoring may omit the
@@ -613,14 +634,11 @@ The backtest's data bounds still determine the supplied history. Insufficient da
 too many blocks or a gap leaving no training rows fail during formal execution.
 Schema validation cannot establish data-dependent coverage.
 
-Confirmation preparation checks code and configuration without loading historical
-data, building data-dependent folds, training, or running a formal or historical
-backtest; for eligible generated strategies it attempts case simulation with the
-shared engine on the fixed synthetic frame. The receipt is published before
-optional simulation, which has its own bounded duration, so an interrupted case
-build cannot reject a preparation whose required checks already succeeded.
-Viewing the cases is optional, and simulation or rendering failures follow the
-documented unavailable-case fallback.
+Preparation checks code and configuration. An eligible generated strategy can
+run on a fixed synthetic frame before approval. This example cannot establish
+historical fold coverage, training success or performance. See
+[Optional Synthetic Cases](execution_plans.md#optional-synthetic-cases) for
+recovery and conditions that still block confirmation.
 The confirmation shows only the selected mode's effective settings. After approval, formal execution
 performs the complete pre-fold audit. Zero horizon is an audit opt-out, not proof
 that labels are safe. The audit checks row-window geometry, not arbitrary feature
@@ -698,15 +716,17 @@ current changes. Bundled strategies are Git-managed with `revision_id: null`.
 
 ### Execution and Parameter Experiments
 
-For formal execution, save research evidence, prepare the requested plan, present
-its summary and complete HTML, then wait for explicit user approval in a later
-turn before submission. Preparation executes generated code and, for an eligible
-single-execution plan using a generated strategy, runs the shared engine on the
-captured synthetic frame even when cases are never viewed; it does not load
-market history, train, or run a
-formal or historical backtest. Viewing optional cases is separate. The complete
-workflow, preflight
-coverage and failure recovery live in [Execution Plans](execution_plans.md).
+For formal execution through MCP, save research evidence and prepare the plan.
+Deliver the complete [confirmation HTML](execution_plans.md#plan-states-and-confirmation-delivery)
+before quoting the summary. If delivery fails, explain the obstacle and stop.
+Wait for explicit user approval in a later turn before submission.
+
+For an eligible single-execution plan using a generated strategy, preparation
+executes generated code and attempts to run the shared engine on the captured
+synthetic frame even when cases are never viewed. It does not load market
+history, train, or run a formal or historical backtest. See
+[Optional Synthetic Cases](execution_plans.md#optional-synthetic-cases) for
+preflight coverage and failure recovery.
 Evidence fields and authoring guidance are available through
 `get_strategy_contract(section="evidence")`; binding and capacity semantics live
 in [Research Evidence Records](run_artifacts.md#research-evidence-records).

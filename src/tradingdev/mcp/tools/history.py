@@ -208,22 +208,22 @@ def register(
         trade_id: int | None = None,
         case_id: str | None = None,
     ) -> RunCasesResponse | HistoryQueryError:
-        """Read bounded K-bar cases saved by the original backtest execution.
-
-        Copies the executed OHLC, signal, target, position and recorded fills with
-        fees and slippage; never re-downloaded or re-simulated. The fixed-rule
-        excerpt has a case and window cap and is not a complete behaviour or
-        performance sample. Without a selector, lists the excerpt and its
-        selection. With trade_id or case_id, returns that case's bars; case_id
-        reaches a rejected attempt that has no trade. The two selectors are
-        mutually exclusive; supplying both is invalid_history_query. A trade that
-        exists but was not kept by the excerpt is not_selected with
-        trade_outside_saved_cases, which does not mean it never filled; a
-        trade_id beyond the saved sequence is not_selected with trade_not_found
-        and says that scope has no such trade; an unknown case_id is
-        not_selected with case_not_found and proves nothing about trades. Runs
-        published before case evidence existed report case_artifact_missing.
-        Viewing never reruns a strategy.
+        """Signal cases saved by the original backtest execution, never re-downloaded or
+        re-simulated. Viewing never reruns a strategy. Volume is unsupported.
+        Legacy/optimization: case_artifact_missing needs readable scalar observations.
+        Even saved traces can yield missing_model_evidence. See
+        get_strategy_contract(section="runtime").
+        Omit scope for default. Walk-forward: pick train/test fold even
+        with ID (test_summary lacks observations).
+        No selector: limits and fill/cost/rejection summaries, not performance.
+        trade_id gets first saved match. case_id picks a window and reaches a
+        rejected attempt that has no trade. Both IDs: invalid_history_query.
+        Matches add OHLC, signals and positions by bar. Signals are close decisions.
+        Row targets apply after a one-bar delay. Stops or take-profits can fill
+        independently on a decision bar.
+        not_selected: trade_outside_saved_cases means a trade beyond the excerpt,
+        trade_not_found means no such trade. Unknown case_id gives
+        case_not_found and proves nothing about trades.
         """
         result = history.get_run_cases(
             run_id, scope=scope, trade_id=trade_id, case_id=case_id
@@ -238,9 +238,10 @@ def register(
         the user explicitly selects them. Topics and missing data do not count.
         Read descriptions for ledger (order/account reconciliation) and trades
         (paired-trade PnL). Client interprets. Server renders saved data.
-        For a previously published version, do not call generate_report: use
-        list_artifacts/get_artifact, list differences, and
-        wait for the user's choice before get_artifact_download.
+        For a previously published version, do not call generate_report.
+        Compare verified manifests via list_artifacts/get_artifact by default.
+        If several match, show differences and missing sections per version
+        and wait for the user's choice.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -276,13 +277,12 @@ def register(
         If a currently referenced signal_evaluation fails validation for a missing
         required column (including either IC reason), generation and reuse return
         report_generation_failed even if ML is hidden. Do not recompute the rows.
-        Recover published HTML by artifact_id without rerendering. If unknown, page
-        list_artifacts(artifact_type="research_report_html") without run_id and
-        match get_artifact metadata to the publication. Clarify ambiguous versions.
-        Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
-        get_artifact(include_content=true, limit=1) checks all bytes. Link the
-        original. For copies pin every page and verify joined UTF-8. For HTTP
-        use get_artifact_download.
+        Redeliver by ID alone via report:<report_id>:html. With a scope constraint
+        first verify report:<report_id>:manifest and its full run set directly.
+        Search via list_artifacts. Never rerender for lookup.
+        Pin HTML sha256 as expected_sha256. Before linking a shared original,
+        get_artifact(include_content=true, limit=1) checks all bytes. For copies
+        pin every page and verify joined UTF-8. HTTP: get_artifact_download.
         The HTML omits pointwise signal rows.
         Read get_ml_contract for ml_ comparison options and frozen market checks.
         A comparison needs a terminal job and complete ledger; every candidate,
@@ -297,8 +297,9 @@ def register(
         result and a detail section.
         Every report embeds all loaded scopes/config/trades/equity even with []; section
         selection does not redact data. Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
+        observations, hypotheses_and_limits, next_steps and references. Nest exact
+        backtest run_id/scope pairs in analysis.references. Never pass references
+        at top level. For ML alone use [] and name selected entry IDs in prose.
         Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
         require inspected evidence. Missing analysis is visibly not provided.
         Commentary is optional supplementary plain text, labelled

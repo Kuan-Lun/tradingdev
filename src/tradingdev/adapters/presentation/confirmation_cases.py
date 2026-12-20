@@ -26,6 +26,14 @@ _FILL_REASON_TEXT = {
     "terminal_liquidation": "期末平倉",
     "engine": "依引擎規則成交",
 }
+_CASE_READING_GUIDE = (
+    "目標持倉表示這根 K 棒收盤時的意圖。固定金額模式若零訊號不平倉，目標沿用上次方向。"
+    "一般訊號委託若成交，以下一根開盤價為基準。"
+    "停損停利等引擎規則另有成交時機，期末平倉以最後一根收盤價為基準。"
+    "訊號模式的一般成交與期末平倉價已含滑價，勿重複扣除。"
+    "訊號模式停損停利出場不另計滑價。固定金額模式的滑價另計。"
+    "請按成交欄的實際紀錄判讀，拒絕表示未成交。已觸發與未觸發的行為只涵蓋這段視窗。"
+)
 
 
 @dataclass(frozen=True)
@@ -198,6 +206,7 @@ def render_case_text(evidence: CaseEvidence) -> str:
             "",
             "閱讀限制：案例使用固定合成測資與同一套執行規則，只說明訊號、目標持倉與成交時機；"
             "不是歷史回測，也不是績效證據。未觀看案例不影響確認。",
+            _CASE_READING_GUIDE,
         ]
     )
     return "\n".join(lines) + "\n"
@@ -350,7 +359,7 @@ def render_case_html(evidence: CaseEvidence) -> str:
             f"{fixture.rows} 根 {escape(fixture.timeframe)} K 棒；"
             f"起 {escape(fixture.start)}（UTC）</td></tr>"
             if fixture is not None
-            else "<tr><th>合成測資</th><td>未使用（案例不可用）</td></tr>"
+            else "<tr><th>合成測資</th><td>未保存測資身分（案例不可用）</td></tr>"
         )
         + "<tr><th>計算方式</th><td>"
         + (
@@ -411,8 +420,7 @@ def render_case_html(evidence: CaseEvidence) -> str:
             "<p>案例使用固定合成測資與同一套執行規則，只說明訊號、目標持倉與成交時機；"
             "不是歷史回測，也不是績效證據。未觀看案例不影響確認，"
             "查看案例不會批准計畫、取得歷史行情或啟動正式回測。</p>"
-            "<p>訊號欄是策略在第 N 根收盤時的判斷；成交欄是同一套規則在第 N+1 根"
-            "開盤（或引擎規則價格）的實際計算結果。拒單只標示拒絕，不會畫成買入。</p>"
+            f"<p>{escape(_CASE_READING_GUIDE)}</p>"
             "</section>"
         )
     return render_html_document(title="TradingDev · 合成 K 棒案例", body=body)

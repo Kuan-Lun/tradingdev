@@ -31,13 +31,18 @@ from tradingdev.adapters.storage.sqlite import SQLiteStore, get_sqlite_store
 from tradingdev.app.contracts.statistics import BreakevenSummaryRecord
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
 from tradingdev.domain.execution import ManifestError
+from tradingdev.domain.optimization.grid_search import finite_metric_value
 from tradingdev.domain.optimization.selection import SearchPopulation
+from tradingdev.domain.performance.artifacts import observation_time_index
 from tradingdev.domain.performance.sampling import (
     bar_duration_ns,
     daily_observation_unavailable_reason,
 )
 from tradingdev.domain.research_evidence_values import digest
-from tradingdev.domain.research_scope import verify_optimization_selection
+from tradingdev.domain.research_scope import (
+    verify_optimization_observations,
+    verify_optimization_selection,
+)
 from tradingdev.domain.statistics.breakeven import summarize_breakeven
 from tradingdev.domain.statistics.performance import (
     daily_excess_returns,
@@ -184,7 +189,7 @@ _NEXT = {
         "no Sharpe ratio."
     ),
     "no_valid_resample": (
-        "Inspect the saved returns and try an explicit block size; no bootstrap "
+        "Inspect the saved returns or select another observed scope. No bootstrap "
         "draw produced a defined statistic."
     ),
     "not_selected_training_scope": (
@@ -192,8 +197,9 @@ _NEXT = {
         "training search hurdle."
     ),
     "search_evidence_incomplete": (
-        "Use a published optimization with complete same-basis trial Sharpes and "
-        "a verified raw attempt count."
+        "Check any named trial against the saved optimization manifest, including "
+        "its UTC training bounds. Verify the full grid, raw attempt count and "
+        "same-basis trial Sharpes."
     ),
     "search_population_unverifiable": (
         "Use a run whose execution manifest and complete optimization grid can be "
@@ -228,9 +234,9 @@ _NEXT = {
         "single-observation trial has no Sharpe ratio to place in the search."
     ),
     "saved_sharpe_missing": (
-        "The saved trial has no finite sharpe_ratio, so it did not enter the "
-        "selection. Re-publish the optimization or inspect the saved trial "
-        "metrics; the DSR population must match the selection."
+        "Inspect the named trial's saved sharpe_ratio. Without a finite value "
+        "it could not enter selection. For DSR, choose a verified Sharpe-maximizing "
+        "grid with a finite saved objective for every trial."
     ),
     "unaligned_trial_returns": (
         "Use trials saved on the same observation grid as the selected training "
@@ -700,9 +706,10 @@ class StatisticsService:
         The population is fixed by the verified optimization manifest and the
         complete grid, not by a ranking page or ``top_k``. Every recorded trial
         must supply a finite Sharpe on the same aligned observation grid before
-        independence is estimated; a missing or uncomparable trial keeps its
-        count and reason in the population and refuses the DSR rather than
-        treating the unknown as zero or one.
+        independence is estimated. During the per-trial scan, each exclusion
+        counts toward its reason in the population and makes DSR unavailable.
+        Failure to verify the grid or the selected training window leaves the
+        population unknown.
         """
         bundle = loaded.performance
         selected = bundle.selected_train_scope
@@ -770,26 +777,48 @@ class StatisticsService:
                 excluded={"not_evaluated": len(trial_ids)},
             )
             return _unavailable(refusal[0], source, refusal[1]), None, population
+        # All trials may agree on a grid that actually belongs to the holdout.
+        # Bind the reference grid to the manifest before comparing its peers.
+        try:
+            verify_optimization_observations(
+                manifest, scope.performance, scope.observations, split="train"
+            )
+        except ValueError as exc:
+            return (
+                _unavailable(
+                    "search_evidence_incomplete", source, f"{selected}: {exc}"
+                ),
+                None,
+                None,
+            )
         assert settings.periods_per_year is not None
         assert settings.risk_free_rate is not None
+        assert scope.observations.timestamps is not None
+        selected_grid = observation_time_index(scope.observations.timestamps).as_unit(
+            "ns"
+        )
         trial_sharpes: list[float] = []
         trial_returns: list[pd.Series[float]] = []
         excluded: Counter[str] = Counter()
         first_problem: tuple[str, str] | None = None
+        later_read_errors: list[str] = []
         available = 0
         for trial_id in trial_ids:
             try:
                 trial = self._history.select_scope(loaded, trial_id)
             except HistoryReadError as exc:
                 excluded["unreadable_trial"] += 1
-                first_problem = first_problem or (
-                    "search_evidence_incomplete",
-                    f"{trial_id}: {exc.code}: {exc}",
-                )
+                if first_problem is None:
+                    first_problem = (
+                        "search_evidence_incomplete",
+                        f"{trial_id}: {exc.code}: {exc}",
+                    )
+                else:
+                    later_read_errors.append(f"{trial_id}: {exc.code}")
                 continue
             saved = trial.performance.values.get(selection.objective)
-            if saved is None or isinstance(saved, bool):
-                # A null saved objective never entered the selection. Its
+            if finite_metric_value(saved) is None:
+                # An unusable saved objective never entered the selection. Its
                 # equity may still yield a finite Sharpe, but including that
                 # recomputation would make the DSR population disagree with
                 # the selection it is supposed to deflate.
@@ -809,10 +838,12 @@ class StatisticsService:
                     f"{trial_id} has no timestamps",
                 )
                 continue
-            trial_gap = _gap_reason(observations.timestamps, settings.frequency)
-            if trial_gap is not None:
-                excluded[trial_gap] += 1
-                first_problem = first_problem or (trial_gap, trial_id)
+            grid_problem = _grid_problem(
+                observations.timestamps, settings.frequency, expected=selected_grid
+            )
+            if grid_problem is not None:
+                excluded[grid_problem] += 1
+                first_problem = first_problem or (grid_problem, trial_id)
                 continue
             try:
                 summary = summarize_performance(
@@ -862,8 +893,13 @@ class StatisticsService:
             excluded={key: excluded[key] for key in sorted(excluded)},
         )
         if first_problem is not None:
+            reason, detail = first_problem
+            if later_read_errors:
+                detail += ". Additional unreadable trials: " + ", ".join(
+                    later_read_errors
+                )
             return (
-                _unavailable(first_problem[0], source, first_problem[1]),
+                _unavailable(reason, source, detail),
                 None,
                 population,
             )
@@ -1047,7 +1083,7 @@ def _daily_returns(
         )
     observations = scope.observations
     assert observations.timestamps is not None
-    gap = _gap_reason(observations.timestamps, settings.frequency)
+    gap = _grid_problem(observations.timestamps, settings.frequency)
     if gap is not None:
         return pd.Series(dtype="float64"), _unavailable(gap, source)
     try:
@@ -1073,8 +1109,10 @@ def _calculation_reason(exc: ValueError, fallback: str = "invalid_equity") -> st
     return fallback
 
 
-def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
-    """Refuse missing bars and cadences that cannot supply daily observations."""
+def _grid_problem(
+    timestamps: list[str], frequency: str, *, expected: pd.DatetimeIndex | None = None
+) -> str | None:
+    """Require a regular cadence and, for trial comparisons, the same UTC bars."""
     unsupported = daily_observation_unavailable_reason(frequency)
     if unsupported is not None:
         return unsupported
@@ -1082,13 +1120,18 @@ def _gap_reason(timestamps: list[str], frequency: str) -> str | None:
     if duration is None:
         return "bar_cadence_unknown"
     try:
-        parsed = pd.to_datetime(timestamps, utc=True, format="ISO8601").as_unit("ns")
+        parsed = observation_time_index(timestamps).as_unit("ns")
     except pd.errors.OutOfBoundsDatetime:
         return "unsupported_timestamp_range"
     except TypeError, ValueError:
         return "timestamps_unavailable"
     deltas = parsed[1:].astype("int64") - parsed[:-1].astype("int64")
-    return None if bool((deltas == duration).all()) else "observation_gap_unsupported"
+    if not bool((deltas == duration).all()):
+        return "observation_gap_unsupported"
+    # Daily labels erase within-day shifts, even when closing instants differ.
+    if expected is not None and not parsed.equals(expected):
+        return "unaligned_trial_returns"
+    return None
 
 
 def _trial_position(scope_id: str) -> int:

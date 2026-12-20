@@ -281,6 +281,8 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         run_id: str, scope: str | None = None, save_artifact: bool = False
     ) -> StatisticsAnalysisResponse | StatisticsQueryError:
         """Frozen scope summary, breakeven, Sharpe.
+        Omit scope for the saved default. For a fold summary, retry with a
+        listed scope that has observations.
         Save immutable Markdown only on request. For comparison children first match
         run_id to a succeeded candidate in parent get_job_status or risk disrupting
         recovery. Before parent success only read verified published child scopes.

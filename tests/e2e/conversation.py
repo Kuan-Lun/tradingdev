@@ -604,7 +604,7 @@ class SignedUrlLogFilter(logging.Filter):
 
 @contextmanager
 def suppress_signed_url_logging(url: str) -> Iterator[None]:
-    """Keep one signed request URL out of HTTP client logs."""
+    """Filter messages containing this literal URL on the httpx logger."""
     logger = logging.getLogger("httpx")
     signed_filter = SignedUrlLogFilter(url)
     logger.addFilter(signed_filter)

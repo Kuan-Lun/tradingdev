@@ -26,8 +26,8 @@ does not change an existing plan. Binding rejection returns
 
 `PreflightService` performs offline preparation in a supervised child with a
 60-second default budget covering imports, configuration resolution, execution-mode
-and parameter binding checks, generated signal-contract checks, optional simulation
-of the captured 240-row frame for cases, and manifest serialization. Process
+and parameter binding checks, generated signal-contract checks, manifest
+serialization and [optional synthetic cases](#optional-synthetic-cases). Process
 cleanup has its own deadline. The request contains only
 `kind` and `arguments`. MCP and the worker share research-bound request DTOs;
 `arguments.research` preserves explicit choices and always includes its `kind`. Supplied `research.start_date` and `research.end_date` reach the worker as resolved UTC instants. Optimization split dates and explicit walk-forward windows retain their separate calendar-day rules.
@@ -38,42 +38,50 @@ bounds from the splits, also when inheriting a revision. The worker checks them 
 [training and test dates](strategy_contract.md#research-inputs-and-simulation-policy). MCP preparation no longer accepts the former flat market/date arguments,
 `minimum_history_bars` or `sample_bars`. It does not load cached or remote market
 data, run a formal or historical backtest, train a model or serialize performance
-results. Viewing synthetic cases is optional; for eligible generated
-single-execution plans, preparation attempts the shared engine on the fixed
-240-row frame and falls back to an unavailable-case document on failure. That
-simulation is not a formal or historical run and produces no performance result.
+results.
 
 Generated strategies use the existing fixed 80- and 240-row synthetic fixtures
 with the captured base execution parameters. These check the returned DataFrame,
 input preservation and the `signal` contract, including values in `{-1, 0, 1}`.
 They do not prove the requested trading semantics, absence of look-ahead or
-sufficient warm-up for real history. Bundled strategies receive configuration,
-execution-mode and parameter checks without calling `fit` or `generate_signals`.
+sufficient warm-up for real history. Standalone bundled strategies receive
+configuration, execution-mode and parameter checks without calling `fit` or
+`generate_signals`.
 Training-dependent signal execution is deferred until formal training. Optimization
 checks candidate bindings without evaluating any candidate's historical objective;
 a successful plan does not imply that a rankable objective will be available.
 
 The version 2 receipt records:
 
-- `manifest_hash` and `elapsed_seconds`;
-- `checked_paths`: `configuration`, `execution_capabilities`, `parameter_binding`
-  and `manifest_serialization`, plus `signal_contract` for generated strategies
-  and `candidate_binding` for optimization;
-- `synthetic_fixture_rows`: the generated strategy fixture sizes, or an empty
-  list for bundled strategies;
+- `manifest_hash` and `elapsed_seconds`. The parent records elapsed time for
+  the overall preflight, including any optional simulation and timeout recovery,
+  before temporary-file cleanup.
+- `checked_paths` includes `configuration`, `execution_capabilities`,
+  `parameter_binding` and `manifest_serialization`. Generated strategies and
+  every fixed-comparison candidate, including bundled ones, also record
+  `signal_contract`. Optimization adds `candidate_binding`.
+- `synthetic_fixture_rows` lists the fixture sizes used for the signal checks.
+  It is empty for standalone bundled strategies.
 - `signal_check`: `synthetic_contract_passed`, `deferred_until_training` or
   `bundled_not_executed`, together with `training_requirement`;
 - `parameter_combinations_checked`: the number of parameter combinations whose
   bindings were checked, not the number of backtests or performance trials;
-- `not_checked`: `historical_data`, `backtest_engine`, `training` and `performance`.
+- `not_checked` lists `historical_data`, `backtest_engine`, `training` and
+  `performance`. The required checks do not certify historical execution.
+  The engine can still run on synthetic data for a separate illustration.
 
 There are no market windows, fold coverage, trade counts or profitability claims
 in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
 receipts. Every comparison candidate has both synthetic fixtures, including bundled
-strategies; the standalone bundled preparation behavior above is unchanged.
-Use `get_execution_plan(plan_id)` for the confirmation summary and artifact descriptor.
-Quote `confirmation_summary` verbatim. The explicit walk-forward confirmation shows
+strategies. Each candidate's elapsed time runs from the start of the shared
+worker preparation to that candidate's receipt. These cumulative times overlap.
+Use `get_execution_plan(plan_id)` to retrieve the status and any job ID.
+When presenting a `ready` plan after preparation or lookup, quote
+`confirmation_summary` verbatim only after
+[delivering the complete confirmation HTML](#plan-states-and-confirmation-delivery).
+For other states, report the saved status and any job ID without seeking approval.
+The explicit walk-forward confirmation shows
 each complete [UTC split](strategy_contract.md#strategy-walk-forward-settings).
 The confirmation identifies what remains unchecked, including data coverage, usable
 folds, training, execution costs and performance. After execution, `get_run_metrics`
@@ -82,14 +90,8 @@ rows, use [historical observation queries](run_artifacts.md#historical-observati
 Approval launches immediately. If the cutoff is still in the future, market loading
 fails. For Binance Vision, wait until the UTC day containing the cutoff has ended.
 Approve while the plan is valid and the source can supply the requested period.
+Data or execution failures can still occur after a successful preparation.
 To retry a failed job or replace an expired, unsubmitted plan, prepare and approve a new plan.
-
-Optional cases run the shared engine on the
-checked synthetic frame to show signals, target and post-bar positions, and fills
-or rejections (including engine exits); they exercise fee and slippage calculation
-on that fixed frame only. Those calculations do not verify historical fills,
-costs or liquidity. Data or execution failures may therefore occur after a
-successful preparation.
 
 Temporary requests, responses and tool caches live in an independent directory,
 outside regular run history. The child's `TMPDIR`, `TMP` and `TEMP` also point
@@ -164,32 +166,53 @@ reviewable documents. The HTML is registered as `execution_confirmation` under
 both saved file digests. File publication and SQLite updates are separate
 resources; publication rolls back its new directory on handled failure.
 
-**Optional synthetic cases.** For a single-execution plan using a generated
-strategy, preparation captures the checked 240-row synthetic frame and attempts
-to build bounded K-bar cases; viewing the saved cases is optional. The worker
-publishes the required program receipt first, with an explicit unavailable-case
-reason in place of cases. The preflight worker disables Numba JIT to avoid
-compiling the engine for only 240 bars in a fresh workspace. This setting
-does not carry over to formal execution. Optional simulation has a separate
-short deadline. If it is interrupted or the worker's deadline expires, the earlier
-receipt remains valid and confirmation continues with that reason. Bundled plans
-save unavailable-case documents with a reason instead of simulated cases;
-comparison plans generate neither cases nor descriptors. A strategy whose
-executable spec declares a required training model is withheld before cases;
-generated strategies declare `unknown` training requirement before approval, so
-cases never train or call `fit` and do not validate training-dependent behavior.
-A simulation failure, or a rendering failure where the unavailable notice can
-still be rendered, leaves cases unavailable with an explicit reason while normal
-confirmation continues; if that fallback render also fails, preparation is
-rejected. Cases illustrate the strategy's signals, target positions and the
-execution engine's recorded fills or rejections; they are not a historical
-backtest and not performance evidence. Generation reuses the exact
-frame that passed the signal contract and runs the same engine, so the signal
-delay, open price, costs, stop behavior and rejection status are the production
-rules rather than a second simulator. For an optimization plan the example uses
-the base execution parameters captured from the request, not any searched
-candidate, so it is not evidence about a candidate. Cases never download market
-data, train a model, call `fit`, or start a formal run.
+### Optional Synthetic Cases
+
+Viewing cases is optional. It does not approve a plan, change its expiry or
+start a job. The following rules govern case generation during preparation.
+
+- For a single execution using a generated strategy, preparation attempts to
+  run the shared engine on the same 240-row synthetic frame that passed the
+  signal checks. Optimization
+  uses the captured base execution parameters. The example provides no evidence
+  about a searched candidate. The simulation may compute metrics in memory.
+  Preparation neither returns nor saves performance metrics. The example
+  illustrates only the observed outcomes on that fixture and cannot verify
+  historical fills, costs or liquidity.
+- Standalone bundled plans save an unavailable notice. A strategy requiring a
+  trained model has no applicable model before approval. Generated strategies
+  declare `unknown` training requirements. These examples never call `fit` or
+  validate training-dependent behavior.
+- Fixed comparisons save no case files. Both synthetic signal checks still run
+  for every candidate, including bundled strategies.
+
+`PreflightService.prepare` [sets `NUMBA_DISABLE_JIT=1`](../src/tradingdev/app/preflight_service.py)
+for the preflight worker only. For a single execution, the
+[worker's `main`](../src/tradingdev/adapters/execution/preflight_worker.py)
+first saves a complete response with the mandatory receipt and an unavailable
+notice, then attempts case generation under a separate short budget. A simulation
+failure, an invalid optional binding or expiry of the optional budget yields an
+unavailable reason. A completed response atomically replaces the checkpoint.
+
+On `preflight_timeout`, recovery requires verified process cleanup and a valid
+response in that invocation's result file. As on normal completion,
+[`PreflightService`](../src/tradingdev/app/preflight_service.py) requires
+`success: true`, validates the manifest, receipt and any case bindings, and
+checks that the manifest kind matches the request. It does not compare each
+resolved input with the original request arguments. The saved response may
+contain the earlier notice or completed cases. An early timeout
+without a valid response, unverified process cleanup or failed temporary-file
+cleanup blocks preparation. A failed mandatory check or invalid worker response
+also blocks preparation. If rendering cases raises `OSError` or `ValueError`,
+the service attempts to render an unavailable notice. Other rendering exceptions
+can prevent preparation without a notice. Failure to render the notice, write
+the files or register them prevents publication.
+
+#### Reading a case
+
+See [`CaseEvidence` and `SyntheticCase`](../src/tradingdev/domain/confirmation_cases.py)
+for the `cases.json` schema and bounds. Behavior and untriggered lists cover
+only the bars in each displayed window.
 
 Each case keeps 8–40 bars, at most two numeric indicator columns, and at most
 two windows per plan. The first window starts up to three bars before the first
@@ -198,78 +221,110 @@ leave fewer than eight bars, it starts at the last eight bars of the fixture
 instead, which can be more than three bars before the signal. A second window
 covers the remaining final bars (8–16) only when they are separate and contain a
 fill, rejection or open position. A fixture shorter than eight bars reports
-`insufficient_synthetic_bars` rather than failing preparation. For signal-driven
-orders, a signal at bar N is displayed at bar N and its fill at bar N+1's open.
-Stop exits, other engine-rule exits and the final liquidation keep the bar,
-price and reason recorded by the engine. In volume mode a stop and its same-bar
-re-entry are both engine fills, even when the signal changes direction.
-A remaining position is closed at the final close. Behavior labels include
-entries and reversals before a same-bar forced exit, while `position_after`
-shows the final position on the bar. Fills
-record the side, the price the engine actually used (including slippage where the
-engine adjusts price), size, fees, slippage cost and reason. In signal-mode cases,
-a non-filled engine attempt, including `ignored`, is recorded in a per-bar
-rejection entry with the engine's reason detail (`status_info`) or its status as
-fallback, plus the requested price; at most one
-rejection is retained per bar, so a later attempt on the same bar replaces an
-earlier one. Volume-mode cases do not record rejections. `拒絕` is the case display
-label, not the engine status, and it is never rendered as a buy or sell.
+`insufficient_synthetic_bars` rather than failing preparation.
+
+At bar N's close, `signal` is the strategy decision. The synthetic
+`target_position` gives the intended direction at that close. It follows
+the current signal in signal mode and with `signal_as_position` in volume
+mode. Otherwise volume mode carries the last nonzero direction through zero
+signals. In [saved historical cases](run_artifacts.md#saved-trade-cases),
+the target instead describes the direction applied after the delay.
+
+An ordinary signal order, if filled, uses bar N+1's open as the price basis.
+Stops and other engine exits follow their own timing. The final close is the
+price basis for liquidating any remaining position. A final-bar entry or reversal followed by
+liquidation appears in the behavior list even though `position_after` shows
+the final flat position. Fills keep the simulated bar, side, execution price,
+size, fees and slippage cost. In signal mode, ordinary fills and terminal
+liquidation already reflect slippage in the execution price. The displayed
+slippage cost is the absolute difference between the requested and filled
+prices times the filled size. Do not deduct it twice. Stop-loss and take-profit
+exits in this mode add no slippage. Volume mode keeps the execution price
+and charges slippage separately. Both modes apply the configured fees.
+
+Only a fill with reason `signal` links to the preceding bar via `signal_bar_index`.
+Both `engine` and `terminal_liquidation` leave that link null. Only the separate
+end-of-data closing fill counts as `terminal_liquidation`. Signal mode identifies
+it by execution ID and classifies other fills using the prior signal, position
+change, requested price and stop rules. A stop at the open takes priority over
+a simultaneous signal exit, even at the same price. Volume mode uses recorded
+entry and exit reasons, grouping stop exits, stop re-entries and monthly loss
+exits under `engine`.
+
+In signal mode a non-filled attempt, including `ignored`, carries the requested
+price and `status_info` or the status as fallback. Only the last such attempt
+per bar is retained. If a bar has both a fill and an unfilled attempt, the case
+cannot represent both and returns `case_evidence_failed`. The display label
+`拒絕` marks an unfilled attempt. Volume cases do not record rejections.
 Timestamps are explicit UTC.
+
+#### Binding and reading the saved files
 
 Available-case evidence binds the manifest hash (strategy revision and effective
 parameters), the fixture identity (ID, rows, timeframe, start and a digest over
 the timestamp column and OHLCV), effective execution settings, the execution-policy
 version and the case-algorithm version in a binding hash. Unavailable-case evidence
-binds the execution settings and algorithm version but may have no fixture identity. It is not part of `plan_hash`; `cases.json`, `cases.html` and
-`cases.txt` are registered as `confirmation_cases`, `confirmation_cases_html` and
-`confirmation_cases_text`. `cases.html` embeds an offline SVG K-bar chart with
-signal and fill markers above the per-bar table; `cases.txt` keeps the table.
-Reads verify the canonical path, registered SHA-256,
-parsed binding and the current plan's manifest hash. Reads report no saved cases
-only when all three registrations are absent; any partial set is rejected, as are
-a changed byte, a noncanonical path, evidence bound to a different manifest or a
-fixture identity different from the current synthetic fixture. The binding does not include a plan ID, so two plans
-with the same manifest can use equivalent case evidence. Publication uses
-exclusive creation, so a concurrent or repeated writer cannot overwrite saved
-cases. Files live in the plan directory, not in preflight temporary storage, and
-are not removed by automated temporary-file cleanup.
+binds the execution settings and algorithm version but may have no fixture
+identity. The case availability statement in the confirmation document is
+covered by `plan_hash`. Case data, the binding and the file digests are
+verified separately. The binding identifies the manifest and omits the plan ID.
+Two plans with the same manifest can have equivalent evidence.
 
-Availability is explicit. Bundled strategies do not execute signals during
-preparation, strategies whose executable spec declares a required training model
-have no applicable model before approval, and fixed-comparison plans do not
-generate per-candidate cases. Case simulation and evidence-construction failures,
-and rendering failures where the unavailable notice can still be rendered, return
-a reason and the known execution rules while leaving the normal confirmation flow
-intact. Failure to
-render that fallback notice, like writing or registering the case files, fails
-preparation. A generated strategy whose required signal-contract check fails is
-still rejected during preparation as before; cases are optional evidence and
-never weaken that check. A plan never invents a
-case to fill the gap. If the case algorithm changes later, saved cases remain
-readable as historical illustrations and are never bound to a new plan.
-`get_execution_plan_cases` computes `stale` from the saved algorithm version at
-read time. The saved HTML and text are immutable: they keep the stale notice that
-was present when they were generated, and a direct artifact link does not add a
-new notice after a later algorithm change.
+Each single-execution plan publishes `cases.json`, `cases.html` and `cases.txt`
+in the plan directory, including when only an unavailable notice and known
+rules can be shown. Their registration types are `confirmation_cases`,
+`confirmation_cases_html` and `confirmation_cases_text`. Exclusive creation
+prevents replacement by another publisher. Automated preflight cleanup leaves
+them intact. The HTML has an offline SVG chart with signal and fill markers
+above the table when cases are available. Both offline views contain the
+disclaimer `假設示意，非歷史回測、非績效證據。` and no scripts.
+[`render_case_documents`](../src/tradingdev/adapters/presentation/confirmation_cases.py)
+enforces 256 KiB each for HTML and JSON and 64 KiB for text.
 
-`get_execution_plan_cases(plan_id)` is read-only. It returns bounded case
-summaries and the three saved descriptors. A single-execution plan saves the
-descriptors even when cases are unavailable, so the reason and known rules are
-readable; comparison plans and older plans without saved cases may return no
-descriptors. It does not change approval state,
-expiry or job state, and reading a case is not approval. Content is read through
-`get_artifact` paging or HTTP delivery with the descriptor's SHA-256. The fixed
-disclaimer `假設示意，非歷史回測、非績效證據。` appears in both HTML and text,
-which remain readable offline and contain no scripts. Capacity limits are 256 KiB
-each for HTML and JSON and 64 KiB for the text table.
+- Preparation and `get_execution_plan` may return a
+  [`CaseSummary`](../src/tradingdev/app/contracts/plans.py) from registration
+  metadata alone. Descriptors can point to an unavailable notice. An available
+  summary does not verify file contents. A detected registration or metadata
+  error can produce `cases.reason="case_integrity_failed"` in a successful plan
+  response. Keep the plan status and handle the preview failure separately.
+- Before relying on the evidence, call `get_execution_plan_cases(plan_id)`.
+  It first verifies the saved plan and the digests of both main confirmation
+  files. With no case registrations it returns an unavailable reason without descriptors,
+  as for fixed comparisons and older plans. Otherwise it checks all three
+  canonical files against their registered digests. It parses the same bounded
+  `cases.json` bytes it verified, validates the binding against the saved plan
+  manifest and compares any saved fixture identity with the current fixture.
+  Partial registrations, failed integrity checks or a fixture mismatch block
+  lookup. Success returns bounded summaries and three descriptors.
+- Each file is verified separately. If a file changes after its read, the
+  current response can still describe the verified snapshot. A later lookup
+  or download checks the file again and can fail.
+- Only structured lookup reports `stale=true` when the saved case algorithm
+  differs from the current version. This leaves plan approval and expiry
+  unchanged. Treat the case as a historical illustration and disclose the
+  warning separately when delivering it. Saved HTML and text retain their
+  original wording and gain no current warning on download. For example, v1
+  notices can imply that every signal fills and that slippage always adjusts
+  the price. The `confirmation-case-v2` notices distinguish conditional fills,
+  price bases and mode-specific costs. Saved fill labels and cost explanations
+  may differ from current rules.
+- To deliver a file, use its descriptor ID and SHA-256 with
+  [HTTP delivery](run_artifacts.md#reading-artifact-delivery) or `get_artifact`
+  paging. A direct download verifies the selected registration, canonical path
+  and digest independently. It does not load the plan, check the other files
+  or validate the binding against the current fixture.
+
+### Plan states and confirmation delivery
 
 Plan states are `ready`, `awaiting_confirmation`, `submitting`, `submitted`,
 `cancelled`, or `failed`. A retained `.approval.lock` and state comparison
 serialize transitions; only one submission reservation can be active. The plan
 stays `ready` while the user reads it. Before first submission, the service checks expiry and
 current executable-source integrity and the saved execution policy before reserving
-and again before submitting. A policy change requires a newly prepared plan;
-historical plan lookup keeps the saved wording. Before a first launch,
+and again before submitting. A policy change requires a newly prepared plan.
+Lookup preserves the saved document and its HTML and text files. It renders
+`confirmation_summary` from that document with the installed renderer, so
+the chat wording can change after an upgrade. Before a first launch,
 the [retired optimization policies](run_artifacts.md#execution-manifest) require
 fresh preparation and approval, even if the plan still says `ready`.
 An internal server-owned challenge binds the submission to the same plan content;
@@ -284,12 +339,14 @@ its manifest matches and it has a complete worker-control identity; it records
 queued records lacking that identity remain inspectable through the returned job
 ID but are not reported as successfully started work.
 
-Preparation and lookup return `confirmation_summary` and `confirmation_artifact`
-as defined by `app/contracts/plans.py:ConfirmationArtifact`. The artifact descriptor
+Successful preparation and lookup return a
+[`PlanResponse`](../src/tradingdev/app/contracts/plans.py) with
+`confirmation_summary` and a nested `ConfirmationArtifact` in
+`confirmation_artifact`. MCP clients can inspect the corresponding tool's
+`outputSchema` through `tools/list`. The artifact descriptor
 binds the registered HTML to its saved SHA-256 and server-local storage path; it is
-not a user-facing link. They may also return an optional `cases` summary: it reports
-case availability and, when cases are present, the saved descriptors. Its field
-schema lives in `app/contracts/plans.py:CaseSummary`, not in this contract. The former
+not a user-facing link. For the separate `cases` summary, see
+[case verification](#binding-and-reading-the-saved-files). The former
 `confirmation_link`, `html_path` and top-level `artifact_id` response fields are
 removed. Clients must refresh tool schemas and consume the descriptor; stored plans
 and confirmation files are unchanged.
@@ -315,24 +372,36 @@ failures.
 
 Present one readable HTML link, preserving the exact destination and encoding
 special path characters. Once a client copy is delivered, omit the inaccessible
-server path. If the complete file cannot be obtained, or its bytes no longer match
-the descriptor, explain the delivery failure and stop while the plan remains
-`ready`, waiting for confirmation; do not claim the document is readable or request
-approval. Inspect the saved plan instead of silently accepting new content or
-submitting a job. Delivery retries keep the plan state and expiry unchanged: read
-again from offset zero with the same artifact ID and hash. A retry is not approval,
-does not start a job, and does not refresh the one-hour deadline. Neither MCP text
-retrieval nor a valid Markdown path proves a human can open the file.
+server path. Reading MCP text alone or formatting a path as a link cannot
+establish delivery. A synthetic case preview cannot replace the confirmation.
+
+When presenting a `ready` plan after preparation or `get_execution_plan`, explain
+any failure to verify or deliver the complete confirmation and stop. Withhold
+`confirmation_summary` even on request. Do not claim the document is readable,
+seek approval or launch a job. A pending plan remains `ready`, waiting for confirmation.
+Delivery retries keep the plan state and expiry unchanged. Use the same artifact
+ID and hash and restart paging at offset zero.
+
+If the reader cannot open the file but the saved plan and both confirmation
+files are intact, a later explicit refusal (`decline`) or revision request
+(`revise`) can still cancel the pending plan. A revision requires a new plan,
+complete HTML delivery and fresh approval. If either saved confirmation file
+is missing or fails its digest check, lookup, structured case preview and
+cancellation fail with `execution_plan_invalid`. Do not report a cancellation.
 
 Full confirmation text remains in the saved plan; it is not copied into ordinary
 tool responses. The short summary starts with the model's
 strategy explanation, omits the title and saved name, and includes capital/cost
 origins plus annualization settings, sampling basis and the inclusive bar-timestamp
-boundaries of the research interval. The assistant presents the
-short summary and delivered HTML link, ends the turn and waits for the user to review
-it. Reading or transferring the artifact does not submit a job or extend plan expiry.
+boundaries of the research interval. Only after delivering the complete HTML
+may the assistant quote `confirmation_summary` verbatim, end the turn and wait
+for the user to review it. Reading or transferring the artifact does not
+submit a job or extend plan expiry.
 
 `submit_execution_decision(plan_id, decision)` relays an explicit later user reply.
+The client must verify and deliver the HTML and obtain explicit later consent
+before calling `approve`. The server checks the plan and saved files but cannot
+prove delivery or human consent.
 `approve` submits the fixed manifest; `decline` cancels without running;
 `revise` cancels and returns `confirmation_adjustment_requested`, requiring a new
 plan and fresh confirmation after changes. Questions, ambiguous replies and the

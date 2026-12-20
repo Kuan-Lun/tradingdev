@@ -2549,19 +2549,24 @@ def real_document_repository(tmp_path: Path) -> Path:
 
 
 def _full_corpus_plan(
-    evidence: str, *, limit: int = review_docs.MAX_EVIDENCE_BYTES
+    evidence: str,
+    *,
+    limit: int = review_docs.MAX_EVIDENCE_BYTES,
+    max_prompt_bytes: int = 1_500_000,
 ) -> review_plan.ReviewPlan:
     # A conservative fallback can require the entire repository fixture. Bound
     # these content checks by its serialized size, with no change to CLI limits.
     plan = build_review_plan(
-        evidence, max_prompt_bytes=1_500_000, max_evidence_bytes=len(evidence.encode())
+        evidence,
+        max_prompt_bytes=max_prompt_bytes,
+        max_evidence_bytes=len(evidence.encode()),
     )
     # Exercise rejection at the original limit, or one byte below the selected
     # originals if a smaller corpus would fit that limit.
     too_small = min(limit, plan.manifest["evidence_utf8_bytes"] - 1)
     with pytest.raises(ReviewError, match=rf"exceeding the {too_small}-byte budget"):
         build_review_plan(
-            evidence, max_prompt_bytes=1_500_000, max_evidence_bytes=too_small
+            evidence, max_prompt_bytes=max_prompt_bytes, max_evidence_bytes=too_small
         )
     return plan
 
@@ -3039,22 +3044,23 @@ def test_unknown_path_retains_registered_obligations_without_binding_sources(
     base = _tree(repo)
     for path in (known, unknown):
         _write(repo, path, "VALUE = 'new'\n")
-    plan = build_review_plan(
-        build_evidence(repo, base, _tree(repo)), max_prompt_bytes=450_000
-    )
+    raw = build_evidence(repo, base, _tree(repo))
+    original = json.loads(raw)
+    plan = _full_corpus_plan(raw, max_prompt_bytes=450_000)
     payloads = [_payload(prompt) for prompt in plan.prompts]
-    fallback = next(p for p in payloads if unknown in p["assigned_paths"])
-    registered = next(p for p in payloads if known in p["assigned_paths"])
-
-    assert fallback["scope"] == registered["scope"] == "ml"
-    assert known not in fallback["assigned_paths"]
-    assert unknown not in registered["assigned_paths"]
-    sections = fallback["document_sections"]
+    fallback = _source_partitions(payloads, original, unknown)
+    registered = _source_partitions(payloads, original, known)
+    for path, parts in ((known, registered), (unknown, fallback)):
+        for part in parts:
+            assert part["scope"] == "ml"
+            assert part["assigned_paths"] == [path]
+    sections = [section for part in fallback for section in part["document_sections"]]
     assert any(
         s["path"] == "docs/requirements/execution.md" and "FR-EXEC-004" in s["text"]
         for s in sections
     ), "Fallback batches must retain the registered shared comparison obligation"
     assert any(s["path"] == "docs/requirements/quality.md" for s in sections)
+    plan.verify()
 
 
 @pytest.mark.parametrize(
@@ -3680,16 +3686,14 @@ def test_architecture_section_review_preserves_sources_and_selects_its_obligatio
     assert "FR-RES-002" in obligations["requirement_ids"]
     assert "FR-ML-001" not in obligations["requirement_ids"]
     batches = [_payload(prompt) for prompt in plan.prompts]
-    owner = next(b for b in batches if "ARCHITECTURE.md" in b["assigned_paths"])
-    assert owner["candidate_files"]["ARCHITECTURE.md"] == source
-    assert (
-        owner["path_diffs"]["ARCHITECTURE.md"]
-        == original["path_diffs"]["ARCHITECTURE.md"]
-    )
-    audit = next(b for b in batches if b["phase"] == "cross_scope")
-    assert audit["path_diffs"] == original["path_diffs"]
-    for batch in (owner, audit):
-        sections = batch["document_sections"]
+    assert original["candidate_files"]["ARCHITECTURE.md"] == source
+    owners = _source_partitions(batches, original, "ARCHITECTURE.md")
+    audits = [b for b in batches if b["phase"] == "cross_scope"]
+    assert audits
+    for audit in audits:
+        assert audit["path_diffs"] == original["path_diffs"]
+    for parts in (owners, audits):
+        sections = [section for part in parts for section in part["document_sections"]]
         assert any(s["path"] == "docs/performance_artifacts.md" for s in sections)
         assert not any(s["path"] == "docs/requirements/ml.md" for s in sections)
     plan.verify()

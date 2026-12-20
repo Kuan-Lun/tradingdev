@@ -524,8 +524,7 @@ def test_invalid_saved_evidence_is_not_silently_skipped(
 def test_no_ml_request_report_bytes_are_pinned(
     context: tuple[WorkspacePaths, SQLiteStore, ReportService],
 ) -> None:
-    # Re-pinned at template 26 when the cases section joined the catalogue; the
-    # ML renderer must still be absent from a request that never asks for it.
+    # The ML renderer must be absent from a request that never asks for it.
     _, store, service = context
     _save(context)
     with store.connection() as connection:
@@ -541,9 +540,9 @@ def test_no_ml_request_report_bytes_are_pinned(
         result["sha256"],
         hashlib.sha256(path.read_bytes()).hexdigest(),
     ) == (
-        "6a01894cc7576f8ecd97ac86afbc9f95da822b172da16bc44c179393d9e9ee27",
-        "c617d5d270490e23d6aeeaf396748aa9ff47555a30f28070e503b16979cc4047",
-        "dc9edab78a94fd9d480f03b03a79a6e2a1278ecdfc2f80ecfcfc903cbbd52a1f",
+        "6b3ecd0490a285641c7bf3e29588c175a2d60d5699bbfe5676f914273e4dc3d4",
+        "d6a56d759c7e61c7136cf5a9c387f07a65d52772563b388e9f4853aeb0c6da01",
+        "c9c7ce86cffef791c92e997819f6017668ee1b63355a4538fbfecf8eb5dc8401",
     )
 
 

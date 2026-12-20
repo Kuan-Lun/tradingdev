@@ -663,6 +663,33 @@ def test_parameter_experiment_cannot_resave_after_base_is_runnable() -> None:
         assert_workflow(calls, scenario)
 
 
+def test_backtest_case_preview_is_optional_and_bound_to_the_prepared_plan() -> None:
+    scenario = SCENARIOS["repair"]
+    calls = _repair_evidence()
+    assert_workflow(calls, scenario)
+    prepared = next(call for call in calls if call.name == "prepare_backtest")
+    preview = ToolCall(
+        "get_execution_plan_cases",
+        {"plan_id": prepared.result["plan_id"]},
+        {
+            "success": True,
+            "plan_id": prepared.result["plan_id"],
+            "manifest_hash": prepared.result["manifest_hash"],
+            "status": "ready",
+            "disclaimer": "假設示意，非歷史回測、非績效證據。",
+        },
+    )
+    index = calls.index(prepared)
+    before, after = calls[:index], calls[index + 1 :]
+    with_preview = [*before, prepared, preview, *after]
+    assert_workflow(with_preview, scenario)
+    with pytest.raises(AssertionError, match="own preparation"):
+        assert_workflow([*before, preview, prepared, *after], scenario)
+    preview.result["manifest_hash"] = "b" * 64
+    with pytest.raises(AssertionError, match="manifest_hash"):
+        assert_workflow(with_preview, scenario)
+
+
 @pytest.mark.parametrize("location", ["arguments", "result"])
 def test_confirmation_of_another_plan_cannot_supply_execution_evidence(
     location: str,

@@ -72,8 +72,9 @@ class TradeSummaryRecord(ContractModel):
     )
     profit_factor: float | None = Field(
         description=(
-            "Gross profit / gross loss. Null without trades, without losses "
-            "(unbounded) or without a finite value; see unavailable."
+            "Gross profit / gross loss. Null for no trades (no_trades), all-flat "
+            "trades (zero_denominator), gains without losses or a non-finite "
+            "ratio (unbounded)."
         )
     )
     unavailable: dict[str, str] = Field(
@@ -306,18 +307,14 @@ class PSRRecord(ContractModel):
 class DSRRecord(ContractModel):
     """Selection-corrected PSR over one verified complete training grid.
 
-    The recorded attempts and the implied independent trials are different
-    quantities. ``raw_attempted`` is the saved search size, ``available_trials``
-    counts finite trial Sharpes, ``comparable_trials`` counts aligned return
-    series, and ``effective_trials`` is the paper's average-correlation
-    interpolation used in the hurdle. ``average_correlation`` is ``None`` for a
-    single trial, where no pair exists.
+    Trial counts match the accompanying population. A single trial has no
+    pair, so ``average_correlation`` is null and ``effective_trials`` is 1.
     """
 
     dsr: float = Field(
         description=(
             "Deflated Sharpe probability for the selected training scope after "
-            "correcting for the verified search size."
+            "correcting for the estimated number of independent trials."
         )
     )
     psr_vs_zero: float = Field(
@@ -350,13 +347,14 @@ class DSRRecord(ContractModel):
 class DSROutcome(ContractModel):
     """The DSR result or its refusal, with the verified population beside it.
 
-    ``population`` is present whenever the DSR reaches the verified search: it
-    carries the raw, available and comparable counts and the exclusion reasons,
-    even when the DSR itself is refused for an objective, size or trial reason.
-    When the selected scope's own returns cannot be formed (for example a
-    calendar gap), the outcome names that scope instead and no population is
-    assembled. A caller never infers the search size from a ranking page or
-    ``top_k``.
+    ``population`` is null if the selected returns cannot be formed, the
+    selected training scope or search cannot be verified, or the selected
+    observations fail the training-window check. Refusals for objective,
+    direction or exceeding the trial cap precede that window check and
+    retain the grid counts. Read search size from ``population.raw_attempted``.
+    Neither ranking pages nor ``top_k`` determine it.
+    During the per-trial scan, ``unavailable.detail`` gives the first problem
+    in numeric grid order plus IDs and error codes of later unreadable trials.
     """
 
     status: Literal["available", "unavailable"]
@@ -398,18 +396,16 @@ class InferenceSection(ContractModel):
     dsr: DSROutcome = Field(
         description=(
             "Use effective_trials, the average-correlation estimate of independence, "
-            "rather than raw_attempted. Assumptions state its limits. The verified "
-            "population carries the verified "
-            "single-grid counts and exclusion reasons even when dsr is "
-            "unavailable; its available_trials and comparable_trials are null "
-            "when the refusal happened before any trial was evaluated, and that "
-            "null is not a measured zero. A null annualised hurdle or trial "
-            "dispersion has a "
-            "reason in unavailable and guidance in metric_guidance. DSR is "
-            "computed only for the selected training scope of a verified "
-            "Sharpe-maximizing grid; test returns and other objectives are "
-            "refused, and correlated trials can still make the correction "
-            "conservative."
+            "for the hurdle. raw_attempted records search size. When present, "
+            "population reports counts and exclusions even on refusal. Before "
+            "trial evaluation, available_trials and comparable_trials are null. "
+            "Null is not a measured zero. A null annualised hurdle or trial "
+            "dispersion has a reason in unavailable and guidance in "
+            "metric_guidance. DSR requires the selected training scope of a "
+            "verified Sharpe-maximizing grid. Every trial must match the selected "
+            "scope's UTC bar instants and daily return dates. Offsets and timestamp "
+            "precision may differ for the same instants. The correction can "
+            "be conservative for correlated trials."
         )
     )
     limitations: list[str]

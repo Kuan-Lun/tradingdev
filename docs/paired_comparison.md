@@ -171,7 +171,7 @@ else:
 
 遇到 `incompatible_definitions` 時，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 將解碼後的其餘設定按鍵名排序，再編碼成 JSON 比對。型別、值與浮點零的正負號都須相同。浮點捨入可能掩蓋原始小數的差異。若差異會影響解讀，請另核對兩份原始 `manifest.json` 的設定，證據不足時保留此限制。
 
-標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請先按實際來源時區解讀時間，再轉為 UTC，並統一整欄的日期格式與小數秒精度。載入時用 `pandas.to_datetime(..., utc=True)` 解析整欄。未標示時區的時間會視為 UTC，直接填入本地時間可能配到錯誤時刻。混用整秒和帶小數秒的字串可能讓整欄解析失敗。請保存固定的絕對時間戳。即使檔案雜湊相同，`now` 等相對時間在同一天重讀也可能得到不同時刻。
+標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請先按實際來源時區解讀時間，再轉為 UTC，並保留原始精度。保存序列核驗與配對都以 UTC 解讀時間，同一欄可混用整秒與含小數秒的 ISO 時間戳。未標示時區的時間會視為 UTC，直接填入本地時間可能配到錯誤時刻。請保存固定的絕對時間戳。即使檔案雜湊相同，`now` 等相對時間在同一天重讀也可能得到不同時刻。
 
 核驗不強制使用上述格式。整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
@@ -240,7 +240,12 @@ MCP 取得大型來源引用時，可呼叫 `get_evaluation_series_page`，指�
 
 送出前可用 [SeriesSelection.model_validate](../src/tradingdev/app/contracts/paired_comparison.py) 驗證選擇器。要保留原始欄位，請直接保存 `compare()` 回傳的字典。讀取訊號比較時，請使用支援訊號的 `PairedComparisonResponse.model_validate`。若來源只含引用，請用 `artifact_id` [核驗完整訊號產物](#核驗與復原訊號來源)。
 
-與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
+與其他程式交換結果時，請先核對[配對契約的驗證與版本說明](../src/tradingdev/app/contracts/paired_comparison.py)。
+`schema_version` 仍為 1。若讀取端要求對齊計數非空或預期以零占位，請更新 `AlignmentRecord` 的讀取邏輯。
+MCP 用戶端可從 `compare_saved_series` 或 `compare_signal_series` 的 `outputSchema` 核對欄位。比較對齊計數前先判斷是否為
+`null`，避免將尚未計算的交集當成零。原始回覆即使未出版也含 `artifact` 與 `html_artifact`，
+值均為 `None`。未宣告這兩欄的嚴格讀取端會拒收。兩側皆選回測而載入失敗時，舊讀取端也可能
+拒收來源占位中的 `artifact_id=None`。重新匯出還可能增加其他欄位，版本號相同也不保證能讀取。
 
 ## 分折產物的配對契約
 

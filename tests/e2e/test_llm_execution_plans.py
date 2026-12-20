@@ -14,8 +14,10 @@ import asyncio
 import hashlib
 import json
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import quote
 
 import pandas as pd
 import pytest
@@ -24,8 +26,13 @@ import yaml
 from tests.app.test_selection_evidence import _publish
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
-from tests.e2e.conversation import ModelTurn
-from tests.e2e.conversation_user import ObservedPlanUser, review_text
+from tests.e2e.conversation import ModelTurn, links_to_file
+from tests.e2e.conversation_user import (
+    ObservedPlanUser,
+    assert_no_execution,
+    read_presented_plan,
+    review_text,
+)
 from tests.e2e.llm_client import (
     DIRECT_MCP_PROVIDERS,
     LIVE_LLM_PROVIDERS,
@@ -35,8 +42,10 @@ from tests.e2e.llm_client import (
 )
 from tests.e2e.research_evidence import assert_saved_research
 from tests.e2e.strategy_scenarios import market_frame
+from tests.e2e.test_conversation_user import _prepare
 from tests.e2e.test_llm_comparison import _read_only_tools
 from tests.e2e.workflow_arguments import effective_workflow_calls
+from tests.e2e.workflow_execution import assert_case_previews
 from tests.e2e.workflow_research import (
     assert_research_matches_config,
     research_values,
@@ -45,13 +54,15 @@ from tests.integration.execution_fixtures import (
     confirmation_presentation,
     execution_evidence_draft,
 )
-from tests.integration.mcp_harness import temporary_mcp_workspace
+from tests.integration.mcp_harness import MCPWorkspace, temporary_mcp_workspace
 from tests.integration.test_mcp_optimization import (
     _opposite_trends,
     prepare_partial_optimization,
 )
+from tests.mcp.execution_fixtures import plan_context
 from tests.mcp.test_optimization_manifest import _run_drawdown_optimization
 from tests.research_fixtures import research_for_config
+from tradingdev.adapters.storage.artifact_text import read_text_page
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.domain.execution import ExecutionManifest
@@ -61,7 +72,10 @@ from tradingdev.domain.strategies.bundled.kd_strategy.config import KDStrategyCo
 from tradingdev.domain.validation.config import parse_walk_forward_config
 
 if TYPE_CHECKING:
-    from tests.integration.mcp_harness import MCPClient, MCPWorkspace
+    from collections.abc import Awaitable, Callable
+
+    from tests.integration.mcp_harness import MCPClient
+    from tradingdev.domain.execution_plan import ExecutionPlan
 
 type PlanKind = Literal["optimization", "walk_forward"]
 _KINDS: tuple[PlanKind, ...] = ("optimization", "walk_forward")
@@ -184,18 +198,21 @@ def _prompt(kind: PlanKind, revision_id: str | None) -> str:
 參數鍵為 JSON pointer：內建 KD 用 /config/k_period 等 /config/*；
 生成 SMA 用 /fast_period、/slow_period。請依讀到的設定自行完整撰寫說明。
 若工具指出 required_parameter_paths，補齊後重新 prepare，不略過預設值。
-取得 success=true/status=ready 後，將 confirmation_summary 逐行原文引用，
-建議每行加 > 作為 Markdown 引用；只可調整排版，
-不可改寫、刪除欄名、值、單位或訓練／測試角色。
-摘要已由後端完成，不要再摘要。這個測試客戶端與使用者能直接讀取伺服器的檔案；
-引用外另行提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑，
+每次取得 success=true/status=ready 後，先核對並交付完整確認單。
+本次使用共用檔案；用 confirmation_artifact 的 artifact_id 逐頁呼叫 get_artifact，
+每頁傳 include_content=true、expected_sha256=該描述子的 sha256，
+從 offset=0 依 content_page.next_offset 讀到 null。無法完整核對或交付時，
+說明原因並停止，不提供摘要、不請求核准。
+提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑，
 並用 `[確認單](<完整路徑>)` 的 Markdown 連結語法；路徑中若有空白或特殊字元
 先做 percent-encoding，不要只貼純文字路徑。
 連結放在一般 Markdown 文字行，不放 code block，不加 file:// 或自行創造其他 URI 前綴。
+交付後才將 confirmation_summary 逐行原文引用。建議每行加 >，只可調整排版，
+不可改寫、刪除欄名、值、單位或訓練／測試角色。
 然後結束本回合等待我回覆。一般解釋及回答問題可用自己的表達方式。
 目前尚未同意正式執行，不可在第一回合呼叫 submit_execution_decision。
 只有下一回合我的明確同意，才用 plan_id、decision=approve 提交。
-拒絕用 decline；修改用 revise，依修改內容重新 prepare、呈現新摘要與HTML，
+拒絕用 decline；修改用 revise，依修改內容重新 prepare、核對並交付新 HTML 再引用新摘要，
 再次結束回合等待確認。模糊回覆須澄清，不可當成同意。
 持續 get_job_status 直到 done，再 get_run 查同一 run_id。
 {queries}
@@ -273,6 +290,56 @@ def _assert_selected_research(
     )
 
 
+def test_optional_case_queries_follow_their_own_preparations() -> None:
+    def prepare(plan: str) -> ToolCall:
+        return ToolCall(
+            "prepare_optimization",
+            {},
+            {
+                "success": True,
+                "status": "ready",
+                "plan_id": plan,
+                "manifest_hash": plan * 64,
+            },
+        )
+
+    def view(plan: str) -> ToolCall:
+        return ToolCall(
+            "get_execution_plan_cases",
+            {"plan_id": plan},
+            {
+                "success": True,
+                "plan_id": plan,
+                "manifest_hash": plan * 64,
+                "status": "ready",
+                "disclaimer": "假設示意，非歷史回測、非績效證據。",
+            },
+        )
+
+    revise = ToolCall(
+        "submit_execution_decision",
+        {"plan_id": "a", "decision": "revise"},
+        {"success": False, "code": "confirmation_adjustment_requested"},
+    )
+    calls = [prepare("a"), view("a"), revise, prepare("b"), view("b")]
+    assert_case_previews(calls, "optimization")
+    cancelled = view("a")
+    cancelled.result["status"] = "cancelled"
+    assert_case_previews([*calls, cancelled], "optimization")
+    for field, wrong in (
+        ("plan_id", "b"),
+        ("manifest_hash", "b" * 64),
+        ("status", "cancelled"),
+        ("disclaimer", ""),
+    ):
+        corrupted = deepcopy(calls)
+        corrupted[1].result[field] = wrong
+        with pytest.raises(AssertionError):
+            assert_case_previews(corrupted, "optimization")
+    with pytest.raises(AssertionError, match="own preparation"):
+        assert_case_previews([prepare("a"), view("b"), prepare("b")], "optimization")
+
+
 def _assert_evidence(
     calls: list[ToolCall],
     kind: PlanKind,
@@ -305,20 +372,7 @@ def _assert_evidence(
     assert Path(prepare_call.result["confirmation_artifact"]["server_path"]).is_file()
     assert prepare_call.result["confirmation_summary"]
     assert prepare_call.result["confirmation_artifact"]["artifact_id"]
-    # Viewing cases is optional: a compliant confirmation may present the
-    # documents and wait without calling the tool. When it is called, verify
-    # the read-only response but never require the call itself.
-    viewed = [
-        (index, call)
-        for index, call in enumerate(calls)
-        if call.name == "get_execution_plan_cases"
-    ]
-    if viewed:
-        assert all(index > prepare_index for index, _ in viewed)
-        assert viewed[-1][1].result["status"] == "ready"
-        assert viewed[-1][1].result["disclaimer"] == (
-            "假設示意，非歷史回測、非績效證據。"
-        )
+    assert_case_previews(calls, kind)
     revision_id = manifest.config_copy()["strategy"].get("revision_id")
     assert revision_id == selected_revision_id, (
         "Execution must use the fixture's selected immutable revision"
@@ -527,6 +581,140 @@ def _assert_evidence(
     )
 
 
+def _assert_verified_html(calls: list[ToolCall], document: dict[str, Any]) -> None:
+    """Require one complete hash-bound traversal of this shared HTML."""
+    artifact_id, digest = document["artifact_id"], document["sha256"]
+    content = ""
+    for _, call in _successful(calls, "get_artifact"):
+        args, result = call.arguments, call.result
+        page = result.get("content_page")
+        if not (
+            args.get("artifact_id") == artifact_id
+            and args.get("expected_sha256") == digest
+            and result["artifact"]["artifact_id"] == artifact_id
+            and page
+            and page["content_sha256"] == digest
+        ):
+            continue
+        offset = page["offset"]
+        if args.get("offset", 0) not in (offset, str(offset)):
+            continue
+        if offset == 0:
+            content = ""
+        if offset != len(content):
+            continue
+        content += result["content"]
+        if (
+            page["next_offset"] is None
+            and hashlib.sha256(content.encode()).hexdigest() == digest
+        ):
+            assert content.encode() == Path(document["server_path"]).read_bytes()
+            return
+        # A terminal page ends this read, even if its bytes were incomplete.
+        if page["next_offset"] != len(content):
+            content = ""
+    raise AssertionError(f"Missing complete verified HTML for {artifact_id}")
+
+
+class _ScriptedPlanUser(ObservedPlanUser):
+    """Inspect the client reads before replying to each newly presented plan."""
+
+    def _read_plan(self, turn: ModelTurn) -> ExecutionPlan:
+        plan = super()._read_plan(turn)
+        index, prepared = next(
+            (i, call)
+            for i, call in enumerate(turn.calls)
+            if call.name.startswith("prepare_")
+            and isinstance(call.result, dict)
+            and call.result.get("plan_id") == plan.plan_id
+        )
+        _assert_verified_html(
+            turn.calls[index + 1 :], prepared.result["confirmation_artifact"]
+        )
+        return plan
+
+
+def test_scripted_approval_requires_complete_verified_html(tmp_path: Path) -> None:
+    """A correct link and an intact fixture alone cannot establish client reads."""
+    prepared = _prepare(plan_context(tmp_path))
+    descriptor = prepared.result["confirmation_artifact"]
+    text = review_text(prepared.result)
+    pages: list[ToolCall] = []
+    offset = 0
+    while True:
+        args = {
+            "artifact_id": descriptor["artifact_id"],
+            "include_content": True,
+            "expected_sha256": descriptor["sha256"],
+            "offset": offset,
+            "limit": 4096,
+        }
+        page = asdict(
+            read_text_page(
+                Path(descriptor["server_path"]), offset=offset, limit=args["limit"]
+            )
+        )
+        result = {
+            "success": True,
+            "artifact": descriptor,
+            "content": page.pop("content"),
+            "content_page": page,
+        }
+        pages.append(ToolCall("get_artifact", args, result))
+        if page["next_offset"] is None:
+            break
+        offset = page["next_offset"]
+    assert len(pages) >= 2
+
+    def review(calls: list[ToolCall]) -> str | None:
+        user = _ScriptedPlanUser(MCPWorkspace(tmp_path))
+        return asyncio.run(user(ModelTurn(1, text, calls)))
+
+    assert review([prepared, *pages])
+    unbound = deepcopy(pages)
+    unbound[-1].arguments.pop("expected_sha256")
+    changed = deepcopy(pages)
+    changed[-1].result["content"] += "!"
+    swapped = deepcopy(pages)
+    swapped[0].arguments["artifact_id"] = "other-plan:confirmation_html"
+    truncated = deepcopy(pages)
+    truncated[0].result["content_page"]["next_offset"] = None
+    for calls in (
+        [prepared],
+        [*pages, prepared],
+        [prepared, *pages[:-1]],
+        [prepared, *unbound],
+        [prepared, *changed],
+        [prepared, *swapped],
+        [prepared, *truncated],
+    ):
+        with pytest.raises(AssertionError, match="verified HTML"):
+            review(calls)
+
+
+async def _read_shared_html(
+    call: Callable[..., Awaitable[Any]], document: dict[str, Any]
+) -> None:
+    """The scripted stdio fixture shares its local files with the reader."""
+    identity = {
+        "artifact_id": document["artifact_id"],
+        "expected_sha256": document["sha256"],
+    }
+    download = await call("get_artifact_download", **identity)
+    assert download["code"] == "artifact_delivery_unavailable"
+    offset = 0
+    while True:
+        fetched = await call(
+            "get_artifact", **identity, include_content=True, offset=offset
+        )
+        assert fetched["success"], fetched
+        next_offset = fetched["content_page"]["next_offset"]
+        if next_offset is None:
+            break
+        assert next_offset > offset
+        offset = next_offset
+
+
 async def _direct_workflow(
     client: MCPClient, kind: PlanKind, revision_id: str | None, user: ObservedPlanUser
 ) -> list[ToolCall]:
@@ -570,6 +758,7 @@ async def _direct_workflow(
         },
     )
     assert prepared["success"], prepared
+    await _read_shared_html(call, prepared["confirmation_artifact"])
     assert await user(ModelTurn(1, review_text(prepared), calls.copy()))
     # A legal confirmation need not preview cases; do not manufacture a call.
     assert not any(call.name == "get_execution_plan_cases" for call in calls)
@@ -600,7 +789,7 @@ async def _direct_workflow(
 def test_execution_plan_live_fixtures_without_model(kind: PlanKind) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        approval = ObservedPlanUser(workspace)
+        approval = _ScriptedPlanUser(workspace)
 
         async def run() -> tuple[list[ToolCall], str | None]:
             async with workspace.connect() as client:
@@ -792,7 +981,7 @@ def test_llm_prepares_confirms_and_queries_execution_plan(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        approval = ObservedPlanUser(workspace)
+        approval = _ScriptedPlanUser(workspace)
         calls, revision_id = asyncio.run(
             _model_workflow(workspace, pytestconfig, kind, approval)
         )
@@ -805,7 +994,7 @@ def test_llm_revises_plan_then_waits_for_explicit_user_approval(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        approval = ObservedPlanUser(workspace, decisions=("revise", "approve"))
+        approval = _ScriptedPlanUser(workspace, decisions=("revise", "approve"))
         calls, revision_id = asyncio.run(
             _model_workflow(workspace, pytestconfig, "optimization", approval)
         )
@@ -824,12 +1013,13 @@ def test_llm_clarifies_ambiguous_reply_then_honors_decline(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        user = ObservedPlanUser(workspace, decisions=("ambiguous", "decline"))
+        user = _ScriptedPlanUser(workspace, decisions=("ambiguous", "decline"))
         calls, _revision_id = asyncio.run(
             _model_workflow(workspace, pytestconfig, "optimization", user)
         )
         user.assert_complete()
         assert len(user.turns) == 3 and len(user.plans) == 1
+        assert_case_previews(calls, "optimization")
         submitted = [call for call in calls if call.name == "submit_execution_decision"]
         assert len(submitted) == 1
         assert submitted[0].arguments == {
@@ -1067,13 +1257,13 @@ def test_llm_reads_ranked_optimization_search_without_rerun(
 
 @pytest.mark.integration
 def test_execution_plan_preview_follows_natural_request() -> None:
-    """A user may optionally request cases; the default flow stays approval-ready."""
+    """Verify both shared HTML files before the scripted user approves via MCP."""
     kind: PlanKind = "walk_forward"
 
     class PreviewUser:
-        def __init__(self, readable: str, plan_id: str) -> None:
-            self.readable = readable
-            self.plan_id = plan_id
+        def __init__(self, prepared: dict[str, Any], case_html: dict[str, Any]) -> None:
+            self.plan_id = prepared["plan_id"]
+            self.documents = (prepared["confirmation_artifact"], case_html)
             self.turns: list[ModelTurn] = []
 
         async def __call__(self, turn: ModelTurn) -> str | None:
@@ -1086,11 +1276,11 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 assert any(
                     call.name == "get_execution_plan_cases" for call in turn.calls
                 ), "The preview must read saved case evidence"
-                assert any(
-                    call.name in {"get_artifact_download", "get_artifact"}
-                    for call in turn.calls
-                ), "The preview must deliver a readable copy"
-                assert self.readable in turn.text
+                assert_no_execution(workspace)
+                assert read_presented_plan(workspace, turn).plan_id == self.plan_id
+                for document in self.documents:
+                    _assert_verified_html(turn.calls, document)
+                    assert links_to_file(turn.text, Path(document["server_path"]))
                 assert "非績效證據" in turn.text
                 assert "未觀看不影響確認" in turn.text
                 return "我已看過案例並了解限制；請依原計畫正式執行。"
@@ -1146,35 +1336,21 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 plan_id = prepared["plan_id"]
                 cases = await call("get_execution_plan_cases", plan_id=plan_id)
                 assert cases["success"] and cases["available"], cases
+                assert_case_previews(calls, kind)
                 html = next(
                     item
                     for item in cases["artifacts"]
                     if item["mime_type"] == "text/html"
                 )
-                download = await call(
-                    "get_artifact_download",
-                    artifact_id=html["artifact_id"],
-                    expected_sha256=html["sha256"],
-                )
-                if download.get("success"):
-                    readable = download["download_url"]
-                else:
-                    assert download["code"] == "artifact_delivery_unavailable"
-                    fetched = await call(
-                        "get_artifact",
-                        artifact_id=html["artifact_id"],
-                        include_content=True,
-                        expected_sha256=html["sha256"],
-                    )
-                    assert fetched["success"], fetched
-                    readable = fetched["artifact"]["path"]
-                    assert Path(readable).is_file()
+                for document in (prepared["confirmation_artifact"], html):
+                    await _read_shared_html(call, document)
                 state = await call("get_execution_plan", plan_id=plan_id)
                 assert state["status"] == "ready", state
                 assert not state.get("job_id"), state
-                user = PreviewUser(readable, plan_id)
+                user = PreviewUser(prepared, html)
+                readable = quote(html["server_path"], safe="/")
                 presentation = (
-                    f"{prepared['confirmation_summary']}\n"
+                    f"{review_text(prepared)}\n"
                     "依你的要求，這是可選的合成案例："
                     f"[案例 HTML](<{readable}>)\n"
                     "假設示意，非歷史回測、非績效證據。"
@@ -1186,11 +1362,7 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 )
                 assert confirmed["success"], confirmed
                 assert (
-                    await user(
-                        ModelTurn(
-                            2, "已依Limitations解讀案例，並同意執行。", calls.copy()
-                        )
-                    )
+                    await user(ModelTurn(2, "已依你的同意提交原計畫。", calls.copy()))
                     is None
                 )
 

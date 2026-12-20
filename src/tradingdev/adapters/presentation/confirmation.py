@@ -75,7 +75,7 @@ def render_confirmation_summary(
             lines.append("；".join(values))
         if section.id == "execution":
             lines.extend(section.summary_paragraphs)
-    lines.append("確認前僅檢查程式，未取得真實行情、訓練或執行回測。")
+    lines.append("確認前未取得真實行情、訓練模型或執行正式回測。")
     lines.append(
         "請先閱讀完整 HTML 確認單中的設定與檢查限制，再於對話回覆同意、拒絕或修改要求。"
     )

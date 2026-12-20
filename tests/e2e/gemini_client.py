@@ -790,7 +790,7 @@ def _rate_limit_retry_delay(response: httpx.Response, attempt: int) -> float | N
 
 
 def _normalized_tool_result(wire_payload: dict[str, Any], *, is_error: bool) -> Any:
-    """Keep structured results unchanged and normalize text-only MCP errors."""
+    """Wrap MCP errors unless the parsed payload already has success=False."""
     content = wire_payload.get("content")
     text_blocks = (
         [
@@ -1151,7 +1151,7 @@ async def run_gemini_model(
                         if raw_id is not None:
                             if (
                                 not isinstance(raw_id, str)
-                                or not raw_id
+                                or not raw_id.strip()
                                 or raw_id in seen_ids
                             ):
                                 raise AssertionError(
@@ -1160,8 +1160,7 @@ async def run_gemini_model(
                                 )
                             seen_ids.add(raw_id)
                             call_id = raw_id
-                        raw_args = function_call.get("args")
-                        arguments = {} if raw_args is None else raw_args
+                        arguments = function_call.get("args", {})
                         if not isinstance(arguments, dict):
                             raise AssertionError(
                                 f"Gemini tool {name} arguments must be an object, "

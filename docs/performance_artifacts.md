@@ -77,17 +77,22 @@ folds cannot overwrite earlier snapshots. The summary retains those values in
 A strategy can report
 `metadata.rolling_trace`: the rolls it actually ran, each with its training
 window, labelled rows, whether a model was fitted, and how many bars it scored.
-The optional trace hook is saved beside `strategy_parameters` for a full backtest,
-each walk-forward fold frame, each fixed-comparison candidate, each optimization
-training trial and the optimization's selected `test` evaluation. For bundled
-ML strategies it is recorded for both automatic and named geometry; other
-strategies that do not implement the hook retain their existing metadata. A trace
-that cannot be stored as JSON is omitted from the saved metadata, which records
-`rolling_trace_omitted: "unserializable"` instead; the completed backtest is still
-published, and the saved trade cases treat that scope by their own availability
-rules rather than by the omitted trace. These
-bundled strategies require training and support walk-forward execution only;
-the hook on the other paths does not expand their supported modes. A supported
+When the publication check below passes, the trace is saved beside
+`strategy_parameters` for a full backtest, each walk-forward fold frame, each
+fixed-comparison candidate, each optimization training trial and the
+optimization's selected `test` evaluation.
+`XGBoostStrategy` and `SafetyVolumeStrategy` produce traces for both automatic
+and named geometry. Both require training and support walk-forward execution
+only. Strategies without the hook retain their existing metadata.
+For every scope, including a single backtest,
+[`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
+checks the normalized JSON inside the deepest walk-forward summary structure.
+A trace can pass a standalone JSON round trip and fail at this depth.
+If the publisher cannot encode a declared trace or read it back there, it
+omits the trace and records `rolling_trace_omitted: "unserializable"` in the
+metadata. The completed backtest can still be published. See
+[Saved Trade Cases](run_artifacts.md#saved-trade-cases) for how this affects
+case availability and the trace digest. A supported
 comparison candidate is a backtest in its own right, so its `full` scope can
 carry the trace.
 A fold captures an independent deep snapshot of the trace of each
@@ -113,15 +118,18 @@ available in the saved artifact rather than in the compact query projection.
 | `unavailable_counts` | Counts by unavailable reason; definitions are maintained in [UnavailableReason](../src/tradingdev/domain/ml/rolling_gen/engine.py). |
 | `rolls` | One entry per roll, in order. |
 
-Each `rolls` entry carries `index`; `retrain_bar`, its position in the scored
-frame of the scheduled retrain attempt (fitting can be skipped); `train_start` and `train_end`, half-open
-positions in the concatenated history-plus-scored frame, ending at the bar being
-scored; `test_start` and `test_end`, the scored-frame interval that model was
-assigned to score; `n_train_rows`, the labelled rows the window offered — zero
-when the raw window could not contain one mature feature row and transformation
-was not attempted;
-`trained`, false when the window was too small and the previous model was kept;
-and `bars_scored`, the subset of its interval that was actually scored.
+Each bundled `rolls` entry records its `index` and the scored-frame position
+of the scheduled attempt (`retrain_bar`), even if fitting was skipped.
+`train_start` and `train_end` delimit a half-open interval in the concatenated
+history-plus-scored frame, ending at the bar being scored. `test_start` and
+`test_end` delimit the assigned interval in the scored frame. `bars_scored`
+counts the bars actually scored in that interval. `n_train_rows` counts the
+labelled rows offered by the window. It is zero when the raw window could not
+contain one mature feature row and transformation was skipped. `trained` is
+false when the window was too small and the previous model was kept.
+
+Custom hooks may use dates for window bounds. The stored representation uses
+ISO-8601 strings. Generated strategies send these strings directly.
 
 `get_run_metrics` and `compare_runs` return a compact projection of every
 `rolling_trace`, including nested `test_summary.metadata.fold_metadata` traces.
@@ -144,12 +152,14 @@ the SQLite trial ledger and sets
 `artifact_id` and `json_pointer`. The current query API exposes only the summary
 for these scopes.
 
-Coordinates are positions rather than timestamps, and they use two frames.
+Bundled positional traces use two frames.
 `train_start` and `train_end` are positions in the concatenated
 history-plus-scored frame. `retrain_bar`, `test_start`, `test_end` and every entry
-of `unscored_bars` are positions in the scored frame alone. A bar's model is
-therefore the roll whose `test_start`–`test_end` interval contains its
-scored-frame position, unless that position appears in `unscored_bars`.
+of `unscored_bars` are positions in the scored frame alone. The half-open
+interval `[test_start, test_end)` identifies the scheduled roll. Positions
+in `unscored_bars` received no score. For a scored bar, the model comes from
+the most recent successful fit (`trained=true`) up to and including that roll,
+or from the available initial model if no fit has succeeded.
 
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
@@ -281,9 +291,16 @@ costs before interpreting the difference.
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
-existing different content is not overwritten. Retrying a background job's same
-result also checks all registered artifact files and hashes before reporting
-success; missing or corrupted files are explicit errors. File publication and SQLite writes
+existing different content is not overwritten. Retrying a background job's
+publication compares the rebuilt performance and observations with the saved
+bundles before checking all registered files and hashes for reuse.
+If the current depth check omits a trace saved by an earlier
+publisher, the retry fails with `performance_artifact_invalid` even with an
+unchanged pipeline and intact files. Historical reads keep the saved trace.
+For runs with registered cases, the supplied pipeline must produce
+matching [case evidence](run_artifacts.md#saved-trade-cases). The saved
+pickle omits the full capture arrays. Missing or corrupted registered files
+are explicit errors. File publication and SQLite writes
 are not a cross-system transaction. A per-run `.result-publication` marker prevents
 concurrent publishers. Handled exceptions restore the prior files and remove new
 run/artifact records. An externally terminated process can leave the marker;
@@ -293,8 +310,11 @@ Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests, and the complete performance/observations pair before removing a leftover
-marker and recording success. Partial or corrupt output remains unavailable;
+digests, and the complete performance/observations pair. It also checks
+registered cases against observations and refuses a required case publication
+without a registration. See [case recovery](run_artifacts.md#saved-trade-cases)
+for the marker and retry rules. Only then can it remove the result-publication
+marker and record success. Partial or corrupt output remains unavailable;
 recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.
@@ -332,30 +352,10 @@ Use `get_selection_evidence` to page saved training trials behind a ranked
 optimization. The [saved-run ranking contract](run_artifacts.md#ranking-saved-run-scopes)
 describes the required reference, continuation and interpretation limits.
 
-The statistics analysis builds its deflated-Sharpe population from the same
-verified record, not from a ranking page. It re-verifies the manifest grid,
-requires the complete set of `trial/<index>/train` scopes, and binds the
-parameter axes, objective, direction, selected training scope, planned,
-attempted and completed counts into a `grid_digest`, with the analysis source
-hash and manifest hash stored beside it. Each trial must supply a finite Sharpe
-and an aligned daily excess-return series on the frozen execution basis: mode,
-capital, fees, slippage, frequency, annualisation, risk-free rate,
-`return_std_ddof` and the observation grid. The equal-weighted average
-off-diagonal correlation gives the paper's implied independent trial count
-(`N = rho + (1 - rho) M`, Bailey and López de Prado 2014, Appendix A.3),
-capped to `[1, M]`: negative average correlation would extrapolate above the
-recorded attempts, so the reported `effective_trials` never exceeds `M`.
-Recorded attempts, trials with a finite saved Sharpe, trials with aligned
-returns, and the implied count are reported separately. A trial whose saved
-Sharpe is null is excluded with `saved_sharpe_missing` even when its equity
-could recompute a Sharpe; a missing, constant, unaligned or otherwise not
-comparable trial keeps its reason and count in `excluded_trials` and makes the
-DSR unavailable. A refusal before evaluation (non-Sharpe objective,
-non-maximizing direction or over the trial bound) reports the two counts as
-null with `not_evaluated`, not as measured zeros. The search size is never
-inferred from the page or `top_k`. See the
+The deflated Sharpe analysis uses this same verified grid of saved training
+trials. Ranking pages and `top_k` do not determine the search size. See the
 [single-run statistics contract](statistics_analysis.md#有效獨立試驗數與-dsr-母體)
-for the refusal reasons, computation bounds and measured calibration.
+for trial eligibility, alignment, counts and refusal reasons.
 
 ## Benchmarks
 

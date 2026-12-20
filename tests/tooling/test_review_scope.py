@@ -1180,6 +1180,26 @@ def test_invalid_scope_is_not_treated_as_empty_context() -> None:
         selection_reason("typo", "README.md", "# TradingDev\n")
 
 
+def test_execution_plan_parent_retains_its_scope_and_supplies_child_context() -> None:
+    path = "docs/execution_plans.md"
+    text = (Path(__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
+    title, parent, *_ = markdown_sections(path, text)
+    assert parent.headings == (
+        "Execution Plans",
+        "Execution Plans and Confirmation Documents",
+    )
+    assert "research_evidence_binding_invalid" in parent.text
+    # Isolate the registered parent to check its own responsibility. In the full
+    # document, unregistered children also need that parent in every scope.
+    registered = title.text + parent.text
+    responsible = {"strategy", "execution", "results", "interfaces", "general"}
+    for scope in SCOPES:
+        assert (parent in sections_for_scope(scope, path, registered)) == (
+            scope in responsible
+        )
+        assert parent in sections_for_scope(scope, path, text)
+
+
 @pytest.mark.parametrize(
     ("path", "owner", "heading", "scopes", "evidence"),
     [
@@ -1228,8 +1248,8 @@ def test_invalid_scope_is_not_treated_as_empty_context() -> None:
         (
             "docs/execution_plans.md",
             "execution",
-            "Execution Plans and Confirmation Documents",
-            {"strategy", "execution", "results", "interfaces"},
+            "Plan states and confirmation delivery",
+            set(SCOPES),
             "confirmation_adjustment_requested",
         ),
         (

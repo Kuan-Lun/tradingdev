@@ -253,6 +253,16 @@ def test_alignment_pairs_equal_instants_across_stored_resolutions(
     assert missing == 1
 
 
+def test_alignment_at_the_first_shared_microsecond_in_nanosecond_range() -> None:
+    first = pd.Timestamp("1677-09-21T00:12:43.145225Z")
+    benchmark = pd.DatetimeIndex([first]).as_unit("us")
+    scope = pd.DatetimeIndex([first - pd.Timedelta(1, "ns"), first]).as_unit("ns")
+    stamps, closes, missing = aligned_closes(_evidence(benchmark, [12.5]), scope)
+    assert stamps.tolist() == [first]
+    assert closes.tolist() == [12.5]
+    assert missing == 1
+
+
 def test_a_price_one_nanosecond_away_is_never_paired() -> None:
     later = SHARED_INSTANT + pd.Timedelta(1, "ns")
     evidence = _evidence(pd.DatetimeIndex([later]).as_unit("ns"), [202.0])

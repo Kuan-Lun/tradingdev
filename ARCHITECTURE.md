@@ -200,7 +200,9 @@ ExecutionPlanService 經 PreflightService 在受監督的子程序檢查程式�
 未驗證項目隨收據保存。
 
 模型提供白話規則與參數說明，後端提供有效值、執行假設及檢查證據；兩者共同固定於
-確認文件。助手交付摘要與 HTML 連結，結束回合等待後續明確決策。
+確認文件。助手呈現待核准的計畫時，先核驗並交付完整 HTML，再引用摘要，
+結束回合等待後續明確決策。重新查詢時也適用此規則。交付失敗時停止呈現，
+後續拒絕與修改的處理見[確認單交付](docs/execution_plans.md#plan-states-and-confirmation-delivery)。
 `domain.presentation.confirmation_contract` 定義確認文件型別、固定章節及參數說明的
 完整性驗證；`confirmation.build_confirmation_document` 將固定設定與檢查證據轉成
 該文件。文字與 HTML adapters 共用同一份確認文件。
@@ -214,7 +216,7 @@ ExecutionPlanService 經 PreflightService 在受監督的子程序檢查程式�
 [執行計畫契約](docs/execution_plans.md#execution-plans-and-confirmation-documents)與
 [產物交付契約](docs/run_artifacts.md#reading-artifact-delivery)。
 
-伺服器信任助手如實轉交決策，不能證明人類已閱讀或同意。提交仍檢查期限、來源、
+伺服器信任助手如實轉交決策，不能證明交付、人類已閱讀或同意。提交仍檢查期限、來源、
 設定與執行政策，並以 reservation 防止重複啟動。確認不依賴 MCP elicitation；
 完整狀態、重試與啟動後寫入失敗的恢復規則見[執行計畫契約](docs/execution_plans.md)。
 
@@ -226,8 +228,10 @@ sequenceDiagram
     participant Submit as ExecutionSubmissionService
     participant Worker as Supervisor／Worker
     MCP->>Plan: prepare_* 固定需求與證據
-    Plan-->>MCP: 簡短摘要與 HTML 連結
-    MCP->>User: 交付確認單，結束回合
+    Plan-->>MCP: 簡短摘要與 HTML 產物描述子
+    MCP->>MCP: 依產物身分與雜湊核驗完整 HTML
+    MCP->>User: 交付可讀確認單連結
+    MCP->>User: 逐字引用摘要，結束回合
     User-->>MCP: 後續明確同意
     MCP->>Plan: submit_execution_decision
     Plan->>Submit: 已確認 manifest
@@ -271,8 +275,8 @@ CLI 透過 ArtifactService 保存，均共用儲存 adapters。SQLite 保存索�
 RunService 查詢 run 與指標，ArtifactService 探索與讀取檔案。Dashboard 使用已保存的
 PipelineResult；最佳化沒有此 pickle。讀取依保存路徑，不用目前 YAML 重建查找鍵，
 也不自動重用以前的回測。有 pipeline 的 signal 模式執行（回測、walk-forward 與比較子結果、
-CLI 儲存）另由 `domain/performance/trade_cases.py` 擷取有限案例；最佳化發布只有績效產物，
-不產生案例。`adapters/storage/trade_cases.py` 負責在 run 的 publication guard 內發布，
+CLI 儲存）另由 `domain/performance/trade_cases.py` 擷取有限案例。最佳化不產生案例。
+`adapters/storage/trade_cases.py` 負責在 run 的 publication guard 內發布，
 發布與完整性語意由儲存契約維護。歷史查詢與報告讀該檔案並與保存的觀察值交叉核對，
 不重跑策略。格式與查詢入口見
 [執行產物契約](docs/run_artifacts.md)、[保存案例](docs/run_artifacts.md#saved-trade-cases)。
@@ -292,8 +296,8 @@ MCP 的 `ArtifactDownloads` 負責短效網址、公開路徑設定與 HTTP 回�
 不可變版本與原子發布。DataService 的正式載入、只讀載入、可用性、檢查與取樣使用
 相同身分；不同來源、市場及原始代號不共用價格。保留舊版本讓讀取端不受更新影響，
 失敗只清除尚未發布的檔案。正式載入、只讀載入與檢查核對內容指紋；正式取得可依
-既有規則重取不符的版本，只讀與檢查路徑回報原因而不下載或補簽。庫存與可用性只讀
-收據；有界取樣分批讀取有限的已發布 K 棒，但不核對內容指紋，且不重用無指紋收據。
+既有規則重取不符的版本，只讀與檢查路徑回報原因而不下載或補簽。庫存與可用性核對
+收據與 Parquet 檔案是否存在，不驗證完整行情內容。有界取樣分批讀取有限的已發布 K 棒，但不核對內容指紋，且不重用無指紋收據。
 格式及限制見 [Market Data Cache](docs/run_artifacts.md#market-data-cache)。
 
 `app/dvol_data.py` 管理未指定本機路徑的 DVOL，以精確 UTC 區間建立獨立查詢身分，
@@ -348,8 +352,7 @@ Leaderboard 保存候選參數、訊號指紋與評估條件，依 domain 指標
 `ReportService` 將選取內容固定於獨立 ML 報告，或附加到 run／固定比較報告；MCP 與
 report CLI 共用此路徑。
 HTML 的 ML 章節與回測證據分開呈現，不推定模型與 run 的來源關聯。排行榜後續替換不改變
-已發布報告；未選取 ML 時不加入 ML 區塊。新產生報告採用包含研究解讀、
-門檻診斷、具型別回撤證據及歷史成交案例的模板 26，報告身分會隨內容與模板更新；已保存報告不改寫。
+已發布報告；未選取 ML 時不加入 ML 區塊。報告身分會隨內容與模板更新，已保存報告不改寫。
 這些報告另行登錄為 SQLite artifacts；選取、呈現與保存契約見[報告文件](docs/reports.md)。
 
 ## 績效計算與對話摘要
@@ -427,7 +430,7 @@ docstring 維護報酬輸入、年化設定、不可用條件與推論假設。`
 
 深度診斷應保留 provider／版本、證據、不可用原因與限制，先加入可重現的離線測試。
 `MetricEvidence` 可攜帶具型別的 `DrawdownSegmentEvidence`；`DiagnosticContext` 攜帶
-run／scope、資料身分與模式，各 provider 回傳的 `DiagnosticResult` 再附加算法版本。
+run／scope、資料身分與模式，內建 provider 會在 `DiagnosticResult` 附上來源身分與演算法版本。使用自訂 provider 時，取用端須處理這些選填欄位缺失的情況。
 MCP 與 ReportService 共用同一個 `DiagnosticService` 實例與 provider tuple，
 替換 provider 時兩端同時生效。
 `DrawdownContributionDiagnostics` 是與門檻規則並存的可替換 provider，只做保存資料的
@@ -513,7 +516,8 @@ Manifest 是 worker 的執行設定來源，`config.yaml` 僅為檢視副本；�
 客戶端按 `outputSchema` 讀取 `structuredContent`。
 單一物件在根層，清單及成功／失敗聯集在 `result`。SDK 序列化須保留 wire 別名。
 
-預期應用失敗有穩定 code／diagnostics；參數錯誤、未預期例外與無效回覆使用 MCP error。
+預期的應用失敗有穩定的 code／diagnostics，例如組裝評估序列時發現已保存資料不符契約會回報 `series_unavailable`。
+工具參數驗證失敗、未預期例外或工具送出的回覆不符輸出契約時使用 MCP error。
 `isError` 不能單獨判斷應用是否成功；未預期內部原因留在 server 日誌。
 可成長的探索清單以 Page 回傳摘要，詳細內容另查；分頁不提供跨寫入的一致快照。
 欄位與排序見[探索分頁](docs/run_artifacts.md#discovery-pages)。
@@ -588,6 +592,7 @@ extension dtype 與任意 Python 物件不受支援。`attrs` 與 object 儲存�
 底層容器呼叫契約如下。
 
 1. 建立 `DockerRuntime(control_root)`，以可保留的獨立目錄保存執行歸屬紀錄。
+   啟動宿主的 Docker CLI 時移除繼承的 `GEMINI_API_KEY`。這項規則僅適用於該環境變數。
    Adapter 固定所選本機 Docker 端點，後續 Docker context 變更不會改變清理目標。
    `resolve(image=..., limits=...)` 核對 daemon 能力與預建映像，回傳固定 image ID
    及有效政策的 `RuntimeSpec`，不自動下載映像。政策欄位與限制由

@@ -903,6 +903,9 @@ def test_statistics_schema_documents_only_implemented_behaviour(tmp_path: Path) 
         "Sharpe-maximizing grid",
     ):
         assert phrase in dsr
+    outcome = _resolve(schema, inference["properties"]["dsr"])["description"]
+    assert "top_k" in outcome and "ranking" in outcome
+    assert "per-trial scan" in outcome and "later unreadable trials" in outcome
 
 
 def _validate_advertised(
@@ -1103,6 +1106,11 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
         for phrase in (
             "saved by the original backtest execution",
             "never re-downloaded or re-simulated",
+            "test_summary",
+            "first saved match",
+            "targets apply after a one-bar delay",
+            "optimization",
+            "Volume is unsupported",
             "reaches a rejected attempt that has no trade",
             "trade_outside_saved_cases",
             "trade_not_found",

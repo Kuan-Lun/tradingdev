@@ -281,7 +281,7 @@ def test_chat_summary_preserves_major_rules_and_html_retains_full_review(
         "不模擬完整保證金、清算",
     ):
         assert expected in summary
-    assert "確認前僅檢查程式" in summary
+    assert "確認前未取得真實行情、訓練模型或執行正式回測" in summary
     assert "stoplimit" not in summary
     assert "部位權重：" not in summary
     assert "每月虧損限制：" not in summary
@@ -931,6 +931,23 @@ def test_even_one_fold_is_not_presented_as_having_been_trained_or_backtested() -
     assert "已試跑的驗證分段" not in text
 
 
+def test_preview_distinguishes_synthetic_fills_from_historical_execution() -> None:
+    manifest = _manifest()
+    cases = CaseAvailability(available=True, case_count=1, message="合成案例可供查看。")
+    document = build_confirmation_document(
+        manifest, _presentation(manifest), _receipt(manifest), cases=cases
+    )
+    for view in (
+        render_confirmation_text(document),
+        render_confirmation_html(document),
+    ):
+        assert "可能包含合成案例模擬" in view
+        assert "固定測資上實際出現" in view
+        assert "尚未計算歷史績效" in view
+        assert "不執行正式回測" in view
+        assert "不執行回測" not in view
+
+
 def test_unavailable_case_does_not_claim_the_engine_never_ran() -> None:
     manifest = _manifest()
     cases = CaseAvailability(
@@ -960,7 +977,7 @@ def test_required_training_strategy_discloses_that_signals_are_not_executed() ->
     )
     assert "此策略須先訓練；本次只檢查設定與執行模式" in text
     assert "合成訊號檢查筆數" not in text
-    assert "尚未計算績效" in text
+    assert "尚未計算歷史績效" in text
 
 
 def test_unknown_execution_setting_is_not_silently_omitted() -> None:

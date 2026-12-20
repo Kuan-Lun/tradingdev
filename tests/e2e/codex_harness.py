@@ -46,6 +46,7 @@ LIFECYCLE_TOOLS = [
     "prepare_walk_forward",
     "prepare_optimization",
     "get_execution_plan",
+    "get_execution_plan_cases",
     "submit_execution_decision",
     "get_job_status",
     "list_runs",
@@ -75,7 +76,7 @@ def runtime_environment(root: Path) -> dict[str, str]:
 
 
 def _host_subprocess_environment(root: Path) -> dict[str, str]:
-    """Inherit host tooling environment while excluding provider API keys."""
+    """Inherit the host tooling environment except for GEMINI_API_KEY."""
     inherited = {
         key: value for key, value in os.environ.items() if key != "GEMINI_API_KEY"
     }
@@ -135,7 +136,7 @@ def _mcp_config(
         "enabled": True,
         "required": True,
         # Cold imports on a loaded host can exceed 30s. The enclosing run timeout
-        # still bounds startup plus every model turn and always reaps the tree.
+        # still bounds startup plus every model turn and attempts tree cleanup.
         "startup_timeout_sec": 120,
         "tool_timeout_sec": 60,
         "enabled_tools": tool_names,
@@ -291,7 +292,7 @@ def verify_generated_strategy(
     startup_timeout_seconds: float = 30,
     scenario: str | None = None,
 ) -> None:
-    """Check generated code in a bounded subprocess and always reap it."""
+    """Check generated code in a bounded subprocess and verify cleanup."""
     ready = root / "verifier.ready"
     ready.unlink(missing_ok=True)
     process = subprocess.Popen(  # noqa: S603

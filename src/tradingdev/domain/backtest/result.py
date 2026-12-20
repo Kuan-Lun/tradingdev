@@ -40,10 +40,11 @@ class BacktestResult:
         account_history: Per-bar generic VectorBT cash, assets and equity; these
             are not exchange wallet balances or perpetual margin snapshots.
         market_bars: Per-bar ``open``/``high``/``low``/``close`` copied from the
-            executed frame. ``None`` when the frame lacked any of those columns or
-            when the signal column was missing, null, boolean, a duration,
-            non-integral, or outside ``-1``/``0``/``1``. Bars and signals are captured
-            together. An empty frame records empty arrays.
+            executed frame. A nonempty signal-mode frame requires a signal
+            column. On a completed run, capture is withheld (``None``) if OHLC
+            is incomplete or any signal value is null, boolean, a duration,
+            non-integral, or outside ``-1``/``0``/``1``. Bars and signals are
+            captured together. An empty signal-mode frame records empty arrays.
             Captured for bounded case evidence only; it is not a market-data cache.
         bar_signals: The strategy's own per-bar signal before the one-bar
             execution delay, or ``None`` when the capture was withheld.

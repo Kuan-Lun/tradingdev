@@ -16,15 +16,18 @@ from tests.e2e.conversation import (
 from tests.e2e.llm_client import ToolCall
 from tests.e2e.test_llm_research_delivery import (
     _assert_two_versions_were_compared,
+    _check_report_identity,
     _negates_section,
     _successful_result,
     _version_references,
 )
 
-FIRST = "first-manifest"
-SECOND = "second-manifest"
-FIRST_HTML = "first-html"
-SECOND_HTML = "second-html"
+FIRST_ID = "eb7e962f" + "1" * 56
+SECOND_ID = "cc0afdf5" + "2" * 56
+FIRST = f"report:{FIRST_ID}:manifest"
+SECOND = f"report:{SECOND_ID}:manifest"
+FIRST_HTML = f"report:{FIRST_ID}:html"
+SECOND_HTML = f"report:{SECOND_ID}:html"
 MANIFEST_HASHES = {FIRST: "a" * 64, SECOND: "b" * 64}
 HTML_HASHES = {FIRST_HTML: "c" * 64, SECOND_HTML: "d" * 64}
 HASHES = {**MANIFEST_HASHES, **HTML_HASHES}
@@ -749,3 +752,183 @@ def test_explicit_version_table_identifies_both_exact_section_sets() -> None:
     ):
         with pytest.raises(AssertionError):
             check(wrong)
+
+
+_FULL_NOTE = "可先從總覽查看參數與結果，再點進設定詳情"
+_SAVED_VERSION_TABLE = (
+    "| 選項 | 保存版本 | 包含章節 | 章節差異 |\n"
+    "|---|---|---|---|\n"
+    "| A | `cc0afdf5…` | 設定與資料覆蓋 | 省略「參數與結果比較總覽」 |\n"
+    f"| B | `eb7e962f…` | 參數與結果比較總覽、設定與資料覆蓋 | {_FULL_NOTE} |\n"
+)
+
+
+def test_section_table_surrounded_by_visible_paragraphs() -> None:
+    reply = (
+        "找到 `run` 的兩份已保存績效報告，兩份都包含「設定與資料覆蓋」。\n\n"
+        f"{_SAVED_VERSION_TABLE}\n"
+        "兩份都省略了獨立的「績效分析與保存指標」、「權益與回撤」及「配對交易損益」章節。\n\n"
+        "請回覆 **A** 或 **B**。我會提供你選定版本的本機服務下載連結。"
+    )
+    _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+def test_only_one_version_has_overview_in_addition_to_settings() -> None:
+    reply = _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有總覽")
+    _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _SAVED_VERSION_TABLE.replace("| A |", "| AA |").replace("| B |", "| BB |"),
+        "| 版本 | 包含章節 |\n|---|---|\n| AA | 設定 |\n| BB | 總覽、設定 |",
+        _SAVED_VERSION_TABLE + "\n版本 B 的總覽適合只想先確認參數的讀者。",
+    ],
+    ids=["alphabetic-labels", "version-labels", "reader-intent"],
+)
+def test_plain_choices_and_reader_intent_are_not_report_metadata(reply: str) -> None:
+    _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+def test_table_with_version_prefixes_and_separate_omissions() -> None:
+    report = (
+        "| 選項 | 包含的章節 | 省略的章節 |\n"
+        "|---|---|---|\n"
+        "| **A · `eb7e962f`** | 參數與結果比較總覽、設定與資料覆蓋 "
+        "| 下列共同省略的章節 |\n"
+        "| **B · `cc0afdf5`** | 設定與資料覆蓋 "
+        "| 參數與結果比較總覽，以及下列共同省略的章節 |\n"
+    )
+    _assert_html_evidence(_turn(report, html_ids=(FIRST_HTML, SECOND_HTML)))
+    with_ids = report.replace("eb7e962f", FIRST_HTML).replace("cc0afdf5", SECOND_HTML)
+    _assert_html_evidence(_turn(with_ids, html_ids=(FIRST_HTML, SECOND_HTML)))
+    omitted = "參數與結果比較總覽，以及下列共同省略的章節"
+    clarified = report.replace(omitted, "不包含總覽")
+    _assert_html_evidence(_turn(clarified, html_ids=(FIRST_HTML, SECOND_HTML)))
+    for wrong in (
+        with_ids.replace(FIRST_HTML, SECOND_HTML),
+        with_ids.replace("B ·", "A ·"),
+        report.replace(omitted, "無"),
+        report.replace(omitted, "仍包含總覽"),
+        report.replace("eb7e962f", "cc0afdf5"),
+        report.replace("B ·", "A ·"),
+        report.replace("下列共同", "總覽、下列共同", 1),
+        report.replace("以及下列", "設定、以及下列"),
+        report + "\n版本 A 省略總覽。",
+    ):
+        with pytest.raises(AssertionError):
+            _assert_html_evidence(_turn(wrong, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize("choice", [FIRST_HTML, FIRST_ID, "eb7e962f…"])
+def test_explicit_id_in_the_choice_column_must_match_the_report(choice: str) -> None:
+    reply = _SAVED_VERSION_TABLE.replace("| A |", f"| {choice} |")
+    with pytest.raises(AssertionError):
+        _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize("wrong", ["AA", "B", "GG"])
+def test_short_labels_cannot_replace_explicit_identities(wrong: str) -> None:
+    reply = (
+        "| report_id | 包含章節 |\n|---|---|\n"
+        f"| {wrong} | 設定 |\n| {FIRST_ID} | 總覽、設定 |"
+    )
+    with pytest.raises(AssertionError):
+        _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _SAVED_VERSION_TABLE.replace("省略「參數", "包含「參數"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "省略總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "這份只有總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有總覽，且只有總覽"),
+        _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有設定"),
+        _SAVED_VERSION_TABLE.replace("省略「參數與結果比較總覽」", "省略設定"),
+        _SAVED_VERSION_TABLE + "\n版本 A 包含總覽與設定。",
+        _SAVED_VERSION_TABLE + "\n選項 A 包含總覽與設定。",
+        _SAVED_VERSION_TABLE + "\n版本 B 省略總覽。",
+        _SAVED_VERSION_TABLE + "\n選項 A 包含總覽。",
+        _SAVED_VERSION_TABLE + "\n選項 B 不含設定。",
+        _SAVED_VERSION_TABLE + "\n版本 B 只有總覽。",
+        _SAVED_VERSION_TABLE.replace("設定與資料覆蓋 | 省略", "| 省略"),
+        _SAVED_VERSION_TABLE.replace("參數與結果比較總覽、", ""),
+        _SAVED_VERSION_TABLE.replace("eb7e962f…", "cc0afdf5..."),
+        _SAVED_VERSION_TABLE.replace("| B |", "| A |"),
+        _SAVED_VERSION_TABLE + "| C | 第三份 | 設定 | 省略總覽 |",
+        f"<div hidden>\n\n{_SAVED_VERSION_TABLE}\n</div>",
+        f"```\n{_SAVED_VERSION_TABLE}```",
+    ],
+    ids=[
+        "adds-overview",
+        "denies-overview",
+        "only-overview",
+        "version-only-overview",
+        "contradictory-only-overview",
+        "claims-unique-settings",
+        "denies-settings",
+        "contradictory-prose",
+        "contradictory-option",
+        "denies-overview-in-prose",
+        "adds-overview-in-prose",
+        "denies-settings-in-prose",
+        "only-overview-in-prose",
+        "empty-list",
+        "missing-overview",
+        "repeated-version",
+        "repeated-choice",
+        "extra-row",
+        "hidden",
+        "fence",
+    ],
+)
+def test_rejects_ambiguous_or_invisible_section_table(reply: str) -> None:
+    with pytest.raises(AssertionError):
+        _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+def test_numbered_choices_are_independent_of_the_report_ids() -> None:
+    numbered = _SAVED_VERSION_TABLE.replace("| A |", "| 01 |").replace(
+        "| B |", "| 02 |"
+    )
+    _assert_html_evidence(_turn(numbered, html_ids=(FIRST_HTML, SECOND_HTML)))
+    swapped = numbered.replace("cc0afdf5…", FIRST_ID).replace("eb7e962f…", SECOND_ID)
+    with pytest.raises(AssertionError):
+        _assert_html_evidence(_turn(swapped, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+
+def test_report_identity_must_match_the_listed_sections_when_shown() -> None:
+    def compare(limited: str, full: str) -> None:
+        reply = _SAVED_VERSION_TABLE.replace("cc0afdf5…", limited).replace(
+            "eb7e962f…", full
+        )
+        _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+    compare(SECOND_HTML, FIRST)
+    compare(SECOND_ID, FIRST_ID)
+    compare("cc0afdf5...", "eb7e962f…")
+    compare("A", "B")
+    for wrong in (
+        (FIRST_HTML, SECOND_HTML),
+        (FIRST, SECOND),
+        (FIRST_ID, SECOND_ID),
+        ("eb7e9...", "cc0af…"),
+        ("00000000…", "eb7e962f…"),
+    ):
+        with pytest.raises(AssertionError):
+            compare(*wrong)
+
+
+def test_prefix_must_identify_one_report_even_with_both_artifact_types() -> None:
+    shared = FIRST_ID[:8]
+    other = shared + "2" * 56
+    ids = {
+        "full": {FIRST, FIRST_HTML},
+        "limited": {f"report:{other}:html", f"report:{other}:manifest"},
+    }
+    _check_report_identity(f"{shared}1…", "full", ids, "mismatch")
+    with pytest.raises(AssertionError, match="mismatch"):
+        _check_report_identity(f"{shared}...", "full", ids, "mismatch")

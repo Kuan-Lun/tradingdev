@@ -7,10 +7,11 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -30,6 +31,7 @@ from tooling.process_guard import (
 )
 
 from tests.e2e import codebuddy_harness
+from tests.e2e.codex_harness import LIFECYCLE_TOOLS
 from tests.e2e.llm_client import ToolCall
 from tests.integration.mcp_harness import MCPWorkspace, temporary_mcp_workspace
 
@@ -111,6 +113,25 @@ def test_deferred_calls_match_reordered_results_without_inventing_arguments() ->
         ({}, {"items": [1]}),
         ({"offset": 1}, {"items": [2]}),
     ]
+
+
+def test_orphan_result_is_not_silently_excluded_from_the_turn() -> None:
+    events = [*_mcp_turn(), _tool_result("missing-call", {"success": False})]
+    with pytest.raises(AssertionError, match="Unmatched CodeBuddy tool_result"):
+        codebuddy_harness.codebuddy_calls(events)
+
+
+def test_default_confirmation_workflow_permits_optional_case_lookup() -> None:
+    name = "get_execution_plan_cases"
+    tool = {"toolName": f"mcp__tradingdev__{name}", "params": {"plan_id": "p"}}
+    calls = codebuddy_harness.codebuddy_calls(
+        [
+            _tool_use("p", "DeferExecuteTool", tool),
+            _tool_result("p", {"success": True}),
+        ],
+        allowed_tools=set(LIFECYCLE_TOOLS),
+    )
+    assert [call.name for call in calls] == [name]
 
 
 @pytest.mark.parametrize("params", [None, [], False, 0, "", "invalid"])
@@ -642,17 +663,26 @@ def test_deadline_is_checked_after_a_synchronous_user_callback(
     fake.chmod(0o755)
     monkeypatch.setenv("TRADINGDEV_CODEBUDDY_BIN", str(fake))
 
+    # Advance only the bridge clock inside the synchronous callback. The real
+    # event loop still bounds the process, but startup cannot consume this delay.
+    now = 0.0
+    monkeypatch.setattr(
+        codebuddy_harness, "time", SimpleNamespace(monotonic=lambda: now)
+    )
+
     async def slow_user(turn: Any) -> None:
-        del turn
-        time.sleep(1.2)
+        nonlocal now
+        assert turn.number == 1
+        now = 11.0
         return None
 
-    with pytest.raises(AssertionError, match="exceeded 1s at user reply after turn 1"):
+    with pytest.raises(AssertionError, match="exceeded 10s at user reply after turn 1"):
         asyncio.run(
             codebuddy_harness.run_codebuddy(
-                tmp_path, "prompt", timeout_seconds=1, user_reply=slow_user
+                tmp_path, "prompt", timeout_seconds=10, user_reply=slow_user
             )
         )
+    assert now == 11.0
 
 
 def test_capture_failure_stops_a_stdin_waiting_cli(
@@ -4000,6 +4030,79 @@ def test_immediate_reply_checks_buffered_events_before_sending(
             )
         )
     assert sent == ["prompt"]
+
+
+@pytest.mark.parametrize(
+    ("output", "failure"),
+    [
+        (
+            "".join(json.dumps(event) + "\n" for event in _mcp_turn()[-2:]),
+            "tool activity between turns",
+        ),
+        ('{"type":', "Incomplete CodeBuddy event"),
+        ('{"type":"system","subtype":"init"}\n', None),
+    ],
+    ids=["tool", "incomplete", "notice"],
+)
+def test_immediate_reply_audits_events_in_the_os_pipe_and_reaps_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output: str, failure: str | None
+) -> None:
+    # The callback does not yield. A separate socket acknowledges that the CLI
+    # has flushed its output into the OS pipe before the callback returns.
+    parent, child = socket.socketpair()
+    with parent, child:
+        parent.settimeout(5)
+        fd = child.fileno()
+        fake = tmp_path / "fake-codebuddy"
+        fake.write_text(
+            "#!" + sys.executable + "\n"
+            "import json, os, sys\n"
+            "for index, line in enumerate(sys.stdin):\n"
+            "    print(json.dumps({'type': 'result', 'subtype': 'success', "
+            "'result': 'ok'}), flush=True)\n"
+            "    if index == 0:\n"
+            f"        assert os.read({fd}, 1) == b'!'\n"
+            f"        sys.stdout.write({output!r})\n"
+            "        sys.stdout.flush()\n"
+            f"        os.write({fd}, b'+')\n",
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        monkeypatch.setenv("TRADINGDEV_CODEBUDDY_BIN", str(fake))
+        launch = asyncio.create_subprocess_exec
+        process: asyncio.subprocess.Process
+        sent: list[str] = []
+
+        async def capture(*args: Any, **kwargs: Any) -> asyncio.subprocess.Process:
+            nonlocal process
+            process = await launch(*args, pass_fds=(fd,), **kwargs)
+            assert process.stdin is not None
+            write = process.stdin.write
+
+            def record(data: bytes) -> None:
+                sent.append(json.loads(data)["message"]["content"])
+                write(data)
+
+            monkeypatch.setattr(process.stdin, "write", record)
+            return process
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", capture)
+
+        async def reply(turn: Any) -> str | None:
+            if turn.number != 1:
+                return None
+            parent.sendall(b"!")
+            assert parent.recv(1) == b"+"
+            return "second"
+
+        with pytest.raises(AssertionError, match=failure) if failure else nullcontext():
+            asyncio.run(
+                codebuddy_harness.run_codebuddy(
+                    tmp_path, "prompt", timeout_seconds=10, user_reply=reply
+                )
+            )
+        assert sent == (["prompt"] if failure else ["prompt", "second"])
+        assert process.returncode is not None
 
 
 def test_stdout_byte_budget_fails_the_run(

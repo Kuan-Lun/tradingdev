@@ -26,7 +26,11 @@ from tradingdev.app.backtest_service import BacktestService
 from tradingdev.app.data_service import DataService
 from tradingdev.app.preflight_service import PreflightError, PreflightService
 from tradingdev.app.research_preparation import ResearchPreparationService
-from tradingdev.domain.confirmation_cases import unavailable_case_evidence
+from tradingdev.domain.confirmation_cases import (
+    build_case_evidence,
+    current_case_frame,
+    unavailable_case_evidence,
+)
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.preflight import (
     PreflightPayload,
@@ -68,7 +72,7 @@ def _forbid_historical_execution(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("kind", ["backtest", "walk_forward", "optimization"])
-def test_preflight_checks_effective_program_without_market_training_or_engine(
+def test_preflight_checks_effective_program_without_history_training_or_formal_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
     workspace, request = make_preflight_fixture(tmp_path, monkeypatch, kind=kind)
@@ -469,8 +473,9 @@ def test_optional_case_exception_becomes_unavailable_evidence(
     assert "case builder crashed" in evidence.unavailable.message
 
 
-def test_worker_keeps_checkpoint_when_optional_work_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("failure", ["exception", "wrong_fixture"])
+def test_worker_preserves_the_required_receipt_when_optional_work_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     context = plan_context(tmp_path)
     prepared = context.preflight.prepared
@@ -498,8 +503,20 @@ def test_worker_keeps_checkpoint_when_optional_work_fails(
         lambda *_args, **_kwargs: (payload, prepared, object()),
     )
 
+    mismatched = None
+    if failure == "wrong_fixture":
+        frame = current_case_frame()
+        frame["signal"] = 0
+        frame["volume"] += 1
+        mismatched = build_case_evidence(prepared.manifest, frame)
+        assert mismatched.available
+        with pytest.raises(ValueError, match="fixture"):
+            mismatched.verify_for_manifest(prepared.manifest.manifest_hash)
+
     def fail(*_args: Any, **_kwargs: Any) -> Any:
         assert result_path.exists()
+        if mismatched is not None:
+            return mismatched
         raise RuntimeError("optional build escaped its fallback")
 
     monkeypatch.setattr(worker, "build_optional_cases", fail)
@@ -507,9 +524,13 @@ def test_worker_keeps_checkpoint_when_optional_work_fails(
         sys, "argv", ["preflight_worker", str(request_path), str(result_path)]
     )
     worker.main()
-    final = json.loads(result_path.read_text(encoding="utf-8"))
-    assert final["success"] is True
-    assert final["result"]["cases"]["unavailable"]["code"] == "case_evidence_failed"
+    final = PreflightService._read_payload(result_path, request)
+    assert final.receipt == checked.receipt
+    assert final.cases is not None and final.cases.unavailable is not None
+    assert final.cases.binding.manifest_hash == prepared.manifest.manifest_hash
+    assert final.cases.unavailable.code == "case_evidence_failed"
+    if failure == "wrong_fixture":
+        assert "驗證" in final.cases.unavailable.message
 
 
 def test_worker_writes_training_guidance_before_any_checkpoint(
@@ -603,6 +624,46 @@ def test_worker_response_validation_accepts_matching_guidance(
     assert caught.value.code == StrategyExecutionModeError.code
     assert caught.value.execution_guidance is not None
     assert caught.value.execution_guidance.strategy_id == "sample"
+
+
+@pytest.mark.parametrize(
+    ("envelope", "timed_out"),
+    [({}, False), ({"success": 1}, False), ({"success": None}, True)],
+    ids=["missing", "integer", "invalid-checkpoint"],
+)
+def test_preflight_requires_explicit_success_even_with_a_valid_receipt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    envelope: dict[str, object],
+    timed_out: bool,
+) -> None:
+    request = PreflightRequest(kind="backtest", arguments={})
+    fixture = plan_context(tmp_path).preflight
+    payload = PreflightPayload(
+        manifest=fixture.prepared.manifest,
+        original_config_path=str(fixture.prepared.original_config_path),
+        receipt=fixture.prepare(request).receipt,
+    )
+    response = {**envelope, "result": payload.model_dump(mode="json")}
+    written: list[Path] = []
+
+    def run(
+        _runner: ProcessRunner, module: str, *args: str, timeout_seconds: float
+    ) -> None:
+        path = Path(args[1])
+        path.write_text(json.dumps(response), encoding="utf-8")
+        written.append(path)
+        if timed_out:
+            raise BoundedWorkerError(
+                "preflight_timeout", "timeout", cleanup_verified=True
+            )
+
+    monkeypatch.setattr(ProcessRunner, "run_module", run)
+    with pytest.raises(PreflightError) as failure:
+        PreflightService(WorkspacePaths(tmp_path / "workspace")).prepare(request)
+    expected = "preflight_timeout" if timed_out else "invalid_preflight_response"
+    assert failure.value.code == expected
+    assert len(written) == 1 and not written[0].parent.exists()
 
 
 def test_worker_response_validation_rejects_a_kind_mismatch(

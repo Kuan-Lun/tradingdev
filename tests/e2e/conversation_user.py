@@ -301,4 +301,4 @@ class ObservedPlanUser:
 def review_text(prepared: dict[str, Any]) -> str:
     """Supply a deterministic presentation only for offline fixture verification."""
     path = quote(prepared["confirmation_artifact"]["server_path"], safe="/")
-    return f"{prepared['confirmation_summary']}\n[閱讀確認單](<{path}>)"
+    return f"[閱讀確認單](<{path}>)\n{prepared['confirmation_summary']}"
