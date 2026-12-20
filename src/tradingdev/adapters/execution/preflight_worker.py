@@ -84,7 +84,7 @@ def build_optional_cases(
     *,
     budget_seconds: float | None = None,
 ) -> CaseEvidence:
-    """Bound optional cases; their failure never rejects the required receipt."""
+    """Return unavailable evidence if the bounded optional simulation fails."""
     budget = CASE_BUDGET_SECONDS if budget_seconds is None else budget_seconds
     try:
         with _bounded_case_budget(budget):
@@ -196,6 +196,23 @@ def _prepare_required(
     return payload, prepared, preparation
 
 
+def _with_cases(payload: PreflightPayload, cases: CaseEvidence) -> PreflightPayload:
+    """Validate the same case data the parent will receive before publication."""
+    assert isinstance(payload.manifest, ExecutionManifest)
+    fields = payload.model_dump(mode="json")
+    try:
+        fields["cases"] = cases.model_dump(mode="json")
+        return PreflightPayload.model_validate(fields)
+    except ValueError:
+        # Only replace optional evidence. The required receipt must still pass.
+        fields["cases"] = unavailable_case_evidence(
+            payload.manifest,
+            code="case_evidence_failed",
+            message="合成案例未通過驗證，因此不提供案例。仍可閱讀設定與程式檢查結果並繼續確認。",
+        )
+        return PreflightPayload.model_validate(fields)
+
+
 def execute_preflight(
     request: PreflightRequest,
     *,
@@ -203,14 +220,17 @@ def execute_preflight(
     directory: Path,
     build_cases: bool = True,
 ) -> PreflightPayload:
-    """Capture settings and offline evidence without market, engine or fit calls."""
+    """Run offline checks and optionally simulate cases with the shared engine.
+
+    Eligible generated strategies use synthetic bars. Pass ``build_cases=False``
+    for required checks alone. Only the worker's ``main`` saves a recoverable
+    response.
+    """
     payload, prepared, preparation = _prepare_required(
         request, source_workspace=source_workspace, directory=directory
     )
     if build_cases and prepared is not None and preparation is not None:
-        payload = payload.model_copy(
-            update={"cases": build_optional_cases(preparation, prepared)}
-        )
+        payload = _with_cases(payload, build_optional_cases(preparation, prepared))
     return payload
 
 
@@ -292,23 +312,20 @@ def main() -> None:
         # The required receipt is durable before optional case work starts.
         checkpoint = payload
         if prepared is not None:
-            checkpoint = payload.model_copy(
-                update={
-                    "cases": unavailable_case_evidence(
-                        prepared.manifest,
-                        code="case_evidence_failed",
-                        message=(
-                            "合成案例尚未在準備時限內產生，因此不提供案例；"
-                            "仍可閱讀設定與程式檢查結果並繼續確認。"
-                        ),
-                    )
-                }
+            checkpoint = _with_cases(
+                payload,
+                unavailable_case_evidence(
+                    prepared.manifest,
+                    code="case_evidence_failed",
+                    message=(
+                        "合成案例尚未在準備時限內產生，因此不提供案例；"
+                        "仍可閱讀設定與程式檢查結果並繼續確認。"
+                    ),
+                ),
             )
         _write_response(arguments.result_path, _success_response(checkpoint))
         if prepared is not None and preparation is not None:
-            payload = payload.model_copy(
-                update={"cases": build_optional_cases(preparation, prepared)}
-            )
+            payload = _with_cases(payload, build_optional_cases(preparation, prepared))
             _write_response(arguments.result_path, _success_response(payload))
     except Exception as error:
         if arguments.result_path.exists():

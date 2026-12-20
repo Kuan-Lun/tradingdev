@@ -457,8 +457,11 @@ For refusal codes and caller-specific error handling, use the relevant
 [JobService](../src/tradingdev/app/job_service.py) or
 [OptimizationService](../src/tradingdev/app/optimization_service.py).
 MCP preparation exceptions are mapped in
-[`execute_preflight`](../src/tradingdev/adapters/execution/preflight_worker.py)
+[`_prepare_required`](../src/tradingdev/adapters/execution/preflight_worker.py)
 and forwarded by [PreflightService](../src/tradingdev/app/preflight_service.py).
+[Optional synthetic cases](execution_plans.md) are
+validated separately. A failed case binding can leave the required receipt
+available with `case_evidence_failed`.
 The lower-level `BacktestService` raises exceptions rather than service responses.
 
 The mode must match the presence of walk-forward
