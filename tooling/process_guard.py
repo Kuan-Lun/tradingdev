@@ -279,15 +279,26 @@ def terminate_tree(
     in independent sessions. When a discover callback is supplied, refresh the
     known set through the end of teardown so a member that exits after creating
     a replacement child cannot hide that child from cleanup. Never signal an
-    exited leader's process group.
+    exited leader's process group. A failed scan makes verification impossible,
+    but must not prevent stopping identities already collected.
     """
     known = set(descendants or ())
     if leader is not None:
         known.add(leader)
 
+    discovery_error: Exception | None = None
+
     def refresh() -> None:
-        if discover is not None:
+        nonlocal discovery_error
+        if discover is None:
+            return
+        try:
+            # Retain identities yielded before an iterator failure. Later scans
+            # may discover more processes but cannot disprove a missed child.
             known.update(discover())
+        except Exception as error:
+            if discovery_error is None:
+                discovery_error = error
 
     refresh()
     inspection_complete = _observe(known)
@@ -314,7 +325,13 @@ def terminate_tree(
     refresh()
     survivors = sorted(process.pid for process in known if _alive(process))
     if survivors:
-        raise ProcessCleanupError(f"Could not terminate subprocesses: {survivors}")
+        raise ProcessCleanupError(
+            f"Could not terminate subprocesses: {survivors}"
+        ) from discovery_error
+    if discovery_error is not None:
+        raise ProcessCleanupError(
+            "Process discovery failed; descendant cleanup is unverified"
+        ) from discovery_error
     if not inspection_complete:
         raise ProcessCleanupError(
             "Process inspection was denied; descendant cleanup is unverified"

@@ -28,6 +28,8 @@ from tooling.process_guard import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pytest import MonkeyPatch
 
 _CHILD = "import time; time.sleep(60)"
@@ -590,6 +592,34 @@ def test_terminate_tree_discovers_late_group_process(tmp_path: Path) -> None:
             assert psutil.Process(child_pid).status() == psutil.STATUS_ZOMBIE
     finally:
         _cleanup_late_group_fixture(leader, leader_identity, child_pid_path, child_pid)
+
+
+@pytest.mark.parametrize("known_at_start", [True, False])
+def test_failed_discovery_still_stops_observed_children(known_at_start: bool) -> None:
+    denied = PermissionError("process table inaccessible")
+    inspected = False
+
+    def discover() -> Iterator[psutil.Process]:
+        nonlocal inspected
+        if inspected:
+            return
+        inspected = True
+        if not known_at_start:
+            yield identity
+        raise denied
+
+    child = subprocess.Popen([sys.executable, "-c", _CHILD], start_new_session=True)
+    try:
+        identity = psutil.Process(child.pid)
+        known = {identity} if known_at_start else set()
+        with pytest.raises(ProcessCleanupError, match="unverified") as failure:
+            process_guard.terminate_tree(None, known, discover=discover)
+        assert failure.value.__cause__ is denied
+        assert child.wait(timeout=3) != 0
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)
 
 
 def test_late_group_fixture_cleanup_reads_child_identity(tmp_path: Path) -> None:
