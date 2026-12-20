@@ -114,6 +114,12 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 排行榜整合的 Python 範例。這三份檔案的修改須執行開發工具分流或完整分流，
 不能沿用修改前的測試證據。`check-docs.sh` 只做靜態檢查。
 
+[確認交付](../tests/mcp/test_server.py) 和[舊報告查找](../tests/mcp/test_report_version_lookup.py)
+會直接核對[執行計畫](execution_plans.md)、[報告](reports.md)及[執行產物](run_artifacts.md)的契約。
+這三份文件在 [change_scope.py](../tooling/git/change_scope.py) 的
+`_PRODUCT_TEST_DOCUMENTS` 登錄，變動時執行完整分流，修改前的測試證據失效。
+檔案是否屬於測試輸入依登錄判斷，工具不會分析 pytest 的所有檔案讀取。
+
 只有實際跑到原生 QuantStats 圖表的特定測試時，才會向 PyPI 查詢版本；每個 pytest
 程序最多查一輪，沿用檢查證據時不重新查詢。查詢不會安裝或更新套件。若有新版、
 版本與已驗證組合不符，或離線查不到版本，測試仍驗證報告，並保留原警告與維護提醒。
@@ -956,8 +962,8 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 | --- | --- |
 | 一般文件 | 文件格式、連結與 SRS 結構；涉及 SRS 時再執行 Codex 一致性審查。 |
 | 已登錄簡報 | 文件與簡報專項；混合 SRS 時再執行 Codex 審查；視覺操作仍須人工確認。 |
-| 開發政策／已登錄開發工具及其已登錄的 Markdown 指引／[已登錄為測試輸入的文件](#執行離線測試)／已登錄工具專用測試支援檔案 | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整 `tests/tooling`。 |
-| 產品／依賴／產品共用測試設施／未知或混合產品變更 | 必要的簡報專項、Codex 文件一致性審查、快速品質、[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)與完整預設 pytest 套件。 |
+| 開發政策／已登錄開發工具及其已登錄的 Markdown 指引／[已登錄的工具測試輸入文件](#執行離線測試)／已登錄工具專用測試支援檔案 | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整 `tests/tooling`。 |
+| 產品／依賴／[已登錄的產品測試輸入文件](#執行離線測試)／產品共用測試設施／未知或混合產品變更 | 必要的簡報專項、Codex 文件一致性審查、快速品質、[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)與完整預設 pytest 套件。 |
 
 查詢 PR 與本機候選的分流規則時，參閱 [change_scope.py](../tooling/git/change_scope.py) 的
 `classify_changes` 與 `ChangeScope`。

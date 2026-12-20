@@ -18,6 +18,12 @@ from tooling.presentations import (
 )
 from tooling.requirements import is_requirements_path
 
+# Product contract checks in tests/mcp/test_server.py and
+# tests/mcp/test_report_version_lookup.py read these files directly.
+_PRODUCT_TEST_DOCUMENTS = frozenset(
+    {"docs/execution_plans.md", "docs/reports.md", "docs/run_artifacts.md"}
+)
+
 # These tools do not implement product behavior or shared product-test facilities.
 # New/unknown tools remain on the full path until their consumers are reviewed.
 _TOOLING_FILES = frozenset(
@@ -276,6 +282,8 @@ def _tooling_path(name: str) -> bool:
 
 
 def _documentation_path(name: str) -> bool:
+    if name in _PRODUCT_TEST_DOCUMENTS:
+        return False
     path = PurePosixPath(name)
     return name in {"README.md", "ARCHITECTURE.md"} or (
         len(path.parts) > 1 and path.parts[0] == "docs" and path.suffix == ".md"
