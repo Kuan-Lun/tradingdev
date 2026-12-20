@@ -664,6 +664,23 @@ def test_redact_http_links_keeps_diagnostics_but_hides_signed_urls() -> None:
     assert "15 分鐘到期" in redacted
 
 
+@pytest.mark.parametrize(
+    "destination",
+    [
+        "https://example.invalid/report?token=SECRET&expires=1",
+        "https&#58;//example.invalid/report?token=SECRET&expires=1",
+        r"https\://example.invalid/report?token=SECRET&expires=1",
+    ],
+)
+def test_redact_http_links_hides_encoded_and_escaped_destinations(
+    destination: str,
+) -> None:
+    redacted = redact_http_links(f"[Download]({destination})")
+
+    assert "SECRET" not in redacted
+    assert "[redacted]" in redacted
+
+
 def test_delivered_http_links_keep_anchor_href_in_an_html_block() -> None:
     text = f'<div><a class="download" href="{_DOWNLOAD_URL}">下載</a></div>'
 
@@ -817,21 +834,65 @@ def test_delivered_http_links_ignore_declarations_inside_css_strings() -> None:
 def test_delivered_http_links_discard_anchor_when_its_html_scope_closes(
     prefix: str,
 ) -> None:
+    hidden_url = "https://example.invalid/hidden-template-anchor"
     text = (
-        f'{prefix}<template><a href="{_DOWNLOAD_URL}">下載</template>\n\n'
-        f"{_DOWNLOAD_URL}"
+        f'{prefix}<template><a href="{hidden_url}">下載</template>\n\n{_DOWNLOAD_URL}'
     )
 
     assert delivered_http_links(text) == [_DOWNLOAD_URL]
 
 
 def test_delivered_http_links_discard_block_anchor_when_its_html_scope_closes() -> None:
+    hidden_url = "https://example.invalid/hidden-block-anchor"
     text = (
-        f'<div><template><a href="{_DOWNLOAD_URL}">下載</template></div>\n\n'
+        f'<div><template><a href="{hidden_url}">下載</template></div>\n\n'
         f"{_DOWNLOAD_URL}"
     )
 
     assert delivered_http_links(text) == [_DOWNLOAD_URL]
+
+
+def test_delivered_http_links_count_an_image_inside_an_html_anchor() -> None:
+    hidden_image = '<img hidden alt="Download" src="badge.png">'
+    visible_image = '<img alt="Download" src="badge.png">'
+    inline = f'下載：<a href="{_DOWNLOAD_URL}">{visible_image}</a>'
+    block = f'<div><a href="{_DOWNLOAD_URL}">{visible_image}</a></div>'
+    double_block = (
+        f'<div><a href="{_DOWNLOAD_URL}">{visible_image}{visible_image}</a></div>'
+    )
+    hidden_inline = f'下載：<a href="{_DOWNLOAD_URL}">{hidden_image}</a>'
+    hidden_block = f'<div><a href="{_DOWNLOAD_URL}">{hidden_image}</a></div>'
+    standalone = f'<img alt="{_DOWNLOAD_URL}" src="badge.png">'
+
+    assert delivered_http_links(inline) == [_DOWNLOAD_URL]
+    assert delivered_http_links(block) == [_DOWNLOAD_URL]
+    assert delivered_http_links(double_block) == [_DOWNLOAD_URL]
+    assert delivered_http_links(hidden_inline) == []
+    assert delivered_http_links(hidden_block) == []
+    assert delivered_http_links(standalone) == []
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "![Download](badge.png)",
+        "```\nDownload\n```",
+        "    Download",
+    ],
+)
+def test_delivered_http_links_credit_non_text_labels_to_pending_anchors(
+    label: str,
+) -> None:
+    visible = f'<a href="{_DOWNLOAD_URL}">\n\n{label}\n\n</a>'
+    hidden = f'<a href="{_DOWNLOAD_URL}" hidden>\n\n{label}\n\n</a>'
+    url_alt = (
+        f'<a href="{_DOWNLOAD_URL}">\n\n'
+        "![https://example.invalid/alt](badge.png)\n\n</a>"
+    )
+
+    assert delivered_http_links(visible) == [_DOWNLOAD_URL]
+    assert delivered_http_links(hidden) == []
+    assert delivered_http_links(url_alt) == [_DOWNLOAD_URL]
 
 
 def test_delivered_http_links_count_an_image_inside_a_markdown_link_label() -> None:
@@ -1213,6 +1274,30 @@ def test_manifest_guard_accepts_a_terminal_page_retry() -> None:
             _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 0, 1, expected=_FIRST_HASH),
             _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 1, None, expected=_FIRST_HASH),
             _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 1, None, expected=_FIRST_HASH),
+            _manifest_page(
+                _SECOND_MANIFEST, _SECOND_HASH, 0, None, expected=_SECOND_HASH
+            ),
+        ]
+    )
+
+    _assert_two_versions_were_compared(
+        turn,
+        first_manifest_id=_FIRST_MANIFEST,
+        second_manifest_id=_SECOND_MANIFEST,
+        manifest_hashes={
+            _FIRST_MANIFEST: _FIRST_HASH,
+            _SECOND_MANIFEST: _SECOND_HASH,
+        },
+    )
+
+
+def test_manifest_guard_accepts_a_repeated_page_while_pending() -> None:
+    turn = _comparison_turn(
+        [
+            _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 0, 1, expected=_FIRST_HASH),
+            _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 1, 2, expected=_FIRST_HASH),
+            _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 1, 2, expected=_FIRST_HASH),
+            _manifest_page(_FIRST_MANIFEST, _FIRST_HASH, 2, None, expected=_FIRST_HASH),
             _manifest_page(
                 _SECOND_MANIFEST, _SECOND_HASH, 0, None, expected=_SECOND_HASH
             ),
