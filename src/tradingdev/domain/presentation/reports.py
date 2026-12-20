@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 REPORT_SCHEMA_VERSION = 4
-REPORT_TEMPLATE_VERSION = "27"
+REPORT_TEMPLATE_VERSION = "28"
 SCOPED_REPORT_SECTIONS = frozenset(
     {"settings", "metrics", "benchmark", "equity", "ledger", "trades", "cases"}
 )

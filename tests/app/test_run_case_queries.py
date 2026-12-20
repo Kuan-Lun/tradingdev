@@ -411,6 +411,36 @@ def test_report_marks_an_open_position_without_an_exit(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("closed", "已平倉（未記錄出場 K 線）"),
+        (None, "出場狀態不明"),
+        (["unknown"], "出場狀態不明"),
+    ],
+)
+def test_report_does_not_infer_open_position_from_missing_exit_index(
+    tmp_path: Path, status: str | list[str] | None, expected: str
+) -> None:
+    source = fixture_result("mixed")
+    trades = [dict(trade) for trade in source.trades]
+    assert trades[0]["status"] == "closed"
+    del trades[0]["exit_idx"]
+    if status is None:
+        del trades[0]["status"]
+    else:
+        trades[0]["status"] = status
+    published = publish_case_run(tmp_path, source=replace(source, trades=trades))
+    result = _report(published, ["cases", "trades"])
+    assert result["success"] is True, result
+    html = _html(published, result)
+    if isinstance(status, list):
+        assert "未識別狀態" in html
+    assert "交易 #0" in html
+    assert expected in html
+    assert "期末未出場" not in html
+
+
+@pytest.mark.parametrize(
     ("reason", "explanation"),
     [
         ("missing_market_bars", "OHLC、訊號或目標持倉"),

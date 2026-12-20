@@ -17,7 +17,7 @@ alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs 
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
 Newly generated reports include interpretation, threshold diagnostics and typed
-drawdown evidence and saved cases under template version 27, so their identity differs from
+drawdown evidence and saved cases under template version 28, so their identity differs from
 earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
@@ -148,7 +148,7 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 4 / template 27 uses two navigation levels within one offline HTML
+Report schema 4 / template 28 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, `trades`, or `cases`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
@@ -316,9 +316,12 @@ saved `kinds`. It records case availability for every loaded scope independently
 of section selection: omitting the `cases` section hides the charts and tables but
 does not remove this manifest entry or the embedded evidence. The provenance
 list omits the case file's artifact ID and SHA-256. The registered HTML hash
-verifies the report itself. To inspect the original evidence, use
+verifies the report itself. Browse summaries and selected bar windows with
 [`get_run_cases`](run_artifacts.md#historical-observation-queries) for the
-run and scalar scope.
+run and scalar scope. To inspect the original `trade_cases.json`, use
+`list_artifacts(run_id=..., artifact_type="trade_cases")` to obtain the
+registered ID and SHA-256. Read all [`get_artifact` pages](run_artifacts.md#reading-artifact-text)
+with that digest as `expected_sha256`.
 
 Reports generated from results saved before benchmark evidence existed say so
 explicitly; they are not recomputed from current market data. Walk-forward
@@ -369,9 +372,14 @@ the signal column for flat decisions, which can close a position on the
 following bar without a chart marker for the decision. The target column
 shows the direction applied on the current bar after the one-bar delay.
 Fills appear on the recorded bar. Signal-driven orders use the next bar's
-open as the price reference. Stop and take-profit fills may occur on the
-signal bar, and terminal liquidation uses the final close. Prices, fees and
-slippage come from the saved execution. The report never downloads market
+open as the price reference. An existing position can hit a stop or take-profit
+on a bar that also records a new closing decision. That decision does not
+trigger the stop. Terminal liquidation uses the final close. A rejected attempt
+without a trade shows `出場不適用`. When a case has no exit index, the report
+reads the saved trade status. An open position shows `期末未出場`, a closed
+trade shows `已平倉（未記錄出場 K 線）`, and an absent or unrecognized status
+shows `出場狀態不明`. Prices, fees and slippage come from the saved execution.
+The report never downloads market
 data or reruns the strategy. For a nonempty excerpt the section states the
 selection rule, the case and window caps, the
 kinds actually observed, and that the excerpt is not a complete behaviour or
@@ -668,7 +676,7 @@ market regimes or volatility sensitivity, fetches market data, or starts a run.
 Evidence shows what was observed; suggested checks are untested and do not
 authorize execution.
 
-Reports with template 27 show segment tables only for findings with segment
+Reports with template 28 show segment tables only for findings with segment
 evidence. The heading can appear without rows, including in ML-only reports.
 Expand **診斷來源、指標依據與適用限制** and the run and scope in the HTML to
 read the full diagnostic JSON. Use this evidence or `get_run_diagnostics` to

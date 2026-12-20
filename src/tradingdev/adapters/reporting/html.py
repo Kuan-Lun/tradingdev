@@ -941,7 +941,22 @@ def _case_table(case: dict[str, Any]) -> str:
     )
 
 
-def _case_section(case: dict[str, Any]) -> str:
+def _case_exit(case: dict[str, Any], trades: list[dict[str, Any]]) -> str:
+    trade_id = case["trade_id"]
+    if trade_id is None:
+        return "出場不適用"
+    if case["exit_bar_index"] is not None:
+        location = "窗內" if case["exit_in_window"] else "窗外"
+        return f"出場 K 線 {case['exit_bar_index']}（{location}）"
+    status = trades[trade_id].get("status")
+    if status == "open":
+        return "期末未出場"
+    if status == "closed":
+        return "已平倉（未記錄出場 K 線）"
+    return "出場狀態不明"
+
+
+def _case_section(case: dict[str, Any], trades: list[dict[str, Any]]) -> str:
     label = _CASE_KIND_LABELS.get(case["kind"], case["kind"])
     if case["trade_id"] is not None:
         side = _case_direction(1 if case["direction"] == "long" else -1)
@@ -954,12 +969,7 @@ def _case_section(case: dict[str, Any]) -> str:
         if case["entry_bar_index"] is not None
         else "沒有進場"
     )
-    exit_ = (
-        f"出場 K 線 {case['exit_bar_index']}"
-        + ("（窗內）" if case["exit_in_window"] else "（窗外）")
-        if case["exit_bar_index"] is not None
-        else ("出場不適用" if case["trade_id"] is None else "期末未出場")
-    )
+    exit_ = _case_exit(case, trades)
     return (
         f"<h4>{escape(case['case_id'])}：{escape(label)}</h4>"
         f"<p>{escape(reference)}｜{escape(entry)}｜{escape(exit_)}｜"
@@ -1015,7 +1025,8 @@ def _cases(scope: dict[str, Any]) -> str:
         "請看成交欄記錄的 K 棒與價格。拒單只標示拒絕，不會畫成成交。"
         "每例的窗口固定，出場落在窗外時仍保留原始 K 線索引供核對。</p>"
     )
-    return intro + "".join(_case_section(case) for case in evidence["cases"])
+    trades = scope["observations"]["trades"]
+    return intro + "".join(_case_section(case, trades) for case in evidence["cases"])
 
 
 def _parameters_html(parameters: dict[str, Any]) -> str:

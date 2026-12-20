@@ -208,22 +208,21 @@ def register(
         trade_id: int | None = None,
         case_id: str | None = None,
     ) -> RunCasesResponse | HistoryQueryError:
-        """Read bounded K-bar cases saved by the original backtest execution.
-
-        Signal mode needs recorded evidence. Volume is unsupported.
-        Legacy and optimization runs lack cases (case_artifact_missing). Omit scope
-        for saved default. For walk-forward choose a listed train/test fold
-        even with an ID, since test_summary has no observations.
-        List summaries and selection limits first. This fixed excerpt cannot
-        represent full performance. trade_id returns the first saved match.
-        case_id selects a specific window and reaches a rejected attempt that
-        has no trade. Both together give invalid_history_query.
-        Only a match includes OHLC, signals, targets, positions, fills, fees
-        and slippage, never re-downloaded or re-simulated. Viewing never reruns
-        a strategy. Signals are close decisions. Saved targets apply after a
-        one-bar delay.
-        For not_selected, trade_outside_saved_cases means the trade exists
-        outside the excerpt. trade_not_found means no such trade. An unknown
+        """Signal cases saved by the original backtest execution, never re-downloaded or
+        re-simulated. Viewing never reruns a strategy. Volume is unsupported.
+        Legacy and optimization runs lack cases (case_artifact_missing).
+        Omit scope for default. For walk-forward select train/test fold even
+        with ID (test_summary has no observations).
+        Omit trade_id and case_id for selection limits and summaries with fills,
+        costs and rejections. Excerpts cannot represent performance.
+        trade_id gets first saved match. case_id picks a window and reaches a
+        rejected attempt that has no trade. Both IDs give invalid_history_query.
+        Only a match adds OHLC, signals and positions by bar.
+        Signals are close decisions. Saved targets apply after a one-bar delay
+        already reflected in each row.
+        Existing stops or take-profits can fill independently on a decision bar.
+        For not_selected, trade_outside_saved_cases means a trade outside
+        the excerpt. trade_not_found means no such trade. An unknown
         case_id gives case_not_found and proves nothing about trades.
         """
         result = history.get_run_cases(

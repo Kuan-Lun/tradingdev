@@ -945,9 +945,8 @@ def _verify_case(
         raise ValueError("Case trade reference differs from the saved trade")
     if _direction(trade.get("direction")) != case.direction:
         raise ValueError("Case trade reference differs from the saved trade")
-    # A closed trade must keep its exit; only a position still open at the end
-    # may omit it. Dropping the exit from a closed trade would let a report show
-    # "期末未出場" for a trade that the execution closed.
+    # Preserve a recorded close. A missing index alone cannot establish status,
+    # and an open position can have a final valuation index without an exit.
     expected_exit = (
         _bar_index(trade.get("exit_idx")) if trade.get("status") == "closed" else None
     )
