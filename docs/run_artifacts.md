@@ -463,6 +463,13 @@ and forwarded by [PreflightService](../src/tradingdev/app/preflight_service.py).
 validated separately. A failed case binding can leave the required receipt
 available with `case_evidence_failed`.
 The lower-level `BacktestService` raises exceptions rather than service responses.
+Even for raw configurations, [`BacktestRunConfig`](../src/tradingdev/domain/backtest/schemas.py)
+checks fees and slippage before formal market data loading.
+[`validate_execution_costs`](../src/tradingdev/domain/backtest/execution_policy.py)
+rejects negative rates, so execution cannot model rebates.
+[`ExecutionManifest.config_for_execution`](../src/tradingdev/domain/execution.py)
+repeats this check on saved settings. Reading a historical configuration with
+`config_copy` does not apply it retroactively.
 
 The mode must match the presence of walk-forward
 validation settings. Optimization has its own training/test split and rejects

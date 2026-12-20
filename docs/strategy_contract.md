@@ -85,9 +85,10 @@ In signal mode, each row specifies a position state: `1` long, `-1` short,
 `0` flat. Repeat the state while it should persist. An entry pulse followed by
 zero closes the position on the next signal change. `signal_as_position` has no
 effect in this mode. In either mode, `-1` selects a short position; it is not a
-sell-only instruction to close a long. Both modes shift signals by one bar and
-execute signal-driven entries and exits at the following bar's open, falling back
-to close when open is absent. Stop-loss and take-profit rules are separate.
+sell-only instruction to close a long. Both modes shift signals by one bar.
+Signal-driven orders that fill use the following bar's open as their price
+basis, falling back to close when open is absent. Stop-loss and take-profit
+rules are separate.
 
 Signal execution explicitly fixes the critical vectorbt 1.2.0 sizing, reversal,
 order-cost and stop defaults under the versioned execution policy. An omitted
@@ -110,7 +111,7 @@ mode. These are historical simulation assumptions, not exchange execution
 guarantees or isolation from every possible global vectorbt setting.
 
 At the end of each backtest scope, any remaining position is forcibly closed
-at the final bar's close after ordinary signal and stop executions. This also
+using the final close as the price basis after signal and stop executions. This also
 applies to a position opened or reversed at the final open. Signal-mode closing
 fills apply the configured per-side commission and slippage, retain the original
 bar timestamp, and appear in the trade and execution records. The final account
@@ -387,9 +388,9 @@ are rejected. Optional fields must be omitted to request their defaults.
 Use the shared policy reference above for current omitted capital and cost values.
 They are simulation assumptions, not live fees: capital is in quote currency and
 costs are decimal rates. Explicit valid numbers take priority, including zero
-costs; strings and booleans are rejected. A negative fee or slippage rate is
-rejected before the run starts, because a rebate is not a cost and the execution
-ledger records non-negative amounts. Volume mode has no capital-return basis:
+costs. Strings and booleans are rejected. The execution ledger records
+non-negative costs and cannot represent rebates. See the
+[YAML contract](#yaml-contract) for rate validation. Volume mode has no capital-return basis:
 omitted capital stays `null`, and explicit capital does not change its semantics.
 Strategy parameters with similar names are not synchronized with execution costs.
 
@@ -455,6 +456,10 @@ YAML remain separate explicit execution interfaces; they do not require an MCP
 intake session or automatically reconstruct research provenance.
 
 ## YAML Contract
+
+For a new CLI or Python run, `BacktestRunConfig` validates the complete
+configuration before loading market data. It rejects negative or non-finite
+`backtest.fees` and `backtest.slippage` rates. Zero is valid for both.
 
 Quote year labels and fractional timestamps in YAML to preserve their text. A date-only end now includes bars after midnight on a fresh run. Specify `2024-01-31T00:00:00Z` to retain that midnight cutoff.
 The following is a complete execution example. MCP authoring may omit the
