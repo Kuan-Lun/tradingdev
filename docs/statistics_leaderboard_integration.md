@@ -5,7 +5,7 @@
 ## 已實作於最新主線
 
 - 共用排序核心是 [`domain/ranking.py`](../src/tradingdev/domain/ranking.py) 的 `rank_candidates`：統計整合端只消費排名結果，不重建排序規則。`signal:` 與 `run:` 是候選 id 的來源前綴，不是兩種不同的排序規則；完整規則見[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)。
-- [`RankingService.rank_candidates`](../src/tradingdev/app/ranking_service.py) 依指標前綴選來源：`signal.<metric>` 用篩選條件讀取已記錄的訊號評估；`run.<metric>` 讀取已保存回測 scope。兩種來源不能同表，彼此的參數會被明確拒絕而不是被忽略。
+- [`RankingService.rank_candidates`](../src/tradingdev/app/ranking_service.py) 依指標前綴選來源。`signal.<metric>` 用篩選條件讀取已記錄的訊號評估，Python 呼叫端建立 `RankingService` 時須用 `ml_service=` 傳入同一工作區的 [`MLService`](../src/tradingdev/app/ml_service.py)。`run.<metric>` 讀取已保存回測 scope。兩種來源不能同表，混用參數會被拒絕。
 - 回測排名可直接指定 run/scope；Python 服務以 `representatives` 傳入代表 ref（每筆為 `{representative_id, version}`），MCP 的 `rank_candidates` 工具也接受代表物件的串列，呼叫契約見[mcp/tools/ml.py](../src/tradingdev/mcp/tools/ml.py)。代表解析與重複選擇由[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)維護；代表納入評比不代表已證明樣本外表現。
 - [`RunService.compare_runs`](../src/tradingdev/app/run_service.py) 以 `(run_id, scope)` 為比較鍵，可比較同一 run 的不同 scope；它讀取保存值，不重跑，並回報每個指標的相容性與環境差異。
 - 固定候選的 ML 報告由 [`load_ml_report`](../src/tradingdev/app/report_ml.py) 呼叫 `RankingService.rank_signal_entries`，取得所選候選的完整排名，再交給 [`ml_report_block`](../src/tradingdev/domain/ml/report.py) 組裝；報告與排名共用同一次讀取，不另行推算。
@@ -22,13 +22,17 @@
 | fingerprint 與 `training_dataset_id` | 來源或訓練資料的紀錄身分；不足時明確為未知。 | 證明評估資料未被使用、證明跨 horizon 使用同一來源行情。 |
 | 逐點序列 | 由原評估保存的序列 artifact；`signal_evaluation` 帶 dataset、`training_status` 與 `holdout_relationship`，`fold_validation` 的列才帶 fold 與 train/eval 範圍。 | 由 scalar 值或名稱重算、補齊缺失歷史。 |
 
-訊號排名在候選涵蓋至少兩種 horizon 或指定 `require_verified_baseline=True` 時，
-才會透過 [`market_comparison`](ml_research.md#recorded-signal-evaluations) 分開檢查原始行情與評估資料列。
-`market_comparison` 為 `null` 表示未執行比較。候選須先符合排名的可比較性規則。
+訊號排名預設拒絕不可比較的候選。`allow_mixed=True` 只放寬排名脈絡的限制。
+候選涵蓋至少兩種 horizon 或指定 `require_verified_baseline=True` 時，
+服務會透過 [`market_comparison`](ml_research.md#recorded-signal-evaluations) 分開檢查原始行情與評估資料列。
+`market_comparison` 為 `null` 表示未執行比較。
 允許跨 horizon 排名且未要求核驗基準時，舊紀錄缺少原始行情綁定可使
 `raw_baseline.status` 為 `unknown`。此時仍可排名，但不能宣稱行情已核驗。
-要限定相同的已核驗行情，請指定 `require_verified_baseline=True`。不同 dataset id 可能重疊，
-相同名稱也不能證明來源一致。
+指定 `require_verified_baseline=True` 時，即使允許混合排名，原始行情不明或不一致仍會拒絕排名。
+原始行情核驗通過時，評估資料列仍可能不同。不同 dataset id 可能重疊，相同名稱也不能證明來源一致。
+
+解讀訊號排名的選擇偏誤提示時，[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py)
+只計入篩選後有可用分數的候選，計數早於分頁或套用 `top_k`。略過的評估與先前未列入排名的研究嘗試都不在內。
 
 ## 比較兩個已保存候選的資料流與適用條件
 

@@ -197,8 +197,9 @@ _NEXT = {
         "training search hurdle."
     ),
     "search_evidence_incomplete": (
-        "Use a published optimization with complete same-basis trial Sharpes and "
-        "a verified raw attempt count."
+        "Check any named trial against the saved optimization manifest, including "
+        "its UTC training bounds. Verify the full grid, raw attempt count and "
+        "same-basis trial Sharpes."
     ),
     "search_population_unverifiable": (
         "Use a run whose execution manifest and complete optimization grid can be "
@@ -705,9 +706,10 @@ class StatisticsService:
         The population is fixed by the verified optimization manifest and the
         complete grid, not by a ranking page or ``top_k``. Every recorded trial
         must supply a finite Sharpe on the same aligned observation grid before
-        independence is estimated; a missing or uncomparable trial keeps its
-        count and reason in the population and refuses the DSR rather than
-        treating the unknown as zero or one.
+        independence is estimated. During the per-trial scan, each exclusion
+        counts toward its reason in the population and makes DSR unavailable.
+        Failure to verify the grid or the selected training window leaves the
+        population unknown.
         """
         bundle = loaded.performance
         selected = bundle.selected_train_scope

@@ -22,7 +22,9 @@
 
 Domain 層的 `sharpe_ratio`、`sharpe_interval_outcome` 與兩個 DSR 入口都要求正且有限的
 `periods_per_year`，不接收頻率或無風險利率。`probabilistic_sharpe_ratio` 的 `benchmark_sr`
-是每期值且預設為 0。整數入口的 `n_trials` 不接受小數，實數估計值請傳給另一入口的 `effective_trials`。
+是每期值且預設為 0。整數入口的 `n_trials` 須計入所有嘗試，包含因 Sharpe 無法計算而剔除的試驗。
+省略時會使用傳入的 Sharpe 個數，只有未剔除試驗時才適用。公式假設這些試驗彼此獨立。
+有效獨立試驗數的實數估計值請傳給另一入口的 `effective_trials`。
 需要非零無風險基準時，呼叫端必須先傳入超額報酬。`difference_interval` 系列由對齊
 後的序列與 statistic 決定，不接收年化或利率設定。產品層 `StatisticsService` 只做
 日頻推論，從 run 的凍結設定產生日超額報酬；本文不宣稱有每月產品推論。本文不提供

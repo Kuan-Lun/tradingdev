@@ -1078,6 +1078,9 @@ def test_dsr_rejects_a_shared_grid_outside_the_manifest_training_period(
     assert outcome.population is None
     detail = outcome.unavailable.detail
     assert detail is not None and selected in detail and "outside" in detail
+    guidance = outcome.unavailable.next_step
+    assert "trial" in guidance and "UTC training bounds" in guidance
+    assert "manifest" in guidance
 
 
 def test_dsr_reconstructs_a_grid_through_the_last_training_nanosecond(

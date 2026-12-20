@@ -351,9 +351,10 @@ class DSROutcome(ContractModel):
     selected training scope or search cannot be verified, or the selected
     observations fail the training-window check. Refusals for objective,
     direction or exceeding the trial cap precede that window check and
-    retain the grid counts.
-    For trial failures, ``unavailable.detail`` gives the first problem in
-    numeric grid order plus IDs and error codes of later unreadable trials.
+    retain the grid counts. Read search size from ``population.raw_attempted``.
+    Neither ranking pages nor ``top_k`` determine it.
+    During the per-trial scan, ``unavailable.detail`` gives the first problem
+    in numeric grid order plus IDs and error codes of later unreadable trials.
     """
 
     status: Literal["available", "unavailable"]

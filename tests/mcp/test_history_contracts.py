@@ -903,6 +903,9 @@ def test_statistics_schema_documents_only_implemented_behaviour(tmp_path: Path) 
         "Sharpe-maximizing grid",
     ):
         assert phrase in dsr
+    outcome = _resolve(schema, inference["properties"]["dsr"])["description"]
+    assert "top_k" in outcome and "ranking" in outcome
+    assert "per-trial scan" in outcome and "later unreadable trials" in outcome
 
 
 def _validate_advertised(

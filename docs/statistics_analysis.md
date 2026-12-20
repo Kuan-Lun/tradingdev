@@ -10,7 +10,10 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 排名與報告結果的接線邊界，以及 `RankingService.rank_candidates`、`RunService.compare_runs` 的適用範圍見[整合開發者導覽](statistics_leaderboard_integration.md)。
 兩份導覽不重複本契約的欄位與錯誤碼。
 
-成功回覆與新存 Markdown 內的 JSON 沿用 `schema_version` 3。讀取舊檔時，請依檔內標示的版本解讀。
+成功回覆與新存 Markdown 內的 JSON 沿用 `schema_version` 3。讀取舊檔時，依檔內版本解析欄位。
+即使 `schema_version` 和 `algorithm_version` 都相同，舊分析也可能未核對訓練期間或逐筆 UTC 時刻。
+要確認目前的 DSR 資格，請對同一保存 run 與 scope 再執行 `analyze_run_statistics`，
+保持 `save_artifact=false` 即可唯讀查詢。既有分析檔保留原結論。
 若讀取端仍依賴舊欄位 `n_trials` 或 `trial_scope_count`，請重新取得 MCP `outputSchema`。
 版本 3 從 `inference.dsr.population` 查核搜尋母體與 `raw_attempted`，從 `inference.dsr.result`
 查詢算入門檻的 `effective_trials`。
@@ -105,6 +108,12 @@ manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選�
 所選訓練範圍可形成日超額報酬後，DSR 會核驗完整網格。若訓練 trial 的參數不符網格位置，或保存的頻率、年化係數、
 無風險利率等設定與 manifest 衝突，會回報 `search_evidence_incomplete` 並在 `unavailable.detail`
 指出該 trial。此時尚未逐筆計算排除數，`population` 為 `null`。
+
+若前面的網格、選定結果與測試範圍核驗均已通過，但訓練 trial 缺少目標鍵，
+有保存選擇紀錄時，`unavailable.detail` 會指出第一個缺鍵的 trial。
+無選擇紀錄且因此無法重建時，明細為 `no selection record`。兩者都在逐筆評估前
+以 `search_evidence_incomplete` 拒絕，`population` 為 `null`。
+只有鍵存在且網格核驗通過後，才會依保存值判定是否以 `saved_sharpe_missing` 排除。
 
 網格核驗通過後，選擇目標不是 `sharpe_ratio` 時回報 `objective_not_sharpe`，方向不是最大化時回報
 `selection_not_max_sharpe`，超過 1000 個 trial 時回報 `search_population_too_large`。
