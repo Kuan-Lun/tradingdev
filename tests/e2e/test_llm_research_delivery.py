@@ -18,6 +18,8 @@ from tests.app.test_report_service import _benchmark, _payload, _save, _scope
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.conversation import (
+    _apply_html_visibility,
+    _HTMLVisibility,
     comparison_prose,
     delivered_http_links,
     download_signed_url,
@@ -90,7 +92,7 @@ _VERSION_BOUNDARY = re.compile(
     r"[，,]\s*(?:(?:但是|不過|不过|並且|并且|同時|同时|而|但|且|"
     r"and|but|while|whereas|however)\s*)?"
     r"(?=(?:另一|另外|第[一二三四五六七八九十0-9]+[份版]?|"
-    r"其他|版本\s*[A-Za-z0-9一二三四五六七八九十]+|the other|the second))",
+    r"其他|(?:版本|選項)\s*[A-Za-z0-9一二三四五六七八九十]+|the other|the second))",
     re.IGNORECASE,
 )
 _SECTION_CONNECTORS = r"(?:以及|或者|與|与|和|及|或|、|,|and|or|&)"
@@ -109,7 +111,7 @@ _OTHER_SECTION_ALIASES = (
 _VERSION_REFERENCE_PATTERNS = (
     re.compile(r"第\s*[一二三四五六七八九十0-9]+\s*[份版個个]?"),
     re.compile(r"版本\s*[a-z0-9一二三四五六七八九十]+"),
-    re.compile(r"選\s*[a-z0-9一二三四五六七八九十]+"),
+    re.compile(r"選(?:項)?\s*[a-z0-9一二三四五六七八九十]+"),
     re.compile(r"另一\s*[份版個个]?"),
     re.compile(r"另外\s*一?\s*[份版個个]?"),
     re.compile(r"其他\s*[份版個个]?"),
@@ -348,46 +350,130 @@ def _complete_verified_read(
     return completed
 
 
-def _has_version_table(reply: str, overview: set[str], settings: set[str]) -> bool:
-    """Read explicit section lists for two distinct choices in a visible table."""
-    prose = comparison_prose(reply, preserve_rows=True)
-    document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(prose))
+def _check_section_note(
+    note: str, kind: str, overview: set[str], settings: set[str], diagnostic: str
+) -> None:
+    """Check a note or a labelled statement against the row's exact section set."""
+    aliases = overview | settings
+    compact = _compact_section_text(note)
+    assert not _negates_section(compact, settings, all_aliases=aliases), diagnostic
+    assert not _claims_additional_sections(note, compact, aliases), diagnostic
+    mentions_overview = any(alias in compact for alias in overview)
+    mentions_settings = any(alias in compact for alias in settings)
+    if mentions_overview:
+        excluded = _negates_section(compact, overview, all_aliases=aliases)
+        assert excluded == (kind == "limited"), diagnostic
+    if kind == "full" and mentions_overview != mentions_settings:
+        assert not _has_exclusive_section(note, compact), diagnostic
+
+
+def _table_row_kind(
+    row: list[str],
+    sections: int,
+    overview: set[str],
+    settings: set[str],
+    diagnostic: str,
+) -> str:
+    """Require an exact section set consistent with the rest of its row."""
+    titles = [_compact_section_text(s) for s in re.split("[、，,＋+]", row[sections])]
+    if len(titles) == 1 and titles[0] in settings:
+        kind = "limited"
+    elif (
+        len(titles) == 2
+        and overview.intersection(titles)
+        and settings.intersection(titles)
+    ):
+        kind = "full"
+    else:
+        raise AssertionError(diagnostic)
+    for index, note in enumerate(row):
+        if index != sections:
+            _check_section_note(note, kind, overview, settings, diagnostic)
+    return kind
+
+
+def _check_report_identity(
+    label: str, kind: str, artifacts: dict[str, set[str]], diagnostic: str
+) -> None:
+    """Resolve explicit IDs and unique prefixes while allowing plain labels."""
+    if any(label in ids for ids in artifacts.values()):
+        assert label in artifacts[kind], diagnostic
+        return
+    match = re.fullmatch(
+        r"(?:report:)?([a-f0-9]+)(…|\.\.\.)?(?::(?:html|manifest))?", label
+    )
+    if not match:
+        assert not label.startswith("report:"), diagnostic
+        return
+    prefix, ellipsis = match.groups()
+    if not ellipsis and len(prefix) == 1 and not label.startswith("report:"):
+        return
+    matches = {
+        version
+        for version, ids in artifacts.items()
+        for artifact_id in ids
+        if artifact_id.startswith(f"report:{prefix}")
+    }
+    assert matches == {kind}, diagnostic
+
+
+def _version_table_claims(
+    reply: str,
+    overview: set[str],
+    settings: set[str],
+    artifacts: dict[str, set[str]],
+    diagnostic: str,
+) -> dict[str, str]:
+    """Keep Markdown block boundaries so follow-up paragraphs cannot become rows."""
+    document = SyntaxTreeNode(MarkdownIt("commonmark").enable("table").parse(reply))
+    visibility = _HTMLVisibility()
+    claims: dict[str, str] = {}
 
     def cells(row: SyntaxTreeNode) -> list[str]:
-        return [cell.children[0].content.strip().lower() for cell in row.children]
+        return [
+            comparison_prose(cell.children[0].content).lower() for cell in row.children
+        ]
 
-    for table in (node for node in document.walk() if node.type == "table"):
+    for table in document.walk():
+        if table.type in {"html_block", "html_inline"}:
+            _apply_html_visibility(table.content, visibility)
+        if table.type != "table" or visibility.hidden:
+            continue
+        if any(node.type == "html_inline" for node in table.walk()):
+            continue
         head, *bodies = table.children
         headers = cells(head.children[0])
-        choices = [key for key in ("選項", "版本", "version") if key in headers]
-        lists = [
-            key
-            for key in ("顯示章節", "包含章節", "章節", "sections")
-            if key in headers
-        ]
-        if not choices or len(lists) != 1 or len(set(headers)) != len(headers):
+        keys = {"選項", "版本", "保存版本", "version", "report_id", "artifact_id"}
+        choices = [i for i, header in enumerate(headers) if header in keys]
+        lists = {"顯示章節", "包含章節", "章節", "sections"}.intersection(headers)
+        if not choices or not lists:
             continue
+        assert len(lists) == 1 and len(set(headers)) == len(headers), diagnostic
         rows = [cells(row) for body in bodies for row in body.children]
-        if len(rows) != 2:
-            continue
-        identities = [{row[headers.index(key)] for row in rows} for key in choices]
-        if any(len(ids) != 2 or "" in ids for ids in identities):
-            continue
-        kinds = []
+        assert len(rows) == 2, diagnostic
+        identities = [{row[i].replace("…", "...") for row in rows} for i in choices]
+        assert all(len(ids) == 2 and "" not in ids for ids in identities), diagnostic
+        kinds = set()
+        sections = headers.index(lists.pop())
         for row in rows:
-            column = row[headers.index(lists[0])]
-            titles = [_compact_section_text(s) for s in re.split("[、，,＋+]", column)]
-            if len(titles) == 1 and titles[0] in settings:
-                kinds.append("limited")
-            elif (
-                len(titles) == 2
-                and overview.intersection(titles)
-                and settings.intersection(titles)
-            ):
-                kinds.append("full")
-        if set(kinds) == {"full", "limited"}:
-            return True
-    return False
+            kind = _table_row_kind(row, sections, overview, settings, diagnostic)
+            kinds.add(kind)
+            for i in choices:
+                label = row[i]
+                # An option number (including a leading zero) is a display label.
+                ordinal = headers[i] == "選項" and label.isdecimal() and len(label) < 64
+                if not ordinal:
+                    _check_report_identity(label, kind, artifacts, diagnostic)
+                references = _version_references(label) | {label}
+                if re.fullmatch("[a-z0-9]+", label):
+                    references.update(
+                        prefix + label
+                        for prefix in ("版本", "選項", "選", "option", "version")
+                    )
+                for reference in references:
+                    assert claims.setdefault(reference, kind) == kind, diagnostic
+        assert kinds == {"full", "limited"}, diagnostic
+    return claims
 
 
 def _assert_two_versions_were_compared(
@@ -451,13 +537,21 @@ def _assert_two_versions_were_compared(
         | settings_aliases
         | {alias for aliases in _OTHER_SECTION_ALIASES for alias in aliases}
     )
-    table = _has_version_table(
+    table_overview = overview_aliases | {
+        _compact_section_text(REPORT_SECTIONS["overview"].title)
+    }
+    table_settings = settings_aliases | {
+        _compact_section_text(REPORT_SECTIONS["settings"].title)
+    }
+    table_versions = _version_table_claims(
         turn.text,
-        overview_aliases | {_compact_section_text(REPORT_SECTIONS["overview"].title)},
-        settings_aliases | {_compact_section_text(REPORT_SECTIONS["settings"].title)},
+        table_overview,
+        table_settings,
+        {"full": first_ids, "limited": second_ids},
+        diagnostic,
     )
-    full_version_claimed = table
-    limited_version_claimed = table
+    full_version_claimed = bool(table_versions)
+    limited_version_claimed = bool(table_versions)
     claim_versions: dict[str, set[str]] = {}
     for clause in clauses:
         compact = _compact_section_text(clause)
@@ -490,6 +584,14 @@ def _assert_two_versions_were_compared(
         if limited_claim:
             limited_version_claimed = True
         for reference in _version_references(clause):
+            if reference in table_versions:
+                _check_section_note(
+                    clause,
+                    table_versions[reference],
+                    table_overview,
+                    table_settings,
+                    diagnostic,
+                )
             kinds = claim_versions.setdefault(reference, set())
             if full_claim:
                 kinds.add("full")
