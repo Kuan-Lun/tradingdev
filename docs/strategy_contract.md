@@ -40,14 +40,19 @@ Generated code must:
 - preserve the input DataFrame without mutation;
 - preserve every input row in order, the exact index (including its metadata),
   and the original timestamp/OHLCV columns; use separate columns for features;
-- return uniquely named columns and a `signal` value on every row: finite real
-  `1`, `-1`, or `0`; warm-up rows use zero, not missing values or dropped rows;
+- return uniquely named columns and a finite real `signal` of `1`, `-1` or `0`
+  on every row. Keep warm-up rows and use zero. Durations, including NumPy
+  `timedelta64` values in an object column, are invalid even if their tick
+  counts equal a direction.
 - avoid network, subprocess, destructive filesystem, dynamic import, `eval`, and
   `exec`.
 
-The optional `rolling_trace()` hook defaults to `None`. A returned mapping is
-saved as an independent snapshot for each scored frame; it must describe that
-frame's actual signals. Use the [ML retraining contract](ml_research.md#rolling-retraining-schemes)
+The optional `rolling_trace()` hook defaults to `None`. Each returned mapping
+must describe the signals for its own scored frame. A storable trace is saved
+as an independent snapshot for that frame. If storage conversion cannot
+produce a JSON object, the performance metadata omits the trace and records
+`rolling_trace_omitted`. See [Saved Trade Cases](run_artifacts.md#saved-trade-cases)
+for trace provenance requirements, the [ML retraining contract](ml_research.md#rolling-retraining-schemes)
 for schedule semantics and [performance artifacts](performance_artifacts.md) for
 the payload and saved locations.
 
@@ -118,8 +123,11 @@ the `open` column is absent. On bars with logged order attempts (filled, ignored
 or rejected), execution-record validation additionally requires nonmissing `high`
 and `low` values to be finite and strictly positive. Absent or missing values
 (including NaN) are recorded as `null` in those market fields, without filling
-them from `close`. This additional high/low check does not apply to bars without
-logged order attempts. Volume mode checks OHLC across all bars, using `close` for
+them from `close`. The additional positivity check applies only to logged
+order bars. Separately, [signal-mode case capture](run_artifacts.md#saved-trade-cases)
+converts all four OHLC columns to numeric values when all are present and the
+signals are capturable. A nonnumeric high or low can fail the run even on a
+bar without an order. Volume mode checks OHLC across all bars, using `close` for
 absent `open`, `high`, or `low` columns.
 
 When supplied, the `timestamp` column or DatetimeIndex must contain valid,
@@ -613,14 +621,11 @@ The backtest's data bounds still determine the supplied history. Insufficient da
 too many blocks or a gap leaving no training rows fail during formal execution.
 Schema validation cannot establish data-dependent coverage.
 
-Confirmation preparation checks code and configuration without loading historical
-data, building data-dependent folds, training, or running a formal or historical
-backtest; for eligible generated strategies it attempts case simulation with the
-shared engine on the fixed synthetic frame. The receipt is published before
-optional simulation, which has its own bounded duration, so an interrupted case
-build cannot reject a preparation whose required checks already succeeded.
-Viewing the cases is optional, and simulation or rendering failures follow the
-documented unavailable-case fallback.
+Preparation checks code and configuration. An eligible generated strategy can
+run on a fixed synthetic frame before approval. This example cannot establish
+historical fold coverage, training success or performance. See
+[Optional Synthetic Cases](execution_plans.md#optional-synthetic-cases) for
+recovery and conditions that still block confirmation.
 The confirmation shows only the selected mode's effective settings. After approval, formal execution
 performs the complete pre-fold audit. Zero horizon is an audit opt-out, not proof
 that labels are safe. The audit checks row-window geometry, not arbitrary feature
