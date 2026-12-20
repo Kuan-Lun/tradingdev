@@ -668,7 +668,7 @@ def links_to_file(text: str, path: Path) -> bool:
     return False
 
 
-def comparison_prose(text: str) -> str:
+def comparison_prose(text: str, *, preserve_rows: bool = False) -> str:
     """Read rendered prose lines, excluding code blocks and raw HTML markup."""
     lines: list[str] = []
     visibility = _HTMLVisibility()
@@ -689,7 +689,7 @@ def comparison_prose(text: str) -> str:
         parts = [
             child.content
             if child.type in {"text", "code_inline"}
-            else " "
+            else ("\n" if preserve_rows else " ")
             if child.type in {"softbreak", "hardbreak"}
             else ""
             for child in children
