@@ -3,10 +3,11 @@
 The calculation reads only already saved ``ScopeObservations``. It never downloads
 market data, reruns a strategy, or allocates an unobserved equity change to a
 trade. A contribution is the sum of net P&L of closed trades whose entry and exit
-bars both lie inside the peak-to-trough interval; trade ``net_pnl`` already
-includes recorded fees and is never charged again. Everything else stays in an
-explicit residual with a reason. Results are accounting/path descriptions, not
-causal attribution or evidence that an improvement would work.
+bars both lie inside the peak-to-trough interval. Trade ``net_pnl`` already
+includes recorded fees. Only residuals outside the reconciliation tolerance
+carry a residual reason. Missing evidence can make attribution partial even
+when the balance reconciles. These observations describe the saved equity path
+and cannot establish causality or predict whether a change would improve it.
 """
 
 from __future__ import annotations

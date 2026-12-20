@@ -577,14 +577,15 @@ A second, independent provider (`drawdown_contribution`, algorithm version
 account observations. It remains a separate result beside the Maverick rules;
 the heuristic thresholds are never converted into a causal policy.
 
-The drawdown provider selects running-peak to next-recovery (or end-of-data)
-episodes, ranks them by absolute amount descending then earliest peak, and caps
-the response at three segments. Missing or non-finite equity values are skipped;
-a segment may therefore bridge an observation gap, which is flagged with
-`gap_bridged` and a `gap_reason`. For an unrecovered episode the gap scan covers
-the rest of the saved observations even though the reported period stays
-peak-to-trough. Such an interval does not establish a continuous observed equity
-path. Each segment carries typed peak/trough/recovery
+The drawdown provider starts at the first usable saved equity value, excluding
+any decline from initial capital to that value. It tracks episodes from a
+running peak to recovery or the end of the series and reports up to three,
+ranked by descending drawdown amount and then earliest peak.
+`gap_bridged` and `gap_reason` flag skipped missing or non-finite equity values
+in saved rows. The provider does not check timestamp spacing or detect absent
+bars. An unrecovered episode can have complete observations. Its gap scan
+continues through the last saved row even though the reported period ends at
+the trough. Each segment carries typed peak/trough/recovery
 bar references with saved timestamps when recorded and `null` otherwise, a
 closed observation period with an explicit accounting basis, and a bounded
 contribution block. Attribution sums
@@ -594,12 +595,17 @@ fee is subtracted again. Related-only references separate endpoint containment
 from status: trades whose endpoints cross the interval use
 `crosses_segment_boundary` regardless of status, while contained open positions
 use `open_position_marked_not_realized` and contained trades with an unknown
-status use `unknown_trade_status`. Contained closed trades without a finite `net_pnl`
-are excluded from the contribution and counted in `missing_evidence_reason`;
-that reason is reported even when the residual is zero, and the attribution is
-then `partial`. The remaining equity change is an explicit residual with reasons
-(open mark-to-market, other periods, other account equity changes, or no fully
-contained contributing trades), never silently assigned to trades.
+status use `unknown_trade_status`. The count in `missing_evidence_reason`
+includes contained closed trades without a finite `net_pnl`. If either the
+entry or exit bar index is missing or noninteger, the provider counts the
+record in every segment and omits its trade reference because overlap is unknown.
+Both groups are excluded from the contribution and make attribution `partial`
+even when the residual is zero.
+
+The residual is the peak-to-trough equity change less the contribution.
+Only an absolute residual above `1e-9` gets a `residual_reason`. Possible
+explanations include open positions marked to market, trades spanning other
+periods, other account equity changes or no fully contained contributing trades.
 When account history is present, the saved interval changes in equity, cash and
 position asset value are reported alongside the residual; legacy or volume-mode
 results state
@@ -620,9 +626,18 @@ At most eight related trade references are returned per segment. The aggregate
 includes qualifying trades omitted by that cap, so the full contribution cannot
 be independently recomputed from the capped references alone.
 
-Each response retains provider/version, run/scope, saved data identity, algorithm
-version, findings, typed metric evidence, suggested checks, evaluated rules,
-unavailable rules and limitations. The inherited thresholds are heuristic review
+With the same `run_id` and `scope`, match each `bar_index` to the rows from
+`get_run_equity` and, when available, `get_run_account_history`. Page through
+`get_run_trades` to match the saved `trade_id` values and inspect trades
+beyond the sample.
+
+Both built-in providers record the run, scope, saved data identity and algorithm
+version. Custom providers may omit those fields in
+[`DiagnosticResult`](../src/tradingdev/domain/diagnostics.py). The enclosing
+MCP result still identifies the run and scope. Each provider reports its name
+and version, findings, evaluated and unavailable rules, and limitations.
+Findings carry typed metric evidence and suggested checks.
+The inherited thresholds are heuristic review
 prompts, not user risk limits or causal evidence. Missing metrics are not zero;
 aggregate folds are unavailable; portfolio-return rules do not apply to volume
 mode. Trade counts mean closed trades and are not normalized by research duration.
@@ -630,9 +645,15 @@ Kelly/risk-reward checks lack a corresponding saved metric and are explicitly
 unavailable. No finding is not a suitability verdict. Neither provider diagnoses
 market regimes or volatility sensitivity, fetches market data, or starts a run.
 Evidence shows what was observed; suggested checks are untested and do not
-authorize execution. Reports with template 27 render the typed segment table and
-the full diagnostic JSON in the self-contained HTML; older saved reports and
-research ZIPs keep their original bytes and template version.
+authorize execution.
+
+Reports with template 27 show segment tables only for findings with segment
+evidence. The heading can appear without rows, including in ML-only reports.
+Expand **診斷來源、指標依據與適用限制** and the run and scope in the HTML to
+read the full diagnostic JSON. Use this evidence or `get_run_diagnostics` to
+distinguish a measured zero (`no_drawdown`) from an `unavailable` result.
+Older saved reports and research ZIPs keep their original bytes and template
+version.
 
 The normal MCP delivery supplies `analysis` to `generate_report`: `summary`,
 `observations`, `hypotheses_and_limits`, `next_steps`, and `references` containing

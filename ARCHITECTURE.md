@@ -426,7 +426,7 @@ docstring 維護報酬輸入、年化設定、不可用條件與推論假設。`
 
 深度診斷應保留 provider／版本、證據、不可用原因與限制，先加入可重現的離線測試。
 `MetricEvidence` 可攜帶具型別的 `DrawdownSegmentEvidence`；`DiagnosticContext` 攜帶
-run／scope、資料身分與模式，各 provider 回傳的 `DiagnosticResult` 再附加算法版本。
+run／scope、資料身分與模式，內建 provider 會在 `DiagnosticResult` 附上來源身分與演算法版本。使用自訂 provider 時，取用端須處理這些選填欄位缺失的情況。
 MCP 與 ReportService 共用同一個 `DiagnosticService` 實例與 provider tuple，
 替換 provider 時兩端同時生效。
 `DrawdownContributionDiagnostics` 是與門檻規則並存的可替換 provider，只做保存資料的
