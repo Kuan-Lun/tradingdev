@@ -93,7 +93,7 @@ Bundled 策略隨 Git／套件發佈；生成策略、行情與執行結果存�
 | `tooling/llm_check.py`、`tooling/gemini_llm_check.py` | 選取並啟動真實模型測試情境，在實際執行前確認環境，保留 pytest 資訊與選測模式 |
 | `tooling/requirements.py` | SRS 編號、欄位、導航與引用檢查；`DOCUMENT_SCOPES` 共用於需求文件驗證與審查責任選取 |
 | `tooling/git/` | 候選 snapshot／合併 tree 的建立與驗證，以及 hook、本機 full、PR 檢查與分支清理流程 |
-| `tooling/review_evidence.py` | 擷取固定 Git 版本的完整來源、diff 與內容身分 |
+| `tooling/review_evidence.py` | 擷取固定 Git 版本的完整來源、diff 與內容身分。另可讀取審閱者明示的本機 wheel，依候選 `uv.lock` 核實封裝後提供[具名題指定的 Python 原文](docs/development.md#規劃證據與補充來源)，不執行套件 |
 | `tooling/review_scope.py`、`tooling/review_plan.py` | 固定責任範圍、文件原文章節、完整變更涵蓋與有容量上限的審查規劃 |
 | `tooling/review_docs.py`、`tooling/review_options.py`、`tooling/review_batches.py` | 共用操作參數，協調模型批次、期限、清理與判定，按 reviewer 指紋核對可沿用的批次通過紀錄 |
 | `tooling/process_guard.py`、`tooling/codex_binary.py` | 開發工具與測試共用的程序觀測／清理及 Codex 執行檔定位 |

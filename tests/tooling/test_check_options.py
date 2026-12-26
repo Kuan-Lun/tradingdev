@@ -297,7 +297,9 @@ def test_forwarded_option_like_context_paths_remain_literal_files() -> None:
         r"docs/colon:literal\name[?]*.md",
         "docs/tab\tand newline\n.md",
     )
-    question = ReviewQuestion("Check these exact files.", contexts)
+    question = ReviewQuestion(
+        "Check these exact files.", contexts, changes=contexts[:1]
+    )
     parsed = parser.parse_args(
         review_arguments(review_context=contexts, review_questions=(question,))
     )
@@ -398,6 +400,9 @@ def test_invalid_model_review_options_reject_before_side_effects(
         ("--review-question", '{"question":" ","paths":["source"]}'),
         ("--review-question", '{"question":"check","paths":["a","a"]}'),
         ("--review-question", '{"question":"check","paths":"file"}'),
+        ("--review-question", '{"question":"check","paths":["a"],"changes":[]}'),
+        ("--review-question", '{"question":"check","paths":["a"],"changes":"a"}'),
+        ("--review-question", '{"question":"check","paths":["a"],"changes":[".."]}'),
         ("--review-question", '{"question":"check","paths":["a","b"],"paths":["a"]}'),
         *[
             (flag, value)
