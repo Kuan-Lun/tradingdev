@@ -17,7 +17,7 @@ alongside one of the run/comparison selectors. Select 1–50 distinct entry IDs 
 recorded evaluations or leaderboard results; never infer a model-to-run relationship.
 The ML block and its presentation are absent when no ML evidence is selected.
 Newly generated reports include interpretation, threshold diagnostics and typed
-drawdown evidence and saved cases under template version 28, so their identity differs from
+drawdown evidence and saved cases under template version 29, so their identity differs from
 earlier templates even without ML.
 Previously saved reports are not rewritten.
 Alternatively, pass `comparison_job_id` with no `run_ids` (CLI:
@@ -150,7 +150,7 @@ Up to 20 plain-text title/text notes
 replace computed values or inject HTML. The client selects information and writes
 interpretation; the server renders tables, charts and document structure.
 
-Report schema 4 / template 28 uses two navigation levels within one offline HTML
+Report schema 4 / template 29 uses two navigation levels within one offline HTML
 file when at least one detail section (`settings`, `metrics`, `benchmark`,
 `equity`, `ledger`, `trades`, or `cases`) is selected. The overview compares every loaded
 run/scope, including effective parameters, date coverage, train/test role,
@@ -383,16 +383,16 @@ reference. Use the recorded fill for the simulated price. Under the
 ordinary signal fills and terminal liquidation already reflect slippage.
 Stop-loss and take-profit exits apply no exit slippage. Commission still applies.
 
-In template 28, a rejected attempt without a trade shows `出場不適用`.
-When a case has no exit index, the report
-reads the saved trade status. An open position shows `期末未出場`, a closed
+A rejected attempt without a trade shows `出場不適用`. For a recorded trade
+without an exit index, templates 28 and 29 use the saved trade status.
+An open position shows `期末未出場`, a closed
 trade shows `已平倉（未記錄出場 K 線）`, and an absent or unrecognized status
 shows `出場狀態不明`. Prices, fees and slippage come from the saved execution.
 The report never downloads market data or reruns the strategy.
 For a nonempty excerpt the section states the
 selection rule, the case and window caps, the
 kinds actually observed, and that the excerpt is not a complete behaviour or
-performance sample. Template 28 says when no event qualified for the excerpt.
+performance sample. Templates 28 and 29 say when no event qualified for the excerpt.
 Trades without an entry index can leave it empty even with recorded fills.
 An unavailable scope shows its reason.
 
@@ -402,6 +402,11 @@ trade or a rejected attempt. An empty excerpt could be described as having
 no fills. Check the saved trade status and execution records with
 [`get_run_trades` and `get_run_executions`](run_artifacts.md#historical-observation-queries)
 before concluding that a position remained open or no order filled.
+Earlier text could also attribute failed signal or target capture to absent
+OHLC data, or describe an unusable trace as absent. Template 28 could attribute
+insufficient model evidence to a declared retraining schedule even when
+the trace alone failed validation. Template 29 reports the uncertainty.
+Check the saved case reason and detail before inferring what was recorded.
 
 The report service looks for registered cases on every loaded run before
 composing sections. An absent registration or missing scope produces an
@@ -428,8 +433,10 @@ labels never replace saved units or descriptions. Unknown string codes remain
 visible with a fallback, and strategy-defined parameters retain their original names.
 In paired-trade tables, an absent or null status displays as `未知`. Other
 non-string statuses display as `未識別狀態` with a null `filter_status`.
-Read the raw trade record for the saved value.
-Paired-trade tables keep distinct closing and end-of-period valuation fields.
+Closing time and price require `closed`, and end-of-period valuation time
+and price require `open`. For any other status both pairs are blank, even
+if an exit index or price was saved. Read the raw trade for those values
+and the original status.
 The unified ledger identifies before/change/after and closing balances explicitly.
 These remain generic engine accounting, not exchange margin wallets.
 Prices are quote currency
@@ -725,7 +732,7 @@ market regimes or volatility sensitivity, fetches market data, or starts a run.
 Evidence shows what was observed; suggested checks are untested and do not
 authorize execution.
 
-Reports with template 28 show segment tables only for findings with segment
+Reports with template 29 show segment tables only for findings with segment
 evidence. The heading can appear without rows, including in ML-only reports.
 Expand **診斷來源、指標依據與適用限制** and the run and scope in the HTML to
 read the full diagnostic JSON. Use this evidence or `get_run_diagnostics` to

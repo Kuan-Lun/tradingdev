@@ -41,11 +41,12 @@ class BacktestResult:
             are not exchange wallet balances or perpetual margin snapshots.
         market_bars: Per-bar ``open``/``high``/``low``/``close`` copied from the
             executed frame. A nonempty signal-mode frame requires a signal
-            column. On a completed run, capture is withheld (``None``) if OHLC
-            is incomplete or any signal value is null, boolean, a duration,
-            non-integral, or outside ``-1``/``0``/``1``. Bars and signals are
-            captured together. An empty signal-mode frame records empty arrays.
-            Captured for bounded case evidence only; it is not a market-data cache.
+            column. A missing OHLC column or a null, boolean, duration,
+            non-integral or out-of-range signal (outside ``-1``/``0``/``1``)
+            withholds capture (``None``). Bars and signals are captured together.
+            An empty signal-mode frame records empty arrays. Individual candle
+            values in selected windows are checked separately for saved cases
+            (``docs/run_artifacts.md``, Saved Trade Cases). Do not use as a cache.
         bar_signals: The strategy's own per-bar signal before the one-bar
             execution delay, or ``None`` when the capture was withheld.
         bar_targets: The per-bar target direction the engine actually applied, or

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from tests.trade_case_fixtures import PublishedCaseRun, fixture_result, publish_case_run
 
+from tradingdev.adapters.reporting import html as report_html
 from tradingdev.app.contracts.history import RunCasesResponse
 from tradingdev.app.report_service import ReportService
 from tradingdev.app.trade_history_service import TradeHistoryService
@@ -84,7 +85,10 @@ def test_query_reports_a_trade_outside_the_saved_selection(tmp_path: Path) -> No
     assert response.availability == "not_selected"
     assert response.reason == "trade_outside_saved_cases"
     assert response.case is None
+    assert response.cases == listing.cases
     assert response.case_count == len(listing.cases)
+    assert response.selection == listing.selection
+    assert response.empty_reason is None
     assert "case_id" in (response.next_step or "")
 
 
@@ -189,6 +193,8 @@ def test_query_reports_an_unknown_trade(tmp_path: Path) -> None:
     )
     assert response.availability == "not_selected"
     assert response.reason == "trade_not_found"
+    assert response.selection is not None
+    assert response.cases == [] and response.empty_reason is None
 
 
 def test_legacy_run_without_cases_is_explicitly_unavailable(tmp_path: Path) -> None:
@@ -213,6 +219,8 @@ def test_zero_trade_scope_reports_no_cases_and_its_reason(tmp_path: Path) -> Non
         service.get_run_cases(published.run_id, case_id="rejected_order-0")
     )
     assert missing.reason == "case_not_found"
+    assert missing.cases == []
+    assert missing.selection == response.selection
     assert missing.empty_reason == response.empty_reason
     assert missing.next_step == response.next_step
     assert "empty_reason" in (missing.next_step or "")
@@ -464,6 +472,34 @@ def test_report_explains_unusable_capture_without_claiming_absent_data(
     html = _html(published, report)
     assert explanation in html
     assert scope.detail in html
+    if reason == "missing_model_evidence":
+        assert "宣告了重訓排程" not in html
+
+
+def test_republishing_unusable_model_cases_preserves_template_28(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trace = {"rolls": [{"model_id": "m1", "trained": None}]}
+    source = replace(fixture_result("open"), metric_metadata={"rolling_trace": trace})
+    published = publish_case_run(tmp_path, source=source)
+    with monkeypatch.context() as previous:
+        previous.setattr("tradingdev.app.report_service.REPORT_TEMPLATE_VERSION", "28")
+        previous.setitem(
+            report_html._CASE_REASONS,
+            "missing_model_evidence",
+            "此範圍宣告了重訓排程，但依保存的證據無法確認使用的模型，因此不提供案例。",
+        )
+        old = _report(published, ["cases"])
+    assert old["success"], old
+    original = _html(published, old)
+    assert "宣告了重訓排程" in original
+
+    current = _report(published, ["cases"])
+    assert current["success"], current
+    assert current["report_id"] != old["report_id"]
+    assert "宣告了重訓排程" not in _html(published, current)
+    assert _report(published, ["cases"]) == current
+    assert _html(published, old) == original
 
 
 def test_report_does_not_infer_no_fills_from_an_empty_excerpt(tmp_path: Path) -> None:
@@ -474,6 +510,13 @@ def test_report_does_not_infer_no_fills_from_an_empty_excerpt(tmp_path: Path) ->
     }
     published = publish_case_run(tmp_path, source=replace(source, trades=[trade]))
     assert published.cases.scopes["full"].empty_reason == "no_trades"
+    miss = RunCasesResponse.model_validate(
+        _service(published).get_run_cases(published.run_id, trade_id=0)
+    )
+    assert miss.availability == "not_selected"
+    assert miss.reason == "trade_outside_saved_cases"
+    assert miss.selection is not None
+    assert miss.cases == [] and miss.empty_reason == "no_trades"
     result = _report(published, ["overview", "cases"])
     assert result["success"] is True, result
     html = _html(published, result)

@@ -1121,6 +1121,10 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
             "trade_not_found",
             "case_not_found and proves nothing about trades",
             "case_artifact_missing",
+            "no registered file despite scalar observations",
+            "not_selected keeps selection",
+            "trade_not_found: absent trade, listing skipped",
+            "Others return a possibly empty list",
             "Viewing never reruns a strategy",
         ):
             assert phrase in description
