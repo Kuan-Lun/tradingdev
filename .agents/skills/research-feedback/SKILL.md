@@ -115,10 +115,16 @@ when designing tests, and AGENTS.md for check selection and independent review.
   inspection. Temporary directories are not a sandbox. Use the repository's
   process supervision for bounded commands and cleanup; never run checks against
   an ordinary user's research workspace.
+- Before automatically addressing findings, collecting missing evidence or
+  retrying validation after a test or review, apply the
+  [independent scope review and stopping rules](../../../AGENTS.md#開發階段的程式碼審查).
+  This includes revalidation after an input change. Proceed only within the
+  resulting decision. If stopped, report the unresolved checks and findings.
 - Recheck selected source/configuration hashes and pointers at completion. A
-  changed input invalidates its comparison; retain the change, identify what moved
-  and reselect/revalidate before claiming success. Never restore over user changes.
-- Complete review and resolve findings before the stage commit. Record evidence
+  changed input invalidates its comparison. Retain the change, identify what
+  moved and require a new selection and validation before claiming success.
+  Never restore over user changes.
+- Complete review and resolve in-scope findings before the stage commit. Record evidence
   in the final response and authorized commit/PR description, not a new Markdown
   change log: source labels/versions, decision, component and consumers, discovery
   entry, checks, limitations, reviewer result and commit identity. A review model's
