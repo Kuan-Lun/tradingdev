@@ -1052,6 +1052,11 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 ./scripts/check-pr.sh 27 --review-question "$review_question"
 ```
 
+PR 檢查、本機候選檢查及直接預檢都由啟動命令的 checkout 解析選項。使用
+`changes` 或 `wheels` 前，確認該版本支援這些欄位。即使只查刪除、已提供全域
+補件或另附套件，每題的 `paths` 仍須列出至少一份候選檔案。輸入規則見
+[`ReviewQuestion` 與 `WheelMember`](../tooling/review_options.py)。
+
 具名題預設收到所有已選取變更的完整 diff。若單題只查部分變更，可在該題的 JSON
 加上 `"changes":["README.md"]` 等非空清單，列出引起問題的變更路徑。每項都須有
 已選取的 diff。候選中仍存在的檔案須同時列入 `paths` 或全域補件，已刪檔案只列在
@@ -1066,13 +1071,14 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 核對。人工核對無法補足無工具 reviewer 的證據，仍缺必要原文時須停止合併判定。
 
 若判定差異需要第三方套件的 Python 實作，先查看候選 `uv.lock` 的 `wheels`。
+工具核驗封裝身分。要對特定平台或 Python ABI 下結論，須另核對目標環境實際選用的發行檔。
 本機檔名須唯一符合其中一筆 URL 的路徑末段，且該筆須有大小及 SHA-256。
 只有原始碼發行檔或僅套件名稱和版本相符都不夠。依該筆資料取得 wheel，保留原檔名。
 比對規則見 [`locked_sources`](../tooling/review_evidence.py)。在該題的 JSON 另加 `wheels`，例如
 `"wheels":[{"archive":"/tmp/sample-1.0-py3-none-any.whl","member":"sample/engine.py"}]`。
 `archive` 必須是本機一般檔案的絕對路徑。同一檔名在一次審查只用一個本機來源。
-`member` 使用封裝中的相對路徑。要同時核對多個成員時，逐項列出。仍須在 `paths`
-提供要核對的候選原文。
+`member` 使用封裝內的標準相對路徑，如 `sample/engine.py`，省略開頭的 `./`。
+要同時核對多個成員時，逐項列出。
 
 工具會在本機讀鎖檔核實封裝。若題目要查核依賴更新，請把 `uv.lock` 列入該題
 的 `paths` 或全域 `--review-context`，讓 reviewer 收到鎖檔原文及其變更差異。
