@@ -291,9 +291,12 @@ costs before interpreting the difference.
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
-existing different content is not overwritten. Retrying a background job's
-publication compares the rebuilt performance and observations with the saved
-bundles before checking all registered files and hashes for reuse.
+existing different content is not overwritten. When a background job retries
+publication with detailed results, the publisher compares rebuilt performance
+and observations with the saved pair before verifying registered files and
+hashes for reuse. A summary-only legacy retry skips the pair comparison.
+It checks the existing run identity, metrics and associated evidence, then
+verifies all registered files against their hashes.
 If the current depth check omits a trace saved by an earlier
 publisher, the retry fails with `performance_artifact_invalid` even with an
 unchanged pipeline and intact files. Historical reads keep the saved trace.
