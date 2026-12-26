@@ -19,8 +19,10 @@
   ``sharpe_interval_outcome``、``probabilistic_sharpe_ratio``。方法選擇與證據分界見
   ``docs/statistics_bootstrap_methods.md``；區間不是名目覆蓋率保證。
 * 「從多次試驗挑出最佳 Sharpe，如何修正？」→ 用整數嘗試次數時呼叫
-  ``sharpe.deflated_sharpe_ratio``。保存網格的統計服務核對各 trial 的原始 UTC
-  時刻與日報酬日期，任一項與所選訓練範圍不符就拒絕 DSR。直接呼叫
+  ``sharpe.deflated_sharpe_ratio``。保存網格請用 MCP ``analyze_run_statistics``。
+  服務核對所選 trial 的原始 UTC 時刻是否落在核准訓練期，
+  再比對各 trial 的原始時刻與日報酬日期。資格與拒絕條件見
+  ``docs/statistics_analysis.md`` 的「有效獨立試驗數與 DSR 母體」。直接呼叫
   ``trials.estimate_effective_trials`` 時須自行核對時刻，該函式只以長度檢查對齊。
   將估得的有效獨立試驗數傳給 ``sharpe.deflated_sharpe_ratio_with_effective_trials``。
 * 「最佳參數是否落在平臺上？」→ ``plateau`` 的 ``trials_from_metrics``、

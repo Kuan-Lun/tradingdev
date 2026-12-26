@@ -99,19 +99,24 @@ trial 的對齊日超額報酬序列估計平均相關，再依 Bailey 與 Lópe
 manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選不參與。回覆同時保留：
 
 - `raw_attempted`：實際嘗試的網格位置數。
-- `available_trials` 只計成功讀取且保存 Sharpe 可用的 trial。保存值為 `null`、布林值或無法表示為有限浮點數時，
-  即使權益可重算出 Sharpe，也以 `saved_sharpe_missing` 排除。
+- `available_trials` 只計成功讀取且保存 Sharpe 可用的 trial。進入逐筆檢查後，
+  保存值為 `null` 或整數大到無法轉為有限浮點數時，即使權益可重算出 Sharpe，
+  也以 `saved_sharpe_missing` 排除。布林值會在載入績效檔時被拒絕，
+  整項查詢回報 `performance_artifact_invalid`，沒有 DSR 母體或排除數。
 - `comparable_trials` 計算通過逐筆檢查的 trial 數。即使全數通過，整體仍可能不符合相關估計的條件。
 - `effective_trials` 是 DSR 結果中用於計算門檻的實數 `N`。
 - `excluded_trials` 按原因彙總排除數。只要有 trial 被排除，就不以剩餘子集估計。
 
-所選訓練範圍可形成日超額報酬後，DSR 會核驗完整網格。若訓練 trial 的參數不符網格位置，或保存的頻率、年化係數、
-無風險利率等設定與 manifest 衝突，會回報 `search_evidence_incomplete` 並在 `unavailable.detail`
-指出該 trial。此時尚未逐筆計算排除數，`population` 為 `null`。
+選擇核驗會比對網格、勝出結果、`test` scope 的保存設定、執行脈絡及勝出 trial 的參數。
+這一步不檢查測試觀察值的日期。附有已提交研究證據時，載入階段先核對選擇，
+再核對所有訓練與測試觀察值的期間。這項研究證據核驗失敗時，整項查詢回報
+`research_evidence_invalid`，沒有 DSR 區塊。例如，已有選擇紀錄且其他設定與勝出結果
+均相符時，若非勝出 trial 缺少目標鍵，頂層 `error` 會指出第一個缺鍵的 trial。
 
-選擇核驗會比對 `test` scope 的保存設定、執行脈絡及勝出 trial 的參數，這一步不檢查測試觀察值的日期。
-只有附帶已提交研究證據的 run，才會在載入時先核對所有訓練與測試觀察值的期間。
-這項研究證據核驗失敗時，整項查詢回報 `research_evidence_invalid`，沒有 DSR 區塊。
+以下 DSR 拒絕原因以載入成功且所選訓練範圍可形成日超額報酬為前提。
+若訓練 trial 的參數不符網格位置，或保存的頻率、年化係數、無風險利率等設定與 manifest
+衝突，DSR 會回報 `search_evidence_incomplete` 並在 `unavailable.detail` 指出該 trial。
+此時尚未逐筆計算排除數，`population` 為 `null`。
 
 若網格設定、勝出結果與 `test` 設定均相符，但訓練 trial 缺少目標鍵，
 有保存選擇紀錄時，`unavailable.detail` 會指出第一個缺鍵的 trial。
@@ -127,8 +132,8 @@ manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選�
 
 相關估計要求所有 trial 與選定範圍使用同一凍結基礎：模式、本金、成本（由執行
 manifest 的 execution context 固定）、頻率、年化、無風險利率、`return_std_ddof`
-與觀察格點。經過上述拒絕條件的檢查後，服務才會確認所選 trial 的觀察時刻落在
-manifest 的訓練期內（含起訖兩個 UTC 日）。即使所有 trial 同時誤用測試期，也會回報
+與觀察格點。通過載入與上述前置檢查後，服務才會確認所選 trial 的觀察時刻落在
+manifest 的訓練期內（含起訖兩個 UTC 日）。此時若越界，即使全網格的時刻一致，仍回報
 `search_evidence_incomplete`，在 `unavailable.detail` 指出所選 trial，且 `population` 為 `null`。
 
 逐筆檢查時，服務依網格編號的數值順序讀取各 trial。若有多項問題，`unavailable.reason` 與
@@ -166,11 +171,24 @@ manifest 的訓練期內（含起訖兩個 UTC 日）。即使所有 trial 同�
 
 查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
-DSR 回報 `search_evidence_incomplete` 時，MCP 使用者可用
-`list_artifacts(run_id=..., artifact_type="execution_manifest")` 找出該次執行的登錄。
+DSR 回報 `search_evidence_incomplete` 時，先從 `unavailable.detail` 確認缺少的證據。
+MCP 使用者可用 `list_artifacts(run_id=..., artifact_type="execution_manifest")` 找出執行設定，
 以登錄的 `artifact_id` 和檔案 `sha256` 呼叫
 `get_artifact(artifact_id=..., include_content=true, expected_sha256=...)`，
-依[文字產物讀取方式](run_artifacts.md#reading-artifact-text)逐頁核驗後，對照明細指出的 trial、網格與 UTC 訓練起訖。
+依[文字產物讀取方式](run_artifacts.md#reading-artifact-text)逐頁核驗後，核對網格、目標及 UTC 訓練起訖。
+
+- 明細為 `no selection record` 時，未指出哪個 trial。逐一對訓練 scope 呼叫
+  `get_run_metrics(run_id=..., scope=...)`，省略 `metric_ids`，或讀取核驗過的
+  `performance.json`。對照目標鍵是否缺失，或存在但值為 `null`。另需核對網格是否完整。
+- 明細指出所選 trial 越界時，核對實際觀察的首末時刻與訓練期。遇到 `unaligned_trial_returns`，
+  逐筆比對所選 trial 與明細指出的 trial，保留完整 UTC 精度及日報酬日期。
+  使用[歷史觀察查詢](run_artifacts.md#historical-observation-queries)，以同一 `run_id`
+  和各自的訓練 `scope` 呼叫 `get_run_equity`，不設時間篩選，從 `offset=0` 依
+  `next_offset` 讀至 `null`，核對各頁的 `points[].timestamp`。若格點確實不同或越界，
+  請改用另一個符合資格的完整網格，不截去異常 trial 重算。
+
+只有 CLI 時，可請工作區管理者提供已核驗的執行設定與績效檔。查看實際觀察時，
+先核對 `runs/<run_id>/observations.json` 與相同 run 登錄的 SHA-256，再檢視相關訓練範圍。
 沒有可核驗的登錄或無法讀取時，請工作區管理者協助。
 
 觀察檔失驗時，請保留 JSON 回覆的 `error`。若其中附有 artifact ID 與 SHA-256，MCP 使用者可依[績效產物契約](performance_artifacts.md#performance-scopes-and-provenance)讀取該版本。只使用 CLI 且有工作區讀取權限時，可在該次查詢的工作區找到 `runs/<run_id>/observations.json`，核對檔案內容的 SHA-256 與錯誤中的值相符後，再檢視同一份內容。無法讀取或雜湊不符時，請工作區管理者協助核對。
