@@ -820,10 +820,11 @@ HTML opens inline with an opaque sandbox origin; its CSP permits embedded script
 and downloads but blocks network connections, forms and embedding by other pages.
 ZIP, JSON and plain text use attachment disposition. Clients validating
 the older closed set of media types must accept `text/plain` to read
-synthetic case text responses. Check the current `ArtifactDownload` schema
-or the output of `get_artifact_download` in MCP `tools/list`. Responses use no-store,
-no-referrer and nosniff headers. These browser restrictions are not a sandbox for
-generated Python.
+synthetic case text responses. In MCP `tools/list`, inspect `mime_type` in
+the `ArtifactDownload` branch of `get_artifact_download`'s `outputSchema`.
+To obtain a URL and its media type, call the tool over HTTP with the artifact
+ID and registered `expected_sha256`. File responses use no-store, no-referrer
+and nosniff headers. These browser restrictions do not isolate generated Python.
 URL issuance returns metadata only to the MCP client, without file bytes in the
 tool response or model context. The subsequent HTTP GET returns the file bytes.
 
@@ -837,12 +838,8 @@ file. Do not infer file access from the transport, invent a URL or append an
 inaccessible server path. A successful issuance verifies server bytes, not human
 access or approval; clients must report delivery failures.
 
-For a saved ZIP, `get_research_archive(archive_id)` can refresh the HTTP link
-through the same delivery service. With the ZIP artifact ID and registered
-hash, use `get_artifact_download` directly. Refreshing cannot make an endpoint
-reachable. Over stdio, `get_research_archive` returns server-local paths.
-Delivery requires shared access to the verified ZIP or a client able to
-transfer the binary file. Text pages cannot carry a ZIP.
+For ZIP discovery, HTTP link renewal and delivery options for stdio clients, see
+[Research notebooks and archives](reports.md#research-notebooks-and-archives).
 
 ### Completed Run Files
 

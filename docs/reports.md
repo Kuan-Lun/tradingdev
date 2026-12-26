@@ -829,14 +829,18 @@ HTTP exports return a capability URL using the common
 The former archive-only `/research-download/` route is replaced by
 `/artifact-download/`; deployments must expose that route and obtain fresh links.
 Use `get_research_archive(archive_id)` to refresh a saved ZIP without reading its
-original note or reports. Discover IDs through
-`list_artifacts(artifact_type="research_archive_zip")`. CLI uses
+original note or reports. With the ZIP artifact ID and registered SHA-256, call
+`get_artifact_download` directly. A fresh URL still requires a reachable endpoint.
+Discover IDs through `list_artifacts(artifact_type="research_archive_zip")`. CLI uses
 `archive ARCHIVE_ID`. Missing or changed files fail rather than regenerate.
 Stdio and CLI return server-local
 `path`/`html_path`, with no fabricated remote URL; reading a saved archive returns
 null `html_path` if any separately extracted reading file is missing, changed or
-symlinked. The verified ZIP remains independently usable. Clients need file access or their
-own transfer mechanism. Extract the entire ZIP and open index.html for offline use.
+symlinked. The verified ZIP remains independently usable. Without an accessible
+URL, share the verified ZIP file or transfer its bytes through a client that
+supports binary files. Text pages cannot carry a ZIP. If neither option is
+available, report the delivery failure. Extract the entire ZIP and open
+`index.html` for offline use.
 
 This archive is a reading package, not a restorable research workspace. Preserve
 the original database/files for subsequent result queries. Client summary quality,
