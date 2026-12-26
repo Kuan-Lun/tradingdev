@@ -364,10 +364,15 @@
   tree；不切換或更新開發者的分支。衝突或讀取版本不一致直接失敗。
 - PR 與本機合併候選依相對主線 tree 的差異採相同分類。一般文件只執行文件
   snapshot；簡報專項執行簡報 snapshot。未涉及 SRS 時不呼叫 Codex，兩者不跑 Python 全套。
-  涉及 `docs/requirements.md` 或 `docs/requirements/**/*.md` 的新增、修改、
-  刪除或改名時，文件／簡報 snapshot 通過後另執行既有 Codex 語意審查，
+  僅當 `classify_changes` 與 `ChangeScope` 判定候選仍走 `docs` 或 `presentations`，
+  且涉及 `docs/requirements.md` 或 `docs/requirements/**/*.md` 的新增、修改、
+  刪除或改名時，才在文件／簡報 snapshot 通過後另執行既有 Codex 語意審查，
   核對需求、契約、驗收及所需來源；不因此加入 Ruff、Mypy 或產品 pytest。
   此例外僅用於明確執行的 PR／本機候選檢查，commit／push hooks 不呼叫模型。
+  已登錄的[產品測試輸入文件](docs/development.md#執行離線測試)依
+  `change_scope.py` 的 `_PRODUCT_TEST_DOCUMENTS` 走完整分流。即使只修改
+  `docs/requirements/execution.md` 或 `docs/requirements/results.md`，
+  commit 也走 `fast`，候選須經 Codex 審查並取得適用的 `full` 證據。
   差異審閱仍須確認語意、命令、讀者用途與必要的視覺／操作行為。
 - 開發工具與完整程式候選若涉及簡報、其編譯模組／scripts 或 `tooling/marp/`，
   先執行簡報 snapshot；失敗即停止，不進入 Codex 或 pytest。其後由 Codex

@@ -1006,6 +1006,10 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 仍只要求其分流需要的工具。環境確認不取代候選內容、版本與執行結果驗證。
 
 須有乾淨且已提交的工作樹、可存取 repository 的 `gh`，以及開啟且指向主線的 PR。
+請從已包含所需[產品測試輸入文件登錄](#執行離線測試)的 checkout 啟動。
+[候選驗證](../tooling/git/candidates.py)在執行檢查快照前，以啟動端的
+`classify_changes` 決定分流。只 fetch 主線或 PR 不會更新檢查器，舊版可能把
+單獨修改 `README.md` 的候選分到一般文件，漏掉 Codex 審查與完整測試。
 工具在隔離 repository 檢查合併候選，不切換開發分支。同一 PR 或同組本機 refs
 已有文件審查執行時，先等該次執行結束並核對結果。仍有需要時，審閱者可手動重查。
 代理自動重試前須先依[獨立範圍審查與停止條件](#開發階段的程式碼審查)判斷是否繼續。
@@ -1258,7 +1262,8 @@ Squash／rebase 合併可能無法證明祖先關係。遠端分支、worktree �
 
 ## 尚未建立 PR 的本機檢查
 
-在乾淨且已提交的工作樹執行：
+啟動端的檢查器決定分流，單獨 fetch 比較基準不會更新它。
+請在已包含所需[產品測試輸入文件登錄](#執行離線測試)、乾淨且已提交的工作樹執行下列命令。
 
 ```bash
 uv run --no-sync python -m tooling.git.gate full --base main
