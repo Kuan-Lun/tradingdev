@@ -5,7 +5,7 @@
 ## 已實作於最新主線
 
 - 共用排序核心是 [`domain/ranking.py`](../src/tradingdev/domain/ranking.py) 的 `rank_candidates`：統計整合端只消費排名結果，不重建排序規則。`signal:` 與 `run:` 是候選 id 的來源前綴，不是兩種不同的排序規則；完整規則見[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)。
-- [`RankingService.rank_candidates`](../src/tradingdev/app/ranking_service.py) 依指標前綴選來源。`signal.<metric>` 用篩選條件讀取已記錄的訊號評估。Python 呼叫端建立 `RankingService` 時，須用 `ml_service=` 傳入指向該批評估所在工作區的 [`MLService`](../src/tradingdev/app/ml_service.py)。`run.<metric>` 讀取已保存回測 scope。兩種來源不能同表，混用參數會被拒絕。
+- [`RankingService.rank_candidates`](../src/tradingdev/app/ranking_service.py) 依指標前綴選來源。`signal.<metric>` 透過傳入的 [`MLService`](../src/tradingdev/app/ml_service.py) 篩選已記錄的訊號評估，`run.<metric>` 讀取排名服務工作區的回測 scope。Python 端若兩者需讀取同一工作區，請用同一個 `WorkspacePaths` 建立 `ml_service = MLService(workspace)` 及 `RankingService(workspace=workspace, ml_service=ml_service)`。兩種來源不能同表，混用參數會被拒絕。
 - 回測排名可直接指定 run/scope；Python 服務以 `representatives` 傳入代表 ref（每筆為 `{representative_id, version}`），MCP 的 `rank_candidates` 工具也接受代表物件的串列，呼叫契約見[mcp/tools/ml.py](../src/tradingdev/mcp/tools/ml.py)。代表解析與重複選擇由[保存結果排名](run_artifacts.md#ranking-saved-run-scopes)維護；代表納入評比不代表已證明樣本外表現。
 - [`RunService.compare_runs`](../src/tradingdev/app/run_service.py) 以 `(run_id, scope)` 為比較鍵，可比較同一 run 的不同 scope；它讀取保存值，不重跑，並回報每個指標的相容性與環境差異。
 - 固定候選的 ML 報告由 [`load_ml_report`](../src/tradingdev/app/report_ml.py) 呼叫 `RankingService.rank_signal_entries`，取得所選候選的完整排名，再交給 [`ml_report_block`](../src/tradingdev/domain/ml/report.py) 組裝；報告與排名共用同一次讀取，不另行推算。
@@ -35,15 +35,9 @@ MCP 呼叫端可從 `get_ml_contract()` 的 `guidance.ranking` 查詢。
 `mismatch`，仍可能取得排名。若必須使用相同原始行情，另設
 `require_verified_baseline=True`，這個選項本身不放寬脈絡限制。
 
-篩選後至少有兩個候選得分可用時，[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py) 才會提示選擇偏誤。
-計數早於分頁或套用 `top_k`，不含略過的評估或未列入排名的研究嘗試。
-只有排序指標列於同一模組的 `_T_STAT_COMPANION` 且勝者有對應的 IC 或 Rank IC t 值時，
-提示才會判定是否達標。例如按 `ic_std` 排序時只提示選擇偏誤。
-`required_t_stat` 以候選數和雙尾 Bonferroni 常態近似求得正門檻，但實際比較採用帶正負號的 t 值。
-即使負值的絕對值很大也不會達標。有效期數少時，門檻可能偏低。
-[`ic_statistics`](../src/tradingdev/domain/ml/evaluation/metrics.py) 以序列長度整除視窗長度，
-至少取 1，這項估算無法證明有這麼多獨立觀測。
-達標也無法據以推論其他排序指標顯著，或前兩名的差異顯著。
+解讀訊號排名時，請保留完整的 `caveats`。至少兩個候選得分可用時，
+查看[選擇偏誤警語](ml_research.md#signal-ranking-and-selection-bias)的適用條件與限制，
+即使只取第一筆也一樣。門檻只評估排序首筆，達標無法證明它勝過次名。
 
 ## 比較兩個已保存候選的資料流與適用條件
 

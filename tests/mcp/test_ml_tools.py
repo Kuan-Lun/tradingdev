@@ -127,8 +127,12 @@ def test_get_ml_contract_lists_the_enumerable_vocabulary(tmp_path: Path) -> None
     schemes = definitions["MlContractResponse"]["properties"]["rolling_schemes"]
     entry = definitions[schemes["items"]["$ref"].rsplit("/", 1)[-1]]
     for guidance in (entry["description"], contract.guidance["rolling_schemes"]):
+        assert "rolling_gen.enabled: true" in guidance
         assert "rolling core" in guidance and "geometry" in guidance
         assert "classic retraining loop is replaced" not in guidance
+    ranking = contract.guidance["ranking"]
+    assert "first overall row (exact ties by ID)" in ranking
+    assert "cannot establish a lead over the runner-up" in ranking
     assert len(contract.processor_types) == 6
     assert contract.ic_methods == ["pearson", "spearman"]
     assert contract.n_quantiles_range == [2, 10]

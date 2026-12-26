@@ -1223,9 +1223,8 @@ provenance. The store also rejects an attempted replacement of an existing ID
 with a different source. Ranked rows and reports display source alongside identity
 so same-name entries remain distinguishable. Each distinct selected entry counts
 toward the candidate total. Recording the same source identity again does not
-add a candidate. Only entries with a usable value for the ranking metric count toward the
-[selection-bias warning](statistics_leaderboard_integration.md#候選身分與數值來源),
-before paging or applying `top_k`.
+add a candidate. See [signal ranking and selection bias](#signal-ranking-and-selection-bias)
+for the narrower count used in the warning.
 
 `LeaderboardStore.record` holds `.leaderboard.lock` across its read, update and
 write. It flushes a unique temporary file beside the destination and atomically
@@ -1234,3 +1233,27 @@ old or new file. Temporary files are removed after successful and failed writes,
 the lock file is retained. Re-recording an entry returns `replaced=True` rather
 than increasing the candidate count. Unreadable records fail the read instead
 of being skipped and silently reducing that count.
+
+#### Signal ranking and selection bias
+
+[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py) warns about
+selection bias when at least two filtered entries have a usable ranking
+score. [`rank_candidates`](../src/tradingdev/domain/ranking.py) counts them
+before `top_k` or paging. Skipped entries and research attempts outside the
+selection do not enter this count.
+
+The warning evaluates only the first row in the full ordering. Exact ties
+use ascending candidate ID, so even tied leaders can have different companion
+statistics. The metric must have an IC or Rank IC t-statistic in
+`_T_STAT_COMPANION` in the leaderboard module and the first row must supply
+that value for the warning to compare it with the threshold. For example,
+ranking by `ic_std` yields a general warning without judging a t-statistic.
+
+`required_t_stat` in the same module uses a two-sided Bonferroni normal
+approximation. The signed statistic must reach the positive threshold.
+A large negative value cannot clear it. The threshold can be too low for short
+samples. [`ic_statistics`](../src/tradingdev/domain/ml/evaluation/metrics.py)
+estimates effective periods as the number of bars divided by the window
+length, rounded down with a minimum of one. This estimate cannot establish
+independence. Clearing the threshold does not establish significance for
+other metrics or a difference between the top two candidates.
