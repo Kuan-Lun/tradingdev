@@ -87,17 +87,17 @@ def register(
         even if one is missing. Equal content cannot identify a call.
         Report scope may be unknown. With run_id page both research_report_manifest
         and research_report_html. Always page manifests also without it.
-        metadata.run_ids is a hint. Read each manifest before filtering by scope.
-        Use get_artifact(artifact_id=artifact.artifact_id, include_content=true,
-        expected_sha256=artifact.sha256) from offset=0. Follow content_page.next_offset
-        to null with same hash. Join then parse. If incomplete, disclose gaps and
-        ask for a verified choice or exact ID. Match sections, version and run_ids.
-        Fixed: all fixed_comparison.candidates run IDs (run_ids omits
-        failed candidates).
-        For explicit scope require exact equality of complete run set, else
-        containment. Compare manifest section IDs. During comparison read
-        verified HTML only for requested original titles. If ambiguous show run
-        sets, differences and missing sections. Await user choice.
+        metadata.run_ids is a hint. Verify all manifests before filtering by scope
+        or offering versions. Use get_artifact(artifact_id=artifact.artifact_id,
+        include_content=true, expected_sha256=artifact.sha256) from offset=0.
+        Follow content_page.next_offset to null with same hash. Join then parse.
+        If incomplete, report gaps. Retry or request an exact ID. Keep scope.
+        Match scope, version, commentary and publication time as given.
+        Use run_ids, but for fixed reports use all fixed_comparison.candidates
+        (run_ids omits failed candidates). For explicit scope require exact
+        equality of complete run set, else containment. Compare manifest section IDs.
+        Read verified HTML only for requested original titles when comparing.
+        If ambiguous show run sets, differences and missing sections. Await choice.
         Pin HTML sha256 via get_artifact("report:<report_id>:html").
         """
         return service.list_artifacts_page(

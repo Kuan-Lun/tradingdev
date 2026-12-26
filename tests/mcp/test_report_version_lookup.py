@@ -251,6 +251,12 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     assert "containment" in flat_listing
     assert "fixed_comparison.candidates" in flat_listing
     assert "failed candidates" in flat_listing
+    assert "before filtering by scope or offering versions" in flat_listing
+    assert "Retry or request an exact ID" in flat_listing
+    assert "commentary and publication time" in flat_listing
+    direct = " ".join(descriptions["generate_report"].split())
+    assert "report:<report_id>:manifest" in direct
+    assert "list_artifacts" in direct and "complete run set" in direct
 
     flat_report_doc = " ".join(report_doc.split())
     assert "explicitly limits the scope" in flat_report_doc
@@ -261,6 +267,8 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     assert "ordinary report" in flat_report_doc
     assert "fixed_comparison.candidates" in flat_report_doc
     assert "failed, cancelled and not-run candidates" in flat_report_doc
+    assert "Do not filter or offer versions yet" in flat_report_doc
+    assert "Keep any scope constraint in force" in flat_report_doc
 
     assert "完全相等" in requirements
     assert "完整候選範圍" in requirements

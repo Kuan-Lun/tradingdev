@@ -167,8 +167,8 @@ after completed or historical result inspection, not automatically by execution.
 MCP instructions request a standard report when completing an execution with
 performance/risk interpretation, unless the user asks for summary/metrics only
 or opts out. This is a client workflow requirement, not an automatic worker step.
-The final user-facing response must deliver the returned report link, identify
-the selected runs/scopes or ML candidates and explain the selected views.
+Deliver the report link in the final response with its expiry if short-lived.
+Identify the selected runs/scopes or ML candidates and explain the selected views.
 `generate_report` returns
 `navigation_instructions` from the same section-aware definition used by the HTML
 introduction; this text is also saved in the payload and manifest. The client must
@@ -586,9 +586,8 @@ Read each manifest before filtering by scope or offering versions. Call
 with the registered manifest ID and hash. Follow `content_page.next_offset`
 until null, pinning the same hash on every page. Join the pages before parsing
 the JSON. If a listing or manifest read fails or remains incomplete, report
-the gap. A single verified match may have alternatives. Retry or ask the user
-to select a verified version or provide an exact ID before delivery. Keep any
-scope constraint in force.
+the gap. Do not filter or offer versions yet. Retry discovery or ask the user
+for an exact ID. Keep any scope constraint in force on either path.
 
 For an ordinary report, the saved scope is the manifest
 `run_ids`. For a fixed comparison, use every `run_id` in
