@@ -120,6 +120,15 @@ def test_get_ml_contract_lists_the_enumerable_vocabulary(tmp_path: Path) -> None
     }
     assert {rs.name for rs in contract.rolling_schemes} == {"roll_sd", "roll_ex"}
     assert {rs.rtype for rs in contract.rolling_schemes} == {"ROLL_SD", "ROLL_EX"}
+    tools = {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
+    schema = tools["get_ml_contract"].output_schema
+    assert schema is not None
+    definitions = schema["$defs"]
+    schemes = definitions["MlContractResponse"]["properties"]["rolling_schemes"]
+    entry = definitions[schemes["items"]["$ref"].rsplit("/", 1)[-1]]
+    for guidance in (entry["description"], contract.guidance["rolling_schemes"]):
+        assert "rolling core" in guidance and "geometry" in guidance
+        assert "classic retraining loop is replaced" not in guidance
     assert len(contract.processor_types) == 6
     assert contract.ic_methods == ["pearson", "spearman"]
     assert contract.n_quantiles_range == [2, 10]

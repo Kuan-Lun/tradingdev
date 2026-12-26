@@ -22,25 +22,27 @@
 | fingerprint 與 `training_dataset_id` | 來源或訓練資料的紀錄身分；不足時明確為未知。 | 證明評估資料未被使用、證明跨 horizon 使用同一來源行情。 |
 | 逐點序列 | 由原評估保存的序列 artifact；`signal_evaluation` 帶 dataset、`training_status` 與 `holdout_relationship`，`fold_validation` 的列才帶 fold 與 train/eval 範圍。 | 由 scalar 值或名稱重算、補齊缺失歷史。 |
 
-訊號排名預設核對評估脈絡，包含 horizon 與資料內容指紋，不另要求 `dataset_id` 相同。
+指定 `dataset_id` 時，訊號排名先載入並核驗該資料集，再核對篩選後的紀錄與該版本。
+服務對完整選取集合檢查比較脈絡及適用的行情證據，之後才排序、略過缺值和分頁。
 若只想比較不同 horizon、IC 視窗或分位數組數，選 `allow_parameter_axes=True`。
-請固定標的或面板、頻率、期間、特徵集及程式指紋，每個 horizon 只使用一個資料集版本。
-MCP 呼叫端可從 `get_ml_contract()` 的 `guidance.ranking` 核對條件。
-`allow_mixed=True` 可放寬更多排名限制，仍不能略過資料驗證。
+`allow_mixed=True` 可放寬更多脈絡限制，仍會執行已要求的資料核驗。
+預設比較欄位、每個 horizon 的版本限制及行情核驗條件見 [Method families](ml_research.md#method-families)。
+MCP 呼叫端可從 `get_ml_contract()` 的 `guidance.ranking` 查詢。
 
 請分別解讀 `market_comparison` 的 `raw_baseline` 與 `evaluation_rows`。
 原始行情一致時，評估列仍可能不同。不同資料集可能重疊，同名也不能證明來源一致。
 未要求核驗基準時，即使行情比較結果為
 `mismatch`，仍可能取得排名。若必須使用相同原始行情，另設
 `require_verified_baseline=True`，這個選項本身不放寬脈絡限制。
-何時核驗、拒絕或不比較，見 [Method families](ml_research.md#method-families)。
 
 篩選後至少有兩個候選得分可用時，[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py) 才會提示選擇偏誤。
 計數早於分頁或套用 `top_k`，不含略過的評估或未列入排名的研究嘗試。
-有可用的對應 IC 或 Rank IC t 統計量時，提示將勝者的帶正負號原值
-與 [`required_t_stat`](../src/tradingdev/domain/ml/leaderboard.py) 的正門檻比較。
-這是針對平均 IC 或 Rank IC 為零、按候選數調整的雙尾常態近似。
-有效期數少時，門檻可能偏低。沒有可用的對應值時，只提示選擇偏誤，不判定勝者是否達標。
+只有排序指標列於同一模組的 `_T_STAT_COMPANION` 且勝者有對應的 IC 或 Rank IC t 值時，
+提示才會判定是否達標。例如按 `ic_std` 排序時只提示選擇偏誤。
+`required_t_stat` 以候選數和雙尾 Bonferroni 常態近似求得正門檻，但實際比較採用帶正負號的 t 值。
+即使負值的絕對值很大也不會達標。有效期數少時，門檻可能偏低。
+[`ic_statistics`](../src/tradingdev/domain/ml/evaluation/metrics.py) 以序列長度整除視窗長度，
+至少取 1，這項估算無法證明有這麼多獨立觀測。
 達標也無法據以推論其他排序指標顯著，或前兩名的差異顯著。
 
 ## 比較兩個已保存候選的資料流與適用條件

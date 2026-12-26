@@ -456,9 +456,10 @@ bars it scored. Windows too short for even one mature feature row are skipped
 before transformation and record zero measured training rows. Unscored positions
 and reason counts remain available in the trace. An unsuccessful scoring call
 clears the strategy's previous trace rather than exposing stale evidence.
-For each walk-forward train/test frame, the publisher saves an independent
-`rolling_trace` snapshot in metric metadata only if it can encode and read
-back the trace. Otherwise it records `rolling_trace_omitted`.
+For each walk-forward train/test frame with a non-null `rolling_trace`, the
+publisher saves an independent snapshot in metric metadata if it can encode
+and read it back. A failed check adds `rolling_trace_omitted`. A missing or
+null trace alone does not add that marker.
 SafetyVolume's optional ML direction also uses this core and records its own
 trace under `direction`; both models obey the same replay causality boundary.
 These bundled strategies still require training and support walk-forward
@@ -1161,11 +1162,13 @@ leaderboard rows do not store definition snapshots; they are not historical
 producer definitions recovered from those rows. Report selection, presentation
 and snapshot publication are defined in [Reports](reports.md#composable-offline-reports).
 
-`rank_candidates(metric="signal.ic_mean", dataset_id=...)` verifies and selects one immutable dataset
-version, so models on it can be compared separately from rebuilt versions.
-Records must match its manifest's data context and row count; unknown or invalid
-IDs fail. Other filters combine with this selector. Different IC windows or
-quantile counts require `allow_parameter_axes=True` or `allow_mixed=True`; neither
+By default, signal rankings require the same measurement context, including
+the data fingerprint, without separately requiring equal dataset IDs. See
+[`EvaluationContext.key`](../src/tradingdev/domain/ml/leaderboard.py) for the comparison fields.
+`rank_candidates(metric="signal.ic_mean", dataset_id=...)` first loads and verifies
+one immutable dataset version. Unknown or invalid IDs fail. The service then
+checks the filtered records against its manifest's data context and row count.
+Different IC windows or quantile counts require `allow_parameter_axes=True` or `allow_mixed=True`; neither
 bypasses dataset verification.
 
 `allow_parameter_axes=True` is the narrower opt-in a sensitivity study needs: it
@@ -1179,8 +1182,9 @@ coordinates, including those with unavailable scores.
 Rankings return `market_comparison` when the selection spans multiple horizons
 or `require_verified_baseline=True`. With fewer than two distinct horizons and
 strict verification disabled, `market_comparison` is `null`. When present, it
-covers all selected candidates before paging, with separate `raw_baseline` and
-`evaluation_rows` results.
+covers all filtered candidates after context checks and before ranking or paging,
+including those later skipped for an unavailable metric. It returns separate
+`raw_baseline` and `evaluation_rows` results.
 Both give a status and reasons. `verified` means all candidates have matching
 saved evidence for that check. `mismatch` means known evidence differs. The
 raw baseline checks symbol membership and each symbol's provider, effective
@@ -1218,8 +1222,10 @@ evaluation, and a newly verified evaluation cannot replace or upgrade an old
 provenance. The store also rejects an attempted replacement of an existing ID
 with a different source. Ranked rows and reports display source alongside identity
 so same-name entries remain distinguishable. Each distinct selected entry counts
-as a candidate under the existing ranking and selection-bias rules; repeating the
-same source identity does not add a candidate.
+toward the candidate total. Recording the same source identity again does not
+add a candidate. Only entries with a usable value for the ranking metric count toward the
+[selection-bias warning](statistics_leaderboard_integration.md#候選身分與數值來源),
+before paging or applying `top_k`.
 
 `LeaderboardStore.record` holds `.leaderboard.lock` across its read, update and
 write. It flushes a unique temporary file beside the destination and atomically
