@@ -815,10 +815,13 @@ DVOL 未指定檔案路徑時，會從 Deribit 取得；重用須在整段查詢
 HTML 報告位於 `reports/`，可分享的研究 ZIP 位於 `research_archives/`；
 其他目錄與檔案用途見[工作區儲存結構](docs/run_artifacts.md#workspace-layout)。
 
-不論使用原生安裝或 Docker，工作區的檔案系統都須支援硬連結。保存研究證據、
-執行設定與績效，以及建立[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)都會用到硬連結。
-回測也會自動保存[成交案例或不可用原因](docs/run_artifacts.md#saved-trade-cases)。
-即使不要求查看案例，缺少硬連結支援仍可能導致回測無法準備或保存。
+不論使用原生安裝或 Docker，請選擇支援硬連結的工作區。準備回測前保存研究證據、
+核准後在單次背景工作啟動前提交執行設定、保存績效，以及依需要建立[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)
+都會用到硬連結。即使已收到確認單，提交時仍可能因缺少支援而失敗，工作也不會啟動。
+
+使用訊號模式時，一般回測（含終端機執行）、walk-forward 分折與比較候選會隨執行結果保存
+[成交案例或不可用原因](docs/run_artifacts.md#saved-trade-cases)。
+固定金額模式會記錄不支援案例的原因，最佳化結果不保存案例檔。
 
 只使用可信來源的工作區與模型檔案。升級 Python 或 ML 套件後，舊模型可能無法載入，
 請在新環境重新訓練；相容性與保存方式見[ML 研究產物](docs/ml_research.md#ml-research-artifacts)。
@@ -863,7 +866,8 @@ uv run --locked python -m tradingdev --config \
   src/tradingdev/domain/strategies/bundled/kd_strategy/config.yaml
 ```
 
-這會依檔案中的期間與成本執行，並在終端機顯示結果。每次執行都保存獨立 run，
+CLI 會在載入行情前拒絕負手續費或負滑價，兩者都可設為零，見 [YAML 契約](docs/strategy_contract.md#yaml-contract)。
+通過檢查後，回測依檔案中的期間與成本執行，在終端機顯示結果。每次成功執行都保存獨立 run，
 之後可由助手查詢，或在 Dashboard 選取。
 若要調整內建範例，先複製 YAML 作為自己的執行設定，再修改交易對、日期與參數。
 行情的 `backtest` 與 `data.requirements.market` 設定請保持一致；
