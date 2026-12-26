@@ -294,7 +294,8 @@ reports cumulative P&L from zero. If a position remained open, the final mark
 contributes to the saved result. See [metric interpretation](performance_artifacts.md#metric-interpretation)
 for these bases. Neither measure represents turnover.
 The equity overlay requires positive strategy initial capital and saved strategy
-timestamps. It plots growth multiples at strategy bar positions, matching exact
+timestamps. Without either prerequisite, use the saved comparison table.
+When available, the overlay plots growth multiples at strategy bar positions, matching exact
 UTC instants even when offsets are written differently. Unmatched or unavailable
 baseline points leave gaps and imply no return estimate. Invalid or duplicate
 strategy timestamps and unequal baseline timestamp and equity counts fail
