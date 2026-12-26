@@ -1279,6 +1279,8 @@ def test_a_declared_but_unusable_rolling_trace_is_unavailable(trace: object) -> 
     [
         ("2024-01-01T00:00:00.000000001Z", "unavailable"),
         ("2023-12-31T19:00:00.000000002-05:00", "available"),
+        ("2024-01-01T00:00:00.0000000029Z", "unavailable"),
+        ("2024-01-01T00:01:00+00:00:30", "unavailable"),
     ],
 )
 def test_named_model_training_window_compares_exact_instants(

@@ -75,10 +75,12 @@ class BaseStrategy(ABC):
         Returns:
             A diagnostic record for this scored frame after ``generate_signals``,
             or ``None`` without a rolling schedule. Generated strategies must
-            return a JSON object with string keys and finite numbers or ``None``.
-            Unsupported values can fail in the worker. If the publisher cannot
-            store and read back the trace, it records ``rolling_trace_omitted``
-            instead. When building signal cases with captured market bars,
+            return ``None`` or a JSON object with string keys and JSON-compatible
+            values. Use only finite numbers. Unsupported values can fail in the
+            worker. A trace can pass standalone JSON checks but fail at the
+            publisher's nesting depth. The publisher records
+            ``rolling_trace_omitted`` for a failed trace encoding or readback.
+            When building signal cases with captured market bars,
             omitting a declared trace or saving one without usable model
             evidence makes cases unavailable with ``missing_model_evidence``.
             See ``get_strategy_contract(section="runtime")`` for roll fields and

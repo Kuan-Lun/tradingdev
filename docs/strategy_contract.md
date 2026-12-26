@@ -47,17 +47,17 @@ Generated code must:
 - avoid network, subprocess, destructive filesystem, dynamic import, `eval`, and
   `exec`.
 
-The optional `rolling_trace()` hook defaults to `None`. Generated strategies
-must return `None` or a JSON object with string keys and finite numbers that
-describes the signals for that scored frame. Unsupported values such as NumPy
-arrays can fail at the worker boundary before storage. For traces that reach
-publication, every scope uses the deepest walk-forward summary nesting for
-the encoding and readback check, even in a single backtest. Each frame gets
-an independent snapshot if the normalized trace passes. Otherwise
-the performance metadata omits that trace and records `rolling_trace_omitted`.
+The optional `rolling_trace()` hook defaults to `None`. A generated strategy
+must return `None` or a JSON object with string keys and JSON-compatible values
+describing that scored frame. Numbers must be finite. Unsupported values such
+as NumPy arrays can fail at the worker boundary. A trace can also be omitted
+at publication, leaving signal cases unavailable without model evidence.
+Use `get_strategy_contract(section="runtime")` for roll fields, window bounds
+and publication constraints.
 See [Performance Scopes and Provenance](performance_artifacts.md#performance-scopes-and-provenance)
-for storage limits and locations, [Saved Trade Cases](run_artifacts.md#saved-trade-cases)
-for trace provenance and [ML retraining](ml_research.md#rolling-retraining-schemes)
+for independent snapshots, storage checks and omission markers,
+[Saved Trade Cases](run_artifacts.md#saved-trade-cases) for trace provenance
+and [ML retraining](ml_research.md#rolling-retraining-schemes)
 for schedule semantics.
 
 Use numeric directions. A boolean `signal` column can pass the frame check

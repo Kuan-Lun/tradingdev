@@ -95,6 +95,7 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
     assert "-1 means short, never sell-only" in " ".join(content["requirements"])
     base_source = content["base_strategy_source"]
     assert "JSON object" in base_source and "finite numbers" in base_source
+    assert "JSON-compatible" in base_source
     assert "rolling_trace_omitted" in base_source
     assert 'get_strategy_contract(section="runtime")' in base_source
     assert 'In ``mode="signal"``, each row specifies a position state' in base_source
@@ -136,6 +137,11 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
         "train_end",
         "test_start",
         "test_end",
+        "complete calendar date",
+        "nine fractional second digits",
+        "no offset seconds",
+        "by instant at the recorded precision",
+        "deepest walk-forward summary nesting",
     ):
         assert rule in trace_rules
     schema = sections["configuration"]["config_schema"]
