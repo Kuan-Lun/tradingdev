@@ -4191,6 +4191,7 @@ def test_gemini_normalizes_rejected_mcp_attempts_and_preserves_wire_error() -> N
         "Daily quota exhausted; please retry in 2s",
         "Daily quota has been exhausted; please retry in 2s",
         "Daily quota has run out; please retry in 2s",
+        "If your daily quota has run out, wait. Daily quota has run out.",
         "Per-day token limits have run out; please retry in 2s",
         "Exceeded daily quota; please retry in 2s",
         "You reached your per-day token limit; please retry in 2s",
@@ -4261,6 +4262,7 @@ def test_gemini_429_explicit_daily_quota_stops_even_with_per_minute_detail(
     "message",
     [
         "See docs for daily limits; per minute quota exceeded; please retry in 2s",
+        "If your daily quota has run out, see help; please retry in 2s",
         "Daily quota has not run out; per minute quota exceeded; please retry in 2s",
         "Daily quota hasn't run out; per minute quota exceeded; please retry in 2s",
         (
@@ -4534,7 +4536,8 @@ def test_gemini_429_violation_description_distinguishes_incidental_daily_wording
                                             "quotaId": qid,
                                             "description": (
                                                 "Input tokens per minute exceeded; "
-                                                "see docs for per day limits"
+                                                "see docs for per day limits "
+                                                "if the daily quota has run out"
                                             ),
                                             "quotaValue": "250000",
                                         }
