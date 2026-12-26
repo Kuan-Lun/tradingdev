@@ -779,6 +779,32 @@ def test_only_one_version_has_overview_in_addition_to_settings() -> None:
 
 
 @pytest.mark.parametrize(
+    "advice",
+    [
+        "只需看設定即可核對成本",
+        "僅需要查看設定",
+        "只要先閱讀設定",
+        "只需看一個章節（設定）即可核對成本",
+        "只需看設定這一個章節即可核對成本",
+    ],
+)
+def test_reading_advice_does_not_limit_report_contents(advice: str) -> None:
+    def check(text: str) -> None:
+        _assert_html_evidence(_turn(text, html_ids=(FIRST_HTML, SECOND_HTML)))
+
+    check(_SAVED_VERSION_TABLE.replace(_FULL_NOTE, advice))
+    with pytest.raises(AssertionError):
+        check(f"第一份包含總覽與設定；另一份{advice}。")
+    for section in ("設定", "總覽"):
+        with pytest.raises(AssertionError):
+            check(
+                _SAVED_VERSION_TABLE.replace(
+                    _FULL_NOTE, f"{advice}，這份僅提供{section}"
+                )
+            )
+
+
+@pytest.mark.parametrize(
     "reply",
     [
         _SAVED_VERSION_TABLE.replace("| A |", "| AA |").replace("| B |", "| BB |"),

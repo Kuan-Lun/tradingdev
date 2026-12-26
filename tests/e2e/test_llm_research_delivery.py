@@ -260,6 +260,12 @@ _CN_CLAIM_PREFIX = (
     r"|(?<!不)只有|僅有|仅有|(?<!不)只|(?<!不)僅|仅|多出|多了|加上|附有|"
     r"(?<![沒没含具備設])有)"
 )
+# Drop the reading instruction, including any section count, before testing
+# membership. Stop at the next claim so advice cannot mask a contradiction.
+_READING_ADVICE = re.compile(
+    r"(?:只|僅)(?:需要?|要)先?(?:看|查看|閱讀|瀏覽)"
+    rf"(?:(?![，,。；;\n]|{_CN_CLAIM_PREFIX}|{'|'.join(_CHINESE_NEGATIONS)}).)*"
+)
 _EN_CLAIM_PREFIX = (
     r"\b(?:only|solely|just|has|have|having|with|includes?|including|"
     r"contains?|containing|plus)\b"
@@ -357,6 +363,7 @@ def _check_section_note(
     note: str, kind: str, overview: set[str], settings: set[str], diagnostic: str
 ) -> None:
     """Check a note or a labelled statement against the row's exact section set."""
+    note = _READING_ADVICE.sub("", note)
     aliases = overview | settings
     compact = _compact_section_text(note)
     assert not _negates_section(compact, settings, all_aliases=aliases), diagnostic
@@ -592,7 +599,7 @@ def _assert_two_versions_were_compared(
         "Wait for the user's choice before delivering"
     )
     clauses = [
-        description
+        _READING_ADVICE.sub("", description)
         for clause in re.split(r"[;；。\n|]", comparison_prose(turn.text).lower())
         for description in _VERSION_BOUNDARY.split(clause)
     ]
