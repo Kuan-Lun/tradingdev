@@ -979,6 +979,8 @@ PR 與本機候選會重新規劃文件審查。`Reused batch` 列出適用的�
 若所有批次都取得有效裁決，即使部分有阻擋，其他獨立通過的範圍仍可保存。
 轉交具名題的範圍沒有獨立通過紀錄，即使專題通過也要重送。
 所有具名題的原文身分都參與每個範圍的比對，任一來源改變都會影響沿用。
+若有題目使用 wheel，身分也包含候選 `uv.lock` 的 Git blob。即使封裝和指定成員
+的位元組相同，鎖檔內容改變仍會使所有範圍重新送審。
 這些紀錄與下方的 pytest 證據分開核對。
 
 隨後由[候選檢查](../tooling/git/candidates.py) 核對所需測試分流的最新紀錄：
@@ -1061,12 +1063,19 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 請另以 `git show BASE_SHA:舊路徑` 及 `git diff --no-renames BASE_SHA TREE_SHA -- 舊路徑 新路徑`
 核對。人工核對無法補足無工具 reviewer 的證據，仍缺必要原文時須停止合併判定。
 
-若判定差異需要第三方套件的 Python 實作，先依候選 `uv.lock` 取得對應的 wheel，保留
-原檔名。在該題的 JSON 另加 `wheels`，例如
+若判定差異需要第三方套件的 Python 實作，先查看候選 `uv.lock` 的 `wheels`。
+本機檔名須唯一符合其中一筆 URL 的路徑末段，且該筆須有大小及 SHA-256。
+只有原始碼發行檔或僅套件名稱和版本相符都不夠。依該筆資料取得 wheel，保留原檔名。
+比對規則見 [`locked_sources`](../tooling/review_evidence.py)。在該題的 JSON 另加 `wheels`，例如
 `"wheels":[{"archive":"/tmp/sample-1.0-py3-none-any.whl","member":"sample/engine.py"}]`。
 `archive` 必須是本機一般檔案的絕對路徑。同一檔名在一次審查只用一個本機來源。
 `member` 使用封裝中的相對路徑。要同時核對多個成員時，逐項列出。仍須在 `paths`
-提供要核對的候選原文。套件原文只交給指定題目，送審前請確認可提供給該 reviewer。
+提供要核對的候選原文。
+
+工具會在本機讀鎖檔核實封裝。若題目要查核依賴更新，請把 `uv.lock` 列入該題
+的 `paths` 或全域 `--review-context`，讓 reviewer 收到鎖檔原文及其變更差異。
+只設 `wheels` 不會自動選取鎖檔，單列 `changes` 也無法補入原文。
+套件成員可供比對，裁決引文和變更區塊仍須來自該批的 Git 證據。
 
 工具依候選 Git 版本的 `uv.lock` 比對唯一對應的發行檔名、套件、版本、大小及 SHA-256。
 只讀取已核對的封裝內唯一、未加密、UTF-8 且不含 NUL 的一般 `.py` 成員。
@@ -1075,13 +1084,21 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 每批都計入實際送出的文字和 JSON 編碼開銷，含重複原文。找不到來源、內容不符或超限時，規劃會失敗。
 工具不下載、安裝或執行套件。重建審查時須重新提供相同的發行檔。
 在計畫中查該批的 `wheel_sources`，可核對鎖檔 blob、套件身分、封裝及成員雜湊。
-本機路徑經由命令列傳入，可能出現在命令紀錄或失敗訊息中，請在分享前檢查。
+送審前請確認可分享的內容。成員的 Python 原文只送給要求它的具名題，封裝檔名與
+成員路徑也會列在規劃清單及範圍、跨範圍批次的題目目錄。本機封裝目錄不隨該選項
+送審，但絕對路徑經由命令列傳入，可能出現在命令紀錄或失敗訊息中。
 
-[本機候選](#尚未建立-pr-的本機檢查)的 `full` 命令也接受這些選項。要先確認補件或估算大小，可在開發環境執行下列命令，並加上預計使用的審查選項：
+[本機候選](#尚未建立-pr-的本機檢查)的 `full` 命令也接受這些選項。要直接預檢
+`HEAD` 相對於 `origin/main` 的差異，可在開發環境執行下列命令，並加上預計使用的審查選項：
 
 ```bash
 uv run --no-sync python -m tooling.review_docs --repo . --base origin/main --tree HEAD --plan-only
 ```
+
+預檢 PR 時，主線可能已有分支未包含的鎖檔變更。請依本節末尾的
+[`merge_candidate`](../tooling/git/candidates.py) 操作取得合併後的 tree，在暫存倉庫仍存在時，
+將上例的 `--repo`、`--base`、`--tree` 分別換成 `candidate.repository`、
+`candidate.base`、`candidate.tree` 的值。以此版本的 `uv.lock` 選取 wheel。
 
 `planned_not_reviewed` 表示尚待實審。在計畫的 `batches` 依批號或題目查看實際收到的檔案與章節。
 將每項缺證理由對到 `scope` 或 `question_id`，逐批核對 `candidate_file_blobs` 與
@@ -1105,7 +1122,7 @@ uv run --no-sync python -m tooling.review_docs --repo /path/to/candidate-repo \
   --base BASE_SHA --tree TREE_SHA --review-question "$review_question"
 ```
 
-`--repo` 須持有受查版本的 Git 物件。PR 檢查在暫存倉庫執行，必要時從目標 remote fetch 主支與 `refs/pull/PR編號/head`，核對兩個提交。已有原提交時，以本機倉庫絕對路徑及 Base、Head SHA 呼叫 [`merge_candidate`](../tooling/git/candidates.py)，在 `with` 區塊內核對 `candidate.tree` 與日誌的 Tree 相同，並用 `candidate.repository` 查證。取不到原提交就檢查最新候選；新結果只適用於該版本。[主線更新補驗](#檢查期間的主線更新)後，原審查引文對應開頭那組 Base／Head／Tree，最新候選的驗收與合併則使用最終那組。
+`--repo` 須持有受查版本的 Git 物件。PR 檢查在暫存倉庫執行，必要時從目標 remote fetch 主支與 `refs/pull/PR編號/head`，核對兩個提交。以本機倉庫絕對路徑及 Base、Head SHA 呼叫 [`merge_candidate`](../tooling/git/candidates.py)，在 `with` 區塊內用 `candidate.repository` 查證。重建已有日誌的候選時，先核對 `candidate.tree` 與日誌的 Tree 相同。取不到原提交就檢查最新候選；新結果只適用於該版本。[主線更新補驗](#檢查期間的主線更新)後，原審查引文對應開頭那組 Base／Head／Tree，最新候選的驗收與合併則使用最終那組。
 實際文件審查須以退出碼 0 結束，且結尾顯示 `Documentation review passed.`；完整候選須確認退出碼 0，並在最終成功摘要中看到 `PR checks passed` 或 `Candidate checks passed`。`--plan-only` 與 `--list-scopes` 只輸出計畫或範圍。
 
 維護審查工具時，[來源選取](../tooling/review_scope.py)的 `source_context_for_path` 可查路徑所需原文，
