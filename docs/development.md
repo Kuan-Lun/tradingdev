@@ -1073,7 +1073,8 @@ PR 檢查、本機候選檢查及直接預檢都由啟動命令的 checkout 解�
 
 若判定差異需要第三方套件的 Python 實作，先查看候選 `uv.lock` 的 `wheels`。
 工具核驗封裝身分。要對特定平台或 Python ABI 下結論，須另核對目標環境實際選用的發行檔。
-本機檔名須唯一符合其中一筆 URL 的路徑末段，且該筆須有大小及 SHA-256。
+本機檔名須唯一符合其中一筆 URL 未解碼的路徑末段，且該筆須有大小及 SHA-256。
+若 URL 把版本號中的 `+` 寫成 `%2B`，檔名無法同時符合 URL 和版本，規劃會失敗。
 只有原始碼發行檔或僅套件名稱和版本相符都不夠。依該筆資料取得 wheel，保留原檔名。
 比對規則見 [`locked_sources`](../tooling/review_evidence.py)。在該題的 JSON 另加 `wheels`，例如
 `"wheels":[{"archive":"/tmp/sample-1.0-py3-none-any.whl","member":"sample/engine.py"}]`。
@@ -1116,8 +1117,10 @@ uv run --no-sync python -m tooling.review_docs --repo . --base origin/main --tre
 將每項缺證理由對到 `scope` 或 `question_id`，逐批核對 `candidate_file_blobs` 與
 `document_sections`。別批已收到的檔案不會自動轉送。相同問題可交給一個含所有必讀原文的
 具名題，不同問題即使引用同檔也須各自補齊。以相同版本和容量分別預檢補件方案，
-比較 `prompt_utf8_bytes` 和整份計畫的 `total_prompt_utf8_bytes`。這些是未扣除沿用的
-UTF-8 位元組，實際送審量看正式審查的 `Submitting`。
+比較 `prompt_utf8_bytes` 和整份計畫的 `total_prompt_utf8_bytes`。計畫涵蓋全部批次，
+`Submitting` 只計待送批次。兩者都量測提示文字的 UTF-8 位元組，不能當作 token 數或
+完整上下文用量。評估模型容量時還須預留輸出和另傳的裁決 schema 所需空間。
+具名題越多，範圍及跨範圍批次的 schema 所列題目 ID 也越多。
 
 核對跨介面變更時，從需求及讀者的操作入口追到實際變更，指出哪一步或哪項承諾失效。
 同一產物可供新介面使用，未必影響原介面的操作。若須查早於 base 的行為，記明所需的
