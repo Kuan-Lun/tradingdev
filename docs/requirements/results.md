@@ -29,9 +29,9 @@
 ## FR-RES-004 研究解讀與最終交付
 
 - **需求**：要求完成研究並解讀績效時，助手須提供結果、證據限制及報告連結，除非使用者明確拒絕報告或只要摘要。單獨要求配對比較時依 [FR-RES-011](#fr-res-011-保存序列的配對比較) 交付。建議不自動授權下一次實驗。
-- **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告暫時中斷時可沿用已通過驗證的結果重試；來源驗證失敗時須回報原因。診斷可呈現保存資料的回撤區段、可核對損益貢獻與明確殘差，引用可解析至保存觀察；不足的舊資料或 volume 模式明示降級，不補造行情或成交，且不以貢獻推論原因或授權新實驗。HTTP 可提供綁定已保存確認單、合成案例 HTML／文字／JSON、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
-- **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
-- **驗證**：[診斷邊界與貢獻](../../tests/app/test_drawdown_diagnostics.py)、[provider 身分與既有規則](../../tests/app/test_diagnostics.py) 核對回撤區段、手算貢獻、殘差、引用解析、缺值降級與 MCP／報告一致性；[交付證據檢查](../../tests/e2e/test_report_delivery.py) 涵蓋離線驗證器、真實 stdio MCP 拒絕無效來源、暫時出版失敗後重試並核對後續交付，以及本機 HTTP 重發同一 ZIP 的下載連結。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。
+- **驗收**：最終回覆識別所選結果及明細查看方式，確認交付檔案存在可讀。只回報工作啟動或中途貼連結不算完成；報告暫時中斷時可沿用已通過驗證的結果重試；來源驗證失敗時須回報原因。單純出版或重試出版已保存回測時，助手須從保存結果取證，不輪詢工作狀態。只有追蹤工作進度時才輪詢，因為程序消失時查詢可能寫入失敗狀態。診斷可呈現保存資料的回撤區段、可核對損益貢獻與明確殘差，引用可解析至保存觀察；不足的舊資料或 volume 模式明示降級，不補造行情或成交，且不以貢獻推論原因或授權新實驗。HTTP 可提供綁定已保存確認單、合成案例 HTML／文字／JSON、報告、研究封存或參數平臺 JSON 的短效連結；檔案變動或連結失效須明示，重新取得不重跑研究。無 HTTP 交付時由客戶端適當交付，遠端主機路徑不冒充下載網址；平臺固定集合語意見 [FR-RES-010](#fr-res-010-保存集合的參數平臺分析)，下載限制由下列產物交付契約維護。
+- **契約**：[研究解讀與診斷](../reports.md#research-interpretation-and-diagnostic-providers)、[保存結果與工作進度](../run_artifacts.md#mcp-lookup)、[報告交付](../reports.md#composable-offline-reports)、[產物下載與交付限制](../run_artifacts.md#reading-artifact-delivery)。
+- **驗證**：[診斷邊界與貢獻](../../tests/app/test_drawdown_diagnostics.py)、[provider 身分與既有規則](../../tests/app/test_diagnostics.py) 核對回撤區段、手算貢獻、殘差、引用解析、缺值降級與 MCP／報告一致性；[交付證據檢查](../../tests/e2e/test_report_delivery.py) 涵蓋離線驗證器、真實 stdio MCP 拒絕無效來源、暫時出版失敗後重試並核對後續交付，以及本機 HTTP 重發同一 ZIP 的下載連結。其中保存報告復原使用固定腳本，只呼叫 `generate_report`。[伺服器測試](../../tests/mcp/test_server.py) 僅核對工具標註與指引文字。[真實模型成果交付](../../tests/e2e/test_llm_research_delivery.py) 及 [HTTP 模型交付](../../tests/e2e/test_llm_http_delivery.py) 驗證受測流程，須另啟模型測試。真實模型的保存報告復原情境逐筆核對已記錄的呼叫，只接受標註唯讀的工具及 `generate_report`。一般保存結果解讀情境中的執行限制僅排除 `prepare_*` 與 `submit_execution_decision`，未排除 `get_job_status`。人工驗收時另查完整工具紀錄，確認單純出版未輪詢。
 
 ## FR-RES-005 研究筆記與封存
 
