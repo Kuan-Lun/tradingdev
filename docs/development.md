@@ -1051,10 +1051,15 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 具名題預設收到所有已選取變更的完整 diff。若單題只查部分變更，可在該題的 JSON
 加上 `"changes":["README.md"]` 等非空清單，列出引起問題的變更路徑。每項都須有
 已選取的 diff。候選中仍存在的檔案須同時列入 `paths` 或全域補件，已刪檔案只列在
-`changes`。查證改名時列出新舊兩個路徑。即使只列一個變更，該題必讀檔案與全域補件中
-所有變更的完整 diff 都會一併提供。無法確定相關路徑時省略 `changes`。
+`changes`。即使只列一個變更，該題必讀檔案與全域補件中所有變更的完整 diff
+都會一併提供。無法確定相關路徑時省略 `changes`。
 以計畫中該題的 `diff_paths` 核對實際送入的變更。這個選項只調整該題，原本的範圍
-審查與跨範圍完整差異審查仍須通過。需要轉交時，同一批對同一問題只列一次題目 ID。
+審查與跨範圍完整差異審查仍須通過。
+
+查證改名時，工具分開處理刪除與新增。新舊路徑都有已選取的 diff 時才把兩者列入
+`changes`。若舊路徑未被選取，列入會使規劃失敗，候選已無該檔也無法用 `paths` 補入。
+請另以 `git show BASE_SHA:舊路徑` 及 `git diff --no-renames BASE_SHA TREE_SHA -- 舊路徑 新路徑`
+核對。人工核對無法補足無工具 reviewer 的證據，仍缺必要原文時須停止合併判定。
 
 若判定差異需要第三方套件的 Python 實作，先依候選 `uv.lock` 取得對應的 wheel，保留
 原檔名。在該題的 JSON 另加 `wheels`，例如
@@ -1065,7 +1070,9 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 
 工具依候選 Git 版本的 `uv.lock` 比對唯一對應的發行檔名、套件、版本、大小及 SHA-256。
 只讀取已核對的封裝內唯一、未加密、UTF-8 且不含 NUL 的一般 `.py` 成員。
-封裝上限為 64 MiB。找不到來源、內容不符或超過容量時，規劃會失敗。
+64 MiB 是封裝大小上限。單一成員解壓後的位元組數不得超過證據與單批輸入兩項上限中較小者。
+估算選取的證據量時，相同封裝 SHA-256 和成員路徑的原文只計一次。估算單批與全部輸入時，
+每批都計入實際送出的文字和 JSON 編碼開銷，含重複原文。找不到來源、內容不符或超限時，規劃會失敗。
 工具不下載、安裝或執行套件。重建審查時須重新提供相同的發行檔。
 在計畫中查該批的 `wheel_sources`，可核對鎖檔 blob、套件身分、封裝及成員雜湊。
 本機路徑經由命令列傳入，可能出現在命令紀錄或失敗訊息中，請在分享前檢查。
@@ -1113,7 +1120,8 @@ uv run --no-sync python -m tooling.review_docs --repo /path/to/candidate-repo \
 
 1. PR 使用失敗日誌的 Base、Head、Tree。本機 `gate full` 只在成功時列出版本，可在執行前用 `git rev-parse --verify REF^{commit}` 記下 `--base` 與 `--head`（預設 HEAD）。
 2. [重建候選](#規劃證據與補充來源)後，在 `with` 區塊內用原工具版本與選項呼叫 [`prepare_review(..., repo=candidate.repository)`](../tooling/review_docs.py)。核對 `plan_hash`，用 [`batch_content(批號 − 1)`](../tooling/review_plan.py) 查當批原文及差異。區塊標頭可取到第二個 `@@`，或逐字引用同一檔案的完整 Git 標頭行。檔案模式變更取模式標頭。既存建議的引文須在兩版同一路徑可查證。於同一區塊用 `git -C REPO show BASE_SHA:PATH` 與 `git -C REPO show TREE_SHA:PATH` 核對，`REPO` 取 `candidate.repository`。檔案已改名時，可另引兩版皆有的相關原文。
-3. 缺原文時，向含該 diff 的批次[補件或指定具名問題](#規劃證據與補充來源)，核對新計畫後重查。原次已輸出的發現須查保存的日誌；清理後可重建原送審證據，再以獨立命令取得新裁決。[裁決契約](../tooling/review_docs.py)的 `SCHEMA` 定義一般及具名題回覆，`_baseline_schema` 依當次計畫的題目 ID 限定範圍與跨範圍批次可轉交的對象。核對回覆與引文時查 `_validate_verdict` 和 `_cited_change`。
+3. 缺原文時，向含該 diff 的批次[補件或指定具名問題](#規劃證據與補充來源)，核對新計畫後重查。原次已輸出的發現須查保存的日誌；清理後可重建原送審證據，再以獨立命令取得新裁決。
+4. 排查無效轉交時，查看[裁決契約](../tooling/review_docs.py)。`SCHEMA` 定義一般及具名題回覆，`_baseline_schema` 限定可轉交的題目 ID。ID 由規劃器產生。範圍與跨範圍批次的 reviewer 只能在缺證且問題精確相符時轉交，同一裁決中每個 ID 最多列一次。已發現的不一致仍須回報。核對回覆與引文時查 `_validate_verdict` 和 `_cited_change`。
 
 Codex 執行失敗時，先看批次身分、退出碼與錯誤摘要；診斷包含 stderr 尾端及可辨識的
 `error`／`turn.failed` 事件。過長診斷以 `[truncated]` 標示，這只縮短錯誤輸出，
