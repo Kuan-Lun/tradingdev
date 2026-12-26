@@ -346,17 +346,20 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-An older bundle provides selection evidence only when its full scopes and original
-observations verify against the saved manifest. Read-time verification leaves the
-historical files intact. Newly published optimization bundles require a reader
+When a saved selection is present, `get_selection_evidence` verifies it against
+the grid and manifest. Reconstruction without a saved selection also checks
+all training and test observations against their respective periods. Read-time
+verification leaves the historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 
 Use `get_selection_evidence` to page saved training trials behind a ranked
 optimization. The [saved-run ranking contract](run_artifacts.md#ranking-saved-run-scopes)
 describes the required reference, continuation and interpretation limits.
 
-The deflated Sharpe analysis uses this same verified grid of saved training
-trials. Ranking pages and `top_k` do not determine the search size. See the
+Deflated Sharpe analysis uses the saved training grid independently of ranking
+pages and `top_k`. Loading committed research evidence checks all training and
+test periods. Without it, DSR checks the selected training period and aligns
+training trials without validating the dates of test observations. See the
 [single-run statistics contract](statistics_analysis.md#有效獨立試驗數與-dsr-母體)
 for trial eligibility, alignment, counts and refusal reasons.
 

@@ -55,8 +55,9 @@ Domain 層的 `sharpe_ratio`、`sharpe_interval_outcome` 與兩個 DSR 入口都
 [有效試驗數校準測試](../tests/domain/statistics/test_statistics_trials_calibration.py)另以零真實 Sharpe
 模擬獨立、完全重複與群組相關的網格。每種設計進行 300 次獨立 Monte Carlo 模擬，每次產生新報酬，
 挑出最高 Sharpe 後檢查有效試驗數、DSR 中位數與超越率。DSR 是機率，不能當成虛無假設下
-均勻分布的 p 值。完全重複時 DSR 等於 PSR，群組設計的修正可能偏保守。檢查界線見測試，
-結論限於這三種固定設計。
+均勻分布的 p 值。完全重複時 DSR 等於 PSR，群組設計的修正可能偏保守。試驗數的檢查界線見
+`test_implied_trials_follow_the_known_designs`，中位數與超越率的判定見
+`test_selection_correction_is_centred_and_conservative`。結論限於這三種固定設計。
 
 ## 未驗證假設
 

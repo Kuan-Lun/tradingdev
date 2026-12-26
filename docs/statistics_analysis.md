@@ -11,7 +11,9 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 兩份導覽不重複本契約的欄位與錯誤碼。
 
 成功回覆與新存 Markdown 內的 JSON 沿用 `schema_version` 3。讀取舊檔時，依檔內版本解析欄位。
-即使 `schema_version` 和 `algorithm_version` 都相同，舊分析也可能未核對訓練期間或逐筆 UTC 時刻。
+`algorithm_version` 從 `statistics-analysis-v3` 起，DSR 要求所選 trial 的觀察時刻落在執行 manifest
+固定的訓練期內，且各 trial 的原始 UTC 時刻逐筆對齊。`statistics-analysis-v2` 的結果無法證明兩項都已核對。
+同一 `source_hash` 標識相同來源，解讀結果時還須比對演算法版本。
 要確認目前的 DSR 資格，請對同一保存 run 與 scope 再執行 `analyze_run_statistics`，
 保持 `save_artifact=false` 即可唯讀查詢。既有分析檔保留原結論。
 若讀取端仍依賴舊欄位 `n_trials` 或 `trial_scope_count`，請重新取得 MCP `outputSchema`。
@@ -176,6 +178,8 @@ MCP 使用者可用 `list_artifacts(run_id=..., artifact_type="execution_manifes
 以登錄的 `artifact_id` 和檔案 `sha256` 呼叫
 `get_artifact(artifact_id=..., include_content=true, expected_sha256=...)`，
 依[文字產物讀取方式](run_artifacts.md#reading-artifact-text)逐頁核驗後，核對網格、目標及 UTC 訓練起訖。
+查完所有頁仍無登錄時，舊 run 可能只在 run 記錄中保存 manifest hash。請工作區管理者依該 hash
+核驗原件並提供設定，或改選可核驗的 run。
 
 - 明細為 `no selection record` 時，未指出哪個 trial。逐一對訓練 scope 呼叫
   `get_run_metrics(run_id=..., scope=...)`，省略 `metric_ids`，或讀取核驗過的
@@ -187,9 +191,9 @@ MCP 使用者可用 `list_artifacts(run_id=..., artifact_type="execution_manifes
   `next_offset` 讀至 `null`，核對各頁的 `points[].timestamp`。若格點確實不同或越界，
   請改用另一個符合資格的完整網格，不截去異常 trial 重算。
 
-只有 CLI 時，可請工作區管理者提供已核驗的執行設定與績效檔。查看實際觀察時，
-先核對 `runs/<run_id>/observations.json` 與相同 run 登錄的 SHA-256，再檢視相關訓練範圍。
-沒有可核驗的登錄或無法讀取時，請工作區管理者協助。
+只有 CLI 時，請工作區管理者提供已核驗的執行設定與績效檔。需要核對時刻時，請一併取得
+`runs/<run_id>/observations.json` 及該 run 登錄的檔案 SHA-256，核驗後檢視相關訓練範圍，
+或請管理者代為核驗並提供這些範圍。分析的 `source_hash` 無法用來核對單一檔案。
 
 觀察檔失驗時，請保留 JSON 回覆的 `error`。若其中附有 artifact ID 與 SHA-256，MCP 使用者可依[績效產物契約](performance_artifacts.md#performance-scopes-and-provenance)讀取該版本。只使用 CLI 且有工作區讀取權限時，可在該次查詢的工作區找到 `runs/<run_id>/observations.json`，核對檔案內容的 SHA-256 與錯誤中的值相符後，再檢視同一份內容。無法讀取或雜湊不符時，請工作區管理者協助核對。
 
@@ -209,7 +213,12 @@ MCP 的 `save_artifact=true` 或 CLI 的 `--save-artifact` 會另存 UTF-8 Markd
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
 
 首次保存若已寫檔但登錄失敗，回覆 `statistics_artifact_failed`。檔案留在原處，完成登錄後才能由
-artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保存，服務會核對完整 SHA-256 後重用檔案。
+artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保存。只有重新產生的位元組完全相同，
+且原檔通過完整 SHA-256 核對，才能重用。演算法版本改變會產生新內容，無法藉此補登舊檔。
+首次登錄失敗的檔案沒有登錄摘要。請保留原檔，交由管理者核查，必要時嘗試以原版本和相同
+環境重現內容。
+
+若舊版曾成功登錄，可依原產物 ID 與可信的登錄摘要核驗。原件缺失時，請管理者核對可信備份。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)

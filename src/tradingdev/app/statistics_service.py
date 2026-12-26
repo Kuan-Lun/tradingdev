@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     )
     from tradingdev.domain.statistics.breakeven import BreakevenSummary
 
-ALGORITHM_VERSION = "statistics-analysis-v2"
+ALGORITHM_VERSION = "statistics-analysis-v3"
 BOOTSTRAP_REPS = 1000
 BOOTSTRAP_SEED = 20261125
 BOOTSTRAP_CONFIDENCE = 0.95

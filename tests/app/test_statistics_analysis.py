@@ -765,6 +765,8 @@ def test_dsr_only_for_verified_selected_training_scope(
         service.analyze("run", "trial/1/train")
     )
     assert selected.inference.dsr.status == "available"
+    assert selected.algorithm_version == selected.inference.dsr.config.algorithm_version
+    assert selected.algorithm_version == "statistics-analysis-v3"
     dsr = _dsr(selected)
     assert dsr is not None
     assert dsr.raw_attempted == 3
@@ -1076,6 +1078,8 @@ def test_dsr_rejects_a_shared_grid_outside_the_manifest_training_period(
     assert outcome.unavailable is not None
     assert outcome.unavailable.reason == "search_evidence_incomplete"
     assert outcome.population is None
+    assert result.algorithm_version == result.inference.dsr.config.algorithm_version
+    assert result.algorithm_version == "statistics-analysis-v3"
     detail = outcome.unavailable.detail
     assert detail is not None and selected in detail and "outside" in detail
     guidance = outcome.unavailable.next_step
@@ -1205,9 +1209,16 @@ def test_derived_artifact_is_reproducible_and_source_bundle_unchanged(
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
     artifact = store.get_artifact(first.artifact.artifact_id)
     assert artifact is not None and artifact["sha256"] == first.artifact.sha256
+    assert artifact["metadata"]["algorithm_version"] == first.algorithm_version
     content = Path(str(artifact["path"])).read_bytes()
     assert hashlib.sha256(content).hexdigest() == first.artifact.sha256
     text = content.decode("utf-8")
+    saved = json.loads(text.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert saved["schema_version"] == first.schema_version == 3
+    assert saved["algorithm_version"] == first.algorithm_version
+    config = saved["inference"]["dsr"]["config"]
+    assert config["algorithm_version"] == first.algorithm_version
+    assert first.algorithm_version == "statistics-analysis-v3"
     assert first.source.source_hash in text
     assert "Fixed settings and limits" in text
 
