@@ -94,14 +94,22 @@ SCHEMA: dict[str, Any] = {
     "required": ["findings"],
     "additionalProperties": False,
 }
-BASELINE_QUESTION_SCHEMA = {
-    **SCHEMA,
-    "properties": {
-        **SCHEMA["properties"],
-        "delegated_question_ids": {"type": "array", "items": {"type": "string"}},
-    },
-    "required": ["findings", "delegated_question_ids"],
-}
+
+
+def _baseline_schema(questions: frozenset[str]) -> dict[str, Any]:
+    if not questions:
+        return SCHEMA
+    return {
+        **SCHEMA,
+        "properties": {
+            **SCHEMA["properties"],
+            "delegated_question_ids": {
+                "type": "array",
+                "items": {"type": "string", "enum": sorted(questions)},
+            },
+        },
+        "required": ["findings", "delegated_question_ids"],
+    }
 
 
 class _DocumentationFindingsError(ReviewError):
@@ -606,7 +614,7 @@ def _review_plan(
     )
 
     questions = plan.review_question_ids
-    baseline_schema = BASELINE_QUESTION_SCHEMA if questions else SCHEMA
+    baseline_schema = _baseline_schema(questions)
 
     def identify_reviewer() -> str:
         schemas = [baseline_schema, SCHEMA] if questions else SCHEMA

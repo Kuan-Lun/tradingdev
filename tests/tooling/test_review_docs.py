@@ -2003,6 +2003,8 @@ def test_question_audits_read_joint_originals_and_each_must_pass_on_every_rechec
             assert {
                 entry["id"] for entry in payload["review_questions"]
             } == dedicated.keys()
+            referrals = record["schema"]["properties"]["delegated_question_ids"]
+            assert set(referrals["items"]["enum"]) == dedicated.keys()
         if payload["phase"] in {"question", "cross_scope"}:
             assert payload["path_diffs"] == tracked_diffs
 

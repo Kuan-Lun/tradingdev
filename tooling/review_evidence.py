@@ -1,11 +1,19 @@
-"""Read complete review evidence from fixed Git trees, never working files."""
+"""Collect fixed Git evidence and verify explicitly supplied locked wheel sources."""
 
 from __future__ import annotations
 
 import ast
+import hashlib
+import io
 import json
+import stat
 import subprocess
+import tomllib
+import zipfile
+import zlib
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 from tooling.presentations import DECK, PRESENTATION_PATHS, is_presentation_path
 from tooling.review_options import (
@@ -51,6 +59,127 @@ _PRESENTATION_OPERATION_DEFINITIONS = frozenset(
 
 class ReviewError(RuntimeError):
     """Documentation review cannot approve incomplete or inconsistent evidence."""
+
+
+@dataclass(frozen=True)
+class LockedSource:
+    """Keep a verified immutable copy for the entire review, without the host path."""
+
+    archive: str
+    member: str
+    package: str
+    version: str
+    lock_blob: str
+    archive_sha256: str
+    text: str
+
+    def identity(self) -> dict[str, str]:
+        return {
+            "archive": self.archive,
+            "member": self.member,
+            "package": self.package,
+            "version": self.version,
+            "lock_blob": self.lock_blob,
+            "archive_sha256": self.archive_sha256,
+            "member_sha256": hashlib.sha256(self.text.encode()).hexdigest(),
+        }
+
+
+def locked_sources(
+    questions: tuple[ReviewQuestion, ...],
+    lock: str,
+    lock_blob: str,
+    *,
+    max_member_bytes: int,
+) -> tuple[LockedSource, ...]:
+    """Only caller-supplied files can be read. Never install or execute a wheel."""
+    archives: dict[str, Path] = {}
+    selected: dict[str, set[str]] = {}
+    for question in questions:
+        for request in question.wheels:
+            name, member = request.key
+            path = Path(request.archive)
+            if archives.setdefault(name, path) != path:
+                raise ReviewError(f"Ambiguous local wheel input: {name}")
+            selected.setdefault(name, set()).add(member)
+    result = []
+    try:
+        packages = tomllib.loads(lock)["package"]
+        for name in sorted(archives):
+            matches = [
+                (pkg["name"], pkg["version"], item)
+                for pkg in packages
+                for item in pkg.get("wheels", [])
+                if urlsplit(item.get("url", "")).path.rsplit("/", 1)[-1] == name
+            ]
+            if len(matches) != 1:
+                raise ReviewError(
+                    f"Expected a unique wheel in candidate uv.lock: {name}"
+                )
+            package, version, entry = matches[0]
+            size = entry["size"]
+            if (
+                not isinstance(package, str)
+                or not package
+                or not isinstance(version, str)
+                or not version
+                or not name.lower().startswith(
+                    f"{package.replace('-', '_')}-{version}-".lower()
+                )
+                or not isinstance(size, int)
+                or isinstance(size, bool)
+                or not 0 < size <= 64 * 1024 * 1024
+            ):
+                raise ReviewError(f"Invalid wheel identity or archive size: {name}")
+            path = archives[name]
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ReviewError(f"Expected a regular local wheel: {name}")
+            with path.open("rb") as stream:
+                data = stream.read(size + 1)
+            digest = hashlib.sha256(data).hexdigest()
+            if len(data) != size or entry["hash"] != "sha256:" + digest:
+                raise ReviewError(f"Locked wheel size or SHA-256 mismatch: {name}")
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                for member in sorted(selected[name]):
+                    entries = [i for i in archive.infolist() if i.filename == member]
+                    if len(entries) != 1:
+                        raise ReviewError(f"Expected one wheel member: {name}/{member}")
+                    info = entries[0]
+                    if (
+                        info.orig_filename != member
+                        or stat.S_IFMT(info.external_attr >> 16)
+                        not in {0, stat.S_IFREG}
+                        or info.flag_bits & 1
+                        or info.file_size > max_member_bytes
+                    ):
+                        raise ReviewError(f"Invalid wheel source or size: {member}")
+                    raw = archive.read(info)
+                    if len(raw) != info.file_size or b"\0" in raw:
+                        raise ReviewError(f"Invalid wheel source: {member}")
+                    result.append(
+                        LockedSource(
+                            name,
+                            member,
+                            package,
+                            version,
+                            lock_blob,
+                            digest,
+                            raw.decode("utf-8"),
+                        )
+                    )
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        NotImplementedError,
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+    ) as exc:
+        raise ReviewError(f"Cannot verify locked wheel evidence: {exc}") from exc
+    return tuple(result)
 
 
 def _git(repo: Path, *args: str, literal_paths: bool = True) -> str:
@@ -447,4 +576,15 @@ def build_evidence(
         },
         "candidate_files": candidate_files,
     }
+    if any(q.wheels for q in review_questions):
+        entry = entries.get("uv.lock")
+        if entry is None or entry[0] not in {"100644", "100755"}:
+            raise ReviewError(
+                "Locked wheel evidence requires a regular candidate uv.lock."
+            )
+        evidence["wheel_lock"] = {
+            "text": _text_blob(repo, candidate_tree, "uv.lock", entry),
+            "mode": entry[0],
+            "blob_oid": entry[2],
+        }
     return json.dumps(evidence, ensure_ascii=False)
