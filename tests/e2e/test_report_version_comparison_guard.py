@@ -773,6 +773,26 @@ def test_section_table_surrounded_by_visible_paragraphs() -> None:
     _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
 
 
+@pytest.mark.parametrize(
+    ("note", "valid"),
+    [
+        ("只需看設定，因為整份報告只有一個章節", False),
+        ("這份僅含 1 個章節", False),
+        ("只需看設定，整份報告有兩個章節", True),
+        ("只需看設定，但整份報告不只有一個章節", True),
+        ("只需看設定，兩份報告只有一個章節不同", True),
+    ],
+)
+def test_full_report_section_count_after_reading_advice(note: str, valid: bool) -> None:
+    reply = _SAVED_VERSION_TABLE.replace(_FULL_NOTE, note)
+    turn = _turn(reply, html_ids=(FIRST_HTML, SECOND_HTML))
+    if valid:
+        _assert_html_evidence(turn)
+    else:
+        with pytest.raises(AssertionError):
+            _assert_html_evidence(turn)
+
+
 def test_only_one_version_has_overview_in_addition_to_settings() -> None:
     reply = _SAVED_VERSION_TABLE.replace(_FULL_NOTE, "只有這份有總覽")
     _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))

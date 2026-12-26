@@ -266,6 +266,14 @@ _READING_ADVICE = re.compile(
     r"(?:只|僅)(?:需要?|要)先?(?:看|查看|閱讀|瀏覽)"
     rf"(?:(?![，,。；;\n]|{_CN_CLAIM_PREFIX}|{'|'.join(_CHINESE_NEGATIONS)}).)*"
 )
+# A total can contradict the full version without repeating a section name.
+# Keep clause boundaries so a count of differing sections is not a total.
+_SINGLE_SECTION_TOTAL = re.compile(
+    r"(?:^|[，,。；;：:]|報告|报告|[份版]|(?:版本|選項)[a-z0-9]*)"
+    r"(?:只|僅|仅)(?:有|含|包含|包括|提供|保留)(?:1|一)(?:個|个)?章[節节]?"
+    r"(?:而已)?(?=$|[，,。；;：:（(！!])",
+    re.IGNORECASE,
+)
 _EN_CLAIM_PREFIX = (
     r"\b(?:only|solely|just|has|have|having|with|includes?|including|"
     r"contains?|containing|plus)\b"
@@ -364,6 +372,9 @@ def _check_section_note(
 ) -> None:
     """Check a note or a labelled statement against the row's exact section set."""
     note = _READING_ADVICE.sub("", note)
+    if kind == "full":
+        statement = re.sub(r"[\s*`]+", "", note)
+        assert not _SINGLE_SECTION_TOTAL.search(statement), diagnostic
     aliases = overview | settings
     compact = _compact_section_text(note)
     assert not _negates_section(compact, settings, all_aliases=aliases), diagnostic
