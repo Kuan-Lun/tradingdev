@@ -165,7 +165,8 @@ uv run --no-sync pytest -qs tests/browser/ml_report.py
 終端顯示案例、runtime 版本與失敗原因。超時會使一般案例失敗。
 [ml_report.py](../tests/browser/ml_report.py) 的 `_exercise` 設定整次 Node `check` 呼叫的期限，
 刻意測試逾時的負例另有較短期限。缺少瀏覽器的 `path` 負例由 `test_missing_browser_requires_explicit_setup` 設定期限，
-版本探測期限由 [report_browser.mjs](../tooling/report_browser.mjs) 設定。檢查以 1440 × 960 視窗開啟固定合成資料
+版本探測期限由 [report_browser.mjs](../tooling/report_browser.mjs) 的 `main` 在呼叫 `--version` 時設定。
+檢查以 1440 × 960 視窗開啟固定合成資料
 產生的 ML 報告，封鎖外部資源，實際操作導覽、展開內容並比較下載的 JSON 位元組。
 負例會向暫存副本注入錯誤，確認腳本、資源、下載及逾時故障可被偵測。
 每個案例使用獨立的資料、瀏覽器設定與下載目錄，確認程序停止後清理。
@@ -361,8 +362,9 @@ PR 文件 reviewer 無法自行開啟參照。審查缺少正式定義時，依 
 
 需求使用二級標題 `FR-EXEC-001 名稱` 或 `NFR-UI-001 名稱`，四個頂層清單欄位以
 `**需求**：`、`**驗收**：`、`**契約**：`、`**驗證**：` 開始。
-契約欄連到本機 Markdown 詳細契約，驗證欄連到 `tests/` 中的 `test_*.py`；
-沒有自動化證據時，可用 `人工驗收：` 說明操作、預期結果與限制。
+契約欄連到本機 Markdown 詳細契約。驗證欄至少連到一個 `tests/` 中的 `test_*.py`，
+也可一併引用獨立執行的入口，如[瀏覽器檢查](../tests/browser/ml_report.py)。
+沒有自動化證據時，驗證欄可改以 `人工驗收：` 開頭，說明操作、預期結果與限制。
 檢查器核對這些格式與引用存在性，失敗會指出檔案、需求及原因；不匯入或執行測試，
 不驗證測試函式、驗收文字的語意或覆蓋充分性。引用是查核入口，不是通過收據。
 SRS 入口與章節都不存在時允許尚未引入 SRS 的版本；部分缺失或導航斷裂則失敗。
