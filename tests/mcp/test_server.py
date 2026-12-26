@@ -369,6 +369,10 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
         "verify that exact file with get_artifact",
         "encode special path characters",
         "For a private server path, page from offset=0",
+        "Paging verifies bytes with a trusted digest",
+        "HTTP eligibility",
+        "write or attach a complete verified copy",
+        "If no readable route works, report failure",
     ):
         assert phrase in download, phrase
 

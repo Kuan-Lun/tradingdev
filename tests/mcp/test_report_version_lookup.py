@@ -175,24 +175,28 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "content_page.next_offset" in flat_listing
     assert "incomplete" in flat_listing
     assert "Compare manifest section IDs" in flat_listing
-    assert "only for requested original titles" in flat_listing
-    assert "verified HTML" in flat_listing
+    assert "verified HTML for original titles or HTML-only clues" in flat_listing
     assert "before filtering by scope" in flat_listing
     assert "sections" in flat_listing
     for description in (sections, listing):
-        assert "missing sections" in " ".join(description.split())
+        assert "missing sections where sets differ" in " ".join(description.split())
 
-    reading = descriptions["get_artifact"]
+    reading = " ".join(descriptions["get_artifact"].split())
     assert "saved report manifest" in reading
     assert "expected_sha256" in reading
     assert "including the first" in reading
     assert "mid-read changes" in reading
     assert "content_page.next_offset" in reading
+    assert "ID alone" in reading and "scope constraint" in reading
+    assert "supplied HTML artifact ID" in reading
+    assert "report:<report_id>:html" in reading
+    assert "artifact.sha256, never report_id" in reading
+    assert "content_sha256 as expected_sha256 on later pages" in reading
 
     generation = " ".join(descriptions["generate_report"].split())
-    assert "ID alone" in generation
-    assert "scope constraint" in generation
-    assert "list_artifacts" in generation
+    assert "get_artifact by ID" in generation
+    assert "list_artifacts by description/run" in generation
+    assert "Never rerender for lookup" in generation
 
     assert "Finding a previously published report version" in report_doc
     assert "run_id=None" in report_doc
@@ -254,7 +258,7 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     assert "before filtering by scope or offering versions" in flat_listing
     assert "Retry or request an exact ID" in flat_listing
     assert "commentary and publication time" in flat_listing
-    direct = " ".join(descriptions["generate_report"].split())
+    direct = " ".join(descriptions["get_artifact"].split())
     assert "report:<report_id>:manifest" in direct
     assert "list_artifacts" in direct and "complete run set" in direct
 

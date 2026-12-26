@@ -601,22 +601,24 @@ satisfies a request for only A, even if B failed. Use containment when the
 requested scope is unknown. A search using B as a clue should find the A+B
 report even when B failed. Compare the complete saved scope, `sections`,
 `template_version`, commentary and publication time with the user's identifying
-conditions. If more than one version matches, show the run sets and list the
-differences. Identify the missing sections that distinguish the choices.
-A side-by-side table listing each version's complete section set can make
-these differences clear. Then wait for the user's choice.
+conditions. If more than one version matches, show the run sets and verified
+differences. Where section sets differ, identify missing sections or show
+the complete sets side by side. For identical sets, use other verified
+distinctions such as commentary or analysis. Then wait for the user's choice.
 Do not pick one silently or regenerate a substitute.
 
 Manifest `sections` are saved IDs. `get_report_sections` describes the current
-template. Compare versions using the saved IDs without reading the larger HTML
-files. If original titles are requested, read each saved HTML with `get_artifact`
-using the HTML registration and the same verified paging procedure as above.
-If the titles cannot be verified, give the saved IDs and explain the limitation.
+template. Compare sections using the saved IDs. For original titles or clues
+only available in the published HTML, such as a displayed figure, read the
+relevant HTML with `get_artifact` using its registration and the verified
+paging procedure above. If a clue cannot be verified, explain the gap and
+avoid claiming a match. Use saved IDs for any unverified titles.
 
 **HTML verification.** Look up the HTML artifact ID with `get_artifact`.
 If you have a `report_id` from the user or the selected manifest, the ID is
 `report:<report_id>:html`. This works even if the HTML is absent from the
 run-filtered listing. Pin the HTML registration's `sha256` for delivery.
+`report_id` identifies the report payload. Its digest cannot verify HTML bytes.
 
 Over HTTP, pass the ID and hash to `get_artifact_download`. The server
 checks the file before issuing a short-lived URL and again when serving it.

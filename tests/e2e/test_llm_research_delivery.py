@@ -571,9 +571,11 @@ def _assert_two_versions_were_compared(
 ) -> None:
     """Guard the first model turn before accepting a version choice.
 
-    Each saved version may be evidenced by a complete, hash-verified read of
-    either its manifest or its HTML report. The two versions must still be
-    distinct and both must be read before a download is allowed.
+    Check the listing, two distinct versions, their section claims and no
+    download call. A contiguous page trace with matching registered hashes
+    for either manifest or HTML satisfies the read assertion per version.
+    This does not reconstruct or hash the bytes, parse manifests or bind
+    every free-text ID to its section set. See FR-RES-003 for acceptance.
     """
     diagnostic = redact_http_links(turn.text)
     assert any(c.name == "list_artifacts" for c in turn.calls), diagnostic
@@ -969,11 +971,9 @@ def test_natural_request_recovers_saved_report_version(
 ) -> None:
     """Find an earlier report by saved evidence, then deliver the chosen version.
 
-    The request names only the run and identifying conditions, not a report ID,
-    artifact ID, tool name, tool order or answer. Both saved versions include the
-    settings section, so the assistant must read a complete, hash-verified saved
-    version (manifest or HTML report), describe the difference and wait for the
-    choice before issuing a hashed download link.
+    The request names only the run and identifying conditions. The first turn
+    checks recorded reads and the comparison, with the limits described in
+    FR-RES-003. After the user chooses, verify the downloaded HTML bytes.
     """
 
     async def check() -> None:
