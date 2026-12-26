@@ -1446,20 +1446,33 @@ def test_path_diffs_treat_git_pathspec_characters_literally(tmp_path: Path) -> N
     assert "NEW_PLAIN" in evidence["path_diffs"]["src/a1.py"]
 
 
-@pytest.mark.parametrize("option", ["max_prompt_bytes", "max_total_prompt_bytes"])
+@pytest.mark.parametrize(
+    ("option", "diagnostic"),
+    [
+        ("max_prompt_bytes", "cannot fit the per-request review budget"),
+        ("max_evidence_bytes", "Selected documentation evidence is"),
+        ("max_total_prompt_bytes", "Total review input is"),
+    ],
+)
 def test_context_budget_overflow_calls_no_model(
-    change: tuple[Path, str, str], monkeypatch: pytest.MonkeyPatch, option: str
+    change: tuple[Path, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    option: str,
+    diagnostic: str,
 ) -> None:
     repo, base, tree = change
     monkeypatch.setattr(
         review_docs, "_run", lambda *_a, **_kw: pytest.fail("model ran")
     )
-    with pytest.raises(ReviewError, match="budget|Total review input"):
+    with pytest.raises(ReviewError, match=rf"{diagnostic}.*no model request"):
         review_docs.review(
             base,
             tree,
             repo=repo,
             max_prompt_bytes=100 if option == "max_prompt_bytes" else None,
+            max_evidence_bytes=(
+                1 if option == "max_evidence_bytes" else review_docs.MAX_EVIDENCE_BYTES
+            ),
             max_total_prompt_bytes=100 if option == "max_total_prompt_bytes" else None,
         )
 
@@ -3091,25 +3104,34 @@ def test_unknown_path_retains_registered_obligations_without_binding_sources(
     tree = _tree(repo)
     raw = build_evidence(repo, base, tree)
     original = json.loads(raw)
-    plan = _full_corpus_plan(raw, max_prompt_bytes=450_000)
-    payloads = [_payload(prompt) for prompt in plan.prompts]
-    fallback = _source_partitions(payloads, original, unknown)
-    registered = _source_partitions(payloads, original, known)
-    for path, parts in ((known, registered), (unknown, fallback)):
-        for part in parts:
-            assert part["scope"] == "ml"
-            assert part["assigned_paths"] == [path]
-    sections = [section for part in fallback for section in part["document_sections"]]
-    assert any(
-        s["path"] == "docs/requirements/execution.md" and "FR-EXEC-004" in s["text"]
-        for s in sections
-    ), "Fallback batches must retain the registered shared comparison obligation"
-    assert any(s["path"] == "docs/requirements/quality.md" for s in sections)
-    plan.verify()
 
-    # The CLI uses different per-batch and evidence limits. It must either
-    # preserve these originals or reject the over-budget input before review.
-    size = plan.manifest["evidence_utf8_bytes"]
+    def check_partitions(plan: review_plan.ReviewPlan) -> None:
+        plan.verify()
+        payloads = [_payload(prompt) for prompt in plan.prompts]
+        fallback = _source_partitions(payloads, original, unknown)
+        registered = _source_partitions(payloads, original, known)
+        for path, parts in ((known, registered), (unknown, fallback)):
+            for part in parts:
+                assert part["scope"] == "ml"
+                assert part["assigned_paths"] == [path]
+        sections = [
+            section for part in fallback for section in part["document_sections"]
+        ]
+        assert any(
+            s["path"] == "docs/requirements/execution.md" and "FR-EXEC-004" in s["text"]
+            for s in sections
+        ), "Fallback batches must retain the registered shared comparison obligation"
+        assert any(s["path"] == "docs/requirements/quality.md" for s in sections)
+
+    check_partitions(_full_corpus_plan(raw, max_prompt_bytes=450_000))
+
+    # Establish the CLI partitioning with both prompt limits in force. Only
+    # the evidence cap differs from the unmodified invocation below.
+    partitioned = review_docs.prepare_review(
+        base, tree, repo=repo, max_evidence_bytes=len(raw.encode())
+    )
+    check_partitions(partitioned)
+    size = partitioned.manifest["evidence_utf8_bytes"]
     limit = review_docs.MAX_EVIDENCE_BYTES
     if size > limit:
         with pytest.raises(
@@ -3122,10 +3144,7 @@ def test_unknown_path_retains_registered_obligations_without_binding_sources(
             review_docs.prepare_review(base, tree, repo=repo)
     else:
         default_plan = review_docs.prepare_review(base, tree, repo=repo)
-        default_plan.verify()
-        default_payloads = [_payload(prompt) for prompt in default_plan.prompts]
-        for path in (known, unknown):
-            _source_partitions(default_payloads, original, path)
+        check_partitions(default_plan)
         assert default_plan.manifest["evidence_utf8_bytes"] == size
 
 
