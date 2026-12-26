@@ -3044,7 +3044,8 @@ def test_unknown_path_retains_registered_obligations_without_binding_sources(
     base = _tree(repo)
     for path in (known, unknown):
         _write(repo, path, "VALUE = 'new'\n")
-    raw = build_evidence(repo, base, _tree(repo))
+    tree = _tree(repo)
+    raw = build_evidence(repo, base, tree)
     original = json.loads(raw)
     plan = _full_corpus_plan(raw, max_prompt_bytes=450_000)
     payloads = [_payload(prompt) for prompt in plan.prompts]
@@ -3061,6 +3062,27 @@ def test_unknown_path_retains_registered_obligations_without_binding_sources(
     ), "Fallback batches must retain the registered shared comparison obligation"
     assert any(s["path"] == "docs/requirements/quality.md" for s in sections)
     plan.verify()
+
+    # The CLI uses different per-batch and evidence limits. It must either
+    # preserve these originals or reject the over-budget input before review.
+    size = plan.manifest["evidence_utf8_bytes"]
+    limit = review_docs.MAX_EVIDENCE_BYTES
+    if size > limit:
+        with pytest.raises(
+            ReviewError,
+            match=(
+                rf"evidence is {size} bytes, exceeding the {limit}-byte budget"
+                r".*no model request"
+            ),
+        ):
+            review_docs.prepare_review(base, tree, repo=repo)
+    else:
+        default_plan = review_docs.prepare_review(base, tree, repo=repo)
+        default_plan.verify()
+        default_payloads = [_payload(prompt) for prompt in default_plan.prompts]
+        for path in (known, unknown):
+            _source_partitions(default_payloads, original, path)
+        assert default_plan.manifest["evidence_utf8_bytes"] == size
 
 
 @pytest.mark.parametrize(
