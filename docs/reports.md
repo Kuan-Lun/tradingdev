@@ -393,6 +393,7 @@ For a nonempty excerpt the section states the
 selection rule, the case and window caps, the
 kinds actually observed, and that the excerpt is not a complete behaviour or
 performance sample. Template 28 says when no event qualified for the excerpt.
+Trades without an entry index can leave it empty even with recorded fills.
 An unavailable scope shows its reason.
 
 Check `template_version` in the saved manifest before interpreting earlier
@@ -669,11 +670,13 @@ from status: trades whose endpoints cross the interval use
 `crosses_segment_boundary` regardless of status, while contained open positions
 use `open_position_marked_not_realized` and contained trades with an unknown
 status use `unknown_trade_status`. The count in `missing_evidence_reason`
-includes contained closed trades without a finite `net_pnl`. If either the
-entry or exit bar index is missing or noninteger, the provider counts the
-record in every segment and omits its trade reference because overlap is unknown.
-Both groups are excluded from the contribution and make attribution `partial`
-even when the residual is zero.
+includes contained closed trades without a finite `net_pnl`. If a trade omits
+either bar index, the provider counts the record in every segment and omits
+its reference because overlap is unknown. Both groups are excluded from the
+contribution and make attribution `partial` even when the residual is zero.
+An invalid saved index, including an explicit null, fails
+[observation validation](run_artifacts.md#saved-trade-cases) before the report
+or `get_run_diagnostics` can compute attribution. Inspect the saved observations.
 
 The residual is the peak-to-trough equity change less the contribution.
 Only an absolute residual above `1e-9` gets a `residual_reason`. Possible

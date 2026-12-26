@@ -1072,7 +1072,7 @@ Check the reason before interpreting the summary list.
 | Reason | Meaning and continuation |
 | --- | --- |
 | `trade_not_found` | The ID is beyond this scope's saved trade sequence. No summaries are returned. Check the scope and `get_run_trades`. |
-| `trade_outside_saved_cases` | The trade exists outside the excerpt. Inspect the trade record or choose a different event from the returned summaries. |
+| `trade_outside_saved_cases` | The scope contains this trade but no case was selected for it. Use `get_run_trades` for its record or choose an event from the returned summaries. |
 | `case_not_found` | The case ID is absent from the excerpt. Check the returned summaries. This says nothing about whether a trade exists. |
 
 For the response schema, inspect `get_run_cases` in MCP `tools/list` or
@@ -1128,8 +1128,9 @@ end; an entry from flat stays `long_entry` or `short_entry`. The excerpt is not 
 
 **Availability.** An unavailable scope has an explicit reason and no cases.
 An available scope with `empty_reason="no_trades"` had no eligible events.
-A recorded rejection can produce a case without a fill. Trade records without
-a usable entry index or direction produce no candidates.
+A rejection can produce a case without a fill. Conversely, trades without
+an entry index or usable direction produce no candidates even when orders
+filled. Check `get_run_trades` and `get_run_executions` for actual outcomes.
 
 Cases are available only for signal-mode scopes that recorded
 `open`, `high`, `low` and `close`, timestamps, an execution ledger, per-bar
@@ -1221,8 +1222,11 @@ recorded OHLC; every rejection recorded in a case bar must match a rejected
 execution on that bar, though a rejected case is not required to carry its own
 rejection; and
 every `trade_id` must match the saved entry and direction. A case must keep
-the exit index supplied by a closed trade. If that record has no usable exit
-index, the check accepts a missing exit and cannot establish that one existed.
+the exit index supplied by a closed trade. When the trade omits `exit_idx`,
+the case can have a null `exit_bar_index`. Check the saved status with
+`get_run_trades`. A present `entry_idx` or `exit_idx` must be an in-range
+integer. A null, boolean, noninteger or out-of-range value fails observation
+validation before case lookup. See [`ScopeObservations.aligned_observations`](../src/tradingdev/domain/performance/artifacts.py).
 A foreign scope,
 an out-of-range bar or a disagreement in those fields is rejected, and a report
 refuses to publish instead of showing the mismatch.

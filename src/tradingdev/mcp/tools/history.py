@@ -208,21 +208,23 @@ def register(
         trade_id: int | None = None,
         case_id: str | None = None,
     ) -> RunCasesResponse | HistoryQueryError:
-        """Signal cases saved by the original backtest execution, never re-downloaded or
-        re-simulated. Viewing never reruns a strategy. Volume is unsupported.
-        Legacy/optimization: case_artifact_missing needs readable scalar observations.
-        Even saved traces can yield missing_model_evidence. See
-        get_strategy_contract(section="runtime").
-        Omit scope for default. Walk-forward: pick train/test fold even
-        with ID (test_summary lacks observations).
-        No selector: limits and fill/cost/rejection summaries, not performance.
-        trade_id gets first saved match. case_id picks a window and reaches a
-        rejected attempt that has no trade. Both IDs: invalid_history_query.
-        Matches add OHLC, signals and positions by bar. Signals are close decisions.
-        Row targets apply after a one-bar delay. Stops or take-profits can fill
-        independently on a decision bar.
-        not_selected: trade_outside_saved_cases means a trade beyond the excerpt,
-        trade_not_found means no such trade. Unknown case_id gives
+        """Signal cases saved by the original backtest execution, never re-downloaded
+        or re-simulated. Viewing never reruns a strategy. Volume is unsupported.
+        Legacy/optimization: case_artifact_missing needs scalar observations.
+        Traces may yield missing_model_evidence.
+        See get_strategy_contract(section="runtime").
+        Omit scope for default. Walk-forward: use train/test fold even by ID
+        (test_summary lacks observations). Both IDs: invalid_history_query.
+        No ID: fill/cost/rejection summaries. Lists and windows are bounded
+        excerpts, never overall results.
+        empty_reason=no_trades: no event qualified.
+        Check fills via get_run_trades/get_run_executions.
+        trade_id: first saved match. case_id picks a window and reaches a
+        rejected attempt that has no trade. Detail: OHLC, signals and positions.
+        Each target applies on its bar, one bar after the close signal.
+        Stops/take-profits may fill on a decision bar.
+        trade_outside_saved_cases: trade exists, no case selected.
+        trade_not_found: absent trade. Unknown case_id gives
         case_not_found and proves nothing about trades.
         """
         result = history.get_run_cases(

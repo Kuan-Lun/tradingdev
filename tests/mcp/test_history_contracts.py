@@ -1108,7 +1108,12 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
             "never re-downloaded or re-simulated",
             "test_summary",
             "first saved match",
-            "targets apply after a one-bar delay",
+            "target applies on its bar, one bar after the close signal",
+            "Lists and windows are bounded excerpts",
+            "empty_reason=no_trades: no event qualified",
+            "trade exists, no case selected",
+            "get_run_trades",
+            "get_run_executions",
             "optimization",
             "Volume is unsupported",
             "reaches a rejected attempt that has no trade",
@@ -1124,6 +1129,7 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
         assert payload["reason"] == "case_artifact_missing"
         assert payload["source"] == "saved_execution"
         assert payload["cases"] == []
+        assert payload.get("empty_reason") is None
         missing = await _call(server, "get_run_cases", {"run_id": "missing"})
         assert missing["success"] is False
         assert missing["code"] == "run_not_found"
