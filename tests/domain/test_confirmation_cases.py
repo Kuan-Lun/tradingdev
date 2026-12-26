@@ -217,7 +217,8 @@ def test_unavailable_evidence_keeps_the_confirmation_flow() -> None:
         assert "目前不提供案例" in document
         assert CASE_DISCLAIMER in document
         assert "委託可能不成交" in document
-        assert "訊號模式的一般成交價反映滑價，停損停利出場不另計滑價" in document
+        assert "訊號模式的一般成交價與期末平倉價均反映滑價" in document
+        assert "停損停利出場不另計滑價" in document
         assert "固定金額模式保留成交價，滑價另計" in document
 
     trained = unavailable_case_evidence(
