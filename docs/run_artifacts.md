@@ -1188,8 +1188,13 @@ or test windows must not start after they end. A roll used as trained-model
 evidence must also retrain inside the scored bars (`0 <= retrain_bar < bar
 count`); an untrained roll or one that names a model is not range-checked, because
 it does not claim to explain those bars. If either bound of a window is present, supply both as
-numbers or both as fixed ISO calendar timestamps with a complete date and
-at most nanosecond precision. Offset-aware bounds are compared by instant.
+numbers or both as fixed ISO calendar timestamps with a complete date.
+The time must be representable at the supplied precision (up to nine
+fractional digits). Offset-aware bounds are compared by instant. UTC
+offsets cannot include seconds. An older trace using `+00:00:30` can still
+be stored, but building cases from it now yields `missing_model_evidence`
+when the trace check is reached. For the window rules, request
+`get_strategy_contract(section="runtime")`.
 A null bound, an impossible date, or a mix of naive and aware timestamps
 makes the roll invalid.
 

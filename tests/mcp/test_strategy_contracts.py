@@ -141,7 +141,11 @@ def test_contract_sections_are_discoverable_and_keep_required_rules(
         "nine fractional second digits",
         "no offset seconds",
         "by instant at the recorded precision",
+        "building a scope from a backtest",
+        "before saving optimization trial evidence",
+        "checks non-null rolling_trace",
         "deepest walk-forward summary nesting",
+        "representable at that precision",
     ):
         assert rule in trace_rules
     schema = sections["configuration"]["config_schema"]

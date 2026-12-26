@@ -84,13 +84,23 @@ optimization's selected `test` evaluation.
 `XGBoostStrategy` and `SafetyVolumeStrategy` produce traces for both automatic
 and named geometry. Both require training and support walk-forward execution
 only. Strategies without the hook retain their existing metadata.
-For every scope, including a single backtest,
-[`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
-checks the normalized JSON inside the deepest walk-forward summary structure.
-A trace can pass a standalone JSON round trip and fail at this depth.
-If the publisher cannot encode a declared trace or read it back there, it
-omits the trace and records `rolling_trace_omitted: "unserializable"` in the
-metadata. The completed backtest can still be published. See
+
+When the CLI or a background job builds a scope from a backtest,
+including a single run, [`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py)
+checks each non-null trace with
+[`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py).
+This checks whether the normalized JSON can be encoded and read back at
+the deepest nesting used by a walk-forward summary. A trace can pass a
+standalone round trip and fail here. In that case the scope omits the trace
+and records `rolling_trace_omitted: "unserializable"` in its metadata.
+An absent or null trace does not trigger this marker. The completed backtest
+can still be published.
+
+The optimization worker applies the same check when building scopes before
+saving trial evidence. Final publication assembles the saved scopes.
+When [`RunPublisher`](../src/tradingdev/app/run_publisher.py) receives
+a prebuilt `PerformanceArtifacts` pair, publication validates its actual
+JSON structure without running this depth check again. See
 [Saved Trade Cases](run_artifacts.md#saved-trade-cases) for how this affects
 case availability and the trace digest. A supported
 comparison candidate is a backtest in its own right, so its `full` scope can
@@ -291,15 +301,20 @@ costs before interpreting the difference.
 Detailed reads verify supported schema, run/manifest identity and recorded
 artifact digest. Missing or corrupted artifacts are errors rather than a request
 to rerun a strategy. Publication validates and encodes data before writing;
-existing different content is not overwritten. When a background job retries
-publication with detailed results, the publisher compares rebuilt performance
-and observations with the saved pair before verifying registered files and
-hashes for reuse. A summary-only legacy retry skips the pair comparison.
-It checks the existing run identity, metrics and associated evidence, then
-verifies all registered files against their hashes.
-If the current depth check omits a trace saved by an earlier
-publisher, the retry fails with `performance_artifact_invalid` even with an
-unchanged pipeline and intact files. Historical reads keep the saved trace.
+existing different content is not overwritten. On a detailed background retry,
+[`PerformanceStore.publication`](../src/tradingdev/adapters/storage/performance.py)
+checks the saved metrics, then compares performance followed by observations.
+Before comparing each component with the supplied result, it verifies the
+saved registration, run, type, path and SHA-256 and validates the content.
+After both match, it checks all registered files against their hashes.
+`RunPublisher` then checks run identity, metrics, research evidence and any
+registered cases. A summary-only legacy retry skips the pair comparison,
+performs the publisher checks and then verifies all registered file hashes.
+
+If a retry rebuilds a scope and the depth check now omits a trace that was
+saved earlier, the comparison fails with `performance_artifact_invalid` even
+with an unchanged pipeline and intact files. Historical reads keep the
+saved trace.
 For runs with registered cases, the supplied pipeline must produce
 matching [case evidence](run_artifacts.md#saved-trade-cases). The saved
 pickle omits the full capture arrays. Missing or corrupted registered files
