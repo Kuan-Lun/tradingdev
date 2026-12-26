@@ -3,9 +3,10 @@
 Live approval cases retain one conversation and inspect each completed model
 turn before injecting a simulated reply into the same messages or Codex thread.
 Live lookup cases ask the model to read existing optimization evidence.
-Offline cases use the same real MCP server, workers, fixture and evidence checks
-without calling a model. Cached prices are synthetic; these tests do not validate
-external market-data access or a real human interface.
+Offline integration cases use the real MCP server and workers with synthetic
+prices. Unit tests construct tool calls to exercise preview tracking and the
+approval observer, using substitute preflight and runner fixtures for the
+latter. Neither path validates external market data or a real human interface.
 """
 
 from __future__ import annotations

@@ -230,7 +230,7 @@ sequenceDiagram
     MCP->>Plan: prepare_* 固定需求與證據
     Plan-->>MCP: 簡短摘要與 HTML 產物描述子
     MCP->>MCP: 依產物身分與雜湊核驗完整 HTML
-    MCP->>User: 交付可讀確認單連結
+    MCP->>User: 交付使用者可開啟的完整 HTML 確認單
     MCP->>User: 逐字引用摘要，結束回合
     User-->>MCP: 後續明確同意
     MCP->>Plan: submit_execution_decision
