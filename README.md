@@ -196,10 +196,7 @@ id -g
 使用能寫入 `workspace` 的一般帳號。容器以該身分執行，避免以 root 建立研究檔案。
 若要另存到 NAS 共享資料夾，將 `TRADINGDEV_DATA_DIR` 改為該資料夾的絕對路徑，
 例如 `/volume1/docker/tradingdev-workspace`，先建立它並授予該帳號讀寫權限。
-工作區所在的檔案系統須支援硬連結。保存研究證據、執行設定與績效，以及建立
-[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)都會用到硬連結。
-回測也會自動保存[成交案例或不可用原因](docs/run_artifacts.md#saved-trade-cases)，
-即使不要求查看案例，缺少硬連結支援仍可能導致回測無法準備或保存。
+確認掛載目錄支援[工作區所需的硬連結](#選擇與保存工作區)。
 遇到 `Permission denied` 時核對 UID／GID 與 NAS 資料夾權限；部署不會自動變更既有檔案擁有者。
 
 MCP 容器需要連接同一個 Docker daemon 來建立策略執行單元。Linux 上先用
@@ -815,6 +812,11 @@ DVOL 未指定檔案路徑時，會從 Deribit 取得；重用須在整段查詢
 請讓助手、Dashboard 與終端機命令使用同一個工作區，才能查到相同研究。
 HTML 報告位於 `reports/`，可分享的研究 ZIP 位於 `research_archives/`；
 其他目錄與檔案用途見[工作區儲存結構](docs/run_artifacts.md#workspace-layout)。
+
+不論使用原生安裝或 Docker，工作區的檔案系統都須支援硬連結。保存研究證據、
+執行設定與績效，以及建立[配對分析檔](docs/paired_comparison.md#出版閱讀與復原)都會用到硬連結。
+回測也會自動保存[成交案例或不可用原因](docs/run_artifacts.md#saved-trade-cases)。
+即使不要求查看案例，缺少硬連結支援仍可能導致回測無法準備或保存。
 
 只使用可信來源的工作區與模型檔案。升級 Python 或 ML 套件後，舊模型可能無法載入，
 請在新環境重新訓練；相容性與保存方式見[ML 研究產物](docs/ml_research.md#ml-research-artifacts)。
