@@ -166,6 +166,50 @@ def test_joint_question_sources_and_full_diff_are_delivered_in_one_uncached_requ
     assert {k for k in keys if k}.isdisjoint(changed.scope_keys())
 
 
+def test_question_can_pin_changed_sources_without_reducing_the_cross_scope_audit(
+    change: tuple[Path, str, str],
+) -> None:
+    repo, base, _ = change
+    _write(repo, "README.md", "# Revised contract\n")
+    (repo / REPORT).unlink()
+    tree = _tree(repo)
+    question = ReviewQuestion(
+        "What replaces the deleted report?",
+        ("README.md", "src/context.py"),
+        changes=(REPORT,),
+    )
+    raw = build_evidence(repo, base, tree, review_questions=(question,))
+    plan = build_review_plan(raw, review_questions=(question,))
+    complete = json.loads(raw)["path_diffs"]
+    assert set(complete) == {STRATEGY, REPORT, "README.md"}
+    focused = {path: complete[path] for path in (REPORT, "README.md")}
+    assert plan.batch_content(-1)["path_diffs"] == focused
+    assert plan.manifest["batches"][-1]["diff_paths"] == sorted(focused)
+    assert plan.batch_content(-2)["phase"] == "cross_scope"
+    assert plan.batch_content(-2)["path_diffs"] == complete
+    assert all(
+        plan.batch_content(i)["path_diffs"][path] == complete[path]
+        for i, batch in enumerate(plan.manifest["batches"])
+        for path in batch["assigned_paths"]
+    )
+    for invalid in ("src/context.py", "absent.py", STRATEGY):
+        bad = ReviewQuestion(question.question, question.paths, changes=(invalid,))
+        with pytest.raises(ReviewError, match="question change"):
+            build_review_plan(raw, review_questions=(bad,))
+
+    global_source = ReviewQuestion(
+        "Check the strategy", ("src/context.py",), changes=(STRATEGY,)
+    )
+    with_global = build_evidence(
+        repo, base, tree, review_context=(STRATEGY,), review_questions=(global_source,)
+    )
+    batch = build_review_plan(
+        with_global, review_questions=(global_source,)
+    ).batch_content(-1)
+    assert batch["path_diffs"] == {STRATEGY: complete[STRATEGY]}
+    assert batch["candidate_files"][STRATEGY] == (repo / STRATEGY).read_text()
+
+
 def test_one_question_over_budget_cannot_split_its_evidence(
     change: tuple[Path, str, str],
 ) -> None:

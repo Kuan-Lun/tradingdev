@@ -1048,6 +1048,14 @@ review_question='{"question":"README 使用的 tradingdev-statistics 是否已�
 ./scripts/check-pr.sh 27 --review-question "$review_question"
 ```
 
+具名題預設收到所有已選取變更的完整 diff。若單題只查部分變更，可在該題的 JSON
+加上 `"changes":["README.md"]` 等非空清單，列出引起問題的變更路徑。每項都須有
+已選取的 diff。候選中仍存在的檔案須同時列入 `paths` 或全域補件，已刪檔案只列在
+`changes`。查證改名時列出新舊兩個路徑。即使只列一個變更，該題必讀檔案與全域補件中
+所有變更的完整 diff 都會一併提供。無法確定相關路徑時省略 `changes`。
+以計畫中該題的 `diff_paths` 核對實際送入的變更。這個選項只調整該題，原本的範圍
+審查與跨範圍完整差異審查仍須通過。需要轉交時，同一批對同一問題只列一次題目 ID。
+
 [本機候選](#尚未建立-pr-的本機檢查)的 `full` 命令也接受這些選項。要先確認補件或估算大小，可在開發環境執行下列命令，並加上預計使用的審查選項：
 
 ```bash
@@ -1091,7 +1099,7 @@ uv run --no-sync python -m tooling.review_docs --repo /path/to/candidate-repo \
 
 1. PR 使用失敗日誌的 Base、Head、Tree。本機 `gate full` 只在成功時列出版本，可在執行前用 `git rev-parse --verify REF^{commit}` 記下 `--base` 與 `--head`（預設 HEAD）。
 2. [重建候選](#規劃證據與補充來源)後，在 `with` 區塊內用原工具版本與選項呼叫 [`prepare_review(..., repo=candidate.repository)`](../tooling/review_docs.py)。核對 `plan_hash`，用 [`batch_content(批號 − 1)`](../tooling/review_plan.py) 查當批原文及差異。區塊標頭可取到第二個 `@@`，或逐字引用同一檔案的完整 Git 標頭行。檔案模式變更取模式標頭。既存建議的引文須在兩版同一路徑可查證。於同一區塊用 `git -C REPO show BASE_SHA:PATH` 與 `git -C REPO show TREE_SHA:PATH` 核對，`REPO` 取 `candidate.repository`。檔案已改名時，可另引兩版皆有的相關原文。
-3. 缺原文時，向含該 diff 的批次[補件或指定具名問題](#規劃證據與補充來源)，核對新計畫後重查。原次已輸出的發現須查保存的日誌；清理後可重建原送審證據，再以獨立命令取得新裁決。[裁決契約](../tooling/review_docs.py)的 `SCHEMA`、`BASELINE_QUESTION_SCHEMA` 分別定義一般及可轉交具名題的回覆，由 `_validate_verdict` 與 `_cited_change` 核對。
+3. 缺原文時，向含該 diff 的批次[補件或指定具名問題](#規劃證據與補充來源)，核對新計畫後重查。原次已輸出的發現須查保存的日誌；清理後可重建原送審證據，再以獨立命令取得新裁決。[裁決契約](../tooling/review_docs.py)的 `SCHEMA` 定義一般及具名題回覆，`_baseline_schema` 依當次計畫的題目 ID 限定範圍與跨範圍批次可轉交的對象。核對回覆與引文時查 `_validate_verdict` 和 `_cited_change`。
 
 Codex 執行失敗時，先看批次身分、退出碼與錯誤摘要；診斷包含 stderr 尾端及可辨識的
 `error`／`turn.failed` 事件。過長診斷以 `[truncated]` 標示，這只縮短錯誤輸出，

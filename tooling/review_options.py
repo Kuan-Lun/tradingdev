@@ -43,25 +43,37 @@ class ReviewQuestion:
 
     question: str
     paths: tuple[str, ...]
+    changes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.question, str) or not self.question.strip():
             raise ValueError("Review question text must be nonempty.")
-        if (
-            not isinstance(self.paths, tuple)
-            or not self.paths
-            or any(not isinstance(path, str) or not path for path in self.paths)
-            or len(set(self.paths)) != len(self.paths)
-        ):
-            raise ValueError("Review question paths must be distinct nonempty files.")
-        for path in self.paths:
+        if not self.paths:
+            raise ValueError("Review question needs at least one candidate file.")
+        for paths in (self.paths, self.changes):
+            if (
+                not isinstance(paths, tuple)
+                or any(not isinstance(path, str) or not path for path in paths)
+                or len(set(paths)) != len(paths)
+            ):
+                raise ValueError(
+                    "Review question paths must be distinct nonempty files."
+                )
+        for path in (*self.paths, *self.changes):
             validate_review_source_path(path)
         object.__setattr__(self, "question", self.question.strip())
         object.__setattr__(self, "paths", tuple(sorted(self.paths)))
+        object.__setattr__(self, "changes", tuple(sorted(self.changes)))
+
+    def selection(self) -> dict[str, Any]:
+        fields: dict[str, Any] = {"question": self.question, "paths": list(self.paths)}
+        if self.changes:
+            fields["changes"] = list(self.changes)
+        return fields
 
     def as_json(self) -> str:
         return json.dumps(
-            {"question": self.question, "paths": self.paths},
+            self.selection(),
             ensure_ascii=False,
             separators=(",", ":"),
         )
@@ -88,11 +100,21 @@ def _parse_question(value: str) -> ReviewQuestion:
         fields = load_review_json(value, duplicate_error=ValueError)
         if (
             not isinstance(fields, dict)
-            or fields.keys() != {"question", "paths"}
-            or not isinstance(fields["paths"], list)
+            or fields.keys() - {"question", "paths", "changes"}
+            or "question" not in fields
+            or not isinstance(fields.get("paths"), list)
+            or (
+                "changes" in fields
+                and (not isinstance(fields["changes"], list) or not fields["changes"])
+            )
         ):
-            raise ValueError('expected {"question":"…","paths":["…"]}')
-        return ReviewQuestion(fields["question"], tuple(fields["paths"]))
+            raise ValueError(
+                'expected {"question":"…","paths":["…"]} '
+                "with optional nonempty changes list"
+            )
+        return ReviewQuestion(
+            fields["question"], tuple(fields["paths"]), tuple(fields.get("changes", ()))
+        )
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
