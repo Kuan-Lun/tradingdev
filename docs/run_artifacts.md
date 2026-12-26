@@ -1057,7 +1057,9 @@ Selecting it, including by default, returns `scope_has_no_observations`
 before case lookup. Retry with a scalar scope from `available_scopes`.
 
 With no selector, the tool returns the bounded, unpaged case summaries and
-selection limits. A trade can have multiple windows, such as its entry and
+selection limits. If no event qualified, `next_step` directs readers to
+the saved trades and executions. Even a filled trade may have no eligible
+event. A trade can have multiple windows, such as its entry and
 terminal liquidation. `trade_id` selects the first saved match. Use the exact
 `case_id` from the list for a particular event or a rejected attempt with no
 trade. Only a match returns detail bars. Supplying both selectors returns
@@ -1103,8 +1105,9 @@ candidate counts and truncation flag. For the query format and selectors see
 [Historical Observation Queries](#historical-observation-queries).
 
 **Reading a bar.** `signal` is the strategy's decision at the bar close.
-`target_position` is the direction applied on that bar after the one-bar
-delay. Compare it with the actual end-of-bar position in `position_after`.
+`target_position` is the one-bar delayed direction used by the order rules.
+Rejections or stops can make `position_after`, the actual end-of-bar position,
+differ from that target.
 A signal-driven order can fill on the following bar. Stops and take-profit
 orders follow their own execution rules and can fill on the signal bar.
 The case labels these fills `order`. Neither that label nor the execution
@@ -1177,8 +1180,9 @@ bars retain their earlier failure reasons.
 
 A stored trace with a digest can still yield `missing_model_evidence` when
 building cases. Historical queries retain the saved status and do not
-revalidate the trace. An older available case may therefore have a trace
-that fails today's checks, such as an explicitly null `trained` flag. If
+revalidate the trace. The case algorithm ID alone cannot establish which
+trace checks ran. An older available case with the same ID can carry a
+trace that fails today's checks, such as an explicitly null `trained` flag. If
 rebuilding on a publication retry changes the bundle, the conflict prevents
 reuse and the saved case file remains unchanged.
 

@@ -687,7 +687,10 @@ def _case_listing(bundle: TradeCaseBundle) -> dict[str, Any]:
             "案例是依固定規則挑選的節選，無法代表完整行為或績效。"
             "請用 cases 中的 case_id 查詢該案例的 K 棒、訊號與執行明細。"
             if bundle.cases
-            else "此執行沒有可保存的案例，原因見 empty_reason。"
+            else (
+                "empty_reason=no_trades 表示沒有事件入選，仍可能有成交。"
+                "請用 get_run_trades 查閱交易，並用 get_run_executions 核對委託與成交。"
+            )
         ),
     }
 

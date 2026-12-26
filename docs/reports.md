@@ -374,18 +374,22 @@ fill prices, so a fill that slipped outside the bar range stays visible. Each
 signal mark identifies a long or short decision at that bar's close. Read
 the signal column for flat decisions, which can close a position on the
 following bar without a chart marker for the decision. The target column
-shows the direction applied on the current bar after the one-bar delay.
-Fills appear on the recorded bar. Signal-driven orders use the next bar's
-open as the price reference. An existing position can hit a stop or take-profit
-on a bar that also records a new closing decision. That decision does not
+shows the previous bar's decision used by the order rules. Rejections and
+stops can leave a different position. Check the end-of-bar position column
+and recorded fills for the outcome. Signal-driven orders use the next bar's
+open as the price reference. The signal engine supplies open and close to
+VectorBT for stop checks. A wick crossing a threshold in the chart alone
+does not imply a stop. An existing position can hit a stop or take-profit on
+a bar that also records a closing decision. That new decision does not
 trigger the stop. Terminal liquidation uses the final close as its price
 reference. Use the recorded fill for the simulated price. Under the
 [signal execution policy](strategy_contract.md#signal-and-execution-semantics),
 ordinary signal fills and terminal liquidation already reflect slippage.
 Stop-loss and take-profit exits apply no exit slippage. Commission still applies.
 
-A rejected attempt without a trade shows `出場不適用`. For a recorded trade
-without an exit index, templates 28 and 29 use the saved trade status.
+In template 29, a rejected attempt without a trade shows `出場不適用`.
+When a trade's case has no `exit_bar_index`, read the saved trade status.
+An open trade can still have an `exit_idx` for final valuation.
 An open position shows `期末未出場`, a closed
 trade shows `已平倉（未記錄出場 K 線）`, and an absent or unrecognized status
 shows `出場狀態不明`. Prices, fees and slippage come from the saved execution.
@@ -393,20 +397,19 @@ The report never downloads market data or reruns the strategy.
 For a nonempty excerpt the section states the
 selection rule, the case and window caps, the
 kinds actually observed, and that the excerpt is not a complete behaviour or
-performance sample. Templates 28 and 29 say when no event qualified for the excerpt.
+performance sample. The section states when no event qualified for the excerpt.
 Trades without an entry index can leave it empty even with recorded fills.
 An unavailable scope shows its reason.
 
-Check `template_version` in the saved manifest before interpreting earlier
-reports. A missing exit index could be labelled `期末未出場` even for a closed
+Check `template_version` in the saved manifest before interpreting older
+reports. A missing case exit bar could be labelled `期末未出場` even for a closed
 trade or a rejected attempt. An empty excerpt could be described as having
 no fills. Check the saved trade status and execution records with
 [`get_run_trades` and `get_run_executions`](run_artifacts.md#historical-observation-queries)
 before concluding that a position remained open or no order filled.
 Earlier text could also attribute failed signal or target capture to absent
-OHLC data, or describe an unusable trace as absent. Template 28 could attribute
-insufficient model evidence to a declared retraining schedule even when
-the trace alone failed validation. Template 29 reports the uncertainty.
+OHLC data, or describe an unusable trace as absent. Insufficient model
+evidence alone cannot establish whether a retraining schedule was declared.
 Check the saved case reason and detail before inferring what was recorded.
 
 The report service looks for registered cases on every loaded run before

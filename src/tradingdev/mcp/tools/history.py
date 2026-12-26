@@ -208,23 +208,23 @@ def register(
         trade_id: int | None = None,
         case_id: str | None = None,
     ) -> RunCasesResponse | HistoryQueryError:
-        """Signal cases saved by the original backtest execution, never
-        re-downloaded or re-simulated. Viewing never reruns a strategy.
-        Volume is unsupported. Omit scope for default. Walk-forward: train/test
-        fold even by ID (test_summary lacks observations).
-        case_artifact_missing: no registered file despite scalar observations
-        (legacy/optimization). missing_model_evidence: see
+        """Saved signal backtest cases. No market downloads or strategy reruns.
+        Volume unsupported. Default scope unless specified. Walk-forward needs
+        a train/test fold even by ID (no observations in test_summary).
+        case_artifact_missing means no registered file despite scalar observations
+        (legacy/optimization). For missing_model_evidence see
         get_strategy_contract(section="runtime").
-        Lists and windows are bounded excerpts. No ID: fills, costs, rejections.
-        empty_reason=no_trades: no event qualified. Check fills:
-        get_run_trades/get_run_executions. Both IDs: invalid_history_query.
-        trade_id: first saved match. case_id reaches a rejected attempt that has
-        no trade. Detail: OHLC, signals, positions. Each target applies on its bar,
-        one bar after the close signal. Stops/take-profits may fill on a decision bar.
-        Successful not_selected keeps selection. trade_not_found: absent trade,
-        listing skipped. Others return a possibly empty list.
-        trade_outside_saved_cases: trade exists, no case selected.
-        Unknown case_id gives case_not_found and proves nothing about trades.
+        Bounded excerpts cannot represent overall behavior or performance.
+        Omit IDs for summaries and selection. A match adds bars with OHLC,
+        signals, targets (prior close signal) and actual positions.
+        Stops/take-profits may fill on decision bars.
+        empty_reason=no_trades means no event qualified. Check get_run_trades
+        and get_run_executions. trade_id selects first saved match. Use case_id
+        for rejections without trades. Both IDs give invalid_history_query.
+        Successful not_selected keeps selection. trade_not_found skips listing
+        (absent trade). Other lists can be empty.
+        trade_outside_saved_cases means existing trade omitted.
+        case_not_found says nothing about trades.
         """
         result = history.get_run_cases(
             run_id, scope=scope, trade_id=trade_id, case_id=case_id

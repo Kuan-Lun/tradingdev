@@ -517,9 +517,16 @@ def test_report_does_not_infer_no_fills_from_an_empty_excerpt(tmp_path: Path) ->
     assert miss.reason == "trade_outside_saved_cases"
     assert miss.selection is not None
     assert miss.cases == [] and miss.empty_reason == "no_trades"
+    listing = _service(published).get_run_cases(published.run_id)
+    assert listing["availability"] == "available"
+    assert listing["next_step"] == miss.next_step
+    assert miss.next_step and "仍可能有成交" in miss.next_step
+    assert "get_run_trades" in miss.next_step
+    assert "get_run_executions" in miss.next_step
     result = _report(published, ["overview", "cases"])
     assert result["success"] is True, result
     html = _html(published, result)
     assert "沒有符合選例條件的事件" in html
     assert "此執行沒有成交" not in html
+    assert "從交易與委託紀錄核對成交情形" in html
     assert "data-availability='empty'" in html
