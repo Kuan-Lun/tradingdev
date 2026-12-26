@@ -30,7 +30,7 @@ def repository() -> Iterator[tuple[Path, str]]:
         root = Path(temporary)
         _git(root, "init", "--quiet", "--template=")
         (root / "docs").mkdir()
-        (root / "README.md").write_text("# Guide\n")
+        (root / "ARCHITECTURE.md").write_text("# Guide\n")
         (root / "docs/guide.md").write_text("# Details\n")
         (root / "app.py").write_text("VALUE = 1\n")
         _git(root, "add", ".")
@@ -40,7 +40,9 @@ def repository() -> Iterator[tuple[Path, str]]:
 @pytest.mark.parametrize(
     "name, expected",
     [
-        ("README.md", "docs"),
+        ("README.md", "code"),
+        ("docs/requirements/execution.md", "code"),
+        ("docs/requirements/results.md", "code"),
         ("ARCHITECTURE.md", "docs"),
         ("docs/guide.md", "docs"),
         ("docs/execution_plans.md", "code"),
@@ -187,7 +189,7 @@ def test_deletions_renames_and_mixed_changes(
     elif change == "code_rename":
         _git(root, "mv", "app.py", "docs/code.md")
     else:
-        (root / "README.md").write_text("# Changed\n")
+        (root / "ARCHITECTURE.md").write_text("# Changed\n")
         (root / "app.py").write_text("VALUE = 2\n")
         _git(root, "add", ".")
     assert classify_changes(root, base, _git(root, "write-tree")).kind == (
@@ -201,14 +203,14 @@ def test_file_modes_never_bypass_code_checks(
 ) -> None:
     root, base = repository
     if change == "symlink":
-        (root / "README.md").unlink()
-        (root / "README.md").symlink_to("app.py")
-        _git(root, "add", "README.md")
+        (root / "ARCHITECTURE.md").unlink()
+        (root / "ARCHITECTURE.md").symlink_to("app.py")
+        _git(root, "add", "ARCHITECTURE.md")
     else:
-        _git(root, "update-index", "--chmod=+x", "README.md")
+        _git(root, "update-index", "--chmod=+x", "ARCHITECTURE.md")
         if change == "remove_executable":
             base = _git(root, "write-tree")
-            _git(root, "update-index", "--chmod=-x", "README.md")
+            _git(root, "update-index", "--chmod=-x", "ARCHITECTURE.md")
     assert classify_changes(root, base, _git(root, "write-tree")) == ChangeScope("code")
 
 
@@ -216,9 +218,9 @@ def test_empty_changes_and_working_tree_edits_do_not_select_docs(
     repository: tuple[Path, str],
 ) -> None:
     root, base = repository
-    (root / "README.md").write_text("# Unstaged\n")
+    (root / "ARCHITECTURE.md").write_text("# Unstaged\n")
     assert classify_changes(root, base, _git(root, "write-tree")) == ChangeScope("code")
-    _git(root, "add", "README.md")
+    _git(root, "add", "ARCHITECTURE.md")
     tree = _git(root, "write-tree")
     (root / "app.py").write_text("VALUE = 2\n")
     assert classify_changes(root, base, tree) == ChangeScope("docs")
@@ -235,11 +237,24 @@ def test_invalid_git_identity_fails_instead_of_selecting_docs(
 @pytest.mark.parametrize(
     "paths, commit, delivery, candidate",
     [
-        (["README.md"], "docs", "docs", ["docs"]),
+        (["ARCHITECTURE.md"], "docs", "docs", ["docs"]),
+        (["README.md"], "fast", "full", ["documentation_review", "full"]),
+        (
+            ["docs/requirements/execution.md"],
+            "fast",
+            "full",
+            ["documentation_review", "full"],
+        ),
+        (
+            ["docs/requirements/results.md"],
+            "fast",
+            "full",
+            ["documentation_review", "full"],
+        ),
         (["docs/requirements.md"], "docs", "docs", ["docs", "documentation_review"]),
         (
             [
-                "docs/requirements/execution.md",
+                "docs/requirements/quality.md",
                 "docs/talks/tradingdev-introduction/slides.md",
             ],
             "presentations",
@@ -303,8 +318,8 @@ def test_plan_cli_uses_explicit_trees_and_rejects_missing_identity(
     repository: tuple[Path, str], capfd: CaptureFixture[str]
 ) -> None:
     root, base = repository
-    (root / "README.md").write_text("# Changed\n")
-    _git(root, "add", "README.md")
+    (root / "ARCHITECTURE.md").write_text("# Changed\n")
+    _git(root, "add", "ARCHITECTURE.md")
     candidate = _git(root, "write-tree")
     (root / "app.py").write_text("VALUE = 2\n")
     _git(root, "add", "app.py")
@@ -350,8 +365,8 @@ def test_plan_cli_rejects_index_movement_without_discarding_it(
 
     def racing_plan(*args: Path | str) -> ChangeScope:
         result = classify_changes(root, base, base)
-        (root / "README.md").write_text("# Concurrent staged change\n")
-        _git(root, "add", "README.md")
+        (root / "ARCHITECTURE.md").write_text("# Concurrent staged change\n")
+        _git(root, "add", "ARCHITECTURE.md")
         return result
 
     monkeypatch.setattr(change_scope, "classify_changes", racing_plan)
@@ -386,7 +401,7 @@ def test_presentation_routing_requires_registered_paths_and_content(
     assert classify_changes(root, base, _git(root, "write-tree")).kind == expected
 
 
-@pytest.mark.parametrize("other", ["README.md", "app.py", "AGENTS.md"])
+@pytest.mark.parametrize("other", ["ARCHITECTURE.md", "app.py", "AGENTS.md"])
 def test_mixed_changes_retain_presentation_validation(
     repository: tuple[Path, str], other: str
 ) -> None:
@@ -399,9 +414,11 @@ def test_mixed_changes_retain_presentation_validation(
     scope = classify_changes(root, base, _git(root, "write-tree"))
     assert (
         scope.kind
-        == {"README.md": "presentations", "AGENTS.md": "tooling", "app.py": "code"}[
-            other
-        ]
+        == {
+            "ARCHITECTURE.md": "presentations",
+            "AGENTS.md": "tooling",
+            "app.py": "code",
+        }[other]
     )
     assert scope.presentations_changed
 
@@ -543,7 +560,7 @@ def test_registered_tool_modes_and_rename_source_are_checked(
     )
 
 
-@pytest.mark.parametrize("other", ["README.md", "src/app.py", "uv.lock"])
+@pytest.mark.parametrize("other", ["ARCHITECTURE.md", "src/app.py", "uv.lock"])
 def test_tooling_mixed_with_product_or_dependencies_uses_full_scope(
     repository: tuple[Path, str], other: str
 ) -> None:
@@ -556,7 +573,7 @@ def test_tooling_mixed_with_product_or_dependencies_uses_full_scope(
     tree = _git(root, "write-tree")
     target.write_text("unstaged content must not affect routing\n")
     assert classify_changes(root, base, tree).kind == (
-        "tooling" if other == "README.md" else "code"
+        "tooling" if other == "ARCHITECTURE.md" else "code"
     )
 
 

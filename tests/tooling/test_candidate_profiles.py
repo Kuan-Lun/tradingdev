@@ -99,7 +99,7 @@ def test_lightweight_candidate_uses_merged_tree_and_only_selected_checks(
         name = (
             "docs/talks/tradingdev-introduction/slides.md"
             if profile == "presentations"
-            else "README.md"
+            else "ARCHITECTURE.md"
         )
         assert (cwd / name).read_text() == "# Documentation change\n"
         assert temporary_root is not None

@@ -115,8 +115,10 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 不能沿用修改前的測試證據。`check-docs.sh` 只做靜態檢查。
 
 [確認交付](../tests/mcp/test_server.py) 和[舊報告查找](../tests/mcp/test_report_version_lookup.py)
-會直接核對[執行計畫](execution_plans.md)、[報告](reports.md)及[執行產物](run_artifacts.md)的契約。
-這三份文件在 [change_scope.py](../tooling/git/change_scope.py) 的
+會直接核對[操作說明](../README.md)、[執行需求](requirements/execution.md)、
+[結果需求](requirements/results.md)及[執行計畫](execution_plans.md)、
+[報告](reports.md)和[執行產物](run_artifacts.md)的契約。
+這些文件在 [change_scope.py](../tooling/git/change_scope.py) 的
 `_PRODUCT_TEST_DOCUMENTS` 登錄，變動時執行完整分流，修改前的測試證據失效。
 檔案是否屬於測試輸入依登錄判斷，工具不會分析 pytest 的所有檔案讀取。
 

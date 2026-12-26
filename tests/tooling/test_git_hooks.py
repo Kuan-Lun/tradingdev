@@ -42,7 +42,7 @@ if mode == 'docs':
     )
 else:
     base = tree = None
-    name = {'markdown': 'README.md',
+    name = {'markdown': 'ARCHITECTURE.md',
             'presentations': 'docs/talks/tradingdev-introduction/slides.md'}.get(
                 mode, 'src/app.py')
     content = (root / name).read_text()
@@ -197,7 +197,7 @@ def _repository(primary: str = "main") -> Generator[GitRepository]:
             "import sys\n" + _CHECKER.replace("mode = sys.argv[1]", "mode = 'docs'"),
         )
         repo.write("src/app.py", "VALUE = 'initial'\n")
-        repo.write("README.md", "# Test repository\n")
+        repo.write("ARCHITECTURE.md", "# Test repository\n")
         repo.write("docs/talks/tradingdev-introduction/slides.md", "# Initial slides\n")
         repo.write(".gitignore", ".venv/\n__pycache__/\n")
         repo.git("add", ".")
@@ -290,13 +290,15 @@ def test_stage_commit_script_keeps_unrelated_edits_and_branch() -> None:
         primary = repo.git("rev-parse", "main")
         repo.start_task()
         repo.write("src/app.py", "VALUE = 'stage one'\n")
-        repo.write("README.md", "# Unfinished documentation\n")
+        repo.write("ARCHITECTURE.md", "# Unfinished documentation\n")
         repo.run("scripts/git-flow-commit.sh", "feat: complete stage one", "src/app.py")
         assert repo.git("show", "--format=", "--name-only", "HEAD") == "src/app.py"
-        assert repo.git("status", "--porcelain") == "M README.md"
+        assert repo.git("status", "--porcelain") == "M ARCHITECTURE.md"
         assert repo.git("rev-parse", "main") == primary
         assert repo.git("branch", "--show-current") == "feature/test-hooks"
-        repo.run("scripts/git-flow-commit.sh", "docs: complete stage two", "README.md")
+        repo.run(
+            "scripts/git-flow-commit.sh", "docs: complete stage two", "ARCHITECTURE.md"
+        )
         assert repo.git("rev-list", "--count", "main..HEAD") == "2"
         assert repo.git("status", "--porcelain") == ""
         assert not repo.events("full")
@@ -308,19 +310,19 @@ def test_documentation_commit_uses_staged_snapshot_without_python_checks() -> No
     with _repository() as repo:
         repo.start_task()
         before = repo.git("rev-parse", "HEAD")
-        repo.write("README.md", "# REJECT_DOCS staged\n")
-        repo.git("add", "README.md")
-        repo.write("README.md", "# Unstaged fix\n")
+        repo.write("ARCHITECTURE.md", "# REJECT_DOCS staged\n")
+        repo.git("add", "ARCHITECTURE.md")
+        repo.write("ARCHITECTURE.md", "# Unstaged fix\n")
         repo.write("src/app.py", "VALUE = 'REJECT_FAST unrelated user edit'\n")
         result = repo.run("git", "commit", "-m", "docs: update guide", check=False)
         assert result.returncode != 0
         assert repo.git("rev-parse", "HEAD") == before
-        assert repo.git("diff", "--cached", "--name-only") == "README.md"
+        assert repo.git("diff", "--cached", "--name-only") == "ARCHITECTURE.md"
         assert repo.events("markdown")[-1]["content"] == "# REJECT_DOCS staged\n"
-        repo.git("add", "README.md")
-        repo.write("README.md", "# REJECT_DOCS unstaged\n")
+        repo.git("add", "ARCHITECTURE.md")
+        repo.write("ARCHITECTURE.md", "# REJECT_DOCS unstaged\n")
         repo.run("scripts/git-flow-commit.sh", "docs: update guide")
-        assert repo.git("show", "HEAD:README.md") == "# Unstaged fix"
+        assert repo.git("show", "HEAD:ARCHITECTURE.md") == "# Unstaged fix"
         assert "unrelated user edit" in (repo.root / "src/app.py").read_text()
         assert not repo.events("fast")
         assert not repo.events("full")
@@ -334,9 +336,9 @@ def test_documentation_commit_uses_staged_snapshot_without_python_checks() -> No
 def test_mixed_documentation_commit_keeps_fast_checks() -> None:
     with _repository() as repo:
         repo.start_task()
-        repo.write("README.md", "# Updated guide\n")
+        repo.write("ARCHITECTURE.md", "# Updated guide\n")
         repo.write("src/app.py", "VALUE = 'REJECT_FAST staged'\n")
-        repo.git("add", "README.md", "src/app.py")
+        repo.git("add", "ARCHITECTURE.md", "src/app.py")
         result = repo.run("git", "commit", "-m", "fix: mixed change", check=False)
         assert result.returncode != 0
         assert len(repo.events("fast")) == 1
@@ -489,7 +491,7 @@ def test_local_primary_merge_commit_is_blocked(primary: str) -> None:
 def test_task_branch_can_merge_documentation_from_primary_with_docs_checks() -> None:
     with _repository() as repo:
         task = repo.commit_task()
-        upstream = _advance_primary(repo, "README.md", "# Updated upstream\n")
+        upstream = _advance_primary(repo, "ARCHITECTURE.md", "# Updated upstream\n")
         previous_checks = len(repo.events("fast"))
         previous_docs = len(repo.events("markdown"))
         repo.run("git", "merge", "--no-edit", "main")
@@ -505,14 +507,14 @@ def test_task_branch_can_merge_documentation_from_primary_with_docs_checks() -> 
 def test_task_branch_merge_failure_preserves_commits_and_candidate() -> None:
     with _repository() as repo:
         task = repo.commit_task()
-        upstream = _advance_primary(repo, "README.md", "# Updated upstream\n")
+        upstream = _advance_primary(repo, "ARCHITECTURE.md", "# Updated upstream\n")
         repo.environment["HOOK_TEST_FAIL"] = "markdown"
         result = repo.run("git", "merge", "--no-edit", "main", check=False)
         assert result.returncode != 0
         assert "markdown rejected candidate" in result.stdout + result.stderr
         assert repo.git("rev-parse", "HEAD") == task
         assert repo.git("rev-parse", "MERGE_HEAD") == upstream
-        assert repo.git("show", ":README.md") == "# Updated upstream"
+        assert repo.git("show", ":ARCHITECTURE.md") == "# Updated upstream"
         assert not repo.events("full")
         assert not repo.events("docs")
         assert all(
@@ -570,7 +572,7 @@ def test_primary_rebase_is_rejected_without_moving_primary() -> None:
 def test_task_branch_rebase_can_synchronize_primary() -> None:
     with _repository() as repo:
         repo.commit_task()
-        upstream = _advance_primary(repo, "README.md", "# Updated upstream\n")
+        upstream = _advance_primary(repo, "ARCHITECTURE.md", "# Updated upstream\n")
         repo.run("git", "rebase", "main")
         assert repo.git("rev-parse", "HEAD^") == upstream
         assert repo.git("branch", "--show-current") == "feature/test-hooks"

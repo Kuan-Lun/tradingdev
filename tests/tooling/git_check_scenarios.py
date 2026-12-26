@@ -118,7 +118,7 @@ def lightweight_scenario(
     name = (
         "docs/talks/tradingdev-introduction/slides.md"
         if profile == "presentations"
-        else "README.md"
+        else "ARCHITECTURE.md"
     )
     _git(
         scenario.source,
