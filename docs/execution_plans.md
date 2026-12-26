@@ -190,18 +190,24 @@ start a job. The following rules govern case generation during preparation.
 for the preflight worker only. For a single execution, the
 [worker's `main`](../src/tradingdev/adapters/execution/preflight_worker.py)
 first saves a complete response with the mandatory receipt and an unavailable
-notice, then attempts case generation under a separate short budget. A simulation
-failure, an invalid optional binding or expiry of the optional budget yields an
-unavailable reason. A completed response atomically replaces the checkpoint.
+notice, then runs just the case builder under a separate short budget.
+A simulation failure, an invalid optional binding or expiry of that budget
+yields an unavailable reason. Validation of the resulting payload and atomic
+replacement of the checkpoint run under the overall worker deadline. Even if
+the simulation finishes on time, a timeout before replacement can leave only
+the unavailable checkpoint.
 
 On `preflight_timeout`, recovery requires verified process cleanup and a valid
 response in that invocation's result file. As on normal completion,
 [`PreflightService`](../src/tradingdev/app/preflight_service.py) requires
 `success: true`, validates the manifest, receipt and any case bindings, and
-checks that the manifest kind matches the request. It does not compare each
-resolved input with the original request arguments. The saved response may
-contain the earlier notice or completed cases. An early timeout
-without a valid response, unverified process cleanup or failed temporary-file
+checks that the manifest kind matches the request. A missing or non-Boolean
+`success` causes `invalid_preflight_response` on normal completion. Timeout
+recovery discards such a response and reports `preflight_timeout`.
+The service does not compare each resolved input with the original request
+arguments. The saved response may contain the earlier notice or completed
+cases. An early timeout without a valid response, unverified process
+cleanup or failed temporary-file
 cleanup blocks preparation. A failed mandatory check or invalid worker response
 also blocks preparation. If rendering cases raises `OSError` or `ValueError`,
 the service attempts to render an unavailable notice. Other rendering exceptions
