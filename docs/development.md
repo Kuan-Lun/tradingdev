@@ -1067,7 +1067,8 @@ PR 檢查、本機候選檢查及直接預檢都由啟動命令的 checkout 解�
 
 查證改名時，工具分開處理刪除與新增。新舊路徑都有已選取的 diff 時才把兩者列入
 `changes`。若舊路徑未被選取，列入會使規劃失敗，候選已無該檔也無法用 `paths` 補入。
-請另以 `git show BASE_SHA:舊路徑` 及 `git diff --no-renames BASE_SHA TREE_SHA -- 舊路徑 新路徑`
+請在倉庫根目錄以 `git show 'BASE_SHA:舊路徑'` 及
+`git --literal-pathspecs diff --no-renames BASE_SHA TREE_SHA -- '舊路徑' '新路徑'`
 核對。人工核對無法補足無工具 reviewer 的證據，仍缺必要原文時須停止合併判定。
 
 若判定差異需要第三方套件的 Python 實作，先查看候選 `uv.lock` 的 `wheels`。
