@@ -255,7 +255,10 @@ it by execution ID and classifies other fills using the prior signal, position
 change, requested price and stop rules. A stop at the open takes priority over
 a simultaneous signal exit, even at the same price. Volume mode uses recorded
 entry and exit reasons, grouping stop exits, stop re-entries and monthly loss
-exits under `engine`.
+exits under `engine`. For example, with re-entry enabled, a nonzero shifted
+signal and order size can reopen a position at the stop bar's close, even in
+the opposite direction, if the monthly loss limit allows it. Both fills carry
+`engine`, unlike a regular next-open reversal.
 
 In signal mode a non-filled attempt, including `ignored`, carries the requested
 price and `status_info` or the status as fallback. Only the last such attempt
@@ -304,8 +307,9 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   manifest and compares any saved fixture identity with the current fixture.
   Partial registrations, failed integrity checks or a fixture mismatch block
   lookup. Success returns bounded summaries and three descriptors.
-- A failed preview lookup such as `execution_plan_invalid` can reflect damage to
-  the case files or to the main confirmation. Explain the failure and check
+- An unavailable preview (`available=false`) can still be a successful lookup.
+  A failed lookup (`success=false`) such as `execution_plan_invalid` can reflect
+  damage to the case files or the main confirmation. In either case explain the reason and check
   `get_execution_plan(plan_id)` separately. To continue without a preview,
   require a ready plan and deliver its verified confirmation HTML. Otherwise
   follow the [confirmation delivery rules](#plan-states-and-confirmation-delivery).
@@ -321,7 +325,7 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   the price. The `confirmation-case-v2` notices distinguish conditional fills,
   price bases and mode-specific costs. Saved fill labels and cost explanations
   may differ from current rules.
-- To deliver a file, use its descriptor ID and SHA-256 with
+- To deliver a file, use its descriptor ID and SHA-256 from `get_execution_plan_cases` with
   [HTTP delivery](run_artifacts.md#reading-artifact-delivery) or `get_artifact`
   paging. A direct download verifies the selected registration, canonical path
   and digest independently. It does not load the plan, check the other files
@@ -366,6 +370,8 @@ and confirmation files are unchanged.
 
 For HTTP delivery, call `get_artifact_download` with the descriptor's artifact ID
 and `sha256` as `expected_sha256`, then present its `download_url` unchanged.
+Tell the reader when the link expires using `download_expires_at` (Unix seconds).
+The plan's approval deadline is its own `expires_at`. Refreshing the link leaves it unchanged.
 The [reading artifact delivery contract](run_artifacts.md#reading-artifact-delivery)
 defines verification, expiry, refresh and deployment requirements.
 
@@ -401,6 +407,8 @@ files are intact, a later explicit refusal (`decline`) or revision request
 complete HTML delivery and fresh approval. If either saved confirmation file
 is missing or fails its digest check, lookup, structured case preview and
 cancellation fail with `execution_plan_invalid`. Do not report a cancellation.
+The same checks block an initial approval and prevent a repeated approval
+from returning the job. Earlier delivery cannot establish current file integrity.
 
 Full confirmation text remains in the saved plan; it is not copied into ordinary
 tool responses. The short summary starts with the model's
@@ -420,7 +428,8 @@ prove delivery or human consent.
 plan and fresh confirmation after changes. Questions, ambiguous replies and the
 initial task request are not approval. Conversation waiting leaves the plan
 `ready`; there is no five-minute form deadline, but the one-hour plan lifetime
-still applies. Plan lookup can recover a submitted job ID; repeating approval returns that job even after expiry.
+still applies. With the saved plan and files intact, lookup can recover a submitted job ID
+and repeating approval returns that job even after expiry.
 
 The server trusts the assistant to convey the user's decision; it cannot prove
 human consent from a tool argument. Source and effective-setting checks, internal

@@ -242,14 +242,14 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     )
     def get_execution_plan_cases(plan_id: str) -> CaseResponse | PlanRejected:
         """Optional synthetic preview. No history, performance evidence, approval,
-        run or state/expiry change. If stale, warn separately that fill labels,
-        timing and cost rules may differ. If unavailable, explain and
-        check get_execution_plan. Continue without cases only if ready and
-        verified confirmation HTML delivered. Otherwise withhold summary and
-        approval request.
-        Use IDs/hashes with get_artifact_download. If no URL works, page
-        get_artifact with expected_sha256. Share a verified original or
-        verified host copy, or report failure."""
+        run or state/expiry change. Call before interpreting or sharing cases.
+        If stale, warn separately that fill labels, timing and cost may differ.
+        On available=false or success=false, explain and check get_execution_plan.
+        Continue without cases only if ready and verified confirmation HTML delivered.
+        Else withhold summary and approval request. For delivery use this
+        result's IDs/hashes with get_artifact_download. If no URL works,
+        page get_artifact with expected_sha256. Share a verified original or
+        copy, or report failure."""
         return service.get_cases(plan_id)
 
     @mcp.tool(
@@ -261,12 +261,11 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         )
     )
     def get_execution_plan(plan_id: str) -> PlanResponse | PlanRejected:
-        """Read saved checks without rerunning. Report status and any job_id.
-
-        Only for ready plans, deliver verified HTML before quoting the summary.
-        If unavailable, explain and withhold confirmation_summary even on request.
-        Do not seek approval without delivery. Explicit decline/revise may still
-        cancel an intact pending plan."""
+        """Report saved checks, status and any job_id. No rerun.
+        Only if ready, deliver verified HTML then quote the exact summary.
+        If delivery fails, explain, withhold confirmation_summary even on
+        request and don't seek approval. Explicit decline/revise can still
+        cancel intact pending plans."""
         return service.get(plan_id)
 
     @mcp.tool(
@@ -292,14 +291,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     async def submit_execution_decision(
         plan_id: str, decision: ExecutionDecision
     ) -> PlanStarted | PlanRejected:
-        """Relay the user's explicit later decision on this plan.
-
-        Clients must deliver verified HTML and obtain consent before approve.
-        Repeating a successful approval returns the verified job.
-        decline/revise can cancel intact pending plans without delivery.
-        Changes, expiry or retired policy require a new plan and fresh approval
-        before launch.
-        The backend cannot prove the decision's human origin or delivery."""
+        """Relay the user's explicit later decision. Approve only after
+        verified HTML delivery and consent. Repeat approval recovers the job
+        only with intact files. decline/revise can cancel intact pending plans
+        without delivery. Changes, expiry or retired policy require a new plan
+        and fresh approval to launch. Server cannot prove the decision's human
+        origin or delivery."""
         return await anyio.to_thread.run_sync(
             partial(service.decide, plan_id, decision=decision)
         )
