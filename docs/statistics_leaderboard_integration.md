@@ -93,8 +93,9 @@ assert aligned.overlap == 2
 assert not aligned.sufficient
 ```
 
-本例按預設下限判定交集不足。需要保留 `insufficient_observations` 原因時請呼叫
-`difference_interval_outcome`，`difference_interval` 只回傳 `None`。
+本例的交集低於預設下限。`difference_interval` 會在呼叫統計函式前回傳 `None`。
+若要取得 `insufficient_observations`，請用 `difference_interval_outcome`。它會先對非空交集
+呼叫統計函式，請確認該函式能處理短序列，否則例外會中斷計算。
 不要把兩筆 scalar 指標湊成一條序列，也不要以最後一次重新訓練的模型預測替代原評估的 fold 預測。
 
 ## 適用範圍
