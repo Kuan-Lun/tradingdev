@@ -259,8 +259,10 @@ exits under `engine`.
 
 In signal mode a non-filled attempt, including `ignored`, carries the requested
 price and `status_info` or the status as fallback. Only the last such attempt
-per bar is retained. If a bar has both a fill and an unfilled attempt, the case
-cannot represent both and returns `case_evidence_failed`. The display label
+per bar is retained. The builder checks every bar before selecting windows.
+If any bar has both a fill and an unfilled attempt, even outside the excerpts,
+the entire preview becomes unavailable with `case_evidence_failed`.
+Confirmation can continue without cases. The display label
 `拒絕` marks an unfilled attempt. Volume cases do not record rejections.
 Timestamps are explicit UTC.
 
@@ -302,6 +304,11 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   manifest and compares any saved fixture identity with the current fixture.
   Partial registrations, failed integrity checks or a fixture mismatch block
   lookup. Success returns bounded summaries and three descriptors.
+- A failed preview lookup such as `execution_plan_invalid` can reflect damage to
+  the case files or to the main confirmation. Explain the failure and check
+  `get_execution_plan(plan_id)` separately. To continue without a preview,
+  require a ready plan and deliver its verified confirmation HTML. Otherwise
+  follow the [confirmation delivery rules](#plan-states-and-confirmation-delivery).
 - Each file is verified separately. If a file changes after its read, the
   current response can still describe the verified snapshot. A later lookup
   or download checks the file again and can fail.

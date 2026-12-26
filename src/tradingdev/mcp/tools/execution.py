@@ -241,15 +241,15 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         )
     )
     def get_execution_plan_cases(plan_id: str) -> CaseResponse | PlanRejected:
-        """Optional synthetic preview. No approval, execution, state or expiry change.
-
-        No historical or performance evidence. If stale, warn separately that
-        saved fill labels, timing and cost explanations may differ from current
-        rules. Explain missing cases. Deliver verified confirmation HTML before
-        seeking approval.
-        Use returned IDs/hashes with get_artifact_download. If no URL works,
-        page get_artifact with expected_sha256. Link a readable verified original
-        or deliver a hash-verified copy via the host. Otherwise report the limit."""
+        """Optional synthetic preview. No history, performance evidence, approval,
+        run or state/expiry change. If stale, warn separately that fill labels,
+        timing and cost rules may differ. If unavailable, explain and
+        check get_execution_plan. Continue without cases only if ready and
+        verified confirmation HTML delivered. Otherwise withhold summary and
+        approval request.
+        Use IDs/hashes with get_artifact_download. If no URL works, page
+        get_artifact with expected_sha256. Share a verified original or
+        verified host copy, or report failure."""
         return service.get_cases(plan_id)
 
     @mcp.tool(

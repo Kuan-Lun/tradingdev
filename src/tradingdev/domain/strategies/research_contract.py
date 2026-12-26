@@ -122,7 +122,7 @@ def research_evidence_contract() -> dict[str, Any]:
             "readable confirmation HTML before quoting the summary. If delivery or "
             "verification fails, withhold the summary and do not ask for approval. "
             "Wait for explicit approval before downloading history, training "
-            "or backtesting.",
+            "or running formal or historical backtests.",
             "The resulting HTML preserves formulas, origins, sources, limitations "
             "and saved execution assumptions. Report sections are discoverable "
             "through get_report_sections; research is included in standard recipes. "

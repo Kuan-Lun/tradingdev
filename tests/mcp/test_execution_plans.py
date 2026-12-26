@@ -418,6 +418,10 @@ def test_optional_cases_are_read_only_and_never_approve(tmp_path: Path) -> None:
             assert "stale" in description and "fill labels" in description
             assert "warn separately" in description and "cost" in description
             assert "no URL" in description and "expected_sha256" in description
+            guidance = " ".join(description.split())
+            assert "check get_execution_plan." in guidance
+            assert "only if ready and verified confirmation HTML delivered" in guidance
+            assert "withhold summary and approval request" in guidance
             cases = await _call(
                 client, "get_execution_plan_cases", plan_id=prepared["plan_id"]
             )
