@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import json
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from tooling.review_scope import SCOPES
@@ -14,18 +14,23 @@ from tooling.review_scope import SCOPES
 RUNTIME_SOURCE_ROOTS = frozenset({"workspace", ".git", ".venv"})
 
 
+def _canonical_relative(path: str) -> bool:
+    name = PurePosixPath(path)
+    return bool(name.parts) and (
+        not name.is_absolute()
+        and name.as_posix() == path
+        and ".." not in name.parts
+        and "\0" not in path
+    )
+
+
 def validate_review_source_path(
     path: str, *, error: type[Exception] = ValueError
 ) -> None:
     """Require the exact Git tree spelling without resolving a host filesystem path."""
-    name = PurePosixPath(path)
     if (
-        not name.parts
-        or name.is_absolute()
-        or name.as_posix() != path
-        or ".." in name.parts
-        or "\0" in path
-        or name.parts[0] in RUNTIME_SOURCE_ROOTS
+        not _canonical_relative(path)
+        or PurePosixPath(path).parts[0] in RUNTIME_SOURCE_ROOTS
     ):
         raise error(
             "Review source must name a regular non-runtime file in the candidate "
@@ -38,12 +43,39 @@ def validate_review_source_path(
 
 
 @dataclass(frozen=True)
+class WheelMember:
+    """An explicit local input, identified in review by release filename and member."""
+
+    archive: str
+    member: str
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.archive, str)
+            or not Path(self.archive).is_absolute()
+            or "\0" in self.archive
+            or not self.archive.endswith(".whl")
+            or not isinstance(self.member, str)
+            or not _canonical_relative(self.member)
+            or not self.member.endswith(".py")
+            or "\\" in self.member
+        ):
+            raise ValueError("Use an absolute wheel path and a relative .py member.")
+        self.member.encode("utf-8")
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return Path(self.archive).name, self.member
+
+
+@dataclass(frozen=True)
 class ReviewQuestion:
     """A review responsibility and the candidate originals it needs together."""
 
     question: str
     paths: tuple[str, ...]
     changes: tuple[str, ...] = ()
+    wheels: tuple[WheelMember, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.question, str) or not self.question.strip():
@@ -61,26 +93,40 @@ class ReviewQuestion:
                 )
         for path in (*self.paths, *self.changes):
             validate_review_source_path(path)
+        if (
+            not isinstance(self.wheels, tuple)
+            or any(not isinstance(w, WheelMember) for w in self.wheels)
+            or len({w.key for w in self.wheels}) != len(self.wheels)
+        ):
+            raise ValueError("Each wheel member must be specified once per question.")
+        object.__setattr__(
+            self, "wheels", tuple(sorted(self.wheels, key=lambda w: w.key))
+        )
         object.__setattr__(self, "question", self.question.strip())
         object.__setattr__(self, "paths", tuple(sorted(self.paths)))
         object.__setattr__(self, "changes", tuple(sorted(self.changes)))
 
-    def selection(self) -> dict[str, Any]:
+    def selection(self, *, local: bool = False) -> dict[str, Any]:
         fields: dict[str, Any] = {"question": self.question, "paths": list(self.paths)}
         if self.changes:
             fields["changes"] = list(self.changes)
+        if self.wheels:
+            fields["wheels"] = [
+                {"archive": w.archive if local else w.key[0], "member": w.member}
+                for w in self.wheels
+            ]
         return fields
 
-    def as_json(self) -> str:
+    def as_json(self, *, local: bool = True) -> str:
         return json.dumps(
-            self.selection(),
+            self.selection(local=local),
             ensure_ascii=False,
             separators=(",", ":"),
         )
 
     @property
     def id(self) -> str:
-        return hashlib.sha256(self.as_json().encode("utf-8")).hexdigest()
+        return hashlib.sha256(self.as_json(local=False).encode("utf-8")).hexdigest()
 
 
 def load_review_json(raw: str, *, duplicate_error: type[Exception]) -> Any:
@@ -100,20 +146,31 @@ def _parse_question(value: str) -> ReviewQuestion:
         fields = load_review_json(value, duplicate_error=ValueError)
         if (
             not isinstance(fields, dict)
-            or fields.keys() - {"question", "paths", "changes"}
+            or fields.keys() - {"question", "paths", "changes", "wheels"}
             or "question" not in fields
             or not isinstance(fields.get("paths"), list)
             or (
-                "changes" in fields
-                and (not isinstance(fields["changes"], list) or not fields["changes"])
+                any(
+                    not isinstance(fields[k], list) or not fields[k]
+                    for k in ("changes", "wheels")
+                    if k in fields
+                )
             )
         ):
             raise ValueError(
                 'expected {"question":"…","paths":["…"]} '
-                "with optional nonempty changes list"
+                "with optional nonempty changes and wheels lists"
             )
+        wheels = fields.get("wheels", [])
+        if any(
+            not isinstance(w, dict) or w.keys() != {"archive", "member"} for w in wheels
+        ):
+            raise ValueError("Expected archive and member for each wheel input.")
         return ReviewQuestion(
-            fields["question"], tuple(fields["paths"]), tuple(fields.get("changes", ()))
+            fields["question"],
+            tuple(fields["paths"]),
+            tuple(fields.get("changes", ())),
+            tuple(WheelMember(w["archive"], w["member"]) for w in wheels),
         )
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
@@ -167,7 +224,7 @@ def add_review_arguments(parser: argparse.ArgumentParser) -> None:
         type=_parse_question,
         default=[],
         metavar="JSON",
-        help="Verify a specific question with its complete candidate files (repeat)",
+        help="Verify paths, optional changes and locked wheel sources (repeat)",
     )
     parser.add_argument(
         "--max-prompt-bytes",

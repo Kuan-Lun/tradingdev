@@ -638,6 +638,7 @@ _DEVELOPMENT_CONTEXTS: dict[str, DevelopmentContext] = {
         "tests/tooling/test_review_statistics_sources.py",
         "tests/tooling/test_review_plan.py",
         "tests/tooling/test_review_plan_packing.py",
+        "tests/tooling/test_review_wheels.py",
     ),
     **_development_paths(
         {"candidate_review", "environment_quality"},
