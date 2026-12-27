@@ -12,7 +12,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from tests.app.test_paired_runs import _publish_run
+from tests.app.test_paired_runs import _publish_run, _timestamps
 from tests.app.test_paired_signals import _publish_series
 from tests.app.test_saved_walk_forward import _paired_fold_artifacts, _save_fold_run
 
@@ -96,7 +96,9 @@ def test_tools_advertise_constrained_schemas(
                 "regular UTC",
                 "Row-wise parsing",
                 "day/month ambiguities",
-                "timestamps via get_evaluation_series_page",
+                "saved timestamps via get_evaluation_series_page",
+                "operator to check verified times",
+                "pd.to_datetime(...,utc=True,format='mixed')",
                 "caller_array",
                 "10000",
                 "signed URL",
@@ -212,6 +214,38 @@ def test_referenced_signal_manifest_is_recoverable_without_publishing(
         assert manifest["content_hash"] == ref["source_hash"]
         assert manifest["artifact_id"] == artifact
         assert not (workspace.root / "paired_comparisons").exists()
+
+    asyncio.run(check())
+
+
+def test_signal_page_preserves_the_label_that_comparison_parses_as_utc(
+    server: tuple[MCPServer, WorkspacePaths],
+) -> None:
+    instance, workspace = server
+    stamps = _timestamps(30)
+    stamps[9] = "2024-01-10T08:00:00.000+08:00"
+    left = _publish_series(workspace, "offset", ic=[0.2] * 30, timestamps=stamps)
+    right = _publish_series(workspace, "utc", ic=[0.1] * 30)
+
+    async def check() -> None:
+        page = await _call(
+            instance,
+            "get_evaluation_series_page",
+            {"artifact_id": left, "offset": 9, "limit": 1},
+        )
+        assert page["rows"][0]["timestamp"] == stamps[9]
+        pair = await _call(
+            instance,
+            "compare_signal_series",
+            {
+                "artifact_id_a": left,
+                "artifact_id_b": right,
+                "column_a": "pearson_ic",
+                "column_b": "pearson_ic",
+            },
+        )
+        assert pair["status"] == "available"
+        assert pair["alignment"]["overlap"] == len(stamps)
 
     asyncio.run(check())
 

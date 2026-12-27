@@ -38,14 +38,15 @@ type ComparisonColumn = Annotated[
     Literal["realized_return", "pearson_ic", "spearman_ic"],
     Field(
         description=(
-            "Page IDs/timestamps via get_evaluation_series_page. Row-wise parsing "
-            "of day/month ambiguities may alter overlap/cadence. Match "
-            "column/settings except candidate. Int horizon>=1, window>=2. Need "
-            "regular UTC spacing, producer string. Empty/'unknown' bars inference. "
-            "caller_array may qualify. No fold forward_return. Standard signal "
-            "evaluation on a standard dataset saves pre-cost forward market return "
-            "as realized_return, paired without auditing costs. For custom "
-            "datasets or artifacts check the producer's cost basis."
+            "IDs/saved timestamps via get_evaluation_series_page. Row-wise parsing: "
+            "day/month ambiguities may shift pairs/cadence. Ask operator to check "
+            "verified times: pd.to_datetime(...,utc=True,format='mixed'). Match "
+            "column/settings except candidate. Int horizon>=1, window>=2, regular "
+            "UTC grid, producer string. Empty/'unknown' bars inference. caller_array "
+            "may qualify. No fold forward_return. Standard signal evaluation on a "
+            "standard dataset: pre-cost forward market return (realized_return) "
+            "without auditing costs. For custom datasets or artifacts check the "
+            "producer's cost basis."
         )
     ),
 ]
@@ -59,7 +60,7 @@ MIN_REPS = 100
 
 
 class SeriesSelection(ContractModel, revalidate_instances="always"):
-    """Use nonempty IDs. Omit unrelated fields.
+    """Nonempty IDs. Omit unused fields.
     run: run_id (signal mode), optional scope
     signal: artifact_id + column, only with a same-column signal
     benchmark: run_id + benchmark_mode (+ price_artifact_id for zero_cost)
