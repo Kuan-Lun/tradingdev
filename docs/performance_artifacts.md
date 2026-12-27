@@ -98,13 +98,19 @@ can still be published.
 
 The optimization worker applies the same check when building scopes before
 saving trial evidence. Final publication assembles the saved scopes.
-When [`RunPublisher`](../src/tradingdev/app/run_publisher.py) receives
-a prebuilt `PerformanceArtifacts` pair, publication validates its actual
-JSON structure without running this depth check again. See
-[Saved Trade Cases](run_artifacts.md#saved-trade-cases) for how this affects
-case availability and the trace digest. A supported
-comparison candidate is a backtest in its own right, so its `full` scope can
-carry the trace.
+A supported comparison candidate is a backtest in its own right, so its
+`full` scope can carry the trace.
+
+[`RunPublisher._prepare`](../src/tradingdev/app/run_publisher.py) accepts
+at most one of these detailed inputs.
+
+- A pipeline supplies the backtests for scope construction and
+  [saved cases](run_artifacts.md#saved-trade-cases). The case contract
+  explains how omission affects availability and the trace digest.
+- A prebuilt `PerformanceArtifacts` pair undergoes validation of its
+  actual JSON structure as a whole. Failure blocks publication. This path
+  neither repeats the depth check nor builds cases.
+
 A fold captures an independent deep snapshot of the trace of each
 frame separately, because the training replay and the evaluation frame call
 `generate_signals` in turn and each produces its own schedule.
@@ -299,31 +305,49 @@ Check `metric_compatibility["total_pnl"]`, periods, currencies and
 costs before interpreting the difference.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
-artifact digest. Missing or corrupted artifacts are errors rather than a request
-to rerun a strategy. Publication validates and encodes data before writing;
-existing different content is not overwritten. On a detailed background retry,
-[`PerformanceStore.publication`](../src/tradingdev/adapters/storage/performance.py)
-checks the saved metrics, then compares performance followed by observations.
-Before comparing each component with the supplied result, it verifies the
-saved registration, run, type, path and SHA-256 and validates the content.
-After both match, it checks all registered files against their hashes.
-`RunPublisher` then checks run identity, metrics, research evidence and any
-registered cases. A summary-only legacy retry skips the pair comparison,
-performs the publisher checks and then verifies all registered file hashes.
+artifact digest. Missing or corrupted artifacts are explicit errors. A read
+never reruns the strategy.
 
-If a retry rebuilds a scope and the depth check now omits a trace that was
-saved earlier, the comparison fails with `performance_artifact_invalid` even
-with an unchanged pipeline and intact files. Historical reads keep the
-saved trace.
-For runs with registered cases, the supplied pipeline must produce
-matching [case evidence](run_artifacts.md#saved-trade-cases). The saved
-pickle omits the full capture arrays. Missing or corrupted registered files
-are explicit errors. File publication and SQLite writes
-are not a cross-system transaction. A per-run `.result-publication` marker prevents
-concurrent publishers. Handled exceptions restore the prior files and remove new
-run/artifact records. An externally terminated process can leave the marker;
-queries report the publication as busy instead of treating incomplete output as
-legacy data. Ordinary readers do not delete the marker or repair stored data.
+**Background publication retries.** Before comparing an existing run,
+`RunPublisher._prepare` checks the owning job, applicable execution manifest,
+configuration, strategy source and research evidence. A retry must preserve
+the registered run's identity, including the saved configuration hash. Comparison children
+also require matching parent membership, candidate state and dataset
+receipt. Pipeline cases are built and checked against the supplied
+observations before the stored result is compared.
+
+- With detailed results, [`PerformanceStore.publication`](../src/tradingdev/adapters/storage/performance.py)
+  validates the pair and metrics projection, then acquires the per-run
+  `.result-publication` marker. For an existing run it compares saved metrics,
+  performance and observations in order. Each component's registration,
+  run, type, path, SHA-256 and content are verified before comparing it.
+  After both components match, it checks all registered file hashes.
+  `RunPublisher._verify_existing` then checks run identity, metrics,
+  research evidence and required or registered cases.
+- A permitted summary-only retry of a registered run skips the pair
+  comparison and the publication marker. The publisher checks still apply.
+  An outstanding case requirement or registered cases without matching
+  evidence can block this retry before the final registered-file hash
+  check. Separately, [`JobStore.save_result`](../src/tradingdev/app/job_store.py)
+  can write a legacy summary when the ID has no job, registered run or
+  comparison reservation. It creates no run and accepts no execution manifest.
+
+Two compatibility checks can reject an unchanged pipeline and intact files
+with `performance_artifact_invalid`. The pair can differ if the depth check
+now omits a previously saved trace. Even with a matching pair and hashes,
+the entire regenerated [case bundle](run_artifacts.md#saved-trade-cases)
+must match registered cases, including the detail text for
+`missing_model_evidence`. That wording has changed. A roll naming a model with
+explicitly null `trained`, `retrain_bar` or paired window bounds can also lose
+case eligibility while retaining the same trace digest. A mismatch leaves
+the saved evidence intact. Historical reads retain the stored trace and
+case status. The saved pickle omits the full capture arrays.
+
+File publication and SQLite writes are separate. For new detailed results,
+the publication marker excludes other publishers using this protocol.
+Handled exceptions restore prior files and remove new run/artifact records.
+An externally terminated process can leave the marker. Queries report the
+publication as busy. Ordinary readers do not remove the marker or repair data.
 Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
