@@ -778,6 +778,16 @@ CodeBuddy 入口在選定情境後，以隔離 workspace 使用該次選定的�
 其他宿主環境與本機登入憑證仍可能由 CLI 讀取。完整清單見
 [DESKTOP_OVERRIDE_KEYS](../tooling/environment.py)。
 
+Codex、Local、Gemini 和 CodeBuddy 共用 [LIFECYCLE_TOOLS](../tests/e2e/codex_harness.py)
+作為預設清單。情境指定 `tool_names` 時取代預設清單。
+Local 和 Gemini 用清單篩選 MCP 工作階段提供給模型的工具宣告。
+[CodexAppServer.dispatch](../tests/e2e/codex_app_server.py) 在工具開始與完成事件核對清單，
+依呼叫 ID 計數。只有通過檢查的完成事件才通知工具觀察回呼，含工具以內容回傳的錯誤。
+遭拒或未完成的嘗試可能不在回呼內。收到通知後回合仍可能失敗或逾時，無法進入模擬使用者回呼。
+判讀交付時依 [`_final_turn_text`](../tests/e2e/codex_harness.py) 取最後一則已完成的助理訊息，
+須在最後一次已完成的工具呼叫之後，且標為最終回答或未指定階段。進度與部分答案不算交付。
+末回合無須回覆時，Codex 直接返回，不再排空事件。清理時等待 CLI 退出，未要求退出碼為零。
+
 下列回合間檢查與退出碼規則適用於 CodeBuddy。它使用隔離 MCP 設定，停用對話保存並明確附加 MCP 初始化指引。
 工具與次數限制由測試端在 CLI 呼叫後核對，無法阻止該次呼叫的副作用。
 [run_codebuddy](../tests/e2e/codebuddy_harness.py) 的 `read_events` 略過無法解析的完整 JSON 行
@@ -863,8 +873,31 @@ CodeBuddy 工具回呼提供未節錄、未遮蔽網址的解碼值，模擬使�
 回覆與報告評語；機械斷言通過不等於語意正確。使用者實際驗收的成果保存遵守
 [AGENTS.md](../AGENTS.md#測試與清理)。
 
-`--llm-timeout` 是每個情境的模型與工具執行期限；Gemini 另保留最多 5 秒的 HTTP client cleanup 緩衝，
-清理逾時仍會讓該情境失敗。長流程需要足夠上下文；已驗證的本地 Qwen 配置
+`--llm-timeout` 是每個情境的模型與工具執行期限。
+[`run_codex`](../tests/e2e/codex_harness.py) 在啟動程序後，用同一期限涵蓋
+app-server 握手和各模型回合，之後另行清理程序樹與等待 CLI 結束。
+app-server 對 MCP 啟動和每次工具呼叫另設期限，設定見同檔 `_mcp_config`。
+[離線逾時測試](../tests/e2e/test_codex_harness.py)在替身確認回合啟動、
+觀察到預期呼叫數後才觸發期限，驗證該階段的取消與清理。
+`terminate_tree` 回報 `ProcessCleanupError` 時會標記保留工作區。
+若只有最後的 `process.wait()` 逾時，`TimeoutError` 不帶這項標記，
+stdio fixture 清理成功後仍可能刪除目錄與 `codex_stderr.log`，錯誤訊息可能沒有保留路徑。
+
+模擬使用者回呼採合作式逾時，所有轉接器都須等同步工作交回控制權。
+Local 與 Codex 依賴 `asyncio.timeout`，若同步阻塞後直接回傳 `None`，
+沒有另查經過時間，末回合可能未察覺逾期。Gemini 在離開回合迴圈後會再次檢查期限，
+CodeBuddy 在回呼返回後就檢查。
+
+Local 和 Gemini 會在情境或 HTTP 傳輸逾時時回報階段及近期工具結果摘要。
+若回呼下載報告的 GET 先逾時，即使總期限尚未耗盡，也可能顯示模型逾時與 `model round`。
+請對照最後回覆和下載紀錄判斷失敗位置。Gemini 的逾時包裝抑制顯示原例外鏈，
+Local 保留原例外。一般回呼例外仍可能傳出，分享 traceback 前請檢查傳輸診斷與例外內容。
+Codex 的回呼拋出內建 `TimeoutError` 時也可能收到 `Codex exceeded`。
+
+Gemini 關閉 HTTP 用戶端另有 5 秒期限。若關閉操作阻塞，可能要等控制權交回後才能判定逾時。
+攔截到的關閉逾時或一般例外會使原本成功的情境失敗。已有主要失敗時則保留它，
+關閉失敗另見進度訊息。外部取消可能讓 `CancelledError` 直接傳出，中斷時請核對例外鏈。
+長流程需要足夠上下文；已驗證的本地 Qwen 配置
 為 64K，但不代表所有模型的最低需求。容量不足須調整服務配置後重跑完整情境。
 代理自動處理前須先做[範圍審查](#開發階段的程式碼審查)。
 Local 與 Gemini 可用 `--llm-temperature`、`--llm-reasoning-effort` 覆寫支援的採樣與思考設定；

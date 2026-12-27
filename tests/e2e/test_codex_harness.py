@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,10 +19,13 @@ from tooling.process_guard import ProcessCleanupError, terminate_tree
 from tooling.process_guard import terminate_tree as verified_terminate_tree
 
 from tests.e2e import codex_harness
+from tests.e2e.codex_app_server import CodexAppServer
 from tests.e2e.llm_client import ToolCall, codex_calls
 from tests.integration.mcp_harness import SimulatedUserApproval
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pytest import MonkeyPatch
 
     from tests.e2e.conversation import ModelTurn
@@ -34,6 +38,7 @@ Path('verifier.ready').touch()
 time.sleep(60)
 """
 
+_APP_SERVER_WATCHDOG = 15
 _APP_SERVER = """\
 import json
 import os
@@ -157,6 +162,51 @@ def test_codex_process_config_isolates_effort_and_host_capabilities(
     assert settings["sqlite_home"] == "/test/isolated/codex_state"
 
 
+@contextmanager
+def _expect_turn_failure(monkeypatch: MonkeyPatch, outcome: str) -> Iterator[None]:
+    """Expire the real deadline only while waiting for the missing turn result."""
+    if outcome == "failed":
+        with pytest.raises(AssertionError, match="Codex turn failed"):
+            yield
+        return
+
+    expected_calls = {"timeout": 0, "tool-timeout": 1}[outcome]
+    real_timeout = asyncio.timeout
+    read = CodexAppServer.read
+    deadline: asyncio.Timeout | None = None
+    cancelled_wait = False
+
+    def capture_timeout(delay: float | None) -> asyncio.Timeout:
+        nonlocal deadline
+        timer = real_timeout(delay)
+        if delay == _APP_SERVER_WATCHDOG:
+            deadline = timer
+        return timer
+
+    async def read_event(client: CodexAppServer) -> dict[str, Any]:
+        nonlocal cancelled_wait
+        # turn_id is assigned only after the turn/start acknowledgement.
+        if client.turn_id != "turn" or len(client.seen_calls) != expected_calls:
+            return await read(client)
+        assert deadline is not None
+        deadline.reschedule(asyncio.get_running_loop().time())
+        try:
+            return await read(client)
+        except asyncio.CancelledError:
+            cancelled_wait = True
+            raise
+
+    with monkeypatch.context() as patch:
+        patch.setattr(asyncio, "timeout", capture_timeout)
+        patch.setattr(CodexAppServer, "read", read_event)
+        message = (
+            f"Codex exceeded {_APP_SERVER_WATCHDOG}s after {expected_calls} MCP calls"
+        )
+        with pytest.raises(AssertionError, match=message):
+            yield
+    assert cancelled_wait, "Watchdog expired before the intended turn wait"
+
+
 @pytest.mark.parametrize("status", ["completed", "failed", "timeout"])
 @pytest.mark.parametrize("tool_names", [None, ["get_ml_contract", "build_dataset"]])
 @pytest.mark.parametrize("mcp_url", [None, "http://127.0.0.1:18080/mcp"])
@@ -187,13 +237,12 @@ def test_codex_stops_client_and_detached_child(
             )
             assert events[-1]["method"] == "turn/completed"
         else:
-            expected = "Codex turn failed" if status == "failed" else "Codex exceeded"
-            with pytest.raises(AssertionError, match=expected):
+            with _expect_turn_failure(monkeypatch, status):
                 asyncio.run(
                     codex_harness.run_codex(
                         root,
                         "prompt",
-                        timeout_seconds=1,
+                        timeout_seconds=_APP_SERVER_WATCHDOG,
                         tool_names=tool_names,
                         mcp_url=mcp_url,
                     )
@@ -430,7 +479,7 @@ def test_codex_completed_tool_evidence_survives_later_turn_failure(
             return await codex_harness.run_codex(
                 root,
                 "Read trades",
-                timeout_seconds=1,
+                timeout_seconds=_APP_SERVER_WATCHDOG,
                 on_tool_call=observe,
                 user_reply=user_reply,
             )
@@ -440,8 +489,7 @@ def test_codex_completed_tool_evidence_survives_later_turn_failure(
             assert codex_calls(events) == observed
             assert len(turns) == 1 and turns[0].calls == observed
         else:
-            expected = "Codex turn failed" if outcome == "failed" else "Codex exceeded"
-            with pytest.raises(AssertionError, match=expected):
+            with _expect_turn_failure(monkeypatch, outcome):
                 asyncio.run(run())
             assert turns == []
         assert observed == [ToolCall("get_run_trades", arguments, result)]
