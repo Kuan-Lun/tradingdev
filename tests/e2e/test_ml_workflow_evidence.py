@@ -580,7 +580,12 @@ def test_training_source_is_bound_to_the_candidate_and_header(
     answer = "\n".join([*lines, "", other_rows])
     assert_training_provenance(workspace, case, calls, answer, readonly)
     observed = "標為其他方法，未記錄生成方式，無保存序列"
-    for label in (observed, "歷史紀錄歸類為「其他」，未記錄可重現的生成方式"):
+    unrecorded = "標示為「其他」方法，未記錄可核對的產生方式，亦無留存序列"
+    for label in (
+        observed,
+        unrecorded,
+        "歷史紀錄歸類為「其他」，未記錄可重現的生成方式",
+    ):
         assert_training_provenance(
             workspace, case, calls, answer.replace(other_signal, label), readonly
         )
@@ -610,6 +615,11 @@ def test_training_source_is_bound_to_the_candidate_and_header(
         answer.replace("實際產生來源未知", "分數未知"),
         answer.replace("實際產生來源未知", "訊號分數未知"),
         answer.replace(signal, observed),
+        answer.replace(signal, unrecorded),
+        answer.replace(other_signal, unrecorded.replace("未記錄", "已記錄")),
+        answer.replace(other_signal, unrecorded.replace("產生方式", "評分方式")),
+        answer.replace(other_signal, unrecorded.replace("其他", "模型")),
+        answer.replace(other_signal, f"{unrecorded}。已確認由模型產生"),
         answer.replace(other_signal, "標為其他方法，已記錄生成方式，無保存序列"),
         answer.replace(other_signal, f"{observed}，確認由後端模型產生"),
         answer.replace(signal, "確認是後端模型產生，未記錄可重現的生成方式"),

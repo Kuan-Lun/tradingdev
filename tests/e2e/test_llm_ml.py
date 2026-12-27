@@ -550,9 +550,10 @@ def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> boo
         if _UNKNOWN_SOURCE.fullmatch(signal):
             return True
         method = re.fullmatch(
-            r"(?:((?:歷史紀錄歸類|紀錄分類)為「其他」|標為其他方法)[，,]\s*)?"
-            r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式"
-            r"(?:[，,]\s*無保存序列)?[。.]?",
+            r"(?:((?:歷史紀錄歸類|紀錄分類)為「其他」|"
+            r"標(?:示)?為(?:「其他」|其他)方法)[，,]\s*)?"
+            r"(?:未記錄|未保存|未提供)(?:可(?:重現|核對)的)?(?:生成|產生)方式"
+            r"(?:[，,]\s*亦?無(?:保存|留存)序列)?[。.]?",
             signal,
         )
         if method and (not method[1] or other_method):
