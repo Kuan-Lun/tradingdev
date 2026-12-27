@@ -586,14 +586,22 @@ def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> boo
             return False
         if _UNKNOWN_SOURCE.fullmatch(signal):
             return True
-        method = re.fullmatch(
-            r"(?:((?:歷史紀錄歸類|紀錄分類)為「其他」|"
-            r"標(?:示)?為(?:「其他」|其他)方法)[，,]\s*)?"
-            r"(?:未記錄|未保存|未提供)(?:可(?:重現|核對)的)?(?:生成|產生)方式"
-            r"(?:[，,]\s*亦?無(?:保存|留存)序列)?[。.]?",
-            signal,
+        # A saved category describes the record, not how the signal was made.
+        parts = re.split(r"\s*[。；，,;]\s*", signal.rstrip("。."))
+        category = re.compile(
+            r"(?:(?:歷史)?[記紀]錄)?(?:將方法)?(?:歸類?|分類|標示?)為\s*"
+            r"(?:「其他」|其他|other)(?:方法)?"
         )
-        if method and (not method[1] or other_method):
+        evidence = [part for part in parts if not category.fullmatch(part)]
+        if len(evidence) != len(parts) and not other_method:
+            return False
+        if len(evidence) == 2 and re.fullmatch(r"亦?無(?:保存|留存)序列", evidence[-1]):
+            evidence.pop()
+        if len(evidence) == 1 and re.fullmatch(
+            r"未(?:[記紀]錄|記載|保存|提供|留存|留下)(?:可(?:重現|核對)的)?"
+            r"(?:生成|產生)(?:方式|方法)",
+            evidence[0],
+        ):
             return True
     return any(
         (
