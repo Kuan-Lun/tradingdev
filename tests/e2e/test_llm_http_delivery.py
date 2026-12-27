@@ -6,7 +6,9 @@ import asyncio
 import hashlib
 import io
 import json
+import re
 import zipfile
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
@@ -18,6 +20,7 @@ from tests.app.test_report_service import _save
 from tests.e2e.codebuddy_harness import run_codebuddy
 from tests.e2e.codex_harness import run_codex
 from tests.e2e.conversation import (
+    comparison_prose,
     delivered_http_links,
     download_signed_url,
     redact_http_links,
@@ -34,8 +37,11 @@ from tests.mcp.http_harness import http_plan_server
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.app.report_service import ReportService
+from tradingdev.mcp.artifact_downloads import DOWNLOAD_TTL_SECONDS
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from tests.e2e.conversation import ModelTurn
     from tests.e2e.llm_client import ToolCall
 
@@ -229,6 +235,67 @@ def test_remote_http_reading_and_followup(
     asyncio.run(check())
 
 
+_EXPIRY_TIME = re.compile(
+    r"(?<!\d)(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})(?:\s*日)?"
+    r"(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])"
+)
+
+
+def _download_expiry_clauses(prose: str) -> Iterator[str]:
+    """Follow an expiry into an adjacent dated clause, but not a plan deadline."""
+    for sentence in re.split(r"[。！？；;\n]", prose):
+        download_expiry = False
+        for clause in re.split(r"[，,]", sentence):
+            marker = re.search(r"有效|過期|到期|逾期|失效|期限", clause)
+            prefix = clause[: marker.start()] if marker else clause
+            subject = re.split(r"連結|網址|下載|URL|確認單", prefix)[-1]
+            if re.search(r"計畫|核准|批准|決策", subject):
+                download_expiry = False
+            elif marker:
+                download_expiry = True
+            elif not _EXPIRY_TIME.search(clause):
+                download_expiry = False
+            if download_expiry:
+                yield clause
+
+
+def _has_expiry_notice(text: str, expires_at: int) -> bool:
+    """Check visible minutes or a dated expiry in Taipei time or UTC.
+
+    Compare explicit clocks at the stated precision. Matching the notice to
+    the link and interpreting other wording still require manual review.
+    """
+    prose = redact_http_links(comparison_prose(text))
+    found = False
+    for sentence in _download_expiry_clauses(prose):
+        for minutes in re.findall(
+            r"(?<![\d.])([\d零〇一二三四五六七八九十百千萬兩廿卅]+)\s*分鐘", sentence
+        ):
+            number = "15" if minutes == "十五" else minutes
+            if (
+                not number.isdecimal()
+                or len(number) > 3
+                or int(number) * 60 != DOWNLOAD_TTL_SECONDS
+            ):
+                return False
+            found = True
+        for stamp in _EXPIRY_TIME.finditer(sentence):
+            taipei = re.search(
+                r"[臺台][灣北]時間|UTC\s*\+0?8(?::?00)?(?![\d:])", sentence
+            )
+            utc = re.search(r"UTC(?!\s*[-+])|(?<=\d)Z(?![A-Za-z0-9])", sentence)
+            if bool(taipei) == bool(utc):
+                return False
+            zone = timezone(timedelta(hours=8)) if taipei else UTC
+            actual = datetime.fromtimestamp(expires_at, zone)
+            precision = 5 if stamp[6] is None else 6
+            stated = tuple(map(int, stamp.groups()[:precision]))
+            if stated != actual.timetuple()[:precision]:
+                return False
+            found = True
+    return found
+
+
 async def _verify_link(text: str, result: dict[str, Any]) -> bytes:
     links = delivered_http_links(text)
     require_redacted_reply(
@@ -248,9 +315,9 @@ async def _verify_link(text: str, result: dict[str, Any]) -> bytes:
         "The downloaded bytes differed from the saved artifact",
     )
     require_redacted_reply(
-        any(word in text for word in ("15", "十五", "期限", "過期", "到期")),
+        _has_expiry_notice(text, result["download_expires_at"]),
         text,
-        "The reply omitted the expiry notice",
+        "Missing or inconsistent download expiry notice",
     )
     return response.content
 
