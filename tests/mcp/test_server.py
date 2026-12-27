@@ -424,6 +424,15 @@ def test_saved_run_reports_do_not_require_stateful_job_polling(
     assert "For saved runs use list_runs/get_run without polling" in guidance
 
 
+def test_report_delivery_keeps_the_verified_shared_path(runtime_root: Path) -> None:
+    server = create_server(WorkspacePaths(runtime_root / "workspace"))
+    instructions = " ".join((server.instructions or "").split())
+    assert (
+        "Link the verified shared original. Copy its path exactly, "
+        "encoding only special characters." in instructions
+    )
+
+
 def test_report_references_are_nested_in_the_advertised_analysis(
     runtime_root: Path,
 ) -> None:

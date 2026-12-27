@@ -130,15 +130,14 @@ Strategy development workflow
      Retain these explanations in HTML, not just chat. Supplementary commentary is
      optional. Recommendations do not authorize another run or parameter search.
    - Fixed comparisons require comparison_job_id even if all fail; never handpick runs.
-   - In the FINAL answer link the readable report and copy navigation_instructions.
-     Name analyzed scopes. Give full run IDs or comparison_job_id for the whole set;
-     for ML-only give selected entry IDs. Use readable parameters for each candidate;
-     keep internal labels/IDs in HTML.
-     Include only delivered sections. A table, ID, tool result, intermediate link
-     or delegated answer alone is insufficient.
-     Link the verified original on a shared path. For HTTP use
-     get_artifact_download with artifact_id/sha256. Explain expiry and refresh
-     without rerunning. Otherwise deliver a verified copy.
+   - In the FINAL reply link the readable report and copy navigation_instructions.
+     Name analyzed scopes and full run IDs (comparison_job_id for the whole set,
+     selected entry IDs for ML only). Use readable parameters per candidate.
+     Keep internal labels/IDs in HTML. Include only delivered sections.
+     Tables, IDs, tool results, interim links or delegation alone do not suffice.
+     Link the verified shared original. Copy its path exactly, encoding only
+     special characters. For HTTP use get_artifact_download with artifact_id/sha256.
+     Explain expiry and refresh without rerunning. Else give a verified copy.
 
 9. Preserve research.
    - Use save_research_note for requested note edits, new notes or a new archive
