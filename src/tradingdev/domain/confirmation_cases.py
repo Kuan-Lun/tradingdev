@@ -308,6 +308,8 @@ class CaseEvidence(_CaseModel):
             raise ValueError("Case evidence belongs to another execution")
         if self.binding.binding_hash != self.binding.recompute_hash():
             raise ValueError("Case evidence binding changed")
+        if self.available and self.binding.fixture is None:
+            raise ValueError("Available case evidence requires a fixture identity")
         if (
             self.binding.fixture is not None
             and self.binding.fixture != current_case_fixture()

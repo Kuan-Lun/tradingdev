@@ -205,7 +205,12 @@ A simulation failure, an invalid optional binding or expiry of that budget
 yields an unavailable reason. Validation of the resulting payload and atomic
 replacement of the checkpoint run under the overall worker deadline. Even if
 the simulation finishes on time, a timeout before replacement can leave only
-the unavailable checkpoint.
+the unavailable checkpoint. The worker can also exit normally with that
+checkpoint if optional work raises an exception, including a failed final
+write before atomic replacement. The parent can then accept the original
+receipt with the time-limit notice even if simulation finished. This recovery
+applies to the worker response. Once the service publishes plan files, the
+write and registration requirements below still apply.
 
 [`PreflightService`](../src/tradingdev/app/preflight_service.py) returns
 evidence only on `success: true`. It validates the manifest, receipt and any
@@ -252,25 +257,19 @@ An ordinary signal order, if filled, uses bar N+1's open as the price basis.
 The order to liquidate a remaining position uses the final close as its
 price basis. A final-bar entry or reversal followed by liquidation appears
 in the behavior list even though `position_after` shows the final flat
-position. Fills keep the simulated bar, side, execution price, size, fees
-and slippage cost. For an existing position, check the engine mode before
-inferring an exit from the chart.
+position. The SVG shows at most one outcome marker per bar, for fills or a rejection. Read the table to
+distinguish a reversal from the subsequent liquidation on the same bar.
+HTML and text show each fill's side, price, label, fee and slippage cost,
+or the reason for an unfilled attempt. For fill sizes, signal-bar links
+or the requested price of an unfilled attempt, use the
+`application/json` descriptor in `get_execution_plan_cases` and
+[verify the saved file](#binding-and-reading-the-saved-files).
 
-- [Signal mode](../src/tradingdev/domain/backtest/signal_engine.py) sets
-  stop-loss and take-profit thresholds from the entry bar's close.
-  VectorBT uses the open if it has already reached or passed the threshold.
-  Otherwise it checks the range between open and close and uses the threshold
-  if touched. A wick alone cannot trigger the stop. Even a stop reached
-  within that range can supersede the bar's opening signal order.
-  Fees use the filled price and quantity.
-  Ordinary and terminal fills already include slippage in their price.
-  Displayed slippage is the absolute difference between requested and filled
-  prices times the filled size. Do not deduct it twice. Stop-loss and
-  take-profit exits pay fees with no added slippage.
-- [Volume mode](../src/tradingdev/domain/backtest/volume_engine.py) sets
-  thresholds from the entry fill, checks the bar's high and low and exits
-  at the triggered threshold. Fees and slippage are separate charges on
-  the unadjusted fill value, including for stops.
+For stop references, triggering ranges and execution costs see
+[Signal and Execution Semantics](strategy_contract.md#signal-and-execution-semantics).
+In signal mode the displayed slippage cost explains the difference
+between requested and filled prices times size, in absolute terms.
+Do not deduct it again. In volume mode the charge is separate.
 
 Only a fill with reason `signal` links to the preceding bar via `signal_bar_index`.
 Both `engine` and `terminal_liquidation` leave that link null. Only the separate
@@ -304,9 +303,11 @@ includes the manifest hash (strategy revision and effective parameters), fixture
 identity (ID, rows, timeframe, start and a digest over timestamps and OHLCV),
 effective execution settings, execution-policy version and case-algorithm
 version in a binding hash. An unavailable notice can omit fixture identity.
-At checkpoint validation, worker and parent compare the fixture identity
-to the current fixture only when present. The validator permits omission
-even for otherwise valid available evidence.
+The worker and parent require a fixture identity for available cases and
+compare every supplied identity to the current fixture. When the optional
+builder returns cases without an identity, the worker substitutes an
+unavailable notice and keeps the required receipt. A normal worker response
+that still contains such cases fails parent validation.
 The case availability statement in the confirmation document is
 covered by `plan_hash`. Case data, the binding and the file digests are
 verified separately. The binding identifies the manifest and omits the plan ID.
@@ -334,8 +335,13 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   files. With no case registrations it returns an unavailable reason without descriptors,
   as for fixed comparisons and older plans. Otherwise it checks all three
   canonical files against their registered digests. It parses the same bounded
-  `cases.json` bytes it verified, validates the binding against the saved plan
-  manifest and compares any saved fixture identity with the current fixture.
+  `cases.json` bytes it verified. It compares the binding's manifest hash
+  with the plan's, recomputes the binding digest and compares the fixture
+  identity with the current fixture when supplied. This does not independently
+  compare the copied strategy ID, revision, source hash or execution settings
+  with the manifest. Even older available cases require `binding.fixture`.
+  If absent, structured case lookup fails without changing the original files
+  or the plan's approval state. A registration summary can still say available.
   Partial registrations, failed integrity checks or a fixture mismatch block
   lookup. Success returns bounded summaries and three descriptors.
 - An unavailable preview (`available=false`) can still be a successful lookup.

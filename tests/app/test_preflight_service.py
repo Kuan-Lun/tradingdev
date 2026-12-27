@@ -473,7 +473,7 @@ def test_optional_case_exception_becomes_unavailable_evidence(
     assert "case builder crashed" in evidence.unavailable.message
 
 
-@pytest.mark.parametrize("failure", ["exception", "wrong_fixture"])
+@pytest.mark.parametrize("failure", ["exception", "wrong_fixture", "missing_fixture"])
 def test_worker_preserves_the_required_receipt_when_optional_work_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
@@ -504,12 +504,19 @@ def test_worker_preserves_the_required_receipt_when_optional_work_fails(
     )
 
     mismatched = None
-    if failure == "wrong_fixture":
+    if failure in {"wrong_fixture", "missing_fixture"}:
         frame = current_case_frame()
         frame["signal"] = 0
-        frame["volume"] += 1
+        if failure == "wrong_fixture":
+            frame["volume"] += 1
         mismatched = build_case_evidence(prepared.manifest, frame)
         assert mismatched.available
+        if failure == "missing_fixture":
+            incomplete = mismatched.binding.model_copy(update={"fixture": None})
+            binding = incomplete.model_copy(
+                update={"binding_hash": incomplete.recompute_hash()}
+            )
+            mismatched = mismatched.model_copy(update={"binding": binding})
         with pytest.raises(ValueError, match="fixture"):
             mismatched.verify_for_manifest(prepared.manifest.manifest_hash)
 
@@ -529,8 +536,16 @@ def test_worker_preserves_the_required_receipt_when_optional_work_fails(
     assert final.cases is not None and final.cases.unavailable is not None
     assert final.cases.binding.manifest_hash == prepared.manifest.manifest_hash
     assert final.cases.unavailable.code == "case_evidence_failed"
-    if failure == "wrong_fixture":
+    if mismatched is not None:
         assert "驗證" in final.cases.unavailable.message
+        invalid = payload.model_dump(mode="json")
+        invalid["cases"] = mismatched.model_dump(mode="json")
+        result_path.write_text(
+            json.dumps({"success": True, "result": invalid}), encoding="utf-8"
+        )
+        with pytest.raises(PreflightError, match="fixture") as caught:
+            PreflightService._read_payload(result_path, request)
+        assert caught.value.code == "invalid_preflight_response"
 
 
 def test_worker_writes_training_guidance_before_any_checkpoint(

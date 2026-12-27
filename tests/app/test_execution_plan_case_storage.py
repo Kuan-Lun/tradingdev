@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -19,6 +20,7 @@ from tradingdev.app.execution_plan_service import ExecutionPlanService
 from tradingdev.app.preflight_service import PreflightResult, PreflightService
 from tradingdev.app.prepared_execution import PreparedComparison
 from tradingdev.domain.comparison import ComparisonCandidate, ComparisonManifest
+from tradingdev.domain.confirmation_cases import CaseBinding
 from tradingdev.domain.execution import ExecutionManifest
 from tradingdev.domain.preflight import (
     ComparisonCandidateReceipt,
@@ -154,6 +156,44 @@ def test_case_read_is_bounded_before_loading_file_contents(
     monkeypatch.setattr(Path, "read_bytes", guarded_read)
     with pytest.raises(ValueError, match="size limit"):
         context.service.plans.get_cases(prepared.plan_id)
+
+
+def test_available_cases_require_a_fixture_even_with_matching_digests(
+    tmp_path: Path,
+) -> None:
+    context = plan_context(tmp_path, with_cases=True)
+    prepared = _prepare(context)
+    plan_id = prepared.plan_id
+    saved = context.service.plans
+    rows = saved.case_artifact_rows(plan_id)
+    assert rows is not None
+    row = rows["confirmation_cases"]
+    path = Path(row["path"])
+    data = json.loads(path.read_bytes())
+    assert data["cases"]
+    binding = data["binding"]
+    binding["fixture"] = None
+    del binding["binding_hash"]
+    binding["binding_hash"] = CaseBinding.digest(binding)
+    encoded = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    path.write_bytes(encoded)
+    with context.service.jobs.store.connection() as conn:
+        conn.execute(
+            "UPDATE artifacts SET sha256=? WHERE artifact_id=?",
+            (hashlib.sha256(encoded).hexdigest(), row["artifact_id"]),
+        )
+
+    def files() -> dict[str, bytes]:
+        directory = saved.directory(plan_id)
+        return {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()}
+
+    before = files()
+    plan, state = saved.get(plan_id)
+    result = context.service.get_cases(plan_id)
+    assert result.success is False and result.code == "execution_plan_invalid"
+    assert "fixture" in result.error
+    assert state["state"] == "ready" and saved.get(plan_id) == (plan, state)
+    assert files() == before and not context.runner.calls
 
 
 def test_saved_case_metadata_must_be_an_object(tmp_path: Path) -> None:
