@@ -428,7 +428,15 @@ class StatisticsAnalysisResponse(ContractModel):
 
     success: Literal[True]
     schema_version: Literal[3]
-    algorithm_version: str
+    algorithm_version: str = Field(
+        description=(
+            "For DSR, statistics-analysis-v2 does not establish the v3 checks "
+            "on the selected trial's UTC training bounds and matching UTC bar "
+            "instants across trials. To verify current eligibility, repeat "
+            "analyze_run_statistics for the same run_id and scope with "
+            "save_artifact=false."
+        )
+    )
     source: StatisticsSource
     settings: StatisticsSettings
     metric_guidance: dict[str, StatisticsUnavailable] = Field(

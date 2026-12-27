@@ -885,6 +885,11 @@ def test_statistics_schema_documents_only_implemented_behaviour(tmp_path: Path) 
         )
 
     schema, summary, breakeven = asyncio.run(check())
+    properties = _success_response(schema)["properties"]
+    version = properties["algorithm_version"]["description"]
+    assert "statistics-analysis-v2" in version and "v3" in version
+    assert "UTC training bounds" in version and "UTC bar instants" in version
+    assert "analyze_run_statistics" in version and "save_artifact=false" in version
     # The two frozen inputs can be null without an entry in unavailable.
     unavailable = summary["properties"]["unavailable"]["description"]
     assert "init_cash" in unavailable

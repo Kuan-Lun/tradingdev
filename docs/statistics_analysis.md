@@ -13,7 +13,9 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 成功回覆與新存 Markdown 內的 JSON 沿用 `schema_version` 3。讀取舊檔時，依檔內版本解析欄位。
 `algorithm_version` 從 `statistics-analysis-v3` 起，DSR 要求所選 trial 的觀察時刻落在執行 manifest
 固定的訓練期內，且各 trial 的原始 UTC 時刻逐筆對齊。`statistics-analysis-v2` 的結果無法證明兩項都已核對。
-同一 `source_hash` 標識相同來源，解讀結果時還須比對演算法版本。
+同一 `source_hash` 標識相同的分析輸入，解讀結果時還須比對演算法版本。
+指紋不含研究快照或其登錄雜湊，無法據此判定載入時是否核驗了
+[已提交研究證據](run_artifacts.md#research-evidence-records)。
 要確認目前的 DSR 資格，請對同一保存 run 與 scope 再執行 `analyze_run_statistics`，
 保持 `save_artifact=false` 即可唯讀查詢。既有分析檔保留原結論。
 若讀取端仍依賴舊欄位 `n_trials` 或 `trial_scope_count`，請重新取得 MCP `outputSchema`。

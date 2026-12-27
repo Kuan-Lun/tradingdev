@@ -1434,11 +1434,14 @@ or evidence that cannot be verified. See
 [optimization selection evidence](performance_artifacts.md#optimization-selection-evidence)
 for publication and historical verification rules.
 
-Trial dependence is not estimated by this page. The single-run statistics
-analysis estimates it for the selected training scope from the same verified
-grid, and refuses test returns, other training scopes and non-Sharpe
-objectives; the page itself still does not compute a deflated Sharpe. Raw
-attempts count tried grid positions, including completed trials whose
+This page and `get_selection_evidence` can verify the search without
+establishing [DSR eligibility](statistics_analysis.md#有效獨立試驗數與-dsr-母體).
+Single-run analysis estimates trial dependence only for the selected
+training scope of a verified Sharpe-maximizing grid. Even if daily return
+dates match, statistics v3 rejects mismatched UTC bar instants with
+`unaligned_trial_returns` when the earlier checks pass. The ranking page
+does not compute DSR. Raw attempts count tried grid positions,
+including completed trials whose
 objective is undefined. Training-trial Sharpe values characterize the training
 search. Manual searches across runs and unrecorded trials remain outside the
 population.

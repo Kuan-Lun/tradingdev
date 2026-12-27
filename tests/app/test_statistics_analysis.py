@@ -1084,7 +1084,9 @@ def test_dsr_rejects_a_shared_grid_outside_the_manifest_training_period(
     assert detail is not None and selected in detail and "outside" in detail
     guidance = outcome.unavailable.next_step
     assert "trial" in guidance and "UTC training bounds" in guidance
-    assert "manifest" in guidance
+    assert "list_artifacts" in guidance and "execution_manifest" in guidance
+    assert "get_artifact" in guidance and "expected_sha256" in guidance
+    assert "operator" in guidance and "get_run_equity" in guidance
 
 
 def test_dsr_reconstructs_a_grid_through_the_last_training_nanosecond(
@@ -1133,6 +1135,9 @@ def test_shifted_trial_grid_is_not_compressed_into_the_selected_period(
     assert outcome.unavailable is not None
     assert outcome.unavailable.reason == "unaligned_trial_returns"
     assert outcome.unavailable.detail == trial
+    guidance = outcome.unavailable.next_step
+    assert "get_run_equity" in guidance and "next_offset" in guidance
+    assert "points[].timestamp" in guidance and "UTC" in guidance
     population = outcome.population
     assert population is not None
     assert population.comparable_trials == 2

@@ -109,6 +109,12 @@ _RETRY_OBSERVATION_SCOPE = (
     "available_scopes (CLI: --scope). If none are listed, choose a run "
     "with saved observations."
 )
+_CHECK_TRIAL_TIMES = (
+    "For each training scope, page get_run_equity for this run without time "
+    "filters from offset=0 until next_offset is null. Compare points[].timestamp "
+    "at full UTC precision. For CLI-only access ask the workspace operator "
+    "for verified observations."
+)
 _NEXT = {
     "run_not_found": (
         "Check the selected workspace (CLI: --workspace). Use list_runs if "
@@ -197,9 +203,13 @@ _NEXT = {
         "training search hurdle."
     ),
     "search_evidence_incomplete": (
-        "Check any named trial against the saved optimization manifest, including "
+        "Check any named trial against the optimization manifest, including "
         "its UTC training bounds. Verify the full grid, raw attempt count and "
-        "same-basis trial Sharpes."
+        "same-basis trial Sharpes. Page list_artifacts for this run with "
+        "artifact_type=execution_manifest. Read all get_artifact pages using "
+        "the registered artifact_id, include_content=true and the file sha256 "
+        "as expected_sha256. If unlisted, ask the workspace operator to verify "
+        "the original or choose another verified run. " + _CHECK_TRIAL_TIMES
     ),
     "search_population_unverifiable": (
         "Use a run whose execution manifest and complete optimization grid can be "
@@ -239,8 +249,8 @@ _NEXT = {
         "grid with a finite saved objective for every trial."
     ),
     "unaligned_trial_returns": (
-        "Use trials saved on the same observation grid as the selected training "
-        "scope; correlations require aligned return series."
+        "Compare the named trial with the selected training scope. Both UTC "
+        "bar instants and daily return dates must match. " + _CHECK_TRIAL_TIMES
     ),
     "constant_trial_returns": (
         "Inspect the trial's saved returns; a constant series has no defined "
