@@ -297,8 +297,15 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert isinstance(evidence, CallToolResult)
     assert evidence.structured_content is not None
     rules = evidence.structured_content["content"]["confirmation_and_results"]
-    assert "readable confirmation HTML before quoting" in " ".join(rules)
-    assert "formal or historical backtests" in " ".join(rules)
+    guidance = " ".join(rules)
+    assert "confirmation_artifact.artifact_id" in guidance
+    assert "confirmation_artifact.sha256 as expected_sha256" in guidance
+    assert "get_artifact_download" in guidance
+    assert "every get_artifact page from offset 0" in guidance
+    assert "readable confirmation HTML before quoting" in guidance
+    assert "confirmation_summary verbatim" in guidance
+    assert "later explicit decision" in guidance
+    assert "formal or historical backtests" in guidance
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     assert "get_artifact" in tools
     assert "get_artifact_download" in tools
