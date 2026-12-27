@@ -13,11 +13,10 @@ PairedMode = Annotated[
     Literal["descriptive", "inferential"],
     Field(
         description=(
-            f"Equal verified frequency, >={MIN_BOOTSTRAP_OBSERVATIONS} finite pairs. "
-            "Descriptive spans gaps in aligned pairs. Infer on full shared UTC "
-            "days/hours, each side finite after its warm-up. "
-            f"reps {MIN_REPS}..{MAX_REPS}, seed>=0, block_size null or >=1 (finite "
-            "as float), 0<confidence<1."
+            f"Same verified frequency, >={MIN_BOOTSTRAP_OBSERVATIONS} finite pairs. "
+            "Descriptive spans pair gaps. Infer on full shared UTC days/hours, "
+            f"each side finite after warm-up. reps {MIN_REPS}..{MAX_REPS}, seed>=0, "
+            "block_size null/int>=1 (finite as float), 0<confidence<1."
         )
     ),
 ]
@@ -25,9 +24,9 @@ PublishPairedFiles = Annotated[
     StrictBool,
     Field(
         description=(
-            "Markdown + offline HTML by request. No signed URL. Check each published "
-            "SHA-256 via get_artifact (original) or host/operator (saved copy). "
-            "Lost IDs via list_artifacts. Name failed files/steps."
+            "Markdown + offline HTML on request. No signed URL. Verify each "
+            "SHA-256 via get_artifact or host/operator (saved copy). Lost IDs via "
+            "list_artifacts. Name failed files/steps."
         )
     ),
 ]

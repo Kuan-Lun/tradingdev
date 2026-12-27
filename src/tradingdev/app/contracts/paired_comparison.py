@@ -38,13 +38,14 @@ type ComparisonColumn = Annotated[
     Literal["realized_return", "pearson_ic", "spearman_ic"],
     Field(
         description=(
-            "IDs via get_evaluation_series_page. Match column/settings except "
-            "candidate. Integer horizon>=1, window>=2. Require regular UTC spacing "
-            "and producer string. Empty/'unknown' blocks inference. "
-            "caller_array may qualify. Fold forward_return excluded. "
-            "Standard signal evaluation on a standard dataset saves realized_return "
-            "as a pre-cost forward market return. Pairing uses it without auditing "
-            "costs. For custom datasets or artifacts, check the producer's cost basis."
+            "Page IDs/timestamps via get_evaluation_series_page. Row-wise parsing "
+            "of day/month ambiguities may alter overlap/cadence. Match "
+            "column/settings except candidate. Int horizon>=1, window>=2. Need "
+            "regular UTC spacing, producer string. Empty/'unknown' bars inference. "
+            "caller_array may qualify. No fold forward_return. Standard signal "
+            "evaluation on a standard dataset saves pre-cost forward market return "
+            "as realized_return, paired without auditing costs. For custom "
+            "datasets or artifacts check the producer's cost basis."
         )
     ),
 ]

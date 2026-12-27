@@ -80,6 +80,11 @@ def test_tools_advertise_constrained_schemas(
             Draft202012Validator.check_schema(tool.input_schema)
             Draft202012Validator.check_schema(tool.output_schema)
             # An input-only chat client may expose just this one tool.
+            options = tool.input_schema["properties"]
+            block = Draft202012Validator(options["block_size"])
+            assert block.is_valid(None) and block.is_valid(1)
+            assert not block.is_valid(1.5)
+            assert "int>=1 (finite as float)" in options["mode"]["description"]
             inputs = json.dumps(tool.input_schema)
             for clue in (
                 "candidate",
@@ -89,6 +94,9 @@ def test_tools_advertise_constrained_schemas(
                 "forward market return",
                 "forward_return",
                 "regular UTC",
+                "Row-wise parsing",
+                "day/month ambiguities",
+                "timestamps via get_evaluation_series_page",
                 "caller_array",
                 "10000",
                 "signed URL",
