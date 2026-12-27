@@ -746,12 +746,20 @@ pytest 的 `@檔案` 參數會在解析時展開，因此 provider 在展開後�
 它不支援 `--llm-temperature` 與 `--llm-reasoning-effort`。
 工具不下載模型、不自動切換 provider；所選能力不可用會失敗。
 
-入口分別由 [tooling/llm_check.py](../tooling/llm_check.py) 與
-[tooling/gemini_llm_check.py](../tooling/gemini_llm_check.py) 保留情境選擇與 pytest 選項，
-維持循序執行及即時進度輸出；拒絕透過命令列或 `PYTEST_ADDOPTS` 啟用 xdist 平行或監看重跑，
+Codex、Local、CodeBuddy 入口由 [tooling/llm_check.py](../tooling/llm_check.py) 啟動，
+Gemini 入口由 [tooling/gemini_llm_check.py](../tooling/gemini_llm_check.py) 啟動。
+兩者保留情境選擇與 pytest 選項，維持循序執行及即時進度輸出。
+腳本拒絕透過命令列或 `PYTEST_ADDOPTS` 啟用 xdist 平行或監看重跑，
 避免 worker 略過主程序的環境確認。離線套件的平行設定不套用到此入口。
-在選出實際要執行的情境後、建立測試工作區前共用環境確認：檢查策略容器前置條件，
-再確認 Codex CLI 登入狀態、CodeBuddy CLI 登入探測、Local 服務連線，或 Gemini API 金鑰（HTTPS 時）與端點格式。help、列出情境／fixtures、
+Gemini 腳本固定 provider，請移除命令列與 `PYTEST_ADDOPTS` 中改選其他 provider 的設定。
+為避免 traceback 顯示金鑰，Gemini 也拒絕從這兩處啟用 `-l`／`--showlocals`。
+直接執行 pytest 並選擇 `--llm-provider gemini` 時仍有循序執行與 traceback 限制，
+包括 `--collect-only`。可用 `-n 0` 停用平行執行。
+直接使用 pytest 不執行腳本的策略容器與 API 前置檢查。
+
+腳本在選定執行情境後、建立測試工作區前檢查策略容器前置條件，
+再確認 Codex CLI 登入狀態、CodeBuddy CLI 登入探測、Local 服務連線，
+或 Gemini 端點與 HTTPS 金鑰格式。help、列出情境／fixtures、
 `--setup-plan` 等純資訊模式與沒有選到情境時不檢查服務；`--setup-only` 會執行
 fixtures，仍須確認環境。Local 與 Gemini 前置確認不呼叫模型；它們不證明 API、
 所選模型、工具呼叫或上下文容量可用，這些能力仍由真實情境驗證。
@@ -839,13 +847,18 @@ CodeBuddy 工具回呼提供未節錄、未遮蔽網址的解碼值，模擬使�
 排查時請看終端錯誤，事件檔沒有記錄不代表 CLI 沒有輸出。事件未經遮蔽，可能含可用的
 短效下載連結。事件檔隨工作區清理或保留，請勿直接分享。
 
-此處指定的是受測模型。驗證某個模型的相容性時，明確指定該模型與推理強度；
+此處指定的是受測模型。驗證某個模型的相容性時，明確指定該模型及其支援的推理設定；
 其他模型的結果不能代替。此測試不執行程式碼審查或 PR 文件一致性審查。
 
-以 `-k` 選取相關情境，省略時執行全部。可先列出目前可用情境，不呼叫模型：
+以 `-k` 選取相關情境。Codex、Local 與 Gemini 預設選取
+[`_SCENARIOS`](../tooling/llm_check.py) 的全部 `live_llm` 情境，CodeBuddy 腳本預設只選取 `test_natural_request_recovers_saved_report_version`。
+各腳本預設在首次失敗時停止（`-x`），核對結果時以實際執行的情境為準。
+可先用 `--collect-only` 列出情境，不呼叫模型。Gemini 在這類純資訊模式可省略模型和金鑰，
+一般執行即使 `-k` 最後未選到情境，仍會先驗證模型設定。
 
 ```bash
 ./scripts/check-llm.sh codex --collect-only -q
+./scripts/check-llm-gemini.sh --collect-only -q
 ./scripts/check-llm.sh codex -k novice --llm-timeout 1800
 ```
 
@@ -864,11 +877,56 @@ CodeBuddy 工具回呼提供未節錄、未遮蔽網址的解碼值，模擬使�
 | ML 研究與已保存序列 | [test_llm_ml.py](../tests/e2e/test_llm_ml.py)、[test_llm_evaluation_series.py](../tests/e2e/test_llm_evaluation_series.py)（序列情境用 `-k evaluation_series`） |
 | 已保存結果解讀、研究筆記更新、封存匯出與既有封存續讀 | [test_llm_research_delivery.py](../tests/e2e/test_llm_research_delivery.py) |
 | 單一已保存 run/scope 統計分析 | [test_llm_statistics.py](../tests/e2e/test_llm_statistics.py) |
+| 確認前的交易示範與已保存成交案例 | [test_llm_trade_cases.py](../tests/e2e/test_llm_trade_cases.py)（`-k trade_cases`） |
 | HTTP 確認單可讀／不可讀、使用者拒絕執行、既有報告與封存網址交付 | [test_llm_http_delivery.py](../tests/e2e/test_llm_http_delivery.py)（`-k http_delivery`） |
 | 授權後的草稿清理 | [test_llm_cleanup.py](../tests/e2e/test_llm_cleanup.py) |
 
 測試使用隔離工作區與固定合成行情，不下載市場資料；需要使用者決策的情境會在
-同一對話注入模擬回覆。完成驗證後清理工作區。
+同一對話注入模擬回覆。正常完成驗證後會清理測試工作區。
+
+判讀工具觀察回呼時，先核對結果型別。[`run_direct_mcp_model`](../tests/e2e/llm_client.py)
+轉送回呼設定，`call.result` 不保證是物件。Local 與 CodeBuddy 使用同檔的 `tool_payload`，
+優先解碼結構化內容，否則取首個能解析為 JSON 的文字區塊，並拆開僅含 `result` 的外層。
+只有不可解析文字的錯誤可得到 `None`。Gemini 的
+[`_normalized_tool_result`](../tests/e2e/gemini_client.py) 依 MCP 錯誤旗標，
+Codex 的 [`codex_calls`](../tests/e2e/llm_client.py) 依完成事件的失敗狀態，
+將尚未明示 `success=false` 的錯誤包成失敗物件。
+例如 HTTP 確認情境直接對下載結果呼叫 `.get()`，若先遇到無法解碼的結果，可能還沒檢查
+同回合的其他有效結果就中止。
+
+人工核對決策前的派送順序時，請在隔離測試中於解碼前擷取 CLI 輸出，
+並在 MCP 派送與回覆、模擬使用者回呼進入與返回、實際送出訊息時記錄時序。
+依對話、回合、呼叫 ID 對照起訖及結果，保留到程序結束，核對回呼前無未完成或重複完成的呼叫。
+Local 與 Gemini 逐筆等待工具結果。Codex 的事件檢查未強制起訖配對或完成事件唯一，
+CodeBuddy 的回合間稽核則在回呼之後。不能僅憑回呼或事件檔確認完整時序。
+若有未解析輸出、無法關聯的事件或缺少必要時序，請記錄為未核實，勿推定沒有嘗試。
+只在受控工作區保留查核所需資料，分享前移除金鑰、網址和對話原文。
+
+分享輸出前，請檢查回呼例外、附註與 traceback 是否含完整回覆或仍可使用的連結。
+這也適用於 CodeBuddy，例如 [`ObservedPlanUser`](../tests/e2e/conversation_user.py)
+可能附上回合原文。[HTTP 交付情境](../tests/e2e/test_llm_http_delivery.py)的回呼另用
+`redact_http_links` 遮蔽整則進度回覆中的符合樣式的網址，`require_redacted_reply` 也用它處理部分斷言。
+下載時由 [`download_signed_url`](../tests/e2e/conversation.py)
+發出 GET，只在 `httpx` logger 過濾含原樣簽名網址的訊息，傳輸例外與 traceback
+仍可能顯示網址。請另檢查 HTTP 日誌。Codex 協定斷言可在回呼前含原始事件，
+回呼的斷言失敗也可能保留原例外並帶出 `codex_stderr.log` 末段。
+
+[HTTP 交付情境](../tests/e2e/test_llm_http_delivery.py)實際使用 loopback，
+以模擬使用者說明瀏覽器能否使用轉送入口，下載由 pytest 執行。另驗遠端 DNS、
+TLS、連接埠轉送及讀者瀏覽器的可達性。CodeBuddy 只支援其中的
+`test_remote_http_reading_and_followup[report-True]`，包含已保存報告及下回合的 ZIP 封存。
+`verify_http_archive` 另比對封存內的報告位元組。兩個確認單分支不在其允許清單。
+
+若程序清理無法核實，請保留錯誤訊息指出的工作區，先依程序身分確認相關程序已停止。
+[stdio](../tests/integration/mcp_harness.py) 與 [HTTP](../tests/mcp/http_harness.py)
+fixture 都沿例外群組、cause 和 context 檢查 `ProcessCleanupError.retained_workspaces`，
+只有列入自身目錄才會依標記保留。兩者自身的清理失敗也可能留下目錄。
+stdio 若有保留標記，後續成功停止 worker 仍會保留工作區。未標記時，
+`temporary_mcp_workspace` 停止 host worker 後還會呼叫
+[`recover_test_strategy_units`](../tests/runtime_cleanup.py)。
+清理成功才會移除目錄。若仍無法復原遺留的 Docker 執行單元或仍有活動租約，
+工作區也會保留，請依[容器復原指引](#容器建置與驗證)排查。
+HTTP fixture 使用替代 worker 執行方式，另核對伺服器關閉。
 它不替真人保留報告，也不驗證桌面客戶端的互動。自然語言解讀仍須審閱輸出的最終
 回覆與報告評語；機械斷言通過不等於語意正確。使用者實際驗收的成果保存遵守
 [AGENTS.md](../AGENTS.md#測試與清理)。
@@ -900,13 +958,24 @@ Gemini 關閉 HTTP 用戶端另有 5 秒期限。若關閉操作阻塞，可能�
 長流程需要足夠上下文；已驗證的本地 Qwen 配置
 為 64K，但不代表所有模型的最低需求。容量不足須調整服務配置後重跑完整情境。
 代理自動處理前須先做[範圍審查](#開發階段的程式碼審查)。
-Local 與 Gemini 可用 `--llm-temperature`、`--llm-reasoning-effort` 覆寫支援的採樣與思考設定；
-未指定時使用服務預設，不讀取 Codex 測試的專用環境變數（Gemini 另可用
-`TRADINGDEV_GEMINI_MODEL`、`TRADINGDEV_GEMINI_REASONING_EFFORT`；Gemini 推理強度與溫度支援由
+
+Local 與 Gemini 固定傳送抽樣種子，可用 `--llm-temperature`、`--llm-reasoning-effort`
+覆寫支援的溫度與推理強度，不讀取 Codex 專用環境變數。Gemini 的 `--llm-model` 與
+`--llm-reasoning-effort` 各自優先於 `TRADINGDEV_GEMINI_MODEL` 與
+`TRADINGDEV_GEMINI_REASONING_EFFORT`。溫度或推理強度未由適用的選項或環境變數
+指定時才使用服務預設。Gemini 的解析與模型限制由
 [tests/llm_plugin.py](../tests/llm_plugin.py) 的 `GEMINI_REASONING_EFFORTS`／`validate_gemini_model_reasoning_effort`／`validate_gemini_temperature`
-與 [tests/e2e/gemini_client.py](../tests/e2e/gemini_client.py) 的 `gemini_thinking_config` 定義，
-依模型世代拒絕不支援的覆寫設定，並於回應紀錄請求與實際服務的 `modelVersion` 是否一致）。
-`--llm-temperature` 不適用於 Codex（以及忽略自訂溫度的 Gemini 3.5 Flash-Lite／3.6+／4+／Helium）。模型版本與設定不同，驗證結果不能直接互相替代。
+及 `gemini_settings` 定義。推理強度轉換見 [gemini_thinking_config](../tests/e2e/gemini_client.py)。
+若選用 Codex 或忽略自訂溫度的 Gemini 3.5 Flash-Lite／3.6+／4+／Helium，
+請省略 `--llm-temperature`，否則啟動時會拒絕執行。
+
+請在 Gemini 的 `response received` 紀錄核對 `requested_model` 與 `model_version`。
+請求失敗、無法解析 JSON 或候選內容格式錯誤時，可能尚未產生這行紀錄。
+用戶端接受可辨識的版本後綴，
+回報的 `modelVersion` 缺失、不是字串或只有空白時標示 `unverified`，比對不符時標示 `substituted`。
+兩種標記都不會自行使情境失敗。`substituted` 只表示版本比對未通過，回傳值可識別模型時
+才可歸因於該模型。`unverified` 無法確認模型身分。兩者都不足以證明指定模型相容。
+排查比對結果時可查閱 [`_gemini_model_version_summary`](../tests/e2e/gemini_client.py)。
 
 ### 量測模型上下文
 
@@ -924,7 +993,11 @@ uv run --no-sync python -m tooling.prompt_contracts
 兩者使用可清理的臨時工作區，不呼叫模型、下載行情或執行回測。Bytes 不是 tokens；
 指定工具集合的量測也不能當成完整產品成本。預算集中於 `prompt_contracts.py`，
 超量須檢查內容歸屬，不以截斷內容通過檢查。
-Local 與 Gemini 真實模型測試另記錄 request 增量與峰值；Codex 完整上下文及內部壓縮不在此量測範圍。
+Local 與 Gemini 測試用 [RequestSizes.observe](../tooling/context_budget.py)
+在送出前記錄各模型請求本文的字元數與 UTF-8 bytes、相對首次請求的 byte 差值及單次峰值。
+同一模擬使用者回合可因工具往返而有多筆紀錄。Gemini 重送相同請求不重複計入。
+只有已解析的回應提供可辨識的用量時才另列 token 數。這些資料可觀察本文成長，
+無法據以加總所有傳輸嘗試或推算帳單。Codex 完整上下文及內部壓縮不在此量測範圍。
 
 診斷序列欄位不符時，請從 MCP `tools/list` 取得 `get_evaluation_series_page` 或
 `export_evaluation_series` 的 `outputSchema`，沿 `rows` 的參照查訊號與分折列必填鍵、型別及可空值。
