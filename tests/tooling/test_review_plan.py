@@ -1446,20 +1446,33 @@ def test_path_diffs_treat_git_pathspec_characters_literally(tmp_path: Path) -> N
     assert "NEW_PLAIN" in evidence["path_diffs"]["src/a1.py"]
 
 
-@pytest.mark.parametrize("option", ["max_prompt_bytes", "max_total_prompt_bytes"])
+@pytest.mark.parametrize(
+    ("option", "diagnostic"),
+    [
+        ("max_prompt_bytes", "cannot fit the per-request review budget"),
+        ("max_evidence_bytes", "Selected documentation evidence is"),
+        ("max_total_prompt_bytes", "Total review input is"),
+    ],
+)
 def test_context_budget_overflow_calls_no_model(
-    change: tuple[Path, str, str], monkeypatch: pytest.MonkeyPatch, option: str
+    change: tuple[Path, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    option: str,
+    diagnostic: str,
 ) -> None:
     repo, base, tree = change
     monkeypatch.setattr(
         review_docs, "_run", lambda *_a, **_kw: pytest.fail("model ran")
     )
-    with pytest.raises(ReviewError, match="budget|Total review input"):
+    with pytest.raises(ReviewError, match=rf"{diagnostic}.*no model request"):
         review_docs.review(
             base,
             tree,
             repo=repo,
             max_prompt_bytes=100 if option == "max_prompt_bytes" else None,
+            max_evidence_bytes=(
+                1 if option == "max_evidence_bytes" else review_docs.MAX_EVIDENCE_BYTES
+            ),
             max_total_prompt_bytes=100 if option == "max_total_prompt_bytes" else None,
         )
 
@@ -2593,21 +2606,37 @@ def real_document_repository(tmp_path: Path) -> Path:
 
 
 def _full_corpus_plan(
-    evidence: str, *, limit: int = review_docs.MAX_EVIDENCE_BYTES
+    evidence: str,
+    *,
+    limit: int = review_docs.MAX_EVIDENCE_BYTES,
+    max_prompt_bytes: int = 1_500_000,
 ) -> review_plan.ReviewPlan:
     # A conservative fallback can require the entire repository fixture. Bound
     # these content checks by its serialized size, with no change to CLI limits.
     plan = build_review_plan(
-        evidence, max_prompt_bytes=1_500_000, max_evidence_bytes=len(evidence.encode())
+        evidence,
+        max_prompt_bytes=max_prompt_bytes,
+        max_evidence_bytes=len(evidence.encode()),
     )
     # Exercise rejection at the original limit, or one byte below the selected
     # originals if a smaller corpus would fit that limit.
     too_small = min(limit, plan.manifest["evidence_utf8_bytes"] - 1)
     with pytest.raises(ReviewError, match=rf"exceeding the {too_small}-byte budget"):
         build_review_plan(
-            evidence, max_prompt_bytes=1_500_000, max_evidence_bytes=too_small
+            evidence, max_prompt_bytes=max_prompt_bytes, max_evidence_bytes=too_small
         )
     return plan
+
+
+def _cross_scope_partitions(
+    batches: list[dict[str, Any]], original: dict[str, Any]
+) -> list[dict[str, Any]]:
+    audits = [batch for batch in batches if batch["phase"] == "cross_scope"]
+    assert audits
+    for index, audit in enumerate(audits, start=1):
+        assert audit["context_partition"] == {"index": index, "count": len(audits)}
+        assert audit["path_diffs"] == original["path_diffs"]
+    return audits
 
 
 def _source_partitions(
@@ -2803,43 +2832,42 @@ def test_development_and_product_changes_keep_their_union_in_cross_scope_audit(
     original = json.loads(raw)
     plan = build_review_plan(raw)
     batches = [_payload(prompt) for prompt in plan.prompts]
-    audit = next(batch for batch in batches if batch["phase"] == "cross_scope")
-    assert audit["path_diffs"] == original["path_diffs"]
+    audits = _cross_scope_partitions(batches, original)
     assert set(plan.manifest["behavior_contexts"][paths[-1]]["requirement_ids"]) >= {
         "FR-DATA-001",
         "FR-DATA-002",
         "NFR-API-001",
     }
     assert set(plan.manifest["development_contexts"]) == set(paths[:2])
-    product = next(batch for batch in batches if paths[-1] in batch["assigned_paths"])
-    tooling = next(batch for batch in batches if paths[0] in batch["assigned_paths"])
-    assert set(tooling["assigned_paths"]) == set(paths[:2])
-    for batch in (tooling, audit):
+    product = _source_partitions(batches, original, paths[-1])
+    tooling = _source_partitions(batches, original, paths[0])
+    assert _source_partitions(batches, original, paths[1]) == tooling
+    assert all(set(part["assigned_paths"]) == set(paths[:2]) for part in tooling)
+    for parts in (tooling, audits):
         selected = {
             (s["path"], s["headings"][-1])
-            for s in batch["document_sections"]
+            for part in parts
+            for s in part["document_sections"]
             if s["headings"]
         }
         assert ("docs/development.md", "接手 issue") in selected
         assert ("docs/development.md", "4. 合併後更新 main、清理本機分支") in selected
-    for batch in (product, audit):
+    expected = next(
+        s.text
+        for s in markdown_sections(
+            "docs/run_artifacts.md",
+            original["candidate_files"]["docs/run_artifacts.md"],
+        )
+        if s.headings[-1:] == ("Market Data Cache",)
+    )
+    for parts in (product, audits):
+        sections = [s for part in parts for s in part["document_sections"]]
         assert any(
             s["path"] == "docs/requirements/data.md" and "FR-DATA-001" in s["text"]
-            for s in batch["document_sections"]
+            for s in sections
         )
-        expected = next(
-            s.text
-            for s in markdown_sections(
-                "docs/run_artifacts.md",
-                original["candidate_files"]["docs/run_artifacts.md"],
-            )
-            if s.headings[-1:] == ("Market Data Cache",)
-        )
-        assert any(s["text"] == expected for s in batch["document_sections"])
-    for path in paths:
-        owner = next(batch for batch in batches if path in batch["assigned_paths"])
-        assert owner["candidate_files"][path] == original["candidate_files"][path]
-        assert owner["path_diffs"][path] == original["path_diffs"][path]
+        assert any(s["text"] == expected for s in sections)
+    plan.verify()
 
 
 @pytest.mark.parametrize("change_kind", ["modify", "delete", "rename"])
@@ -3083,22 +3111,51 @@ def test_unknown_path_retains_registered_obligations_without_binding_sources(
     base = _tree(repo)
     for path in (known, unknown):
         _write(repo, path, "VALUE = 'new'\n")
-    plan = build_review_plan(
-        build_evidence(repo, base, _tree(repo)), max_prompt_bytes=450_000
-    )
-    payloads = [_payload(prompt) for prompt in plan.prompts]
-    fallback = next(p for p in payloads if unknown in p["assigned_paths"])
-    registered = next(p for p in payloads if known in p["assigned_paths"])
+    tree = _tree(repo)
+    raw = build_evidence(repo, base, tree)
+    original = json.loads(raw)
 
-    assert fallback["scope"] == registered["scope"] == "ml"
-    assert known not in fallback["assigned_paths"]
-    assert unknown not in registered["assigned_paths"]
-    sections = fallback["document_sections"]
-    assert any(
-        s["path"] == "docs/requirements/execution.md" and "FR-EXEC-004" in s["text"]
-        for s in sections
-    ), "Fallback batches must retain the registered shared comparison obligation"
-    assert any(s["path"] == "docs/requirements/quality.md" for s in sections)
+    def check_partitions(plan: review_plan.ReviewPlan) -> None:
+        plan.verify()
+        payloads = [_payload(prompt) for prompt in plan.prompts]
+        fallback = _source_partitions(payloads, original, unknown)
+        registered = _source_partitions(payloads, original, known)
+        for path, parts in ((known, registered), (unknown, fallback)):
+            for part in parts:
+                assert part["scope"] == "ml"
+                assert part["assigned_paths"] == [path]
+        sections = [
+            section for part in fallback for section in part["document_sections"]
+        ]
+        assert any(
+            s["path"] == "docs/requirements/execution.md" and "FR-EXEC-004" in s["text"]
+            for s in sections
+        ), "Fallback batches must retain the registered shared comparison obligation"
+        assert any(s["path"] == "docs/requirements/quality.md" for s in sections)
+
+    check_partitions(_full_corpus_plan(raw, max_prompt_bytes=450_000))
+
+    # Establish the CLI partitioning with both prompt limits in force. Only
+    # the evidence cap differs from the unmodified invocation below.
+    partitioned = review_docs.prepare_review(
+        base, tree, repo=repo, max_evidence_bytes=len(raw.encode())
+    )
+    check_partitions(partitioned)
+    size = partitioned.manifest["evidence_utf8_bytes"]
+    limit = review_docs.MAX_EVIDENCE_BYTES
+    if size > limit:
+        with pytest.raises(
+            ReviewError,
+            match=(
+                rf"evidence is {size} bytes, exceeding the {limit}-byte budget"
+                r".*no model request"
+            ),
+        ):
+            review_docs.prepare_review(base, tree, repo=repo)
+    else:
+        default_plan = review_docs.prepare_review(base, tree, repo=repo)
+        check_partitions(default_plan)
+        assert default_plan.manifest["evidence_utf8_bytes"] == size
 
 
 @pytest.mark.parametrize(
@@ -3329,14 +3386,14 @@ def test_research_review_keeps_original_obligations_and_contracts(
     plan = build_review_plan(raw, max_prompt_bytes=450_000)
     batches = [_payload(prompt) for prompt in plan.prompts]
     for source in sources:
-        batch = next(part for part in batches if source in part["assigned_paths"])
-        assert batch["scope"] == "general"
-        assert batch["candidate_files"][source] == original["candidate_files"][source]
-        assert batch["path_diffs"][source] == original["path_diffs"][source]
+        owners = _source_partitions(batches, original, source)
+        assert all(owner["scope"] == "general" for owner in owners)
         assert requirements <= set(
             plan.manifest["behavior_contexts"][source]["requirement_ids"]
         )
-        sections = batch["document_sections"]
+        sections = [
+            section for owner in owners for section in owner["document_sections"]
+        ]
         selected = {
             (s["path"], s["headings"][-1]): s for s in sections if s["headings"]
         }
@@ -3366,6 +3423,7 @@ def test_research_review_keeps_original_obligations_and_contracts(
             heading.startswith(("NFR-SAFE-002", "NFR-OPS-001"))
             for _, heading in selected
         )
+    plan.verify()
 
 
 def test_unknown_research_module_preserves_known_and_conservative_context(
@@ -3724,16 +3782,14 @@ def test_architecture_section_review_preserves_sources_and_selects_its_obligatio
     assert "FR-RES-002" in obligations["requirement_ids"]
     assert "FR-ML-001" not in obligations["requirement_ids"]
     batches = [_payload(prompt) for prompt in plan.prompts]
-    owner = next(b for b in batches if "ARCHITECTURE.md" in b["assigned_paths"])
-    assert owner["candidate_files"]["ARCHITECTURE.md"] == source
-    assert (
-        owner["path_diffs"]["ARCHITECTURE.md"]
-        == original["path_diffs"]["ARCHITECTURE.md"]
-    )
-    audit = next(b for b in batches if b["phase"] == "cross_scope")
-    assert audit["path_diffs"] == original["path_diffs"]
-    for batch in (owner, audit):
-        sections = batch["document_sections"]
+    assert original["candidate_files"]["ARCHITECTURE.md"] == source
+    owners = _source_partitions(batches, original, "ARCHITECTURE.md")
+    audits = [b for b in batches if b["phase"] == "cross_scope"]
+    assert audits
+    for audit in audits:
+        assert audit["path_diffs"] == original["path_diffs"]
+    for parts in (owners, audits):
+        sections = [section for part in parts for section in part["document_sections"]]
         assert any(s["path"] == "docs/performance_artifacts.md" for s in sections)
         assert not any(s["path"] == "docs/requirements/ml.md" for s in sections)
     plan.verify()
@@ -4039,37 +4095,40 @@ def test_registered_sources_stay_complete_in_partitions_and_scoped_to_their_user
     repo = statistics_review_repository
     other_path = "src/tradingdev/mcp/tools/strategy_cleanup.py"
     _write(repo, other_path, "VALUE = 'old cleanup'\n")
-    _write(
-        repo,
-        "docs/new_statistics_contract.md",
+    contract = "docs/new_statistics_contract.md"
+    content = (
         "# Unregistered contract\nDo not silently drop unknown evidence.\n"
-        + "".join(f"\n## Section {i}\n" + str(i) * 45_000 + "\n" for i in range(6)),
+        + "".join(f"\n## Section {i}\n" + str(i) * 45_000 + "\n" for i in range(6))
     )
+    _write(repo, contract, content)
     base = _tree(repo)
     _write(repo, COMPARISON, "VALUE = 'new comparison'\n")
     _write(repo, other_path, "VALUE = 'new cleanup'\n")
-    raw = json.loads(build_evidence(repo, base, _tree(repo)))
-    plan = build_review_plan(json.dumps(raw))
+    evidence = build_evidence(repo, base, _tree(repo))
+    raw = json.loads(evidence)
+    # Size the corpus separately from the per-request limit so all six sections
+    # must still be partitioned. The helper also rejects insufficient budgets.
+    plan = _full_corpus_plan(evidence, max_prompt_bytes=review_plan.MAX_PROMPT_BYTES)
     batches = [_payload(prompt) for prompt in plan.prompts]
-    owners = [batch for batch in batches if COMPARISON in batch["assigned_paths"]]
+    owners = _source_partitions(batches, raw, COMPARISON)
     assert len(owners) > 1
     for batch in owners:
         assert batch["candidate_files"][SHARPE] == raw["candidate_files"][SHARPE]
     delivered = "".join(
-        section["text"] for batch in owners for section in batch["document_sections"]
+        section["text"]
+        for batch in owners
+        for index in batch["assigned_document_sections"]
+        if (section := batch["document_sections"][index])["path"] == contract
     )
-    for i in range(6):
-        assert str(i) * 45_000 in delivered
-    for batch in batches:
-        if other_path in batch["assigned_paths"]:
-            assert SHARPE not in batch["candidate_files"]
-    audit = next(batch for batch in batches if batch["phase"] == "cross_scope")
-    assert audit["path_diffs"] == raw["path_diffs"]
-    assert SHARPE not in audit["candidate_files"]
-    assert any(
-        item["path"] == SHARPE and item["version"] == "candidate"
-        for item in audit["delivered_source_inventory"]
-    )
+    assert delivered == raw["candidate_files"][contract] == content
+    for batch in _source_partitions(batches, raw, other_path):
+        assert SHARPE not in batch["candidate_files"]
+    for audit in _cross_scope_partitions(batches, raw):
+        assert SHARPE not in audit["candidate_files"]
+        assert any(
+            item["path"] == SHARPE and item["version"] == "candidate"
+            for item in audit["delivered_source_inventory"]
+        )
     plan.verify()
 
 
