@@ -947,6 +947,22 @@ def test_gemini_http_error_redacts_api_key() -> None:
         ([{"text": "Truncated"}], "MAX_TOKENS", "MAX_TOKENS"),
         (
             [
+                {"functionCall": {"name": "list_strategies"}},
+                {"functionCall": {"name": "list_strategies", "args": None}},
+            ],
+            "STOP",
+            "arguments must be an object",
+        ),
+        (
+            [
+                {"functionCall": {"name": "list_strategies"}},
+                {"functionCall": {"name": "list_strategies", "id": "  "}},
+            ],
+            "STOP",
+            "Invalid or duplicate Gemini tool call id",
+        ),
+        (
+            [
                 {"functionCall": {"id": "dup", "name": "list_strategies", "args": {}}},
                 {"functionCall": {"id": "dup", "name": "list_strategies", "args": {}}},
             ],
