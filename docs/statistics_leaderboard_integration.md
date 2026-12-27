@@ -22,8 +22,7 @@
 | fingerprint 與 `training_dataset_id` | 來源或訓練資料的紀錄身分；不足時明確為未知。 | 證明評估資料未被使用、證明跨 horizon 使用同一來源行情。 |
 | 逐點序列 | 由原評估保存的序列 artifact；`signal_evaluation` 帶 dataset、`training_status` 與 `holdout_relationship`，`fold_validation` 的列才帶 fold 與 train/eval 範圍。 | 由 scalar 值或名稱重算、補齊缺失歷史。 |
 
-指定 `dataset_id` 時，訊號排名先載入並核驗該資料集，再核對篩選後的紀錄與該版本。
-服務對完整選取集合檢查比較脈絡及適用的行情證據，之後才排序、略過缺值和分頁。
+需要確認訊號候選來自指定資料集時，傳入 `dataset_id` 核驗該版本與紀錄。
 若只想比較不同 horizon、IC 視窗或分位數組數，選 `allow_parameter_axes=True`。
 `allow_mixed=True` 可放寬更多脈絡限制，仍會執行已要求的資料核驗。
 預設比較欄位、每個 horizon 的版本限制及行情核驗條件見 [Method families](ml_research.md#method-families)。
@@ -37,7 +36,9 @@ MCP 呼叫端可從 `get_ml_contract()` 的 `guidance.ranking` 查詢。
 
 解讀訊號排名時，請保留完整的 `caveats`。至少兩個候選得分可用時，
 查看[選擇偏誤警語](ml_research.md#signal-ranking-and-selection-bias)的適用條件與限制，
-即使只取第一筆也一樣。門檻只評估排序首筆，達標無法證明它勝過次名。
+即使只取第一筆也一樣。請用分頁前的 `n_ranked` 解讀比較次數，`n_candidates` 另含略過的候選。
+只有完整排名首筆具備該指標對應的有限 IC 或 Rank IC t 值時才會實際比較門檻。
+其餘情形即使列出門檻也只是一般警語。達標無法證明首名勝過次名。
 
 ## 比較兩個已保存候選的資料流與適用條件
 

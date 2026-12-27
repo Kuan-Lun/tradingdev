@@ -131,7 +131,13 @@ def test_get_ml_contract_lists_the_enumerable_vocabulary(tmp_path: Path) -> None
         assert "rolling core" in guidance and "geometry" in guidance
         assert "classic retraining loop is replaced" not in guidance
     ranking = contract.guidance["ranking"]
+    assert "n_candidates includes skips" in ranking
+    assert "n_ranked (usable scores before paging) >=2" in ranking
     assert "first overall row (exact ties by ID)" in ranking
+    assert "Without a finite mapped IC or Rank IC t on that row" in ranking
+    assert "Bonferroni normal cutoffs can be low for short samples" in ranking
+    assert "Match ranked/skipped by entry_id" in ranking
+    assert "Rerank only for missing evidence" in ranking
     assert "cannot establish a lead over the runner-up" in ranking
     assert len(contract.processor_types) == 6
     assert contract.ic_methods == ["pearson", "spearman"]
