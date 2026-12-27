@@ -124,8 +124,12 @@ Execution policy version and fixed simulator defaults are maintained in
 remain distinct from source-code validation. A policy change requires preparation
 and confirmation again; historical results and disclosures are not rewritten.
 
-`submitted_research/<job_id>.json` retains the complete target and approved snapshot
-before worker launch; the job stores its expected `research_evidence_hash`. The
+For submissions with approved research evidence,
+[ExecutionSubmissionService](../src/tradingdev/app/execution_submission.py)
+creates the job with its expected `research_evidence_hash`, then publishes
+the complete target and approved snapshot at `submitted_research/<job_id>.json`
+using a hard link. Publication failure prevents worker launch and triggers
+a job update to `failed`. Check the job record for startup errors. The
 canonical envelope is limited to 4 MiB, with its size checked before confirmation.
 Successful runs receive an independently readable `research_evidence.json`, registered
 as artifact type `research_evidence` with its byte hash, parent job ID and approved
