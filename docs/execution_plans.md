@@ -247,23 +247,35 @@ signals. In [saved historical cases](run_artifacts.md#saved-trade-cases),
 the target instead describes the direction applied after the delay.
 
 An ordinary signal order, if filled, uses bar N+1's open as the price basis.
-Stops and other engine exits follow their own timing. The final close is the
-price basis for liquidating any remaining position. A final-bar entry or reversal followed by
-liquidation appears in the behavior list even though `position_after` shows
-the final flat position. Fills keep the simulated bar, side, execution price,
-size, fees and slippage cost. In signal mode, ordinary fills and terminal
-liquidation already reflect slippage in the execution price. The displayed
-slippage cost is the absolute difference between the requested and filled
-prices times the filled size. Do not deduct it twice. Stop-loss and take-profit
-exits in this mode add no slippage. Volume mode keeps the execution price
-and charges slippage separately. Both modes apply the configured fees.
+The order to liquidate a remaining position uses the final close as its
+price basis. A final-bar entry or reversal followed by liquidation appears
+in the behavior list even though `position_after` shows the final flat
+position. Fills keep the simulated bar, side, execution price, size, fees
+and slippage cost. For an existing position, check the engine mode before
+inferring an exit from the chart.
+
+- [Signal mode](../src/tradingdev/domain/backtest/signal_engine.py) sets
+  stop-loss and take-profit thresholds from the entry bar's close.
+  VectorBT uses the open if it has already reached or passed the threshold.
+  Otherwise it checks the range between open and close and uses the threshold
+  if touched. A wick alone cannot trigger the stop. Even a stop reached
+  within that range can supersede the bar's opening signal order.
+  Fees use the filled price and quantity.
+  Ordinary and terminal fills already include slippage in their price.
+  Displayed slippage is the absolute difference between requested and filled
+  prices times the filled size. Do not deduct it twice. Stop-loss and
+  take-profit exits pay fees with no added slippage.
+- [Volume mode](../src/tradingdev/domain/backtest/volume_engine.py) sets
+  thresholds from the entry fill, checks the bar's high and low and exits
+  at the triggered threshold. Fees and slippage are separate charges on
+  the unadjusted fill value, including for stops.
 
 Only a fill with reason `signal` links to the preceding bar via `signal_bar_index`.
 Both `engine` and `terminal_liquidation` leave that link null. Only the separate
 end-of-data closing fill counts as `terminal_liquidation`. Signal mode identifies
 it by execution ID and classifies other fills using the prior signal, position
-change, requested price and stop rules. A stop at the open takes priority over
-a simultaneous signal exit, even at the same price. Volume mode uses recorded
+change, requested price and stop rules. A stop at the open retains priority
+even when its price matches the signal exit. Volume mode uses recorded
 entry and exit reasons, grouping stop exits, stop re-entries and monthly loss
 exits under `engine`. For example, with re-entry enabled, a nonzero shifted
 signal and order size can reopen a position at the stop bar's close, even in
@@ -275,7 +287,11 @@ price and `status_info` or the status as fallback. Only the last such attempt
 per bar is retained. The builder checks every bar before selecting windows.
 If any bar has both a fill and an unfilled attempt, even outside the excerpts,
 the entire preview becomes unavailable with `case_evidence_failed`.
-Confirmation can continue without cases. The display label
+This includes an unfilled ordinary order followed by successful liquidation
+on the last bar. If the liquidation order itself fails to close the full
+position, simulation fails earlier with `case_simulation_failed`.
+Confirmation can continue without cases under the
+[plan verification rules](#binding-and-reading-the-saved-files). The display label
 `拒絕` marks an unfilled attempt. Volume cases do not record rejections.
 Timestamps are explicit UTC.
 

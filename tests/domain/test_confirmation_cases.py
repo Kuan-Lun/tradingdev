@@ -220,6 +220,8 @@ def test_unavailable_evidence_keeps_the_confirmation_flow() -> None:
         assert "訊號模式的一般成交價與期末平倉價均反映滑價" in document
         assert "停損停利出場不另計滑價" in document
         assert "固定金額模式保留成交價，滑價另計" in document
+        assert "平倉委託以最後一根收盤價為基準" in document
+        assert "未能全數平倉，模擬失敗" in document
 
     trained = unavailable_case_evidence(
         manifest,
