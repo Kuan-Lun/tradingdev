@@ -410,9 +410,12 @@ no fills. Check the saved trade status and execution records with
 [`get_run_trades` and `get_run_executions`](run_artifacts.md#historical-observation-queries)
 before concluding that a position remained open or no order filled.
 Earlier text could also attribute failed signal or target capture to absent
-OHLC data, or describe an unusable trace as absent. Insufficient model
-evidence alone cannot establish whether a retraining schedule was declared.
-Check the saved case reason and detail before inferring what was recorded.
+OHLC data, or describe an unusable trace as absent. In current case
+construction `missing_model_evidence` indicates a supplied, non-null trace
+that could not be stored or did not provide usable evidence. It does not
+prove retraining or identify which model ran. A null trace digest alone
+cannot establish that a trace was supplied. Check the saved reason, detail
+and [trace metadata](run_artifacts.md#saved-trade-cases).
 
 The report service looks for registered cases on every loaded run before
 composing sections. An absent registration or missing scope produces an

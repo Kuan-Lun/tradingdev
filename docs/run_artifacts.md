@@ -1173,52 +1173,30 @@ select from and reports `no_trades`. Without timestamps the scope reports
 returns `case_artifact_missing`.
 
 **Rolling evidence.** `rolling_trace_sha256` identifies the trace stored in
-`performance.json` with dates written as ISO-8601. The case reader does not
-recompute this digest. It is null both when no schedule was declared and
-when the publisher cannot encode a declared trace or read it back. In the
-latter case, performance metadata records `rolling_trace_omitted: "unserializable"`.
-The ordinary result can still be published. A signal scope with captured
-market bars reports `missing_model_evidence`. Volume mode and missing market
-bars retain their earlier failure reasons.
+`performance.json`. Case lookup does not recalculate it. A null digest alone
+cannot distinguish an absent or null trace from one omitted during publication.
+Look for `rolling_trace_omitted: "unserializable"` in performance metadata.
+For every scope built from a backtest, even a standalone run,
+[`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py)
+tests JSON readback at the deepest walk-forward summary nesting. A trace
+can pass on its own yet fail there. See the
+[publication boundaries](performance_artifacts.md#performance-scopes-and-provenance).
 
-A stored trace with a digest can still yield `missing_model_evidence` when
-building cases. Historical queries retain the saved status and do not
-revalidate the trace. The case algorithm ID alone cannot establish which
-trace checks ran. An older available case with the same ID can carry a
-trace that fails today's checks, such as an explicitly null `trained` flag. If
-rebuilding on a publication retry changes the bundle, the conflict prevents
-reuse and the saved case file remains unchanged.
+With captured signal-mode market bars, a non-null trace that cannot be
+stored or lacks usable model evidence yields `missing_model_evidence`.
+Volume mode and missing market bars have their own earlier refusal reasons.
+A trace can have a valid digest yet fail
+[`_usable_rolling_trace`](../src/tradingdev/domain/performance/trade_cases.py).
+For the collection order, model and roll requirements, paired bounds
+and exact timestamp syntax, request `get_strategy_contract(section="runtime")`.
+The evidence describes the supplied trace. It cannot establish whether a
+strategy retrained or used a particular model.
 
-When building cases, [`_usable_rolling_trace`](../src/tradingdev/domain/performance/trade_cases.py)
-selects the first present key among `rolls`, `entries` and `folds`, in that order.
-A null collection counts as empty and prevents fallback. When all three
-keys are absent there are also no rolls.
-
-First, every entry in the selected array must be a valid object. Where present,
-`trained` must be boolean and `retrain_bar` a non-negative integer, and training
-or test windows must not start after they end. A roll used as trained-model
-evidence must also retrain inside the scored bars (`0 <= retrain_bar < bar
-count`); an untrained roll or one that names a model is not range-checked, because
-it does not claim to explain those bars. If either bound of a window is present, supply both as
-numbers or both as fixed ISO calendar timestamps with a complete date.
-The time must be representable at the supplied precision (up to nine
-fractional digits). Offset-aware bounds are compared by instant. UTC
-offsets cannot include seconds. An older trace using `+00:00:30` can still
-be stored, but building cases from it now yields `missing_model_evidence`
-when the trace check is reached. For the window rules, request
-`get_strategy_contract(section="runtime")`.
-A null bound, an impossible date, or a mix of naive and aware timestamps
-makes the roll invalid.
-
-Second, the trace must identify a model. Accepted evidence includes an
-available initial model (which also covers a run whose retrains were all skipped,
-because the engine keeps scoring with that model), a non-empty model/revision
-identifier string, or a roll marked `trained` that also carries its retrain bar and
-training window. An empty
-container, a malformed or backwards window, a bare `trained` flag, or a boolean or
-numeric identifier is not evidence that a model produced the signals, and an
-available initial model does not excuse a malformed roll. The engine cannot
-detect retraining that a strategy does not declare.
+Historical case queries keep the saved status without revalidating the
+trace. The same case algorithm ID can cover older checks that accepted
+an explicit null `trained` flag or a window with offset seconds. If
+[rebuilding on retry](performance_artifacts.md#performance-scopes-and-provenance)
+changes the bundle, a conflict prevents reuse and leaves the saved file intact.
 
 **Integrity.** New files require hard-link support in the run directory.
 [`TradeCaseStore`](../src/tradingdev/adapters/storage/trade_cases.py) defines

@@ -85,6 +85,12 @@ optimization's selected `test` evaluation.
 and named geometry. Both require training and support walk-forward execution
 only. Strategies without the hook retain their existing metadata.
 
+Generated-strategy validation and dry-run exercise signals on synthetic
+fixtures. They do not call `rolling_trace()`. In a real optimization the
+[worker](../src/tradingdev/adapters/execution/strategy_worker.py) can reject
+an unsupported return value before scope construction. This can stop the
+job without a saved trial scope or omission marker for that attempt.
+
 When the CLI or a background job builds a scope from a backtest,
 including a single run, [`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py)
 checks each non-null trace with
@@ -93,11 +99,16 @@ This checks whether the normalized JSON can be encoded and read back at
 the deepest nesting used by a walk-forward summary. A trace can pass a
 standalone round trip and fail here. In that case the scope omits the trace
 and records `rolling_trace_omitted: "unserializable"` in its metadata.
-An absent or null trace does not trigger this marker. The completed backtest
-can still be published.
+An absent or null trace does not trigger this marker. Omission permits the
+performance JSON to be built. A CLI or background pipeline save separately
+requires a serializable pickle.
+[`BacktestResult.__getstate__`](../src/tradingdev/domain/backtest/result.py)
+drops capture arrays but retains the original trace in `metric_metadata`.
+A pickle failure can still roll back publication.
 
 The optimization worker applies the same check when building scopes before
-saving trial evidence. Final publication assembles the saved scopes.
+saving trial evidence. Final publication assembles those saved scopes
+without a pipeline pickle.
 A supported comparison candidate is a backtest in its own right, so its
 `full` scope can carry the trace.
 
@@ -144,8 +155,11 @@ labelled rows offered by the window. It is zero when the raw window could not
 contain one mature feature row and transformation was skipped. `trained` is
 false when the window was too small and the previous model was kept.
 
-Custom hooks may use dates for window bounds. The stored representation uses
-ISO-8601 strings. Generated strategies send these strings directly.
+Trusted host hooks can supply Python dates or datetimes as window bounds.
+Publication converts them to ISO-8601 text. Generated hooks must send
+the text directly because [`finite_strategy_value`](../src/tradingdev/domain/strategies/execution.py)
+rejects date objects in the worker. For accepted case windows and timestamp
+syntax use `get_strategy_contract(section="runtime")`.
 
 `get_run_metrics` and `compare_runs` return a compact projection of every
 `rolling_trace`, including nested `test_summary.metadata.fold_metadata` traces.
@@ -339,7 +353,12 @@ the entire regenerated [case bundle](run_artifacts.md#saved-trade-cases)
 must match registered cases, including the detail text for
 `missing_model_evidence`. That wording has changed. A roll naming a model with
 explicitly null `trained`, `retrain_bar` or paired window bounds can also lose
-case eligibility while retaining the same trace digest. A mismatch leaves
+case eligibility while retaining the same trace digest. The same can happen
+for a backwards window previously treated as equal after microsecond truncation.
+For example, a window starting at `2024-01-01T00:00:00.000000002Z`
+and ending at `2024-01-01T00:00:00.000000001Z` runs backwards by one nanosecond.
+The current [case check](run_artifacts.md#saved-trade-cases) can return
+`missing_model_evidence` for this trace. A mismatch leaves
 the saved evidence intact. Historical reads retain the stored trace and
 case status. The saved pickle omits the full capture arrays.
 

@@ -1282,6 +1282,11 @@ def test_a_declared_but_unusable_rolling_trace_is_unavailable(trace: object) -> 
     [
         ("2024-01-01T00:00:00.000000001Z", "unavailable"),
         ("2023-12-31T19:00:00.000000002-05:00", "available"),
+        ("2024-01-01 00:00:00.000000002Z", "available"),
+        ("2024-01-01T01+00:00", "unavailable"),
+        ("2024-01-01T01:00+00:00", "available"),
+        ("20240101T0100Z", "available"),
+        ("2024-01-01T00:00:00,000000002Z", "unavailable"),
         ("2024-01-01T00:00:00.0000000029Z", "unavailable"),
         ("2024-01-01T00:01:00+00:00:30", "unavailable"),
     ],
@@ -1298,6 +1303,7 @@ def test_named_model_training_window_compares_exact_instants(
         fixture_result("mixed"), metric_metadata={"rolling_trace": {"rolls": [roll]}}
     )
     bundle = _bundle(result)
+    assert bundle.identity.rolling_trace_sha256 is not None
     assert bundle.status == status
     if status == "unavailable":
         assert bundle.reason == "missing_model_evidence"
