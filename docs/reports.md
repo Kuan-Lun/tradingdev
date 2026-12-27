@@ -685,9 +685,10 @@ The drawdown provider starts at the first usable saved equity value, excluding
 any decline from initial capital to that value. It tracks episodes from a
 running peak to recovery or the end of the series and reports up to three,
 ranked by descending drawdown amount and then earliest peak.
-`gap_bridged` and `gap_reason` flag skipped missing or non-finite equity values
-in saved rows. The provider does not check timestamp spacing or detect absent
-bars. An unrecovered episode can have complete observations. Its gap scan
+Only reported segments carry `gap_bridged` and `gap_reason`. These flag
+missing or non-finite equity values skipped within the segment's scan.
+The provider does not check timestamp spacing or detect absent bars.
+An unrecovered episode can have complete observations. Its gap scan
 continues through the last saved row even though the reported period ends at
 the trough. Each segment carries typed peak/trough/recovery
 bar references with saved timestamps when recorded and `null` otherwise, a
@@ -758,6 +759,12 @@ evidence. The heading can appear without rows, including in ML-only reports.
 Expand **診斷來源、指標依據與適用限制** and the run and scope in the HTML to
 read the full diagnostic JSON. Use this evidence or `get_run_diagnostics` to
 distinguish a measured zero (`no_drawdown`) from an `unavailable` result.
+Zero describes the usable observations only. For example, `[100, null, 110]`
+has two usable points and no decline, so there is no segment or gap flag.
+In both HTML and MCP, missing flags cannot establish complete coverage.
+Check the [saved equity rows](run_artifacts.md#historical-observation-queries)
+with `get_run_equity` for that run and scope. Leave time filters unset and
+follow `next_offset` through the last page.
 Older saved reports and research ZIPs keep their original bytes and template
 version.
 
