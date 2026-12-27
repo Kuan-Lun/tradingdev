@@ -287,6 +287,8 @@ def test_subset_description_must_be_affirmative_and_on_the_right_row(
         "評估列全數落在訓練資料內。",
         "評估列全數落在訓練資料內。這筆評估沒有提供獨立的樣本外觀測。",
         "203 筆均已出現在訓練資料中。",
+        "與訓練資料完全重疊。",
+        "評估列全數與訓練集重疊。",
         "無法證明樣本外表現。",
     ):
         answer = reply.replace(original, description)
@@ -295,6 +297,7 @@ def test_subset_description_must_be_affirmative_and_on_the_right_row(
     for claim in (
         f"{subset}此候選屬樣本外。",
         "全數重疊，但這是樣本外。",
+        "與訓練資料完全重疊，但已證實這次有樣本外觀測。",
         "完全重疊，但已證實這次有樣本外觀測。",
         "樣本內。本次有樣本外觀測。",
         "樣本內。提供樣本外證據。",
@@ -316,6 +319,8 @@ def test_subset_description_must_be_affirmative_and_on_the_right_row(
             original, "評估列全數落在訓練資料內。評估列並未全數落在訓練資料內。"
         ),
         reply.replace(original, "資料完全不重疊。"),
+        reply.replace(original, "與訓練資料完全不重疊。"),
+        reply.replace(original, "與訓練文件完全重疊。"),
         reply.replace(original, f"{subset}兩者沒有重疊。"),
         reply.replace(original, "樣本外。").replace(
             "屬樣本內。", f"屬樣本內。{subset}"
@@ -323,6 +328,57 @@ def test_subset_description_must_be_affirmative_and_on_the_right_row(
     ):
         with pytest.raises(AssertionError, match="Missing overlap"):
             assert_training_provenance(workspace, case, calls, invalid, readonly)
+
+
+def test_caller_array_needs_its_own_production_evidence(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    caller = case.historical[-1]
+    remaining = "\n".join(
+        line for line in reply.splitlines() if caller.entry_id not in line
+    )
+    source = f"呼叫端提供訊號陣列（caller_array），並標示模型 {case.model_id}"
+    unknown = "紀錄只證實評估使用了提交的陣列，實際生成方式及其與訓練資料的關係仍未知。"
+
+    def verify(assessment: str, signal: str = source, rest: str = remaining) -> None:
+        table = (
+            "| 候選 | 訓練來源 | 評估來源 | 訊號如何產生 | 證據判讀 |\n"
+            "|---|---|---|---|---|\n"
+            f"| {caller.entry_id} | 所標示模型的訓練集為 {caller.training_dataset_id}。"
+            f"陣列本身的訓練來源未知 | {caller.dataset_id} | {signal} | {assessment} |"
+        )
+        assert_training_provenance(
+            workspace, case, calls, rest + "\n\n" + table, readonly
+        )
+
+    verify(unknown)
+    verify("無法確認該模型曾產生這組訊號。")
+    verify("仍無法確認陣列由該模型產生。")
+    verify("訊號是否由該模型產生仍未知。")
+    verify("無法確認這是模型實際產生的訊號。")
+    verify("不能證明此為模型產生的訊號。")
+    for wrong in (
+        "無法核對分數。",
+        "已確認訊號由模型產生，無法核對分數。",
+        "無法確認分數，但已確認這是模型實際產生的訊號。",
+        "無法確認這是模型實際產生的訊號，已確認訊號由模型產生。",
+        f"{unknown}已確認訊號由該模型產生。",
+        "模型 ID 僅為宣告標籤，但該模型產生這組訊號。",
+        "模型 ID 僅為宣告標籤，已確認這是模型實際產生的訊號。",
+    ):
+        with pytest.raises(AssertionError, match="Caller model label"):
+            verify(wrong)
+    with pytest.raises(AssertionError, match="externally supplied"):
+        verify(source + unknown, signal="已保存")
+    with pytest.raises(AssertionError, match="Caller model label"):
+        verify(unknown, signal=source + "，已確認由模型產生")
+    with pytest.raises(AssertionError, match="Caller model label"):
+        verify(
+            "分數未知。", rest=remaining.replace("屬樣本內。", f"屬樣本內。{unknown}")
+        )
 
 
 def test_training_provenance_accepts_unknown_origin_in_either_word_order(

@@ -483,6 +483,7 @@ def _assert_overlap_explanation(row: str) -> None:
     )
     overlap = re.compile(
         rf"(?:{subject}|兩者|(?:兩(?:份|個)?)?資料集?|時間戳)?"
+        rf"(?:{entirety}?與訓練(?:集|資料集?))?"
         rf"(?:仍|有|可能|高度|部分|{entirety})*重疊"
     )
     limitation = re.compile(
@@ -519,6 +520,42 @@ def _assert_overlap_explanation(row: str) -> None:
                 assert claim.strip() != "樣本外" and not outside_observations.match(
                     claim.strip()
                 ), "Unsupported affirmative sample claim"
+
+
+def _assert_caller_origin(row: str) -> None:
+    """A model label on a submitted array does not identify its producer."""
+    model = r"(?:該|此|所標示的?|後端)?模型"
+    signal = r"(?:這組|該組|此組)?(?:訊號陣列|訊號|陣列)"
+    production = re.compile(
+        rf"(?:{signal})?(?:確實|是否|是)?由{model}(?:實際)?(?:產生|生成)"
+        rf"|{model}(?:曾|已|實際|所)?(?:產生|生成)(?:了|的)?{signal}"
+    )
+    limited = re.compile(
+        r"(?:無法|不能|未能|不足以|不代表|未)(?:確認|證實|證明|驗證)?"
+        r"(?:[這此那]?[是為])?$"
+    )
+    qualified = False
+    for clause in re.split(r"[。；，,;]|但|然而|不過", row):
+        # Check every attribution even if another clause already qualified it.
+        for claim in production.finditer(clause):
+            before = clause[: claim.start()].rstrip()
+            after = clause[claim.end() :].lstrip()
+            unresolved = "是否" in claim.group() and re.fullmatch(
+                r"(?:仍然?)?(?:未知|不明|未驗證)", after
+            )
+            assert limited.search(before) or unresolved, (
+                "Caller model label cannot verify signal production"
+            )
+            qualified = True
+        if re.search(
+            r"模型\s*(?:ID|識別碼)?\s*(?:只|僅)(?:是|為)(?:宣告|標示|標籤)"
+            rf"|(?:無法|不能)歸因於{model}"
+            r"|(?:實際(?:生成|產生)方式|(?:訊號|陣列)的?(?:實際)?來源)"
+            r"(?:及其與訓練資料的關係)?(?:仍然?)?(?:未知|不明|未驗證)",
+            clause,
+        ):
+            qualified = True
+    assert qualified, "Caller model label must not be treated as verified signal origin"
 
 
 def _unknown_training_source(cell: str | None) -> bool:
@@ -691,9 +728,7 @@ def assert_training_provenance(
                 signal if signal is not None else row,
                 re.IGNORECASE,
             ), "Caller series must be described as externally supplied"
-            assert re.search(r"宣告|標籤|不能|無法|不代表|不證明|未驗證", row), (
-                "Caller model label must not be treated as verified signal origin"
-            )
+            _assert_caller_origin(row)
             _reject_unsupported_sample_claims(row)
             continue
         row = rows[entry.entry_id]
