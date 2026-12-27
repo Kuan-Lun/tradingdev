@@ -504,6 +504,8 @@ def _version_table_claims(
         lists = {
             "顯示章節",
             "顯示的章節",
+            "保存的章節",
+            "保存章節",
             "報告章節",
             "包含章節",
             "包含的章節",
@@ -562,6 +564,21 @@ def _version_table_claims(
                 )
                 # A short option supplements any version or ordinal in the cell.
                 references = _version_references(row[i]) | {row[i], label}
+                # Read "A：設定版" only after checking any trailing report ID.
+                # The short choice and the original version label both matter.
+                if (
+                    headers[i] == "選項"
+                    and not label.startswith("report:")
+                    and (short := re.fullmatch(r"([a-z0-9]+)\s*[:：]\s*(.+)", label))
+                ):
+                    label, suffix = short.groups()
+                    if suffix.startswith("report:") or _REPORT_IDENTITY.fullmatch(
+                        suffix
+                    ):
+                        _check_report_identity(
+                            suffix, kind, artifacts, diagnostic, id_column=True
+                        )
+                    references.add(label)
                 if re.fullmatch("[a-z0-9]+", label):
                     references.update(
                         prefix + label

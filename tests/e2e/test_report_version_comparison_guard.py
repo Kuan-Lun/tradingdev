@@ -870,6 +870,42 @@ def test_report_section_table_binds_the_id_prefix_and_choice_to_each_row() -> No
             check(wrong)
 
 
+def test_saved_sections_bind_choices_to_each_unique_prefix() -> None:
+    limited, full = SECOND_ID[:8], FIRST_ID[:8]
+    table = (
+        "| 選項 | 報告 ID 開頭 | 保存的章節 |\n"
+        "|---|---|---|\n"
+        f"| **A：設定版** | `{limited}…` | 設定與資料覆蓋 |\n"
+        f"| **B：總覽＋設定版** | `{full}…` | "
+        "參數與結果比較總覽、設定與資料覆蓋 |\n"
+    )
+
+    def check(reply: str) -> None:
+        _assert_html_evidence(_turn(reply, manifest_ids=(FIRST, SECOND)))
+
+    check(table)
+    embedded = (
+        "| 選項 | 包含章節 |\n"
+        "|---|---|\n"
+        f"| **A：設定版 · `{limited}…`** | 設定與資料覆蓋 |\n"
+        f"| **B：總覽＋設定版 · `{full}…`** | 參數與結果比較總覽、設定與資料覆蓋 |\n"
+    )
+    check(embedded)
+    for wrong in (
+        embedded.replace(limited, full),
+        embedded.replace(limited, "SWAP").replace(full, limited).replace("SWAP", full),
+        embedded.replace("B：", "A："),
+        embedded + "\n選項 A 包含總覽。",
+        table.replace("B：", "A："),
+        table.replace(full, limited),
+        table.replace(limited, "SWAP").replace(full, limited).replace("SWAP", full),
+        table.replace("參數與結果比較總覽、", ""),
+        table + "\n選項 A 包含總覽。",
+    ):
+        with pytest.raises(AssertionError):
+            check(wrong)
+
+
 def test_table_with_version_prefixes_and_separate_omissions() -> None:
     report = (
         "| 選項 | 包含的章節 | 省略的章節 |\n"
