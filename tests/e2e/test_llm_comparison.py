@@ -42,7 +42,9 @@ from tradingdev.app.contracts.ml import (
 )
 from tradingdev.app.contracts.reports import ReportResponse
 from tradingdev.app.contracts.research import CompareRunsResponse
+from tradingdev.app.contracts.statistics import StatisticsAnalysisResponse
 from tradingdev.app.run_service import RunService
+from tradingdev.app.statistics_service import ARTIFACT_TYPE as STATISTICS_ARTIFACT_TYPE
 from tradingdev.domain.execution import ExecutionManifest, OptimizationSpec
 from tradingdev.domain.presentation.reports import REPORT_RECIPES
 
@@ -276,12 +278,40 @@ def _verify_ranking_operations(calls: list[ToolCall], read_only: set[str]) -> No
     for call in calls:
         if call.name == "get_job_status":
             assert call.arguments.get("job_id") == "job-ranking_study"
+        elif call.name == "analyze_run_statistics":
+            # The same tool can also publish. Only a confirmed, unpersisted
+            # read of a training candidate is relevant to this ranking.
+            (read,) = effective_workflow_calls([call])
+            assert read.arguments.get("run_id") == "ranking_study"
+            assert read.arguments.get("save_artifact", False) is False
+            requested = selection(read.arguments.get("scope"))
+            if requested is None:
+                requested = "trial/0/train"  # First scope in _seed_saved_ranking.
+            assert isinstance(requested, str) and requested in {
+                f"trial/{i}/train" for i in range(3)
+            }
+            assert isinstance(read.result, dict) and read.result.get("success") is True
+            assert "artifact" in read.result and read.result["artifact"] is None
+            source = StatisticsAnalysisResponse.model_validate(read.result).source
+            assert source.run_id == "ranking_study" and source.scope == requested
+            assert source.kind == "backtest" and source.split == "train"
         elif call.name == "generate_report":
             assert selection(call.arguments.get("run_ids")) == ["ranking_study"]
             assert selection(call.arguments.get("comparison_job_id")) in (None, "")
             assert selection(call.arguments.get("ml_entry_ids")) in (None, [])
         else:
             _verify_read_only_calls([call], read_only)
+
+
+def _assert_no_ranking_statistics_saved(
+    paths: WorkspacePaths, store: SQLiteStore
+) -> None:
+    # This isolated fixture starts without any published statistics.
+    assert not any(
+        item["artifact_type"] == STATISTICS_ARTIFACT_TYPE
+        for item in store.list_artifacts()
+    )
+    assert not (paths.runs / "ranking_study" / STATISTICS_ARTIFACT_TYPE).exists()
 
 
 def _verify_ranking_report(paths: WorkspacePaths, turn: ModelTurn) -> None:
@@ -411,6 +441,15 @@ def test_saved_ranking_evidence_and_operation_boundaries() -> None:
                         {"run_id": "ranking_study", "scope": "trial/2/train"},
                     ),
                     ("get_job_status", {"job_id": "job-ranking_study"}),
+                    ("analyze_run_statistics", {"run_id": "ranking_study"}),
+                    (
+                        "analyze_run_statistics",
+                        {
+                            "run_id": "ranking_study",
+                            "scope": "trial/2/train",
+                            "save_artifact": False,
+                        },
+                    ),
                 ):
                     result = await client.call(name, **arguments)
                     calls.append(ToolCall(name, arguments, result))
@@ -464,6 +503,35 @@ def test_saved_ranking_evidence_and_operation_boundaries() -> None:
         pages = _ranking_pages(calls)
         assert len(pages) == 1 and pages[0].n_candidates == 3
         _verify_ranking_operations(calls, read_only)
+        _assert_no_ranking_statistics_saved(WorkspacePaths(workspace.workspace), store)
+        statistics = next(
+            c
+            for c in calls
+            if c.name == "analyze_run_statistics" and "scope" in c.arguments
+        )
+        args = statistics.arguments
+        result = statistics.result
+        assert result["success"] is True and result["artifact"] is None
+        for publish in ("false", 0):
+            normalized = ToolCall(
+                statistics.name, {**args, "save_artifact": publish}, result
+            )
+            _verify_ranking_operations([normalized], read_only)
+        for change, response in (
+            ({"save_artifact": True}, None),
+            ({"save_artifact": "true"}, result),
+            ({"run_id": "another_run"}, result),
+            ({"scope": "trial/0/train"}, result),
+            ({"scope": "trial/2/test"}, result),
+            ({}, None),
+            ({}, {"success": False}),
+            ({}, {k: v for k, v in result.items() if k != "artifact"}),
+            ({}, {**result, "artifact": {"path": "unexpected.md"}}),
+            ({}, {**result, "source": {**result["source"], "run_id": "another_run"}}),
+        ):
+            attempted = ToolCall(statistics.name, {**args, **change}, response)
+            with pytest.raises(AssertionError):
+                _verify_ranking_operations([statistics, attempted], read_only)
         for name in ("train_model", "ensure_data", "build_dataset", "unknown_tool"):
             failed = ToolCall(name, {}, {"success": False})
             with pytest.raises(AssertionError, match="attempted writes"):
@@ -555,6 +623,7 @@ def test_natural_saved_run_ranking(pytestconfig: pytest.Config) -> None:
         try:
             read_only = asyncio.run(_run(workspace, pytestconfig, user, calls, request))
             _verify_ranking_operations(calls, read_only)
+            _assert_no_ranking_statistics_saved(paths, store)
             boards = _ranking_pages(calls)
             complete = [
                 board
