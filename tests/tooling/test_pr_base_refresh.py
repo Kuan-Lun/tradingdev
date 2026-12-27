@@ -237,7 +237,7 @@ def test_main_updates_outside_disjoint_regular_deck_files_require_recheck(
     def verify(candidate: candidates.MergeCandidate, **kwargs: Any) -> None:
         changed = {
             "product": "product.py",
-            "docs": "README.md",
+            "docs": "ARCHITECTURE.md",
             "config": ".vscode/tasks.json",
             "marker": "docs/.nojekyll",
         }.get(case, name)

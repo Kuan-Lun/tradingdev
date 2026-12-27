@@ -110,6 +110,23 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 手動執行 `check-full.sh` 一律跑完整預設套件。`check-tooling.sh` 執行開發工具套件；
 交付時先[產生整個任務差異的檢查計畫](#1-分階段提交並推送)，依 `delivery_profile` 執行相應命令。
 
+[統計文件測試](../tests/tooling/test_statistics_docs_243.py) 會讀取
+[統計分析](statistics_analysis.md)、[抽樣方法](statistics_bootstrap_methods.md) 與
+[排行榜整合](statistics_leaderboard_integration.md)，並在同一命名空間依序執行
+排行榜整合的 Python 範例。這三份指南在 [change_scope.py](../tooling/git/change_scope.py) 的
+`_TOOLING_FILES` 登錄，修改時須執行開發工具分流或完整分流，
+不能沿用修改前的測試證據。[ML 研究](ml_research.md) 同樣登錄為工具測試輸入，
+因為[審查範圍測試](../tests/tooling/test_review_scope.py)會讀取實際章節，
+核對保存訊號評估的原文及其審查範圍。`check-docs.sh` 只做靜態檢查。
+
+[確認交付](../tests/mcp/test_server.py) 和[舊報告查找](../tests/mcp/test_report_version_lookup.py)
+會直接核對[操作說明](../README.md)、[執行需求](requirements/execution.md)、
+[結果需求](requirements/results.md)及[執行計畫](execution_plans.md)、
+[報告](reports.md)和[執行產物](run_artifacts.md)的契約。
+這些文件在 [change_scope.py](../tooling/git/change_scope.py) 的
+`_PRODUCT_TEST_DOCUMENTS` 登錄，變動時執行完整分流，修改前的測試證據失效。
+檔案是否屬於測試輸入依登錄判斷，工具不會分析 pytest 的所有檔案讀取。
+
 只有實際跑到原生 QuantStats 圖表的特定測試時，才會向 PyPI 查詢版本；每個 pytest
 程序最多查一輪，沿用檢查證據時不重新查詢。查詢不會安裝或更新套件。若有新版、
 版本與已驗證組合不符，或離線查不到版本，測試仍驗證報告，並保留原警告與維護提醒。
@@ -151,7 +168,11 @@ Linux 須備妥瀏覽器系統函式庫及 sandbox。預設快取位置是
 uv run --no-sync pytest -qs tests/browser/ml_report.py
 ```
 
-終端顯示案例、runtime 版本與失敗原因。檢查以 1440 × 960 視窗開啟固定合成資料
+終端顯示案例、runtime 版本與失敗原因。超時會使一般案例失敗。
+[ml_report.py](../tests/browser/ml_report.py) 的 `_exercise` 設定整次 Node `check` 呼叫的期限，
+刻意測試逾時的負例另有較短期限。缺少瀏覽器的 `path` 負例由 `test_missing_browser_requires_explicit_setup` 設定期限，
+版本探測期限由 [report_browser.mjs](../tooling/report_browser.mjs) 的 `main` 在呼叫 `--version` 時設定。
+檢查以 1440 × 960 視窗開啟固定合成資料
 產生的 ML 報告，封鎖外部資源，實際操作導覽、展開內容並比較下載的 JSON 位元組。
 負例會向暫存副本注入錯誤，確認腳本、資源、下載及逾時故障可被偵測。
 每個案例使用獨立的資料、瀏覽器設定與下載目錄，確認程序停止後清理。
@@ -349,8 +370,9 @@ PR 文件 reviewer 無法自行開啟參照。缺少正式定義時，代理自�
 
 需求使用二級標題 `FR-EXEC-001 名稱` 或 `NFR-UI-001 名稱`，四個頂層清單欄位以
 `**需求**：`、`**驗收**：`、`**契約**：`、`**驗證**：` 開始。
-契約欄連到本機 Markdown 詳細契約，驗證欄連到 `tests/` 中的 `test_*.py`；
-沒有自動化證據時，可用 `人工驗收：` 說明操作、預期結果與限制。
+契約欄連到本機 Markdown 詳細契約。驗證欄至少連到一個 `tests/` 中的 `test_*.py`，
+也可一併引用獨立執行的入口，如[瀏覽器檢查](../tests/browser/ml_report.py)。
+沒有自動化證據時，驗證欄可改以 `人工驗收：` 開頭，說明操作、預期結果與限制。
 檢查器核對這些格式與引用存在性，失敗會指出檔案、需求及原因；不匯入或執行測試，
 不驗證測試函式、驗收文字的語意或覆蓋充分性。引用是查核入口，不是通過收據。
 SRS 入口與章節都不存在時允許尚未引入 SRS 的版本；部分缺失或導航斷裂則失敗。
@@ -917,8 +939,11 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 有尚未提交的最後階段時，先暫存相關檔案並以 `--staged` 取代 `--tree HEAD`，base 仍涵蓋
 先前所有階段，不能只比較 `HEAD` 與最後的暫存內容。`--repo <path>` 可指定 checkout。
 `verification_planned` 回覆固定 tree 身分與 `ChangeScope.payload` 產生的計畫，並非通過證明。
-`delivery_profile` 指定任務交付要跑的 `scripts/check-<profile>.sh`；`commit_profile`
-供 hook 使用，`candidate_checks` 是 PR／本機合併候選的檢查順序。
+`delivery_profile` 指定任務交付要跑的 `scripts/check-<profile>.sh`，
+`candidate_checks` 是 PR／本機合併候選的檢查順序。`commit_profile` 只適用於本次比較。
+若要預看下一次 commit hook，已有 HEAD 時另用
+`uv run --no-sync python -m tooling.git.change_scope --base HEAD --staged`。
+[提交檢查](../tooling/git/gate.py)的 `check_commit` 在沒有 HEAD tree 時採快速檢查。
 每階段仍只要求受影響的相關測試，當次 PR 候選另外核對必要證據；計畫不新增逐階段完整檢查。
 暫存模式不包含未暫存或未追蹤內容；這時提交使用 `git-flow-commit.sh "type: message"`，
 不再傳檔名。工具失敗時不能假設可走較輕的分流。
@@ -939,12 +964,23 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 ./scripts/check-pr.sh 27
 ```
 
-程式與開發工具候選會先確認所選測試分流的前置環境，再啟動耗時檢查及模型審查；
-文件審查亦先確認 Codex CLI 登入，缺少時不啟動審查批次。一般文件與簡報候選
-仍只要求其分流需要的工具。環境確認不取代候選內容、版本與執行結果驗證。
+程式與開發工具候選先由 [check_environment](../tooling/environment.py)
+檢查 Python 套件、Git 和 uv，完整分流另確認 Docker 與策略映像。
+涉及簡報檢查時，簡報 snapshot 會先核對 Node.js 與 Marp 工具鏈。
+文件語意審查前會確認 Codex CLI 登入。這些前置檢查不保證
+[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)可用。請在啟動前完成設定。
+完整分流判斷能否[沿用測試證據](#測試證據與文件修正)前，會嘗試核對
+Node.js、工具鏈及瀏覽器的環境指紋。實際執行瀏覽器測試時仍會驗證所需工具與瀏覽器。
 
 須有乾淨且已提交的工作樹、可存取 repository 的 `gh`，以及開啟且指向主線的 PR。
-工具在隔離 repository 檢查合併候選，不切換開發分支。同一 PR 或同組本機 refs
+PR 與本機候選都須從已包含[工具及產品測試輸入文件登錄](#執行離線測試)的 checkout 啟動。
+[候選驗證](../tooling/git/candidates.py)在執行檢查快照前，以啟動端的
+`classify_changes` 決定分流。只 fetch 主線或 PR 不會更新檢查器。舊版可能把只修改
+統計指南、ML 研究契約或 `README.md` 的候選分到一般文件，漏掉 Codex 審查與必要測試。
+候選的暫存 repository 隔開檔案，不切換開發分支。測試仍以本機帳號及環境執行，
+包括排行榜整合指南的 Python 範例。即使只改 Markdown，啟動本機檢查前也應先審閱待執行內容。
+
+同一 PR 或同組本機 refs
 已有文件審查執行時，先等該次執行結束並核對結果。仍有需要時，審閱者可手動重查。
 代理自動重試前須先依[獨立範圍審查與停止條件](#開發階段的程式碼審查)判斷是否繼續。
 
@@ -952,8 +988,8 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 | --- | --- |
 | 一般文件 | 文件格式、連結與 SRS 結構；涉及 SRS 時再執行 Codex 一致性審查。 |
 | 已登錄簡報 | 文件與簡報專項；混合 SRS 時再執行 Codex 審查；視覺操作仍須人工確認。 |
-| 開發政策／已登錄開發工具及其已登錄的 Markdown 指引／已登錄工具專用測試支援檔案 | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整 `tests/tooling`。 |
-| 產品／依賴／產品共用測試設施／未知或混合產品變更 | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整預設 pytest 套件。 |
+| 開發政策／已登錄開發工具及其已登錄的 Markdown 指引／[已登錄的工具測試輸入文件](#執行離線測試)／已登錄工具專用測試支援檔案 | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整 `tests/tooling`。 |
+| 產品／依賴／[已登錄的產品測試輸入文件](#執行離線測試)／產品共用測試設施／未知或混合產品變更 | 必要的簡報專項、Codex 文件一致性審查、快速品質、[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)與完整預設 pytest 套件。 |
 
 查詢 PR 與本機候選的分流規則時，參閱 [change_scope.py](../tooling/git/change_scope.py) 的
 `classify_changes` 與 `ChangeScope`。
@@ -989,7 +1025,7 @@ PR 與本機候選會重新規劃文件審查。`Reused batch` 列出適用的�
 
 - 測試輸入的路徑、Git blob 與 mode 全部相同，只有已登錄的一般文件改變時，
   沿用測試結果並補做文件格式、連結及 SRS 結構檢查。
-- 程式、測試、政策、已登錄的開發工具與指引、模型提示詞、依賴、簡報或未知路徑改變，
+- 程式、測試、政策、已登錄的開發工具、指引與測試輸入文件、模型提示詞、依賴、簡報或未知路徑改變，
   或環境指紋不同時，重新執行該候選所需的完整分流。`AGENTS.md` 按開發政策處理。
 - 紀錄缺失、無法解析、執行中、失敗或不完整時不重用；不以最後一個文件 commit
   掩蓋更早的未驗證程式修改，也不退回較舊的成功紀錄。
@@ -1002,7 +1038,7 @@ Git common directory 下的 `tradingdev-checks/` 保存[測試紀錄](../tooling
 通過的 tree、指令、檢查工具內容及環境指紋。環境包含 Python 與已安裝套件、作業系統、
 可用 CPU、Git／uv／Node、已安裝的簡報套件與瀏覽器；完整分流另核對 Docker CLI、
 daemon 身分／版本／資源、容器映像及 ML 報告瀏覽器的版本和安裝檔案資訊。
-未包含該瀏覽器檢查的舊版紀錄無法沿用。Python 與 Node 套件核對已安裝清單及檔案的
+完整與開發工具分流的舊版 v1 紀錄都須重新建立。只有完整分流需要 ML 報告瀏覽器。Python 與 Node 套件核對已安裝清單及檔案的
 路徑、mode、大小與修改時間；不接受無檔案清單的 Python 套件或連結的 Node 套件目錄。
 環境變數只保存雜湊，不把憑證內容寫入紀錄；runner 管理的工作目錄、暫存路徑及
 主機的呼叫／工作階段追蹤身分不參與比較。權限、sandbox 與未知設定仍參與比較。
@@ -1162,8 +1198,8 @@ Codex 執行失敗時，先看批次身分、退出碼與錯誤摘要；診斷�
 
 退出碼 `86` 表示程序清理未確認，整體檢查失敗。保留該次 stdout 的階段標記及完整 stderr，核對各層清理事件與保留路徑。原始日誌不足時，失敗階段仍未確認。重查的[紀錄核對](#測試證據與文件修正)只說明哪些證據當時可沿用。確認程序停止後才能清理。解析 JSON 診斷時，查看
 [ProcessCleanupError.payload](../tooling/process_guard.py) 的欄位定義；文字 `message`
-只供顯示。一般失敗或已確認停止的逾時仍會自動清理。正常結束但終止與擷取清理同時失敗時，
-訊息會同時列出兩者（含未停止的 PID）；擷取 reader 失敗會立即觸發清理，不等到逾時。
+只供顯示。一般失敗或逾時且整體清理確認完成後，暫存工作區會自動移除。
+收到退出碼 `86` 時，須保留列出的工作區，核對程序與輸出擷取工作的清理狀態。
 
 長時間檢查保存完整日誌，透過[完成通知 skill](../.agents/skills/wait-for-check/SKILL.md)
 等待原執行結束；完成後讀退出碼與摘要，有異常再讀診斷。未確認程序停止前保留臨時目錄。
@@ -1196,7 +1232,9 @@ Squash／rebase 合併可能無法證明祖先關係。遠端分支、worktree �
 
 ## 尚未建立 PR 的本機檢查
 
-在乾淨且已提交的工作樹執行：
+啟動端的檢查器決定分流，單獨 fetch 比較基準不會更新它。
+測試使用本機權限，請先[審閱待執行內容](#2-在-github-建立-pr交由審閱者檢查)。
+請在乾淨、已提交且已包含[工具及產品測試輸入文件登錄](#執行離線測試)的工作樹執行下列命令。
 
 ```bash
 uv run --no-sync python -m tooling.git.gate full --base main
