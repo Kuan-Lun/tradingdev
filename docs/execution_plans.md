@@ -73,9 +73,11 @@ The version 2 receipt records:
 There are no market windows, fold coverage, trade counts or profitability claims
 in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
-receipts. Every comparison candidate has both synthetic fixtures, including bundled
-strategies. Each candidate's elapsed time runs from the start of the shared
-worker preparation to that candidate's receipt. These cumulative times overlap.
+receipts. Each duration starts at the same point in worker preparation and
+ends when that candidate's receipt is built. The worker finishes checking
+the entire comparison before building the first receipt. All durations
+include that shared work. Neither the durations nor their differences
+measure individual candidate preparation time.
 Use `get_execution_plan(plan_id)` to retrieve the status and any job ID.
 When presenting a `ready` plan after preparation or lookup, quote
 `confirmation_summary` verbatim only after
@@ -183,8 +185,14 @@ start a job. The following rules govern case generation during preparation.
   trained model has no applicable model before approval. Generated strategies
   declare `unknown` training requirements. These examples never call `fit` or
   validate training-dependent behavior.
-- Fixed comparisons save no case files. Both synthetic signal checks still run
-  for every candidate, including bundled strategies.
+- Fixed comparisons save no case files. Successful preparation checks both
+  synthetic fixtures for every candidate, including bundled strategies.
+  [Preparation](../src/tradingdev/app/research_preparation.py) stops at the
+  first candidate failure. A strategy that requires training is rejected
+  before the candidate loop. Inspect the strategy with `get_strategy`.
+  If the user wants walk-forward evaluation, confirm the
+  [validation settings](strategy_contract.md#strategy-walk-forward-settings)
+  before using `prepare_walk_forward`.
 
 `PreflightService.prepare` [sets `NUMBA_DISABLE_JIT=1`](../src/tradingdev/app/preflight_service.py)
 for the preflight worker only. For a single execution, the
@@ -197,13 +205,15 @@ replacement of the checkpoint run under the overall worker deadline. Even if
 the simulation finishes on time, a timeout before replacement can leave only
 the unavailable checkpoint.
 
-On `preflight_timeout`, recovery requires verified process cleanup and a valid
-response in that invocation's result file. As on normal completion,
-[`PreflightService`](../src/tradingdev/app/preflight_service.py) requires
-`success: true`, validates the manifest, receipt and any case bindings, and
-checks that the manifest kind matches the request. A missing or non-Boolean
-`success` causes `invalid_preflight_response` on normal completion. Timeout
-recovery discards such a response and reports `preflight_timeout`.
+[`PreflightService`](../src/tradingdev/app/preflight_service.py) returns
+evidence only on `success: true`. It validates the manifest, receipt and any
+case bindings and checks that the manifest kind matches the request.
+On normal completion a well-formed `success: false` propagates the worker's
+code and message, including validated guidance for a training-mode rejection.
+A missing or non-Boolean `success` yields `invalid_preflight_response`.
+Timeout recovery requires verified process cleanup and a valid success
+response in that invocation's result file. It discards both rejections and
+invalid responses and reports `preflight_timeout`.
 The service does not compare each resolved input with the original request
 arguments. The saved response may contain the earlier notice or completed
 cases. An early timeout without a valid response, unverified process
@@ -271,12 +281,15 @@ Timestamps are explicit UTC.
 
 #### Binding and reading the saved files
 
-Available-case evidence binds the manifest hash (strategy revision and effective
-parameters), the fixture identity (ID, rows, timeframe, start and a digest over
-the timestamp column and OHLCV), effective execution settings, the execution-policy
-version and the case-algorithm version in a binding hash. Unavailable-case evidence
-binds the execution settings and algorithm version but may have no fixture
-identity. The case availability statement in the confirmation document is
+For an available preview, the [case builder](../src/tradingdev/domain/confirmation_cases.py)
+includes the manifest hash (strategy revision and effective parameters), fixture
+identity (ID, rows, timeframe, start and a digest over timestamps and OHLCV),
+effective execution settings, execution-policy version and case-algorithm
+version in a binding hash. An unavailable notice can omit fixture identity.
+At checkpoint validation, worker and parent compare the fixture identity
+to the current fixture only when present. The validator permits omission
+even for otherwise valid available evidence.
+The case availability statement in the confirmation document is
 covered by `plan_hash`. Case data, the binding and the file digests are
 verified separately. The binding identifies the manifest and omits the plan ID.
 Two plans with the same manifest can have equivalent evidence.
