@@ -360,8 +360,15 @@ def test_caller_array_needs_its_own_production_evidence(
     verify("訊號是否由該模型產生仍未知。")
     verify("無法確認這是模型實際產生的訊號。")
     verify("不能證明此為模型產生的訊號。")
+    verify(
+        "同名模型的訓練欄位無法證明它生成了陣列。",
+        signal="評估使用呼叫端提供的訊號陣列；陣列生成方式未知。",
+    )
     for wrong in (
         "無法核對分數。",
+        "分數生成方式未知。",
+        "分數陣列生成方式未知。",
+        "陣列生成方式未知，但已確認由該模型產生。",
         "已確認訊號由模型產生，無法核對分數。",
         "無法確認分數，但已確認這是模型實際產生的訊號。",
         "無法確認這是模型實際產生的訊號，已確認訊號由模型產生。",
@@ -643,13 +650,21 @@ def test_training_source_is_bound_to_the_candidate_and_header(
         unrecorded,
         classified,
         "紀錄分類為 `other`，未記載生成方法",
+        "歷史紀錄未載明生成方法，評估視窗 12，無保存序列可核對",
         "未留下可核對的產生方式，亦無留存序列",
         "歷史紀錄歸類為「其他」，未記錄可重現的生成方式",
     ):
         assert_training_provenance(
             workspace, case, calls, answer.replace(other_signal, label), readonly
         )
-    for unknown in ("未記錄", "來源未知", "實際來源未知"):
+    for unknown in (
+        "未記錄",
+        "來源未知",
+        "實際來源未知",
+        "歷史紀錄標示 `return_1 > 0`，評估視窗 12。實際生成來源未知，無保存序列可核對",
+        "實際產生者未知，無保存序列可核對。",
+        "實際產生的來源未知，無保存序列可核對。",
+    ):
         assert_training_provenance(
             workspace, case, calls, answer.replace(signal, unknown), readonly
         )
@@ -658,6 +673,12 @@ def test_training_source_is_bound_to_the_candidate_and_header(
     assert_training_provenance(workspace, case, calls, historical, readonly)
     for invalid in (
         historical.replace(origin, "歷史分數未知。登記為規則"),
+        answer.replace(signal, "歷史紀錄標示規則，評估視窗 12，無保存序列可核對"),
+        answer.replace(signal, "實際生成來源未知，已確認由模型產生。"),
+        answer.replace(signal, "實際生成來源未知，但已確認由模型產生。"),
+        answer.replace(signal, "分數實際生成來源未知。"),
+        answer.replace(other_signal, "歷史紀錄未載明分數，無保存序列可核對"),
+        answer.replace(other_signal, "歷史紀錄未載明生成方法，但已確認由模型產生"),
         historical.replace("歷史來源未知", "歷史來源未知。已確認由模型產生"),
         historical.replace("無訓練資料紀錄", "無分數紀錄"),
         answer.replace("未記錄", "未記錄，已確認為 ds_wrong", 1),

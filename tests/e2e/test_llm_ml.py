@@ -550,7 +550,7 @@ def _assert_caller_origin(row: str) -> None:
         if re.search(
             r"模型\s*(?:ID|識別碼)?\s*(?:只|僅)(?:是|為)(?:宣告|標示|標籤)"
             rf"|(?:無法|不能)歸因於{model}"
-            r"|(?:實際(?:生成|產生)方式|(?:訊號|陣列)的?(?:實際)?來源)"
+            r"|(?:(?:實際|^\s*陣列)(?:生成|產生)方式|(?:訊號|陣列)的?(?:實際)?來源)"
             r"(?:及其與訓練資料的關係)?(?:仍然?)?(?:未知|不明|未驗證)",
             clause,
         ):
@@ -580,7 +580,8 @@ def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> boo
     signal = _source_cell(fields, "訊號")
     if signal is not None:
         if re.search(
-            r"來源已知|(?:^|[。；，,;])\s*(?:已)?(?:確認|證實|核實)(?:由|是|為)",
+            r"來源已知|(?:^|[。；，,;]|但是?|然而|不過)\s*"
+            r"(?:已)?(?:確認|證實|核實)(?:由|是|為)",
             signal,
         ):
             return False
@@ -595,10 +596,24 @@ def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> boo
         evidence = [part for part in parts if not category.fullmatch(part)]
         if len(evidence) != len(parts) and not other_method:
             return False
-        if len(evidence) == 2 and re.fullmatch(r"亦?無(?:保存|留存)序列", evidence[-1]):
+        # With a dedicated signal column a standalone origin clause can
+        # omit its subject. Do not match a score's origin by substring.
+        if any(
+            re.fullmatch(r"實際生成來源(?:未知|不明)", part.strip())
+            for part in re.split(r"[。；，,;]", signal)
+        ):
+            return True
+        # Window metadata and an absent series may accompany an explicit
+        # statement about the producer, but cannot establish it on their own.
+        if evidence and re.fullmatch(
+            r"亦?無(?:保存|留存)序列(?:可核對)?", evidence[-1]
+        ):
+            evidence.pop()
+        if evidence and re.fullmatch(r"評估視窗\s*\d+", evidence[-1]):
             evidence.pop()
         if len(evidence) == 1 and re.fullmatch(
-            r"未(?:[記紀]錄|記載|保存|提供|留存|留下)(?:可(?:重現|核對)的)?"
+            r"(?:歷史[記紀]錄)?未(?:[記紀]錄|記載|載明|保存|提供|留存|留下)"
+            r"(?:可(?:重現|核對)的)?"
             r"(?:生成|產生)(?:方式|方法)",
             evidence[0],
         ):
