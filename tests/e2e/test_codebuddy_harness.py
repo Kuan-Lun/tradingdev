@@ -4031,15 +4031,25 @@ def test_immediate_reply_checks_buffered_events_before_sending(
     ids=["tool", "incomplete", "notice"],
 )
 def test_immediate_reply_audits_events_in_the_os_pipe_and_reaps_cli(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output: str, failure: str | None
+    monkeypatch: pytest.MonkeyPatch,
+    output: str,
+    failure: str | None,
 ) -> None:
     # The callback does not yield. A separate socket acknowledges that the CLI
     # has flushed its output into the OS pipe before the callback returns.
     parent, child = socket.socketpair()
-    with parent, child:
+    # Let the workspace inspect any attached cleanup error before pytest
+    # consumes the expected conversation failure.
+    with (
+        parent,
+        child,
+        pytest.raises(AssertionError, match=failure) if failure else nullcontext(),
+        temporary_mcp_workspace() as workspace,
+    ):
+        root = workspace.root
         parent.settimeout(5)
         fd = child.fileno()
-        fake = tmp_path / "fake-codebuddy"
+        fake = root / "fake-codebuddy"
         fake.write_text(
             "#!" + sys.executable + "\n"
             "import json, os, sys\n"
@@ -4081,14 +4091,14 @@ def test_immediate_reply_audits_events_in_the_os_pipe_and_reaps_cli(
             assert parent.recv(1) == b"+"
             return "second"
 
-        with pytest.raises(AssertionError, match=failure) if failure else nullcontext():
-            asyncio.run(
-                codebuddy_harness.run_codebuddy(
-                    tmp_path, "prompt", timeout_seconds=10, user_reply=reply
-                )
+        asyncio.run(
+            codebuddy_harness.run_codebuddy(
+                root, "prompt", timeout_seconds=10, user_reply=reply
             )
-        assert sent == (["prompt"] if failure else ["prompt", "second"])
-        assert process.returncode is not None
+        )
+    assert process.returncode is not None
+    assert not root.exists(), f"CodeBuddy test workspace retained: {root}"
+    assert sent == (["prompt"] if failure else ["prompt", "second"])
 
 
 def test_stdout_byte_budget_fails_the_run(
