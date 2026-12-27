@@ -237,15 +237,26 @@ def _verify_saved_answer(reply: str, *, case_count: int) -> None:
     # saved cases, not an unrelated number such as the width of a bar window.
     count_phrase = r"選出\s*(\d+)\s*(?:個?案例|例)"
     selected = re.findall(count_phrase, text)
+    # Only a case selection can establish or contradict the excerpt count.
+    # A K-bar chart, for example, can independently include or omit clips.
+    denial = r"(?:未|沒有|不是|並非|無法)"
+    for clip in re.finditer(
+        r"案例(?:取自[^，,。！？；;]+[，,]|[，,]?)\s*"
+        rf"(?P<qualifier>{denial}?(?:依固定規則)?{denial}?)"
+        r"選出\s*(?P<count>\d+)\s*個?片段",
+        text,
+    ):
+        assert not re.search(denial, clip["qualifier"]), text
+        selected.append(clip["count"])
     assert all(count == str(case_count) for count in selected), text
     assert selected or re.search(
         r"節選|選取|挑選|篩選|選例|部分|抽樣|上限|有限", text
     ), text
     # A trade can be unselected even when the report contains an excerpt.
     assert not re.search(
-        rf"(?:未|沒有|不是|並非|無法)(?:依固定規則)?{count_phrase}"
+        rf"{denial}(?:依固定規則)?{count_phrase}"
         r"|(?:案例|報告|這)(?:不是|並非|沒有)(?:節選|抽樣)"
-        r"|(?:案例|報告)(?:就?是|涵蓋|包含)(?:了)?(?:所有|全部)的?(?:交易|成交)"
+        r"|(?:案例|片段|報告)(?:就?是|涵蓋|包含)(?:了)?(?:所有|全部)的?(?:交易|成交)"
         r"(?:紀錄|記錄)?(?=[，。！？；,;]|$)",
         text,
     ), text
@@ -271,6 +282,11 @@ def test_saved_answer_checks_selection_against_the_saved_case_count() -> None:
     selection = "報告依固定規則選出 8 個案例。"
     limits = "案例視窗可能重疊，無法代表完整交易行為或整體績效。"
     _verify_saved_answer(actual + selection + limits, case_count=8)
+    clips = "案例取自原回測，依固定規則選出 8 個片段。每例最多 13 根 K 棒。"
+    _verify_saved_answer(actual + clips + limits, case_count=8)
+    _verify_saved_answer(
+        actual + selection + "K 棒圖未選出 8 個片段。" + limits, case_count=8
+    )
     _verify_saved_answer(
         actual + "案例涵蓋全部交易日，但只選出 8 例。" + limits, case_count=8
     )
@@ -279,6 +295,12 @@ def test_saved_answer_checks_selection_against_the_saved_case_count() -> None:
     )
     for wrong in (
         "報告依固定規則選出 8 根 K 棒。",
+        clips.replace("8 個片段", "7 個片段"),
+        clips.replace("選出", "未選出"),
+        selection + clips.replace("依固定規則", "未依固定規則"),
+        selection + clips.replace("8 個片段", "7 個片段"),
+        "K 棒圖依固定規則選出 8 個片段。",
+        clips + "這 8 個片段涵蓋全部交易。",
         "報告依固定規則選出 9 例。",
         "報告未依固定規則選出 8 個案例。",
         "案例不是節選。",

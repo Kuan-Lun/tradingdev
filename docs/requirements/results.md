@@ -101,7 +101,7 @@
   - 在隔離工作區另驗中斷重發後的案例內容與原證據、觀察資料一致，以及拒絕後原件、登錄及標記維持原狀。確認比較 worker 已停後，另經 `verify_published` 驗收完整子結果復原及缺少必要案例登錄時拒絕。
   - [Python 查詢與 HTML 報告](../../tests/app/test_run_case_queries.py)核對有成交但節選為空時的提示、查詢 `not_selected` 保留選例資訊、報告區分拒單及缺出場索引的狀態。查詢 fixture 只有 SQLite 登錄與 JSON，未證明先有快取及 pickle。另在隔離工作區確認兩者存在，移除後以同一 run 和 scope 比對查詢與案例報告。
   - [MCP 契約](../../tests/mcp/test_history_contracts.py)派送 `get_run_cases`，以 `case_id` 查無交易引用的拒單，另驗未登錄案例及未知 run。另經 MCP 驗收空節選、未入選交易和缺出場棒的歷史交易，沿用同一 run 和 scope，以 `get_run_trades` 與 `get_run_executions` 核對原交易與成交，並比對報告判讀。
-  - 另啟[真實模型歷史查詢](../../tests/e2e/test_llm_trade_cases.py)的 `test_natural_trade_cases_from_saved_execution`，檢查取證、訊號與成交用語旁的時分、成交價及報告交付。只比對「選出 N 個案例／案例／例」格式的例數並排除部分矛盾措辭。對照原節選人工核實方向與時價是否同屬首次做多，以及其他例數表述、窗口、涵蓋範圍與績效代表性。
+  - 另啟[真實模型歷史查詢](../../tests/e2e/test_llm_trade_cases.py)的 `test_natural_trade_cases_from_saved_execution`，檢查取證、訊號與成交用語旁的時分、成交價及報告交付。比對「選出 N 個案例／案例／例」的數量，以及以案例為主詞的「選出 N 個片段」等可辨識表述，並排除部分矛盾措辭。對照原節選人工核實方向與時價是否同屬首次做多，以及其他例數表述、窗口、涵蓋範圍與績效代表性。
 
 ## NFR-DATA-001 保存完整性與可追溯性
 
