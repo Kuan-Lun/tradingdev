@@ -1186,7 +1186,12 @@ trace that fails today's checks, such as an explicitly null `trained` flag. If
 rebuilding on a publication retry changes the bundle, the conflict prevents
 reuse and the saved case file remains unchanged.
 
-First, every recorded roll must be structurally valid. Where present,
+When building cases, [`_usable_rolling_trace`](../src/tradingdev/domain/performance/trade_cases.py)
+selects the first present key among `rolls`, `entries` and `folds`, in that order.
+A null collection counts as empty and prevents fallback. When all three
+keys are absent there are also no rolls.
+
+First, every entry in the selected array must be a valid object. Where present,
 `trained` must be boolean and `retrain_bar` a non-negative integer, and training
 or test windows must not start after they end. A roll used as trained-model
 evidence must also retrain inside the scored bars (`0 <= retrain_bar < bar

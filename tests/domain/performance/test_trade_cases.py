@@ -1135,12 +1135,13 @@ def test_a_captured_signal_outside_the_vocabulary_is_rejected() -> None:
         _bundle(replace(base, bar_signals=signals))
 
 
-def test_a_declared_rolling_trace_is_bound_to_the_case_identity() -> None:
+@pytest.mark.parametrize("key", ["entries", "folds"])
+def test_a_declared_rolling_trace_is_bound_to_the_case_identity(key: str) -> None:
     import hashlib
     import json
 
     base = fixture_result("mixed")
-    trace = {"entries": [{"fold": 0, "model": "m1", "revision": "r1"}]}
+    trace = {key: [{"fold": 0, "model": "m1", "revision": "r1"}]}
     bundle = _bundle(replace(base, metric_metadata={"rolling_trace": trace}))
     expected = hashlib.sha256(
         json.dumps(trace, sort_keys=True, ensure_ascii=False, default=str).encode()
@@ -1157,6 +1158,8 @@ def test_a_declared_rolling_trace_is_bound_to_the_case_identity() -> None:
         {"rolls": []},
         {"rolls": [{"trained": False, "retrain_bar": 3}]},
         {"entries": [{}]},
+        {"rolls": None, "entries": [{"model": "m1"}]},
+        {"entries": None, "folds": [{"model": "m1"}]},
         # A trained flag alone does not say which model was fitted or on what.
         {"rolls": [{"trained": True}]},
         # A boolean is not a model identifier, even though bool is an int.
