@@ -8,7 +8,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
@@ -237,7 +237,7 @@ def test_remote_http_reading_and_followup(
 
 _EXPIRY_TIME = re.compile(
     r"(?<!\d)(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})(?:\s*日)?"
-    r"(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])"
+    r"(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?![\d:])"
 )
 
 
@@ -290,9 +290,12 @@ def _has_expiry_notice(text: str, expires_at: int) -> bool:
     prose = redact_http_links(_expiry_prose(text))
     found = False
     for sentence in _download_expiry_clauses(prose):
-        for minutes in re.findall(
+        for match in re.finditer(
             r"(?<![\d.])([\d零〇一二三四五六七八九十百千萬兩廿卅]+)\s*分鐘", sentence
         ):
+            if sentence[: match.start()].rstrip().endswith(("-", "−", "－", "負")):
+                return False
+            minutes = match[1]
             number = "15" if minutes == "十五" else minutes
             if (
                 not number.isdecimal()
@@ -308,7 +311,18 @@ def _has_expiry_notice(text: str, expires_at: int) -> bool:
             utc = re.search(r"UTC(?!\s*[-+])|(?<=\d)Z(?![A-Za-z0-9])", sentence)
             if bool(taipei) == bool(utc):
                 return False
-            zone = timezone(timedelta(hours=8)) if taipei else UTC
+            hours = 8 if taipei else 0
+            offset = re.match(
+                r"\s*([+＋−－-])(\d{1,2})(?::?(\d{2}))?(?![\d:])",
+                sentence[stamp.end() :],
+            )
+            if offset and (
+                offset[1] not in "+＋"
+                or int(offset[2]) != hours
+                or int(offset[3] or "0") != 0
+            ):
+                return False
+            zone = timezone(timedelta(hours=hours))
             actual = datetime.fromtimestamp(expires_at, zone)
             precision = 5 if stamp[6] is None else 6
             stated = tuple(map(int, stamp.groups()[:precision]))
