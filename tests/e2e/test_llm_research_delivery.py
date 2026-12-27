@@ -491,11 +491,20 @@ def _version_table_claims(
             continue
         head, *bodies = table.children
         headers = cells(head.children[0])
-        keys = {"選項", "版本", "保存版本", "version", "report_id", "artifact_id"}
-        choices = [i for i, header in enumerate(headers) if header in keys]
+        id_headers = {"report_id", "artifact_id", "報告id", "報告id開頭", "報告id前綴"}
+        id_columns = {
+            i
+            for i, header in enumerate(headers)
+            if _compact_section_text(header) in id_headers
+        }
+        keys = {"選項", "版本", "保存版本", "version"}
+        choices = [
+            i for i, header in enumerate(headers) if header in keys or i in id_columns
+        ]
         lists = {
             "顯示章節",
             "顯示的章節",
+            "報告章節",
             "包含章節",
             "包含的章節",
             "章節",
@@ -524,9 +533,10 @@ def _version_table_claims(
                 label = row[i]
                 # Choices like 01 and AA are labels. Explicit artifact IDs,
                 # full digests and ellipsis-marked prefixes still bind a row.
-                id_column = headers[i] in {"report_id", "artifact_id"}
-                if not id_column and "·" in label:
-                    option, _, identity = label.partition("·")
+                id_column = i in id_columns
+                if not id_column and ("·" in label or "｜" in label):
+                    option, identity = re.split("[·｜]", label, maxsplit=1)
+                    option = option.strip()
                     identity = identity.strip()
                     if identity.startswith("report:") or _REPORT_IDENTITY.fullmatch(
                         identity
@@ -538,8 +548,11 @@ def _version_table_claims(
                             diagnostic,
                             id_column=True,
                         )
-                        label = option.strip()
+                        label = option
                         assert label, diagnostic
+                    elif headers[i] == "選項" and re.fullmatch("[a-z0-9]+", option):
+                        # Keep "A｜設定版" bound to later mentions of option A.
+                        label = option
                 _check_report_identity(
                     label,
                     kind,
@@ -547,7 +560,8 @@ def _version_table_claims(
                     diagnostic,
                     id_column=id_column,
                 )
-                references = _version_references(label) | {label}
+                # A short option supplements any version or ordinal in the cell.
+                references = _version_references(row[i]) | {row[i], label}
                 if re.fullmatch("[a-z0-9]+", label):
                     references.update(
                         prefix + label

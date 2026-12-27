@@ -837,6 +837,39 @@ def test_plain_choices_and_reader_intent_are_not_report_metadata(reply: str) -> 
     _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
 
 
+def test_report_section_table_binds_the_id_prefix_and_choice_to_each_row() -> None:
+    limited, full = SECOND_ID[:12], FIRST_ID[:12]
+    table = (
+        "| 選項 | 保存時間（台北） | 報告章節 | 報告 ID 開頭 |\n"
+        "|---|---|---|---|\n"
+        f"| **A｜設定版** | 17:07:06.534 | 設定與資料覆蓋 | `{limited}` |\n"
+        "| **B｜總覽＋設定版** | 17:07:06.526 | "
+        f"參數與結果比較總覽、設定與資料覆蓋 | `{full}` |\n"
+    )
+
+    def check(reply: str) -> None:
+        _assert_html_evidence(_turn(reply, manifest_ids=(FIRST, SECOND)))
+
+    check(table)
+    check(table.replace("報告 ID 開頭", "報告ID前綴").replace("報告章節", "章節"))
+    numbered = table.replace("A｜設定版", "A｜版本 1").replace(
+        "B｜總覽＋設定版", "B｜版本 2"
+    )
+    check(numbered)
+    for wrong in (
+        numbered.replace("版本 2", "版本 1"),
+        numbered.replace("版本 1", "第一份").replace("版本 2", "第 1 份"),
+        table.replace(limited, "SWAP").replace(full, limited).replace("SWAP", full),
+        table.replace(full, limited),
+        table.replace(limited, "deadbeef"),
+        table.replace(limited, "A"),
+        table.replace("B｜", "A｜"),
+        table + "\n選項 A 包含總覽。",
+    ):
+        with pytest.raises(AssertionError):
+            check(wrong)
+
+
 def test_table_with_version_prefixes_and_separate_omissions() -> None:
     report = (
         "| 選項 | 包含的章節 | 省略的章節 |\n"
@@ -978,3 +1011,5 @@ def test_prefix_must_identify_one_report_even_with_both_artifact_types() -> None
     _check_report_identity(f"{shared}1…", "full", ids, "mismatch")
     with pytest.raises(AssertionError, match="mismatch"):
         _check_report_identity(f"{shared}...", "full", ids, "mismatch")
+    with pytest.raises(AssertionError, match="mismatch"):
+        _check_report_identity(shared, "full", ids, "mismatch", id_column=True)
