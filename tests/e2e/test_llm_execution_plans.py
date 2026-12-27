@@ -15,7 +15,6 @@ import asyncio
 import hashlib
 import json
 from copy import deepcopy
-from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote
@@ -31,7 +30,9 @@ from tests.e2e.conversation import ModelTurn, links_to_file
 from tests.e2e.conversation_user import (
     ObservedPlanUser,
     assert_no_execution,
+    assert_verified_html,
     read_presented_plan,
+    read_shared_html,
     review_text,
 )
 from tests.e2e.llm_client import (
@@ -43,7 +44,6 @@ from tests.e2e.llm_client import (
 )
 from tests.e2e.research_evidence import assert_saved_research
 from tests.e2e.strategy_scenarios import market_frame
-from tests.e2e.test_conversation_user import _prepare
 from tests.e2e.test_llm_comparison import _read_only_tools
 from tests.e2e.workflow_arguments import effective_workflow_calls
 from tests.e2e.workflow_execution import assert_case_previews
@@ -60,10 +60,8 @@ from tests.integration.test_mcp_optimization import (
     _opposite_trends,
     prepare_partial_optimization,
 )
-from tests.mcp.execution_fixtures import plan_context
 from tests.mcp.test_optimization_manifest import _run_drawdown_optimization
 from tests.research_fixtures import research_for_config
-from tradingdev.adapters.storage.artifact_text import read_text_page
 from tradingdev.adapters.storage.filesystem import WorkspacePaths
 from tradingdev.adapters.storage.sqlite import SQLiteStore
 from tradingdev.domain.execution import ExecutionManifest
@@ -73,10 +71,7 @@ from tradingdev.domain.strategies.bundled.kd_strategy.config import KDStrategyCo
 from tradingdev.domain.validation.config import parse_walk_forward_config
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
     from tests.integration.mcp_harness import MCPClient
-    from tradingdev.domain.execution_plan import ExecutionPlan
 
 type PlanKind = Literal["optimization", "walk_forward"]
 _KINDS: tuple[PlanKind, ...] = ("optimization", "walk_forward")
@@ -582,140 +577,6 @@ def _assert_evidence(
     )
 
 
-def _assert_verified_html(calls: list[ToolCall], document: dict[str, Any]) -> None:
-    """Require one complete hash-bound traversal of this shared HTML."""
-    artifact_id, digest = document["artifact_id"], document["sha256"]
-    content = ""
-    for _, call in _successful(calls, "get_artifact"):
-        args, result = call.arguments, call.result
-        page = result.get("content_page")
-        if not (
-            args.get("artifact_id") == artifact_id
-            and args.get("expected_sha256") == digest
-            and result["artifact"]["artifact_id"] == artifact_id
-            and page
-            and page["content_sha256"] == digest
-        ):
-            continue
-        offset = page["offset"]
-        if args.get("offset", 0) not in (offset, str(offset)):
-            continue
-        if offset == 0:
-            content = ""
-        if offset != len(content):
-            continue
-        content += result["content"]
-        if (
-            page["next_offset"] is None
-            and hashlib.sha256(content.encode()).hexdigest() == digest
-        ):
-            assert content.encode() == Path(document["server_path"]).read_bytes()
-            return
-        # A terminal page ends this read, even if its bytes were incomplete.
-        if page["next_offset"] != len(content):
-            content = ""
-    raise AssertionError(f"Missing complete verified HTML for {artifact_id}")
-
-
-class _ScriptedPlanUser(ObservedPlanUser):
-    """Inspect the client reads before replying to each newly presented plan."""
-
-    def _read_plan(self, turn: ModelTurn) -> ExecutionPlan:
-        plan = super()._read_plan(turn)
-        index, prepared = next(
-            (i, call)
-            for i, call in enumerate(turn.calls)
-            if call.name.startswith("prepare_")
-            and isinstance(call.result, dict)
-            and call.result.get("plan_id") == plan.plan_id
-        )
-        _assert_verified_html(
-            turn.calls[index + 1 :], prepared.result["confirmation_artifact"]
-        )
-        return plan
-
-
-def test_scripted_approval_requires_complete_verified_html(tmp_path: Path) -> None:
-    """A correct link and an intact fixture alone cannot establish client reads."""
-    prepared = _prepare(plan_context(tmp_path))
-    descriptor = prepared.result["confirmation_artifact"]
-    text = review_text(prepared.result)
-    pages: list[ToolCall] = []
-    offset = 0
-    while True:
-        args = {
-            "artifact_id": descriptor["artifact_id"],
-            "include_content": True,
-            "expected_sha256": descriptor["sha256"],
-            "offset": offset,
-            "limit": 4096,
-        }
-        page = asdict(
-            read_text_page(
-                Path(descriptor["server_path"]), offset=offset, limit=args["limit"]
-            )
-        )
-        result = {
-            "success": True,
-            "artifact": descriptor,
-            "content": page.pop("content"),
-            "content_page": page,
-        }
-        pages.append(ToolCall("get_artifact", args, result))
-        if page["next_offset"] is None:
-            break
-        offset = page["next_offset"]
-    assert len(pages) >= 2
-
-    def review(calls: list[ToolCall]) -> str | None:
-        user = _ScriptedPlanUser(MCPWorkspace(tmp_path))
-        return asyncio.run(user(ModelTurn(1, text, calls)))
-
-    assert review([prepared, *pages])
-    unbound = deepcopy(pages)
-    unbound[-1].arguments.pop("expected_sha256")
-    changed = deepcopy(pages)
-    changed[-1].result["content"] += "!"
-    swapped = deepcopy(pages)
-    swapped[0].arguments["artifact_id"] = "other-plan:confirmation_html"
-    truncated = deepcopy(pages)
-    truncated[0].result["content_page"]["next_offset"] = None
-    for calls in (
-        [prepared],
-        [*pages, prepared],
-        [prepared, *pages[:-1]],
-        [prepared, *unbound],
-        [prepared, *changed],
-        [prepared, *swapped],
-        [prepared, *truncated],
-    ):
-        with pytest.raises(AssertionError, match="verified HTML"):
-            review(calls)
-
-
-async def _read_shared_html(
-    call: Callable[..., Awaitable[Any]], document: dict[str, Any]
-) -> None:
-    """The scripted stdio fixture shares its local files with the reader."""
-    identity = {
-        "artifact_id": document["artifact_id"],
-        "expected_sha256": document["sha256"],
-    }
-    download = await call("get_artifact_download", **identity)
-    assert download["code"] == "artifact_delivery_unavailable"
-    offset = 0
-    while True:
-        fetched = await call(
-            "get_artifact", **identity, include_content=True, offset=offset
-        )
-        assert fetched["success"], fetched
-        next_offset = fetched["content_page"]["next_offset"]
-        if next_offset is None:
-            break
-        assert next_offset > offset
-        offset = next_offset
-
-
 async def _direct_workflow(
     client: MCPClient, kind: PlanKind, revision_id: str | None, user: ObservedPlanUser
 ) -> list[ToolCall]:
@@ -759,7 +620,7 @@ async def _direct_workflow(
         },
     )
     assert prepared["success"], prepared
-    await _read_shared_html(call, prepared["confirmation_artifact"])
+    await read_shared_html(call, prepared["confirmation_artifact"])
     assert await user(ModelTurn(1, review_text(prepared), calls.copy()))
     # A legal confirmation need not preview cases; do not manufacture a call.
     assert not any(call.name == "get_execution_plan_cases" for call in calls)
@@ -790,7 +651,7 @@ async def _direct_workflow(
 def test_execution_plan_live_fixtures_without_model(kind: PlanKind) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        approval = _ScriptedPlanUser(workspace)
+        approval = ObservedPlanUser(workspace)
 
         async def run() -> tuple[list[ToolCall], str | None]:
             async with workspace.connect() as client:
@@ -982,7 +843,7 @@ def test_llm_prepares_confirms_and_queries_execution_plan(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        approval = _ScriptedPlanUser(workspace)
+        approval = ObservedPlanUser(workspace)
         calls, revision_id = asyncio.run(
             _model_workflow(workspace, pytestconfig, kind, approval)
         )
@@ -995,7 +856,7 @@ def test_llm_revises_plan_then_waits_for_explicit_user_approval(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        approval = _ScriptedPlanUser(workspace, decisions=("revise", "approve"))
+        approval = ObservedPlanUser(workspace, decisions=("revise", "approve"))
         calls, revision_id = asyncio.run(
             _model_workflow(workspace, pytestconfig, "optimization", approval)
         )
@@ -1014,7 +875,7 @@ def test_llm_clarifies_ambiguous_reply_then_honors_decline(
 ) -> None:
     with temporary_mcp_workspace() as workspace:
         workspace.seed_market(market_frame())
-        user = _ScriptedPlanUser(workspace, decisions=("ambiguous", "decline"))
+        user = ObservedPlanUser(workspace, decisions=("ambiguous", "decline"))
         calls, _revision_id = asyncio.run(
             _model_workflow(workspace, pytestconfig, "optimization", user)
         )
@@ -1280,7 +1141,7 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                 assert_no_execution(workspace)
                 assert read_presented_plan(workspace, turn).plan_id == self.plan_id
                 for document in self.documents:
-                    _assert_verified_html(turn.calls, document)
+                    assert_verified_html(turn.calls, document)
                     assert links_to_file(turn.text, Path(document["server_path"]))
                 assert "非績效證據" in turn.text
                 assert "未觀看不影響確認" in turn.text
@@ -1344,7 +1205,7 @@ def test_execution_plan_preview_follows_natural_request() -> None:
                     if item["mime_type"] == "text/html"
                 )
                 for document in (prepared["confirmation_artifact"], html):
-                    await _read_shared_html(call, document)
+                    await read_shared_html(call, document)
                 state = await call("get_execution_plan", plan_id=plan_id)
                 assert state["status"] == "ready", state
                 assert not state.get("job_id"), state

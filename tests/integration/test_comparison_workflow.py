@@ -16,7 +16,12 @@ import pandas as pd
 import pytest
 
 from tests.e2e.conversation import ModelTurn, links_to_file, visible_text
-from tests.e2e.conversation_user import ObservedPlanUser, review_text, reviewed_config
+from tests.e2e.conversation_user import (
+    ObservedPlanUser,
+    read_shared_html,
+    review_text,
+    reviewed_config,
+)
 from tests.e2e.llm_client import ToolCall
 from tests.e2e.strategy_scenarios import market_frame
 from tests.e2e.workflow_arguments import effective_workflow_calls
@@ -325,6 +330,7 @@ async def direct_comparison(
     assert prepared["success"], prepared
     assert not any(path.is_file() for path in workspace.data_root.rglob("*"))
     assert not list((workspace.workspace / "comparisons").rglob("snapshot.parquet"))
+    await read_shared_html(call, prepared["confirmation_artifact"])
     assert await user(ModelTurn(1, review_text(prepared), calls.copy()))
     boundary = len(calls)
     workspace.seed_market(market_frame())

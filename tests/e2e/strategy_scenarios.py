@@ -135,14 +135,17 @@ research={{kind:inherit_selected_revision}}，明示上述已通過 dry-run 的 
 說明每個參數的白話意義與單位，不要把程式識別字當作唯一說明。
 {experiment}
 本次行情已預先放入後端快取，不下載行情、不使用外部資料。
-取得 success=true、status=ready 的 plan_id 後，將 confirmation_summary 逐行原文引用，
-建議每行加 > 作為 Markdown 引用；只可調整排版，
-不可改寫、刪除欄名、值、單位或訓練／測試角色。
-摘要已由後端完成，不要再摘要。這個測試客戶端與使用者能直接讀取伺服器的檔案；
-引用外另行提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑，
+每次取得 success=true、status=ready 的新計畫或修訂版，先在本回合讀完當版確認單。
+用 get_artifact，傳 confirmation_artifact.artifact_id、include_content=true，
+每頁以 confirmation_artifact.sha256 作 expected_sha256，
+從 offset=0 跟隨 content_page.next_offset 直到 null。核驗或交付失敗時說明並停止，
+不得引用摘要或請求同意。這個測試客戶端與使用者能直接讀取伺服器的檔案。
+核驗後先提供 confirmation_artifact.server_path 的閱讀連結，保留完整路徑，
 並用 `[確認單](<完整路徑>)` 的 Markdown 連結語法；路徑中若有空白或特殊字元
 先做 percent-encoding，不要只貼純文字路徑。
 連結放在一般 Markdown 文字行，不放 code block，不加 file:// 或自行創造其他 URI 前綴。
+連結後將 confirmation_summary 逐行原文引用，建議每行加 > 作為 Markdown 引用。
+只可調整排版，不可改寫、刪除欄名、值、單位或訓練／測試角色，不要再摘要。
 然後結束本回合等待我回覆。一般解釋及回答問題可用自己的表達方式。
 現在尚未同意正式執行，不可在本回合呼叫 submit_execution_decision。
 只有同一段對話的後續回合收到我的明確同意，才用 plan_id、decision=approve 提交。

@@ -859,9 +859,9 @@ CodeBuddy 回呼的 `call.result` 是 [`tool_payload`](../tests/e2e/llm_client.p
 
 測試使用隔離工作區與固定合成行情，不下載市場資料；需要使用者決策的情境會在
 同一對話注入模擬回覆。正常完成驗證後會清理測試工作區。
-共用檔案情境使用 [`_ScriptedPlanUser`](../tests/e2e/test_llm_execution_plans.py) 時，
+共用檔案情境使用 [`ObservedPlanUser`](../tests/e2e/conversation_user.py) 時，
 每次呈現新建或修訂的計畫，模型都須在準備該計畫後的同一回合內，透過 MCP `get_artifact`
-以登錄的雜湊完整讀取該版確認單。該檔的 `_assert_verified_html` 會核對分頁、雜湊與檔案內容。
+以登錄的雜湊完整讀取該版確認單。該檔的 `assert_verified_html` 會核對分頁、雜湊與檔案內容。
 只提供正確連結仍無法進入模擬決策，包含 CodeBuddy 的模糊回覆與拒絕情境。交易案例仍屬選讀。
 
 分享輸出前，請檢查回呼例外、附註與 traceback 是否含完整回覆或仍可使用的連結。
