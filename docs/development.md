@@ -939,8 +939,13 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 有尚未提交的最後階段時，先暫存相關檔案並以 `--staged` 取代 `--tree HEAD`，base 仍涵蓋
 先前所有階段，不能只比較 `HEAD` 與最後的暫存內容。`--repo <path>` 可指定 checkout。
 `verification_planned` 回覆固定 tree 身分與 `ChangeScope.payload` 產生的計畫，並非通過證明。
-`delivery_profile` 指定任務交付要跑的 `scripts/check-<profile>.sh`，
-`candidate_checks` 是 PR／本機合併候選的檢查順序。`commit_profile` 只適用於本次比較。
+`delivery_profile` 指定任務交付要跑的 `scripts/check-<profile>.sh`。
+`candidate_checks` 列出以本次兩棵樹判定的候選檢查順序。若主線已有分支未包含的變更，
+直接比較主線與 `HEAD` 的結果可能和實際合併候選不同。要預查 PR 分流，請依
+[重建候選的步驟](#規劃證據與補充來源)使用 `merge_candidate`，在 `with` 區塊內
+執行上方 `change_scope` 命令，將 `--repo`、`--base`、`--tree` 分別設為
+`candidate.repository`、`candidate.base`、`candidate.tree` 的值。
+`commit_profile` 只適用於本次比較。
 若要預看下一次 commit hook，已有 HEAD 時另用
 `uv run --no-sync python -m tooling.git.change_scope --base HEAD --staged`。
 [提交檢查](../tooling/git/gate.py)的 `check_commit` 在沒有 HEAD tree 時採快速檢查。
