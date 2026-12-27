@@ -73,11 +73,13 @@ The version 2 receipt records:
 There are no market windows, fold coverage, trade counts or profitability claims
 in this evidence. A fixed comparison instead uses `ComparisonPreflightReceipt`
 schema 1, binding the bundle hash and ordered candidate IDs to individual schema 2
-receipts. Each duration starts at the same point in worker preparation and
-ends when that candidate's receipt is built. The worker finishes checking
-the entire comparison before building the first receipt. All durations
-include that shared work. Neither the durations nor their differences
-measure individual candidate preparation time.
+receipts. The outer `elapsed_seconds` measures the overall preflight as timed by
+the parent. [PreflightService._result](../src/tradingdev/app/preflight_service.py)
+replaces only this value. Each `candidates[].receipt.elapsed_seconds` runs
+from the same start in worker preparation until that receipt is built. The
+worker checks the entire comparison before building the first receipt.
+Neither the cumulative values nor their differences measure individual
+candidate preparation time.
 Use `get_execution_plan(plan_id)` to retrieve the status and any job ID.
 When presenting a `ready` plan after preparation or lookup, quote
 `confirmation_summary` verbatim only after
@@ -376,7 +378,10 @@ current executable-source integrity and the saved execution policy before reserv
 and again before submitting. A policy change requires a newly prepared plan.
 Lookup preserves the saved document and its HTML and text files. It renders
 `confirmation_summary` from that document with the installed renderer, so
-the chat wording can change after an upgrade. Before a first launch,
+the chat wording can change after an upgrade. Older main confirmation files
+can still imply that no engine ran, even when preparation ran the optional
+synthetic simulation. The current summary refers to the formal backtest.
+Before a first launch,
 the [retired optimization policies](run_artifacts.md#execution-manifest) require
 fresh preparation and approval, even if the plan still says `ready`.
 An internal server-owned challenge binds the submission to the same plan content;
