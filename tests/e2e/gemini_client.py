@@ -96,17 +96,19 @@ _MESSAGE_RETRY_RE = re.compile(
 _ZERO_LIMIT_RE = re.compile(r"\blimit:\s*0(?![.\d])", re.IGNORECASE)
 _LIMIT_ENTRY_RE = re.compile(r"\blimit:\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
 _EXPLICIT_DAILY_QUOTA_RE = re.compile(
+    r"(?P<conditional>\bif\s+(?:(?:your|the)\s+)?)?(?:"
     r"(?<!\bnot\s)(?<!n't\s)(?:\b(?:per[\s_-]day|daily)\b|(?:perday|per_day)\b)"
     r"(?:\s+(?:free|tier|input|output|content|generate|request|requests|"
     r"token|tokens|quota|limit|limits)){0,4}"
-    r"(?:\s+(?:is|was|are|were|has\s+been|have\s+been))?"
-    r"\s+(?:exceeded|exhausted|reached)\b"
+    r"(?:(?:\s+(?:is|was|are|were|has\s+been|have\s+been))?"
+    r"\s+(?:exceeded|exhausted|reached)"
+    r"|\s+(?:quota|limits?)\s+(?:has|have)\s+run\s+out)\b"
     r"|(?<!\bnot\s)(?<!n't\s)\b(?:exceeded|exhausted|reached)\s+(?:the\s+|your\s+)?"
     r"(?:(?:free|tier|input|output|requests?|tokens?)\s+){0,3}"
     r"(?:per[\s_-]day|daily)\s+(?:(?:free|tier|request|requests|token|tokens)\s+){0,2}"
     r"(?:quota|limit|limits)\b"
     r"|(?<!\bnot\s)(?<!n't\s)\b(?:exceeded|exhausted|reached)\s+(?:the\s+|your\s+)?"
-    r"(?:requests?|tokens?)\s+per[\s_-]day\b",
+    r"(?:requests?|tokens?)\s+per[\s_-]day\b)",
     re.IGNORECASE,
 )
 _EXPLICIT_RETRYABLE_INTERVAL_RE = re.compile(
@@ -634,6 +636,14 @@ def _parse_quota_value(raw_value: object) -> int | float | None:
     return None
 
 
+def _reports_daily_exhaustion(text: str) -> bool:
+    """An 'if' example may precede a separate, explicit exhaustion notice."""
+    return any(
+        match["conditional"] is None
+        for match in _EXPLICIT_DAILY_QUOTA_RE.finditer(text)
+    )
+
+
 def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
     error = payload.get("error")
     if not isinstance(error, dict):
@@ -698,7 +708,7 @@ def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
                     id_is_retryable_interval or desc_is_retryable_interval
                 )
                 if isinstance(description, str) and (
-                    _EXPLICIT_DAILY_QUOTA_RE.search(description) is not None
+                    _reports_daily_exhaustion(description)
                     or _ZERO_LIMIT_RE.search(description) is not None
                     or (not violation_is_retryable_interval and desc_has_per_day)
                 ):
@@ -739,7 +749,7 @@ def _is_non_retryable_quota(payload: dict[str, Any]) -> bool:
         has_unlisted_quota = bool(_clause_named_quotas(scope) - confirmed_positive_ids)
         if not matched_positive or matched_non_positive or has_unlisted_quota:
             return True
-    if _EXPLICIT_DAILY_QUOTA_RE.search(message) is not None:
+    if _reports_daily_exhaustion(message):
         return True
     return not saw_retryable_interval and "per day" in message.lower()
 

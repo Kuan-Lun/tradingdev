@@ -657,9 +657,21 @@ Codex 需要已登入的 CLI 與所選模型存取權；Local 需要已啟動且
 Gemini 需要明確指定 `--llm-model`（或 `TRADINGDEV_GEMINI_MODEL`），HTTPS 端點另須設定 `GEMINI_API_KEY`，
 預設連線至 `https://generativelanguage.googleapis.com/v1beta`（可用 `--gemini-base-url` 覆寫為其他 HTTPS 端點或本機 loopback 測試端點；本機 loopback `http://` 端點不傳送 `GEMINI_API_KEY`，傳送金鑰時須使用 HTTPS）。
 Google AI Pro 等帳號登入訂閱不提供此金鑰，須另於 Google AI Studio 建立；可用模型名稱依金鑰帳戶而定。
-回應 HTTP 429 時，若是每分鐘限流，依伺服器提示在同一情境期限內等待後重送同一回合，
-不重播已完成的 MCP 呼叫；每日或零配額、剩餘期限不足或重試次數用盡時直接失敗。
-免費層每日請求數有限，多回合情境可能在完成前耗盡配額。
+
+Gemini 遇到 HTTP 429 時，每秒、每分鐘限流及無法分類的回應都可能重試。
+測試端優先採用服務提供的等待提示，缺少可用提示時採有上限的指數退避，
+只在同一情境期限內重送當前模型請求，不重播已完成的 MCP 呼叫。
+結構化 `QuotaFailure` 的配額 ID 或 metric 指向每日配額，或違規明細列出非正配額時，即使另有等待提示也停止。
+只有錯誤訊息的 `limit: 0` 可依同一配額的正額明細排除誤判，涉及未確認的其他配額仍停止。
+若用戶端從錯誤訊息或違規說明辨識出每日配額已耗盡，即使同時有短期限流與等待提示也會停止。
+[`_reports_daily_exhaustion`](../tests/e2e/gemini_client.py) 只在辨識明示耗盡時
+略過可辨識的條件句。同檔 `_is_non_retryable_quota` 還有獨立的 `per day` 後備判定。
+例如「If your per day quota has run out」在缺乏可辨識的結構化每秒或每分鐘限流依據時，
+即使附有等待提示仍可停止重試。其他措辭也可能讓短期限流提早停止，或在額度用盡時重試。
+剩餘時間不足或重試次數用盡時也會停止。
+免費層多回合情境可能在完成前耗盡每日配額。重試判定見
+[`_rate_limit_retry_delay`](../tests/e2e/gemini_client.py)。
+
 Gemini 測試會將提示詞與 MCP 工具回覆（含測試工作區的短效下載連結）送往所選端點；請在可信的測試主機、端點與 HTTPS 代理／憑證設定下執行，且不在測試情境放入私密資料。
 
 CodeBuddy 測試需要 POSIX 程序群組及已登入的 CodeBuddy Code CLI
