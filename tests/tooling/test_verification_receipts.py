@@ -32,7 +32,7 @@ def repository(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
     _git(tmp_path, "config", "user.name", "Receipt tests")
     _git(tmp_path, "config", "user.email", "tests@example.invalid")
     _commit(tmp_path, "app.py", "VALUE = 1\n")
-    _commit(tmp_path, "README.md", "# Guide\n")
+    _commit(tmp_path, "ARCHITECTURE.md", "# Guide\n")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(receipts, "environment_fingerprint", lambda *_: "environment")
     return tmp_path
@@ -62,7 +62,7 @@ def test_documentation_refresh_reuses_success_without_relabelling_tested_tree(
 ) -> None:
     _check(repository)
     tested = _git(repository, "rev-parse", "HEAD^{tree}")
-    _commit(repository, "README.md", "# Corrected instructions\n")
+    _commit(repository, "ARCHITECTURE.md", "# Corrected instructions\n")
     _check(repository)
     assert checks == ["full", "docs"]
     record = json.loads(receipts.receipt_path(repository, "full").read_text())
@@ -86,6 +86,13 @@ def test_documentation_refresh_reuses_success_without_relabelling_tested_tree(
         "tooling_helper",
         "wait_skill",
         "pr_review_instructions",
+        "statistics_examples",
+        "confirmation_contract",
+        "product_guide",
+        "execution_srs",
+        "results_srs",
+        "report_contract",
+        "artifact_contract",
         "prompt",
         "mode",
         "symlink",
@@ -100,11 +107,11 @@ def test_executable_or_unknown_changes_invalidate_even_after_a_docs_commit(
 ) -> None:
     _check(repository)
     if change == "mode":
-        _git(repository, "update-index", "--chmod=+x", "README.md")
+        _git(repository, "update-index", "--chmod=+x", "ARCHITECTURE.md")
     elif change == "symlink":
-        (repository / "README.md").unlink()
-        (repository / "README.md").symlink_to("app.py")
-        _git(repository, "add", "README.md")
+        (repository / "ARCHITECTURE.md").unlink()
+        (repository / "ARCHITECTURE.md").symlink_to("app.py")
+        _git(repository, "add", "ARCHITECTURE.md")
     elif change == "rename":
         _git(repository, "mv", "app.py", "code.md")
     else:
@@ -118,6 +125,13 @@ def test_executable_or_unknown_changes_invalidate_even_after_a_docs_commit(
             "tooling_helper": "tests/tooling/git_check_scenarios.py",
             "wait_skill": ".agents/skills/wait-for-check/SKILL.md",
             "pr_review_instructions": "docs/pr_review.md",
+            "statistics_examples": "docs/statistics_leaderboard_integration.md",
+            "confirmation_contract": "docs/execution_plans.md",
+            "product_guide": "README.md",
+            "execution_srs": "docs/requirements/execution.md",
+            "results_srs": "docs/requirements/results.md",
+            "report_contract": "docs/reports.md",
+            "artifact_contract": "docs/run_artifacts.md",
             "prompt": "src/prompt.md",
             "presentation": "docs/talks/tradingdev-introduction/slides.md",
         }[change]
@@ -131,6 +145,20 @@ def test_executable_or_unknown_changes_invalidate_even_after_a_docs_commit(
     assert checks == ["full", "full"]
 
 
+@pytest.mark.parametrize("profile", ["tooling", "full"])
+def test_ml_review_input_change_invalidates_suite_evidence(
+    repository: Path, checks: list[str], profile: str
+) -> None:
+    (repository / "docs").mkdir()
+    guide = "docs/ml_research.md"
+    heading = "### Signal ranking and selection bias\n"
+    _commit(repository, guide, heading + "\n`rank_entries`\n")
+    _check(repository, profile)
+    _commit(repository, guide, heading)
+    _check(repository, profile)
+    assert checks == [profile, profile]
+
+
 @pytest.mark.parametrize("change", ["add", "delete", "rename"])
 def test_ordinary_documentation_structural_changes_need_only_docs(
     repository: Path,
@@ -139,13 +167,14 @@ def test_ordinary_documentation_structural_changes_need_only_docs(
 ) -> None:
     _check(repository)
     if change == "add":
-        _commit(repository, "ARCHITECTURE.md", "# Architecture\n")
+        (repository / "docs").mkdir()
+        _commit(repository, "docs/extra.md", "# Extra documentation\n")
     else:
         if change == "delete":
-            _git(repository, "rm", "README.md")
+            _git(repository, "rm", "ARCHITECTURE.md")
         else:
             (repository / "docs").mkdir()
-            _git(repository, "mv", "README.md", "docs/guide.md")
+            _git(repository, "mv", "ARCHITECTURE.md", "docs/guide.md")
         _git(repository, "commit", "--quiet", "-m", "docs: restructure")
     _check(repository)
     assert checks == ["full", "docs"]
@@ -295,7 +324,7 @@ def test_failed_docs_refresh_is_not_reported_as_a_pass(
     tested_tree = _git(repository, "rev-parse", "HEAD^{tree}")
     normal_check = candidates.check_snapshot
     capsys.readouterr()
-    _commit(repository, "README.md", "# Broken link\n")
+    _commit(repository, "ARCHITECTURE.md", "# Broken link\n")
 
     def fail(tree: str, profile: str, **kwargs: object) -> None:
         assert profile == "docs"
@@ -307,7 +336,7 @@ def test_failed_docs_refresh_is_not_reported_as_a_pass(
     assert "test_evidence_reused" not in capsys.readouterr().out
     record = json.loads(receipts.receipt_path(repository, "full").read_text())
     assert record["state"] == "passed" and record["tree"] == tested_tree
-    _commit(repository, "README.md", "# Repaired documentation\n")
+    _commit(repository, "ARCHITECTURE.md", "# Repaired documentation\n")
     monkeypatch.setattr(candidates, "check_snapshot", normal_check)
     _check(repository)
     assert checks == ["full", "docs"]
@@ -322,7 +351,7 @@ def test_cleanup_and_recording_failure_cannot_leave_prior_success(
 ) -> None:
     _check(repository)
     tested_tree = _git(repository, "rev-parse", "HEAD^{tree}")
-    _commit(repository, "README.md", "# Updated documentation\n")
+    _commit(repository, "ARCHITECTURE.md", "# Updated documentation\n")
     write = receipts.write_receipt
     original_probe = receipts.environment_fingerprint
     original_check = candidates.check_snapshot
@@ -399,7 +428,7 @@ def test_interrupted_docs_refresh_does_not_restore_prior_evidence(
     error: BaseException,
 ) -> None:
     _check(repository)
-    _commit(repository, "README.md", "# Updated documentation\n")
+    _commit(repository, "ARCHITECTURE.md", "# Updated documentation\n")
 
     def fail(*args: object, **kwargs: object) -> None:
         raise error
@@ -488,7 +517,7 @@ def test_docs_cleanup_failure_prevents_reuse_of_even_the_original_tree(
 ) -> None:
     _check(repository)
     original = _git(repository, "rev-parse", "HEAD^{tree}")
-    _commit(repository, "README.md", "# Updated docs\n")
+    _commit(repository, "ARCHITECTURE.md", "# Updated docs\n")
     real_check = candidates.check_snapshot
 
     def fail(*args: object, **kwargs: object) -> None:
@@ -540,7 +569,7 @@ def test_candidate_reuses_development_snapshot_but_reviews_new_docs(
             candidate.tree, "full", repo=candidate.repository
         )
     assert calls == ["scripts/check-full.sh"]
-    head = _commit(root, "README.md", "# Corrected documentation\n")
+    head = _commit(root, "ARCHITECTURE.md", "# Corrected documentation\n")
     _git(root, "update-ref", "refs/pull/7/head", head)
     request = replace(scenario.request, head_sha=head)
     monkeypatch.setattr(check_pr, "get_pull_request", lambda *_: request)

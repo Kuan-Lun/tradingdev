@@ -138,7 +138,8 @@
   建置工具與初始化方式見開發指南；瀏覽器操作及視覺排版仍須另行驗證。
 - `scripts/check-fast.sh` 執行唯讀 Ruff、格式、strict Mypy、上述文件檢查及
   MCP 契約探索／上下文預算檢查。
-  手動執行 `scripts/check-full.sh` 一律執行快速檢查及完整預設 pytest 套件，
+  手動執行 `scripts/check-full.sh` 依序執行快速檢查、[離線 ML 報告瀏覽器](docs/development.md#離線-ml-報告瀏覽器)
+  與完整預設 pytest 套件，任一步失敗即停止，
   不因工作樹只有文件變更而縮減範圍。乾淨 checkout 透過不可變 snapshot
   執行並自動保存本機檢查證據；未提交內容仍會檢查，但不產生可重用證據。
 - `scripts/check-tooling.sh` 執行快速檢查及完整 `tests/tooling`，不執行產品
@@ -189,8 +190,10 @@
 - 每個開發階段完成時，執行受影響行為及其使用端的相關測試；資料或回覆
   契約變更須涵蓋 CLI、MCP 等呼叫端，不只依修改檔案挑選同名測試。
 - 交付前依下方 Git 分流規則選擇檢查。純開發政策變更執行 `scripts/check-tooling.sh`。
-  開發工具、供工具讀取的 Markdown 指引、工具專用測試支援檔案，均須已登錄才適用此分流。
-  產品程式、依賴、產品共用測試設定／fixtures／程序設施、
+  開發工具、供工具讀取的 Markdown 指引、工具測試輸入文件及工具專用測試支援檔案，
+  均須已登錄才適用此分流。統計文件的測試用途見[執行離線測試](docs/development.md#執行離線測試)，
+  登錄定義見 [change_scope.py](tooling/git/change_scope.py)。
+  產品程式、依賴、已登錄的產品測試輸入文件、產品共用測試設定／fixtures／程序設施、
   未知或混合產品變更執行 `scripts/check-full.sh`。開發工具分流仍須完整跑完
   `tests/tooling`，不得只選同名測試。代理主動執行，不留給使用者 push 才發現錯誤。
 - 符合下方 Git 分流規則的一般文件變更只需文件品質檢查；簡報變更執行簡報
@@ -344,9 +347,10 @@
   是路徑登錄、檔案模式、內容限制及各階段檢查順序的正式定義，hooks 與候選檢查共用它們。
   未知、空差異與混合產品變更保守走完整程式分流；不得為通過檢查擴大白名單或偽造分類。
   新工具須先審查使用端與測試責任才可登錄，不概括放行整個工具目錄。
-- 每次 commit 都執行提交格式檢查與計畫的 `commit_profile`，不新增 pytest 或模型呼叫。
-  各路徑都驗證
-  暫存內容的獨立 snapshot，核對暫存 tree 未變，不以未暫存修正掩蓋錯誤。
+- 每次 commit 都檢查提交格式，並依當次 HEAD 與暫存 tree 的差異選擇
+  `commit_profile`。沒有可用的 HEAD tree 時走快速檢查。整個任務的交付計畫
+  不能代替此次判定。提交檢查不新增 pytest 或模型呼叫。
+  各路徑都驗證暫存內容的獨立 snapshot，核對暫存 tree 未變，不以未暫存修正掩蓋錯誤。
   文件與簡報專項不執行 Ruff、Mypy、自動 Codex 審查或完整 pytest。
 - 本機 task branch push hook 不跑完整 pytest 或呼叫模型。Hook 的主線推送保護
   僅限 GitHub，依 Git 傳入的實際目的地拒絕直接推送或刪除主線；本機 hook
@@ -359,10 +363,15 @@
   tree；不切換或更新開發者的分支。衝突或讀取版本不一致直接失敗。
 - PR 與本機合併候選依相對主線 tree 的差異採相同分類。一般文件只執行文件
   snapshot；簡報專項執行簡報 snapshot。未涉及 SRS 時不呼叫 Codex，兩者不跑 Python 全套。
-  涉及 `docs/requirements.md` 或 `docs/requirements/**/*.md` 的新增、修改、
-  刪除或改名時，文件／簡報 snapshot 通過後另執行既有 Codex 語意審查，
+  僅當 `classify_changes` 與 `ChangeScope` 判定候選仍走 `docs` 或 `presentations`，
+  且涉及 `docs/requirements.md` 或 `docs/requirements/**/*.md` 的新增、修改、
+  刪除或改名時，才在文件／簡報 snapshot 通過後另執行既有 Codex 語意審查，
   核對需求、契約、驗收及所需來源；不因此加入 Ruff、Mypy 或產品 pytest。
   此例外僅用於明確執行的 PR／本機候選檢查，commit／push hooks 不呼叫模型。
+  已登錄的[產品測試輸入文件](docs/development.md#執行離線測試)依
+  `change_scope.py` 的 `_PRODUCT_TEST_DOCUMENTS` 走完整分流。即使只修改
+  `docs/requirements/execution.md` 或 `docs/requirements/results.md`，
+  commit 也走 `fast`，候選須經 Codex 審查並取得適用的 `full` 證據。
   差異審閱仍須確認語意、命令、讀者用途與必要的視覺／操作行為。
 - 開發工具與完整程式候選若涉及簡報、其編譯模組／scripts 或 `tooling/marp/`，
   先執行簡報 snapshot；失敗即停止，不進入 Codex 或 pytest。其後由 Codex
