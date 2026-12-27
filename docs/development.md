@@ -113,7 +113,8 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 [統計文件測試](../tests/tooling/test_statistics_docs_243.py) 會讀取
 [統計分析](statistics_analysis.md)、[抽樣方法](statistics_bootstrap_methods.md) 與
 [排行榜整合](statistics_leaderboard_integration.md)，並在同一命名空間依序執行
-排行榜整合的 Python 範例。這三份檔案的修改須執行開發工具分流或完整分流，
+排行榜整合的 Python 範例。這三份指南在 [change_scope.py](../tooling/git/change_scope.py) 的
+`_TOOLING_FILES` 登錄，修改時須執行開發工具分流或完整分流，
 不能沿用修改前的測試證據。`check-docs.sh` 只做靜態檢查。
 
 [確認交付](../tests/mcp/test_server.py) 和[舊報告查找](../tests/mcp/test_report_version_lookup.py)
@@ -1064,10 +1065,11 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 仍只要求其分流需要的工具。環境確認不取代候選內容、版本與執行結果驗證。
 
 須有乾淨且已提交的工作樹、可存取 repository 的 `gh`，以及開啟且指向主線的 PR。
-請從已包含所需[產品測試輸入文件登錄](#執行離線測試)的 checkout 啟動。
+PR 與本機候選都須從已包含[統計指南和產品測試輸入文件登錄](#執行離線測試)的 checkout 啟動。
 [候選驗證](../tooling/git/candidates.py)在執行檢查快照前，以啟動端的
-`classify_changes` 決定分流。只 fetch 主線或 PR 不會更新檢查器，舊版可能把
-單獨修改 `README.md` 的候選分到一般文件，漏掉 Codex 審查與完整測試。
+`classify_changes` 決定分流。只 fetch 主線或 PR 不會更新檢查器。舊版可能把只修改
+統計指南或只修改 `README.md` 的候選分到一般文件，漏掉 Codex 審查。
+前者還會漏掉統計文件測試與排行榜範例執行，後者會漏掉完整測試。
 工具在隔離 repository 檢查合併候選，不切換開發分支。同一 PR 或同組本機 refs
 已有文件審查執行時，先等該次執行結束並核對結果。仍有需要時，審閱者可手動重查。
 代理自動重試前須先依[獨立範圍審查與停止條件](#開發階段的程式碼審查)判斷是否繼續。
@@ -1321,7 +1323,7 @@ Squash／rebase 合併可能無法證明祖先關係。遠端分支、worktree �
 ## 尚未建立 PR 的本機檢查
 
 啟動端的檢查器決定分流，單獨 fetch 比較基準不會更新它。
-請在已包含所需[產品測試輸入文件登錄](#執行離線測試)、乾淨且已提交的工作樹執行下列命令。
+請在乾淨、已提交且已包含[統計指南和產品測試輸入文件登錄](#執行離線測試)的工作樹執行下列命令。
 
 ```bash
 uv run --no-sync python -m tooling.git.gate full --base main
