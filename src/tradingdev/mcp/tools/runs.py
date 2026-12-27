@@ -283,10 +283,10 @@ def register_statistics(mcp: MCPServer, statistics: StatisticsService) -> None:
         """Frozen scope summary, breakeven, Sharpe.
         Omit scope for the saved default. For a fold summary, retry with a
         listed scope that has observations.
-        Save immutable Markdown only on request. For comparison children first match
-        run_id to a succeeded candidate in parent get_job_status or risk disrupting
-        recovery. Before parent success only read verified published child scopes.
-        The output schema shows which fields may be null.
+        Save immutable Markdown only on request. For comparison children stay
+        read-only until a prior parent record or operator-verified ledger matches
+        run_id to a succeeded candidate. Poll only for progress. Early saves risk
+        recovery. The output schema shows which fields may be null.
         """
         payload = statistics.analyze(run_id, scope, save_artifact=save_artifact)
         if payload.get("success") is False:

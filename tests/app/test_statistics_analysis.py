@@ -27,6 +27,7 @@ from tradingdev.app.contracts.statistics import (
     StatisticsQueryError,
 )
 from tradingdev.app.ranking_service import RankingService
+from tradingdev.app.run_service import RunService
 from tradingdev.app.selection_evidence import PublishedSelectionEvidence
 from tradingdev.app.statistics_service import ALGORITHM_VERSION, StatisticsService
 from tradingdev.app.trade_history_service import HistoryReadError, TradeHistoryService
@@ -886,6 +887,33 @@ def test_dsr_uses_the_validated_settings_of_every_trial(
         assert trial in problem.detail
 
 
+def test_dsr_recovery_includes_the_test_split_when_only_its_settings_differ(
+    storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
+) -> None:
+    workspace, store, service = storage
+    _publish(
+        workspace,
+        store,
+        optimization=True,
+        trial_settings={"test": _settings(risk_free_rate=0.125)},
+    )
+    result = StatisticsAnalysisResponse.model_validate(
+        service.analyze("run", "trial/1/train")
+    )
+    dsr = result.inference.dsr
+    assert dsr.population is None and dsr.result is None
+    problem = dsr.unavailable
+    assert problem is not None and problem.reason == "search_evidence_incomplete"
+    assert problem.detail is not None and "settings" in problem.detail
+    assert "scope=test" in problem.next_step and "training scopes" in problem.next_step
+    runs = RunService(workspace=workspace, store=store)
+    for scope in ("trial/0/train", "trial/1/train", "test"):
+        metadata = runs.get_run_metrics("run", scope=scope)["metadata"]
+        assert metadata["execution_context"]["risk_free_rate"] == 0.0
+        expected = 0.125 if scope == "test" else 0.0
+        assert metadata["settings"]["risk_free_rate"] == expected
+
+
 def test_single_trial_identifies_why_sharpe_dispersion_is_absent(
     storage: tuple[WorkspacePaths, SQLiteStore, StatisticsService],
 ) -> None:
@@ -926,7 +954,17 @@ def test_unverifiable_unselected_trial_only_blocks_dsr(
     assert dsr.unavailable.detail is not None
     assert "fixed grid position" in dsr.unavailable.detail
     assert trial in dsr.unavailable.detail
-    assert "trial" in dsr.unavailable.next_step
+    guidance = dsr.unavailable.next_step
+    assert "trial" in guidance
+    history = TradeHistoryService(workspace=workspace, store=store)
+    equity = history.get_run_equity("run", scope=trial)
+    assert equity["code"] == "parameters_unavailable"
+    assert "Only for timing issues on readable scopes" in guidance
+    assert "get_run_metrics" in guidance and "metadata.execution_context" in guidance
+    registered = {row["artifact_type"] for row in store.list_artifacts("run")}
+    for kind in ("performance_json", "observations_json"):
+        assert kind in guidance and kind in registered
+    assert "expected_sha256" in guidance and "operator" in guidance
 
     error = StatisticsQueryError.model_validate(service.analyze("run", trial))
     assert error.code == "parameters_unavailable"

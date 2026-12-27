@@ -209,7 +209,15 @@ _NEXT = {
         "artifact_type=execution_manifest. Read all get_artifact pages using "
         "the registered artifact_id, include_content=true and the file sha256 "
         "as expected_sha256. If unlisted, ask the workspace operator to verify "
-        "the original or choose another verified run. " + _CHECK_TRIAL_TIMES
+        "the original or choose another verified run. For settings or execution "
+        "range conflicts use get_run_metrics on the named trial. If none is "
+        "named, check scope=test and all training scopes. Compare metadata.settings "
+        "and metadata.execution_context with the manifest for each split. "
+        "For missing or unreadable scopes check "
+        "performance_json and observations_json the same way via list_artifacts "
+        "and get_artifact. Verify the joined UTF-8 against the registered file "
+        "sha256 or ask the workspace operator. Only for timing issues on "
+        "readable scopes, use this check. " + _CHECK_TRIAL_TIMES
     ),
     "search_population_unverifiable": (
         "Use a run whose execution manifest and complete optimization grid can be "

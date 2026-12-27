@@ -6,6 +6,9 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到各結果區塊的欄位、可為 `null` 的值
 及重要計算口徑；這些定義直接取自[回覆契約](../src/tradingdev/app/contracts/statistics.py)的型別，
 開發者查同一份契約，不另維護欄位清單。
+本文的分析欄位路徑從分析物件起算。鎖定的 MCP SDK 將分析與查詢錯誤包在 `structuredContent.result`。
+從 `outputSchema.properties.result.anyOf` 依同一份 schema 的本機 `$ref` 解析各分支，
+`success: true` 才讀取分析結果，失敗時依查詢錯誤分支處理。
 方法選擇與證據邊界見[Sharpe 推論方法](statistics_bootstrap_methods.md)；
 排名與報告結果的接線邊界，以及 `RankingService.rank_candidates`、`RunService.compare_runs` 的適用範圍見[整合開發者導覽](statistics_leaderboard_integration.md)。
 兩份導覽不重複本契約的欄位與錯誤碼。
@@ -17,7 +20,8 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
 指紋不含研究快照或其登錄雜湊，無法據此判定載入時是否核驗了
 [已提交研究證據](run_artifacts.md#research-evidence-records)。
 要確認目前的 DSR 資格，請對同一保存 run 與 scope 再執行 `analyze_run_statistics`，
-保持 `save_artifact=false` 即可唯讀查詢。既有分析檔保留原結論。
+保持 `save_artifact=false`。CLI 使用 `tradingdev-statistics --workspace <原工作區> --run-id <原 run ID> --scope <原勝出訓練 scope>`，
+省略 `--save-artifact`。兩者都明示原勝出訓練範圍，避免使用預設的 `test`。既有分析檔保留原結論。
 若讀取端仍依賴舊欄位 `n_trials` 或 `trial_scope_count`，請重新取得 MCP `outputSchema`。
 版本 3 從 `inference.dsr.population` 查核搜尋母體與 `raw_attempted`，從 `inference.dsr.result`
 查詢算入門檻的 `effective_trials`。
@@ -112,6 +116,10 @@ manifest hash 另存於同一母體紀錄。排名頁、`top_k` 與事後挑選�
 - `excluded_trials` 按原因彙總排除數。只要有 trial 被排除，就不以剩餘子集估計。
 
 選擇核驗會比對網格、勝出結果、`test` scope 的保存設定、執行脈絡及勝出 trial 的參數。
+`objective_available` 在這一步按有限的保存目標值計數。保存的選擇摘要與重建計數不符時，
+在逐筆掃描前即拒絕，若進入 DSR 則 `population` 為 `null`。若通過選擇核驗而在後續掃描
+無法讀取某筆有有限目標值的 trial，仍算入 `objective_available`，只列入 `unreadable_trial` 排除數，
+不計入 `available_trials` 或 `comparable_trials`。
 這一步不檢查測試觀察值的日期。附有已提交研究證據時，載入階段先核對選擇，
 再核對所有訓練與測試觀察值的期間。這項研究證據核驗失敗時，整項查詢回報
 `research_evidence_invalid`，沒有 DSR 區塊。例如，已有選擇紀錄且其他設定與勝出結果
@@ -155,7 +163,9 @@ manifest 的訓練期內（含起訖兩個 UTC 日）。此時若越界，即使
 
 相關估計至少需要 20 個共同日觀察，trial 數不得多於共同觀察數，否則分別回報
 `insufficient_observations` 或 `search_exceeds_observations`。多個 trial 的序列須各自有變異。
-單一 trial 的 `average_correlation` 為 `null`、`effective_trials` 為 1，DSR 等於 PSR。
+單一符合資格的 trial，其 `average_correlation` 為 `null`、`effective_trials` 為 1，DSR 等於 PSR。
+獨立估計函式可對符合長度要求的單一常數序列給出 1，但統計服務仍須能重算每筆 Sharpe，
+因此常數報酬無法取得 DSR。
 多個 trial 若近乎重複，即使有效試驗數略大於 1，門檻下限為零也可能使 DSR 等於 PSR。
 計算規則見 [`deflated_sharpe_ratio_with_effective_trials`](../src/tradingdev/domain/statistics/sharpe.py)。
 
@@ -186,12 +196,18 @@ MCP 使用者可用 `list_artifacts(run_id=..., artifact_type="execution_manifes
 - 明細為 `no selection record` 時，未指出哪個 trial。逐一對訓練 scope 呼叫
   `get_run_metrics(run_id=..., scope=...)`，省略 `metric_ids`，或讀取核驗過的
   `performance.json`。對照目標鍵是否缺失，或存在但值為 `null`。另需核對網格是否完整。
-- 明細指出所選 trial 越界時，核對實際觀察的首末時刻與訓練期。遇到 `unaligned_trial_returns`，
+- 凍結設定或執行範圍有異時，以同一 `run_id` 和明細指出的 `scope` 呼叫 `get_run_metrics`。
+  未指名時，逐一查核 `scope="test"` 與各訓練範圍。分別以 manifest 對該範圍的要求比對
+  `metadata.settings` 和 `metadata.execution_context`。核對 `test` 不會將其納入訓練搜尋母體。
+- 範圍可讀且明細指出所選 trial 越界時，核對實際觀察的首末時刻與訓練期。遇到 `unaligned_trial_returns`，
   逐筆比對所選 trial 與明細指出的 trial，保留完整 UTC 精度及日報酬日期。
   使用[歷史觀察查詢](run_artifacts.md#historical-observation-queries)，以同一 `run_id`
   和各自的訓練 `scope` 呼叫 `get_run_equity`，不設時間篩選，從 `offset=0` 依
   `next_offset` 讀至 `null`，核對各頁的 `points[].timestamp`。若格點確實不同或越界，
   請改用另一個符合資格的完整網格，不截去異常 trial 重算。
+- 缺少範圍、無法選取或無法查詢觀察值時，對同一 run 分別以 `performance_json` 和 `observations_json`
+  篩選 `list_artifacts`。按上述方式從 `offset=0` 起讀完各檔，將各頁文字依序串接並編碼為 UTF-8，
+  與登錄的檔案 SHA-256 相符後才檢視對應範圍。缺件、失驗或無法確認時請管理者核驗原件。
 
 只有 CLI 時，請工作區管理者提供已核驗的執行設定與績效檔。需要核對時刻時，請一併取得
 `runs/<run_id>/observations.json` 及該 run 登錄的檔案 SHA-256，核驗後檢視相關訓練範圍，
@@ -209,7 +225,12 @@ MCP 使用者可用 `list_artifacts(run_id=..., artifact_type="execution_manifes
 
 ## 衍生 artifact
 
-比較任務的子 run 可先做唯讀分析。寫檔前，呼叫端須以父任務的 `get_job_status`（或請工作區管理者）確認該候選已為 `succeeded`。MCP 與 CLI 都由呼叫端把關；提前登錄分析檔可能使中斷復原將候選標為失敗。
+比較任務已發布且可核驗的子 run 可先做唯讀分析。寫檔前，MCP 與 CLI 呼叫端須以先前取得的父任務候選紀錄，
+核對同一 `run_id` 的候選已為 `succeeded`。若無此紀錄，請工作區管理者從父任務的保存紀錄取得 `job_id` 和
+`manifest_hash`，以 [`ComparisonStore(workspace).load_ledger(job_id, expected_hash=manifest_hash)`](../src/tradingdev/adapters/storage/comparisons.py)
+唯讀核驗 `candidates` 中的 `run_id` 與 `status`。`list_jobs` 的父任務摘要無法證明個別候選成功。
+無法確認時維持唯讀。提前登錄分析檔可能使中斷復原將候選標為失敗。
+只有追蹤父任務進度時才使用 `get_job_status`，該工具可能調和並改寫任務狀態。
 MCP 的 `save_artifact=true` 或 CLI 的 `--save-artifact` 會另存 UTF-8 Markdown，記錄演算法版本、固定設定、結果、限制、不可用原因與來源指紋。
 內容相同時重用原檔，內容改變會產生新 ID；既有檔案的完整 SHA-256 不符，或登錄的路徑或 SHA-256 不符時，整次保存回報 `statistics_artifact_failed`。可改做唯讀查詢。
 分析檔獨立保留，保留期限由工作區使用者決定。檔案位置見[已完成 run 的檔案清單](run_artifacts.md#completed-run-files)。
@@ -220,7 +241,10 @@ artifact 工具查到。排除錯誤後以相同 run、scope 與設定再次保�
 首次登錄失敗的檔案沒有登錄摘要。請保留原檔，交由管理者核查，必要時嘗試以原版本和相同
 環境重現內容。
 
-若舊版曾成功登錄，可依原產物 ID 與可信的登錄摘要核驗。原件缺失時，請管理者核對可信備份。
+若舊版曾成功登錄，可依原產物 ID 與可信的登錄摘要核驗。只有 run 與 scope 時，
+以 `list_artifacts(run_id=..., artifact_type="statistics_analysis")` 從 `offset=0` 沿 `next_offset` 查到 `null`。
+逐一用 `get_artifact` 查 `artifact.metadata` 的 `scope` 和 `algorithm_version`，依符合者的登錄 SHA-256
+讀取原件。同一版本仍可有多份結果，必要時再核對 `source_hash`。原件缺失時請管理者核對可信備份。
 
 MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `artifact_id` 和 SHA-256 呼叫
 `get_artifact(include_content=true, expected_sha256=...)`，依[文字分頁契約](run_artifacts.md#reading-artifact-text)
@@ -229,5 +253,6 @@ MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `a
 ## 驗證入口
 
 需求與驗收測試入口見 [FR-RES-009](requirements/results.md#fr-res-009-單一-runscope-統計分析)。
-自然語言情境以保存結果核對模型交付的統計值、不可用原因與全部工具嘗試，執行方式見
+自然語言情境以保存結果核對模型交付的統計值與不可用原因，並檢查已取得工具回覆的嘗試紀錄。
+Gemini 在派送前拒絕整批呼叫時，情境失敗，無法由回覆紀錄還原該批嘗試。執行方式見
 [開發指南](development.md#選擇性-llm-測試)。

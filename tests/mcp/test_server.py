@@ -429,6 +429,12 @@ def test_saved_run_reports_do_not_require_stateful_job_polling(
     guidance = " ".join((server.instructions or "").split())
     assert "get_job_status can change state" in guidance
     assert "For saved runs use list_runs/get_run without polling" in guidance
+    analysis = " ".join((tools["analyze_run_statistics"].description or "").split())
+    assert "get_job_status" not in analysis
+    assert "read-only until a prior parent record" in analysis
+    assert "operator-verified ledger" in analysis
+    assert "matches run_id to a succeeded candidate" in analysis
+    assert "Poll only for progress" in analysis
 
 
 def test_report_delivery_keeps_the_verified_shared_path(runtime_root: Path) -> None:
