@@ -199,6 +199,7 @@ class ArtifactResponse(ContractModel):
 
     success: Literal[True]
     artifact: ArtifactRecord
+    report_verification: str | None = None
     content: str | None = None
     content_page: ArtifactContentPage | None = None
 

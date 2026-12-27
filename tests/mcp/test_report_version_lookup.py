@@ -80,6 +80,7 @@ def _manifest(
             expected_sha256=registered_sha256,
         )
         assert page["success"] is True, page
+        assert "Read all manifest pages" in page["report_verification"]
         chunks.append(page["content"])
         info = page["content_page"]
         assert info["content_sha256"] == registered_sha256
@@ -187,6 +188,15 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
 
     reading = " ".join(descriptions["get_artifact"].split())
     assert "saved report manifest" in reading
+    assert (
+        "Linking readable shared report HTML only? Verify once with "
+        "include_content=true, expected_sha256, offset=0, limit=1 (checks all bytes). "
+        "Stop paging and link that same verified original"
+    ) in reading
+    assert (
+        "For content/audit/confirmation/manifest/copy follow content_page.next_offset "
+        "from 0 to null"
+    ) in reading
     assert "expected_sha256" in reading
     assert "including the first" in reading
     assert "mid-read changes" in reading
@@ -344,6 +354,60 @@ def test_registered_report_identity_and_hash_verify_http_delivery(
             assert runtime.context.service.jobs.list_all_jobs() == []
 
     asyncio.run(check())
+
+
+def test_shared_report_verification_hashes_beyond_the_requested_character(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    store = SQLiteStore(workspace)
+    _, report, _ = _seed(workspace, store)
+    server = _server(workspace, store)
+
+    def verify() -> dict[str, Any]:
+        return _call(
+            server,
+            "get_artifact",
+            artifact_id=report["artifact_id"],
+            include_content=True,
+            offset=0,
+            limit=1,
+            expected_sha256=report["sha256"],
+        )
+
+    path = Path(report["path"])
+    identity = report["artifact_id"]
+    for include in (False, True):
+        unpinned = _call(
+            server, "get_artifact", artifact_id=identity, include_content=include
+        )
+        assert unpinned["success"] and unpinned.get("report_verification") is None
+
+    result = verify()
+    assert result["success"]
+    assert result["content"] == path.read_text(encoding="utf-8")[:1]
+    assert result["content_page"]["next_offset"] == 1
+    assert result["content_page"]["content_sha256"] == report["sha256"]
+    receipt = result["report_verification"]
+    assert "Whole HTML matches" in receipt and "stop paging" in receipt
+    assert "complete manifests" in receipt and "get_artifact_download" in receipt
+    assert "all pages" in receipt
+
+    path.write_bytes(path.read_bytes() + b"<!-- changed -->")
+    changed = verify()
+    assert not changed["success"] and changed["code"] == "artifact_content_changed"
+    assert "content" not in changed and "report_verification" not in changed
+
+    # Matching a caller's digest alone does not verify the registered version.
+    observed = _call(
+        server,
+        "get_artifact",
+        artifact_id=identity,
+        include_content=True,
+        expected_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        limit=1,
+    )
+    assert observed["success"] and observed.get("report_verification") is None
 
 
 def test_changed_saved_html_is_refused_by_registered_download(

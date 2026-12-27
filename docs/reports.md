@@ -546,6 +546,11 @@ actual file access.
 When the reader can open the original report in the shared workspace, verify its
 registered HTML using `get_artifact` with `include_content=true`, `offset=0`,
 `limit=1` and the publication's `expected_sha256`. The server checks the whole file.
+For a report HTML or manifest page, MCP returns `report_verification` when
+the expected, observed and registered digests agree and the artifact ID and
+type identify the same kind of report file. This confirms the file bytes
+at read time. It does not confirm scope, access, or that text retrieval is
+complete. Metadata alone provides no such verification.
 Link the verified original directly. Transferring a copy still requires every page.
 
 Publication prevents overwriting different content. Reuse of a registered
