@@ -917,6 +917,11 @@ TLS、連接埠轉送及讀者瀏覽器的可達性。CodeBuddy 只支援其中�
 `test_remote_http_reading_and_followup[report-True]`，包含已保存報告及下回合的 ZIP 封存。
 `verify_http_archive` 另比對封存內的報告位元組。兩個確認單分支不在其允許清單。
 
+驗證 HTML 或 ZIP 的短效網址時，除連結與下載雜湊外，`_has_expiry_notice` 也核對
+可見的到期說明。請寫出符合簽發有效期的分鐘數（非剩餘分鐘），或依該函式能辨識的
+台北時間或 UTC 格式提供含日期的到期時刻。僅附數字偏移的 ISO 時刻等未識別寫法，
+即使正確且檔案可下載，也可能無法通過。另須人工核對說明是否指向交付的連結。
+
 若程序清理無法核實，請保留錯誤訊息指出的工作區，先依程序身分確認相關程序已停止。
 [stdio](../tests/integration/mcp_harness.py) 與 [HTTP](../tests/mcp/http_harness.py)
 fixture 都沿例外群組、cause 和 context 檢查 `ProcessCleanupError.retained_workspaces`，
