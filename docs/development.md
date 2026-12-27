@@ -119,10 +119,11 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 因為[審查範圍測試](../tests/tooling/test_review_scope.py)會讀取實際章節，
 核對保存訊號評估的原文及其審查範圍。`check-docs.sh` 只做靜態檢查。
 
-[確認交付](../tests/mcp/test_server.py) 和[舊報告查找](../tests/mcp/test_report_version_lookup.py)
-會直接核對[操作說明](../README.md)、[執行需求](requirements/execution.md)、
-[結果需求](requirements/results.md)及[執行計畫](execution_plans.md)、
-[報告](reports.md)和[執行產物](run_artifacts.md)的契約。
+[確認交付測試](../tests/mcp/test_server.py)直接讀取[操作說明](../README.md)、
+[執行需求](requirements/execution.md)和[執行計畫](execution_plans.md)。
+[舊報告查找測試](../tests/mcp/test_report_version_lookup.py)直接讀取
+[結果需求](requirements/results.md)、[報告](reports.md)和[執行產物](run_artifacts.md)。
+文件斷言只核對指定片語與參照，全文的契約語意仍須另行審閱。
 這些文件在 [change_scope.py](../tooling/git/change_scope.py) 的
 `_PRODUCT_TEST_DOCUMENTS` 登錄，變動時執行完整分流，修改前的測試證據失效。
 檔案是否屬於測試輸入依登錄判斷，工具不會分析 pytest 的所有檔案讀取。
@@ -349,7 +350,11 @@ MCP 使用端則取得 `get_strategy_contract(section="configuration")`。讀者
 範例、重要語意及失敗處理仍保留；新增小文件不是精簡的必要步驟。
 
 新增、改名或拆分契約時，同步檢查 [review_scope.py](../tooling/review_scope.py) 的責任選取
-及 [test_review_scope.py](../tests/tooling/test_review_scope.py) 的證據涵蓋。新文件會自動納入
+及 [test_review_scope.py](../tests/tooling/test_review_scope.py) 的證據涵蓋。
+若測試直接讀取契約，須對照讀取端更新[測試輸入登錄](#執行離線測試)，核對移除的舊路徑
+及實際讀取的新路徑。只更新讀取端時，刪除舊檔仍可能觸發測試，日後單改未登錄的新文件
+卻可能只做文件檢查或沿用舊測試證據。
+新文件會自動納入
 審查，但未知章節保守保留，拆檔本身不代表減少上下文。量測應分開報告文件閱讀量、
 審查輸入與產品 MCP；不把 bytes 當成 tokens。
 
@@ -989,12 +994,16 @@ PR 與本機候選都須從已包含[工具及產品測試輸入文件登錄](#�
 已有文件審查執行時，先等該次執行結束並核對結果。仍有需要時，審閱者可手動重查。
 代理自動重試前須先依[獨立範圍審查與停止條件](#開發階段的程式碼審查)判斷是否繼續。
 
-| 候選變更 | 執行檢查 |
+請依整個候選的 `delivery_profile` 查表。簡報搭配一般 SRS 仍可走 `presentations`。
+若同時變動[產品測試輸入](#執行離線測試)中的執行或結果需求，則走 `full`，
+完成前置檢查後依序檢查簡報、審查文件、核對或取得完整測試證據。
+
+| 候選分流 | 執行檢查 |
 | --- | --- |
-| 一般文件 | 文件格式、連結與 SRS 結構；涉及 SRS 時再執行 Codex 一致性審查。 |
-| 已登錄簡報 | 文件與簡報專項；混合 SRS 時再執行 Codex 審查；視覺操作仍須人工確認。 |
-| 開發政策／已登錄開發工具及其已登錄的 Markdown 指引／[已登錄的工具測試輸入文件](#執行離線測試)／已登錄工具專用測試支援檔案 | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整 `tests/tooling`。 |
-| 產品／依賴／[已登錄的產品測試輸入文件](#執行離線測試)／產品共用測試設施／未知或混合產品變更 | 必要的簡報專項、Codex 文件一致性審查、快速品質、[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)與完整預設 pytest 套件。 |
+| 一般文件（`docs`） | 檢查文件格式、連結與 SRS 結構。涉及 SRS 時再執行 Codex 一致性審查。 |
+| 已登錄簡報（`presentations`） | 執行文件與簡報專項。涉及 SRS 時再執行 Codex 審查。視覺操作仍須人工確認。 |
+| 開發政策／已登錄開發工具及其已登錄的 Markdown 指引／[已登錄的工具測試輸入文件](#執行離線測試)／已登錄工具專用測試支援檔案（`tooling`） | 必要的簡報專項、Codex 文件一致性審查、快速品質與完整 `tests/tooling`。 |
+| 產品／依賴／[已登錄的產品測試輸入文件](#執行離線測試)／產品共用測試設施／未知或混合產品變更（`full`） | 必要的簡報專項、Codex 文件一致性審查、快速品質、[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)與完整預設 pytest 套件。 |
 
 查詢 PR 與本機候選的分流規則時，參閱 [change_scope.py](../tooling/git/change_scope.py) 的
 `classify_changes` 與 `ChangeScope`。
@@ -1038,8 +1047,11 @@ PR 與本機候選會重新規劃文件審查。`Reused batch` 列出適用的�
 Git common directory 下的 `tradingdev-checks/` 保存[測試紀錄](../tooling/git/receipts.py)，
 文件審查紀錄位於其中的 `review-batches/`。各測試分流使用鎖，每次先保存
 執行中狀態，才探查環境或補做檢查，避免後續磁碟寫入失敗時留下舊成功紀錄。
-一般文件品質失敗仍阻擋候選；確認清理與環境正常後，可保留原測試 tree 的成功紀錄，
-修正文件後只需補驗證文件。逾時、中斷或清理未確認則不恢復該紀錄。紀錄綁定實際
+沿用測試證據時，若補做的 `check-docs.sh` 回傳退出碼 1，候選仍失敗。
+確認清理完成且環境指紋穩定後，可保留原測試 tree 的成功紀錄。逾時、中斷或清理未確認則不恢復該紀錄。
+修正後會重新匹配所需分流、測試輸入與環境。只有原紀錄仍適用時，該分流才能沿用
+測試結果並補驗文件。若連帶修改已登錄的測試輸入文件，就須重新取得測試證據。
+紀錄綁定實際
 通過的 tree、指令、檢查工具內容及環境指紋。環境包含 Python 與已安裝套件、作業系統、
 可用 CPU、Git／uv／Node、已安裝的簡報套件與瀏覽器；完整分流另核對 Docker CLI、
 daemon 身分／版本／資源、容器映像及 ML 報告瀏覽器的版本和安裝檔案資訊。
