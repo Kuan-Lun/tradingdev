@@ -187,19 +187,20 @@ _ML_GUIDANCE = {
     ),
     "validation": (
         "Each fold fits a separate model after purging overlapping label intervals "
-        "and applying embargo. Symbols on one date stay in one fold; "
-        "min_train_bars counts distinct dates while fold counts describe rows. "
-        "Fold scores estimate the training procedure, not out-of-sample "
-        "predictions of the saved all-row artifact. purged_kfold can train on "
-        "later dates and is retrospective, not a past-only deployment simulation."
+        "and applying embargo. Symbols on each date stay together. min_train_bars "
+        "counts distinct dates, fold counts are rows. Scores assess the procedure "
+        "only. The saved model uses all rows. purged_kfold may train on future dates "
+        "(retrospective only)."
     ),
     "rolling_schemes": (
-        "XGBoostStrategy and SafetyVolumeStrategy share a rolling core using prior "
-        "mature labels. Set rolling_gen.enabled: true to override automatic "
-        "geometry (default off). roll_sd slides a fixed window, roll_ex expands "
-        "from the first bar. Defaults are step=retrain_interval, roll_sd "
-        "window_size=10*lookback, min_train_bars=lookback+10. Unset "
-        "predict_lookback uses the feature pipeline's preferred history."
+        "XGBoostStrategy and SafetyVolumeStrategy share a rolling core. Training uses "
+        "mature labels and ends strictly before the scored bar. Automatic geometry "
+        "(rolling_gen.enabled defaults false) needs 10 mature rows and slides over "
+        "max(initial history, 10*lookback, raw bars for 10 mature rows). With "
+        "rolling_gen.enabled: true, named schemes default to "
+        "min_train_bars=lookback+10. roll_sd slides (default "
+        "window_size=10*lookback), roll_ex expands from bar one. All default to "
+        "step=retrain_interval and predict_lookback=preferred feature rows minus one."
     ),
     "evaluation": (
         "With model_id, evaluate_signal verifies model and dataset, scoring every "

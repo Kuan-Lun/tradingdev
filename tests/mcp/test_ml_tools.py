@@ -130,6 +130,12 @@ def test_get_ml_contract_lists_the_enumerable_vocabulary(tmp_path: Path) -> None
         assert "rolling_gen.enabled: true" in guidance
         assert "rolling core" in guidance and "geometry" in guidance
         assert "classic retraining loop is replaced" not in guidance
+    rolling = contract.guidance["rolling_schemes"]
+    assert "ends strictly before the scored bar" in rolling
+    assert "rolling_gen.enabled defaults false" in rolling
+    assert "needs 10 mature rows" in rolling
+    assert "max(initial history, 10*lookback, raw bars for 10 mature rows)" in rolling
+    assert "named schemes default to min_train_bars=lookback+10" in rolling
     ranking = contract.guidance["ranking"]
     assert "n_candidates includes skips" in ranking
     assert "n_ranked (usable scores before paging) >=2" in ranking
