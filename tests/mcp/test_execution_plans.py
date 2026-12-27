@@ -421,6 +421,7 @@ def test_optional_cases_are_read_only_and_never_approve(tmp_path: Path) -> None:
             guidance = " ".join(description.split())
             assert "before interpreting or sharing cases" in guidance
             assert "this result's IDs/hashes" in guidance
+            assert "MCP error" in guidance
             assert "available=false or success=false" in guidance
             assert "check get_execution_plan." in guidance
             assert "only if ready and verified confirmation HTML delivered" in guidance

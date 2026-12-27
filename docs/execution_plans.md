@@ -338,8 +338,10 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   lookup. Success returns bounded summaries and three descriptors.
 - An unavailable preview (`available=false`) can still be a successful lookup.
   A failed lookup (`success=false`) such as `execution_plan_invalid` can reflect
-  damage to the case files or the main confirmation. In either case explain the reason and check
-  `get_execution_plan(plan_id)` separately. To continue without a preview,
+  damage to the case files or the main confirmation. An MCP error can also
+  leave the caller without a structured response. In all three situations,
+  explain the failure and check `get_execution_plan(plan_id)` separately.
+  To continue without a preview,
   require a ready plan and deliver its verified confirmation HTML. Otherwise
   follow the [confirmation delivery rules](#plan-states-and-confirmation-delivery).
 - Each file is verified separately. If a file changes after its read, the
@@ -356,9 +358,13 @@ enforces 256 KiB each for HTML and JSON and 64 KiB for text.
   may differ from current rules.
 - To deliver a file, use its descriptor ID and SHA-256 from `get_execution_plan_cases` with
   [HTTP delivery](run_artifacts.md#reading-artifact-delivery) or `get_artifact`
-  paging. A direct download verifies the selected registration, canonical path
-  and digest independently. It does not load the plan, check the other files
-  or validate the binding against the current fixture.
+  paging. HTTP issuance and download each check the selected registration,
+  file type, canonical path, absence of symlinks, size limit and digest.
+  Text paging reads UTF-8 from the registered path without those HTTP
+  eligibility checks. Pass the descriptor's `sha256` as `expected_sha256`
+  on every page to verify the file bytes. Disclose any HTTP policy rejection
+  even if text delivery succeeds. Neither route checks the plan, other case
+  files or the fixture binding.
 
 ### Plan states and confirmation delivery
 
