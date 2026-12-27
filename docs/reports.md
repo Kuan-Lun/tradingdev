@@ -373,8 +373,10 @@ table of the same bars. The chart's price axis spans the saved highs, lows and
 fill prices, so a fill that slipped outside the bar range stays visible. Each
 signal mark identifies a long or short decision at that bar's close. Read
 the signal column for flat decisions, which can close a position on the
-following bar without a chart marker for the decision. The target column
-shows the previous bar's decision used by the order rules. Rejections and
+following bar without a chart marker for the decision. The target starts flat
+on the first bar of each execution scope, before any decision can take effect.
+Later targets use the previous close's decision, which can precede the displayed
+window. Rejections and
 stops can leave a different position. Check the end-of-bar position column
 and recorded fills for the outcome. Signal-driven orders use the next bar's
 open as the price reference. The signal engine supplies open and close to

@@ -209,22 +209,21 @@ def register(
         case_id: str | None = None,
     ) -> RunCasesResponse | HistoryQueryError:
         """Saved signal backtest cases. No market downloads or strategy reruns.
-        Volume unsupported. Default scope unless specified. Walk-forward needs
-        a train/test fold even by ID (no observations in test_summary).
-        case_artifact_missing means no registered file despite scalar observations
-        (legacy/optimization). For missing_model_evidence see
-        get_strategy_contract(section="runtime").
+        Volume unsupported. Scope defaults. Walk-forward needs train/test
+        fold even by ID (no test_summary bars). case_artifact_missing means
+        no registered file despite scalar observations (legacy/optimization).
+        missing_model_evidence: get_strategy_contract(section="runtime").
         Bounded excerpts cannot represent overall behavior or performance.
         Omit IDs for summaries and selection. A match adds bars with OHLC,
-        signals, targets (prior close signal) and actual positions.
-        Stops/take-profits may fill on decision bars.
+        signals, targets and actual positions. Target is flat at scope bar 0,
+        then prior close signal (possibly outside excerpt).
+        Stops/take-profits can fill on decision bars.
         empty_reason=no_trades means no event qualified. Check get_run_trades
         and get_run_executions. trade_id selects first saved match. Use case_id
         for rejections without trades. Both IDs give invalid_history_query.
-        Successful not_selected keeps selection. trade_not_found skips listing
-        (absent trade). Other lists can be empty.
-        trade_outside_saved_cases means existing trade omitted.
-        case_not_found says nothing about trades.
+        not_selected keeps selection. trade_not_found skips listing (absent trade).
+        Other lists can be empty. trade_outside_saved_cases means existing
+        trade omitted. case_not_found says nothing about trades.
         """
         result = history.get_run_cases(
             run_id, scope=scope, trade_id=trade_id, case_id=case_id

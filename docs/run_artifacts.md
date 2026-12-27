@@ -1105,7 +1105,10 @@ candidate counts and truncation flag. For the query format and selectors see
 [Historical Observation Queries](#historical-observation-queries).
 
 **Reading a bar.** `signal` is the strategy's decision at the bar close.
-`target_position` is the one-bar delayed direction used by the order rules.
+`target_position` starts flat at bar index 0 of each execution scope,
+where there is no preceding decision. Every subsequent target uses the
+previous close's signal. At the start of a later excerpt, that decision
+may fall outside the displayed bars.
 Rejections or stops can make `position_after`, the actual end-of-bar position,
 differ from that target.
 A signal-driven order can fill on the following bar. Stops and take-profit
