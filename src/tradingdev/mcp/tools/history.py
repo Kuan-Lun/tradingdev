@@ -235,14 +235,13 @@ def register(
 
     @mcp.tool(annotations=read_only)
     def get_report_sections() -> ReportSectionCatalog:
-        """Section IDs and recipes. Omit sections unless explicitly chosen.
-        Topics and missing data do not count. See ledger for order/account
-        reconciliation and trades for paired PnL.
-        Client interprets. Server renders saved data.
-        For previously published reports do not call generate_report.
-        Compare verified manifests via list_artifacts/get_artifact for discovery.
-        If several match, show differences including missing sections where
-        sets differ and wait for the user's choice.
+        """Section IDs and recipes. Omit sections unless explicit. Topics and missing
+        data do not count. See ledger for order/account reconciliation and trades for
+        paired PnL. Client interprets saved data. For previously published reports do
+        not call generate_report. Compare verified manifests via
+        list_artifacts/get_artifact. If several match show missing sections or full
+        sets, other differences if identical. Keep labels/IDs bound to versions and
+        wait for the user's choice.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 

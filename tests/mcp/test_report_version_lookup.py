@@ -152,7 +152,7 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     report_doc = (root / "docs" / "reports.md").read_text(encoding="utf-8")
     lookup_doc = (root / "docs" / "run_artifacts.md").read_text(encoding="utf-8")
 
-    sections = descriptions["get_report_sections"]
+    sections = " ".join(descriptions["get_report_sections"].split())
     assert "previously published" in sections
     assert "list_artifacts" in sections and "get_artifact" in sections
     assert "If several match" in sections
@@ -178,8 +178,12 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "verified HTML for original titles or HTML-only clues" in flat_listing
     assert "before filtering by scope" in flat_listing
     assert "sections" in flat_listing
-    for description in (sections, listing):
-        assert "missing sections where sets differ" in " ".join(description.split())
+    assert "differences per get_report_sections" in flat_listing
+    assert "missing sections or full sets" in sections
+    assert "other differences if identical" in sections
+    assert "labels/IDs bound to versions" in sections
+    assert "Keep labels and IDs tied to versions" in flat_listing
+    assert "ml_entry_ids" in flat_listing
 
     reading = " ".join(descriptions["get_artifact"].split())
     assert "saved report manifest" in reading
@@ -188,9 +192,16 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     assert "mid-read changes" in reading
     assert "content_page.next_offset" in reading
     assert "ID alone" in reading and "scope constraint" in reading
+    # Confirmation and paired HTML have their own valid registrations.
+    report_rule = reading.partition("research_report_html")[0]
+    assert "For generate_report outputs only" in report_rule
     assert "supplied HTML artifact ID" in reading
     assert "report:<report_id>:html" in reading
     assert "artifact.sha256, never report_id" in reading
+    assert "research_report_html" in reading and "research_report_manifest" in reading
+    assert "valid registered digest" in reading
+    assert "Match manifest report_id and any html_sha256" in reading
+    assert "ml.scopes[].metadata.series_artifact_id" in reading
     assert "content_sha256 as expected_sha256 on later pages" in reading
 
     generation = " ".join(descriptions["generate_report"].split())

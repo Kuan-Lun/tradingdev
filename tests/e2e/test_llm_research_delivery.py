@@ -571,8 +571,9 @@ def _assert_two_versions_were_compared(
 ) -> None:
     """Guard the first model turn before accepting a version choice.
 
-    Check the listing, two distinct versions, their section claims and no
-    download call. A contiguous page trace with matching registered hashes
+    Check for a listing attempt, two distinct versions, their section claims
+    and no download call. Listing success and pagination need separate review.
+    A contiguous page trace with matching registered hashes
     for either manifest or HTML satisfies the read assertion per version.
     This does not reconstruct or hash the bytes, parse manifests or bind
     every free-text ID to its section set. See FR-RES-003 for acceptance.

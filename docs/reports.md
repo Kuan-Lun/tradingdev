@@ -519,9 +519,15 @@ the complete selected ML block. `scope_count` includes both run scopes and ML
 candidates, while `available_scopes` remains the mapping of run scopes.
 The response gives path, artifact IDs
 and HTML SHA-256 without placing an unbounded document into the MCP response.
-For HTTP, use `get_artifact_download` with the report artifact ID and SHA-256;
-[reading artifact delivery](run_artifacts.md#reading-artifact-delivery) defines the
-short-lived link, verification and refresh contract.
+
+### Delivering registered report HTML
+
+For HTTP, pass the HTML artifact ID and registered file SHA-256 to
+`get_artifact_download`. Check the [link and refresh requirements](run_artifacts.md#reading-artifact-delivery).
+The server checks the file at issuance and on GET. A client with HTTP access
+should fetch and verify the bytes against the registered hash. Deliver the
+link with its expiry only when the reader can reach the endpoint. Otherwise,
+use a verified shared original or a complete verified copy as described below.
 
 To retrieve a published report, follow the
 [version lookup](#finding-a-previously-published-report-version) below.
@@ -575,10 +581,10 @@ validation while the earlier HTML remains readable. The manifest records `sectio
 analysis, so earlier versions can be distinguished from saved evidence alone.
 
 For redelivery by exact HTML artifact ID or `report_id` alone, go directly
-to HTML verification below. With an exact ID and a scope constraint, retrieve
-the registration for `report:<report_id>:manifest` with `get_artifact`.
-Verify that manifest and its complete run set as described below before
-delivery. Neither exact-ID path requires listing other versions.
+to HTML verification below. For an exact ID with scope constraints, use
+`get_artifact` to look up `report:<report_id>:manifest`. Verify that
+manifest and check all requested run and ML constraints before delivery.
+Neither path requires listing other versions.
 
 Never call `generate_report` for lookup.
 Do not infer the saved report's scope from the request. It may name one run
@@ -590,21 +596,33 @@ page both `list_artifacts(run_id=..., artifact_type="research_report_manifest")`
 and the matching `research_report_html` rows. Follow each list's `next_offset` to null.
 Registration uses the sole manifest `run_ids` entry when there is one, otherwise
 `run_id=None`. Even a report registered to one run can cover additional failed
-candidates that a filter on their run ID would miss. Treat `metadata.run_ids`
-as a discovery hint only.
+candidates that a filter on their run ID would miss. Use the registration's
+`created_at` for publication time and `sha256` for file verification.
+`get_artifact` adds producer metadata to these listing fields. Treat
+`metadata.run_ids` as a discovery hint only.
 
-Read each manifest before filtering by scope or offering versions. Call
+**Manifest verification.** Read each manifest before filtering by scope or
+offering versions. For both discovery and constrained ID lookup, require the
+`research_report_manifest` registration, matching `report:<report_id>:manifest`
+ID and a valid registered SHA-256. A missing digest leaves the lookup
+incomplete. Call
 `get_artifact(artifact_id=artifact.artifact_id, include_content=true, offset=0, expected_sha256=artifact.sha256)`
 with the registered manifest ID and hash. Follow `content_page.next_offset`
-until null, pinning the same hash on every page. Join the pages before parsing
-the JSON. If a listing or manifest read fails or remains incomplete, report
-the gap. Do not filter or offer versions yet. Retry discovery or ask the user
+until null, pinning the same hash on every page. Verify the joined UTF-8
+bytes against that digest and parse the JSON. Match the manifest's
+`report_id` to the ID in the registration and any exact ID requested.
+If a listing or manifest check fails or remains incomplete, report the gap. Do not filter or offer versions yet. Retry discovery or ask the user
 for an exact ID. Keep any scope constraint in force on either path.
 
 For an ordinary report, the saved scope is the manifest
 `run_ids`. For a fixed comparison, use every `run_id` in
 `fixed_comparison.candidates`, including failed, cancelled and not-run candidates.
 The manifest's `run_ids` lists only successful candidates in that case.
+For an explicit ML candidate set, also require exact agreement with
+`ml_entry_ids`. ML-only reports have empty run sets and different reports
+can cover the same runs. For a specific recording, match the candidate's
+`scope_id` in `ml.scopes` and check its `metadata.series_artifact_id`.
+Missing evidence cannot establish a match.
 
 When the user explicitly limits the scope, keep only reports whose complete
 saved scope equals the requested set. For example, an A+B report never
@@ -615,32 +633,31 @@ report even when B failed. Compare the complete saved scope, `sections`,
 conditions. If more than one version matches, show the run sets and verified
 differences. Where section sets differ, identify missing sections or show
 the complete sets side by side. For identical sets, use other verified
-distinctions such as commentary or analysis. Then wait for the user's choice.
+distinctions such as commentary or analysis. Keep each label and any
+displayed ID bound to its verified version and section set through delivery.
+Then wait for the user's choice.
 Do not pick one silently or regenerate a substitute.
 
 Manifest `sections` are saved IDs. `get_report_sections` describes the current
 template. Compare sections using the saved IDs. For original titles or clues
 only available in the published HTML, such as a displayed figure, read the
-relevant HTML with `get_artifact` using its registration and the verified
-paging procedure above. If a clue cannot be verified, explain the gap and
-avoid claiming a match. Use saved IDs for any unverified titles.
+relevant HTML with `get_artifact` using its own verified registration and
+the same paging procedure. Use the published headings for titles and inspect
+the rendered view for a displayed figure. The embedded `report-data` contains
+values behind the views, including evidence for omitted sections. A saved
+value alone cannot establish visibility. If a clue cannot be verified,
+explain the gap and avoid claiming a match. Use saved IDs for unverified titles.
 
-**HTML verification.** Look up the HTML artifact ID with `get_artifact`.
-If you have a `report_id` from the user or the selected manifest, the ID is
-`report:<report_id>:html`. This works even if the HTML is absent from the
-run-filtered listing. Pin the HTML registration's `sha256` for delivery.
-`report_id` identifies the report payload. Its digest cannot verify HTML bytes.
+**HTML verification.** With `get_artifact`, check the
+`research_report_html` registration, the exact `report:<report_id>:html` ID
+and a valid registered SHA-256. This lookup also works when the HTML is
+absent from a run-filtered listing. When using a manifest, verify that
+its report ID matches and any `html_sha256` equals the HTML registration's
+digest. A missing registration, missing digest or mismatch blocks delivery.
+The report ID hashes the payload and cannot verify HTML bytes.
 
-Over HTTP, pass the ID and hash to `get_artifact_download`. The server
-checks the file before issuing a short-lived URL and again when serving it.
-Deliver the link with its expiry only if the reader can reach the endpoint.
-A client with HTTP access should also fetch it and verify the response bytes
-against the registered SHA-256. Server checks alone do not establish reader
-access. For stdio or when the reader cannot use the URL, verify a shared original with
-`get_artifact(include_content=true, offset=0, limit=1, expected_sha256=...)`
-before linking it. For a client copy, page `get_artifact` with
-`expected_sha256` on every read and verify the concatenated saved bytes.
-If no reader-accessible route works, report the delivery failure.
+Follow the [report delivery procedure](#delivering-registered-report-html)
+with this HTML ID and digest. If no route works, report the delivery failure.
 If the original saved sources (`performance.json` or `observations.json`) become
 unreadable later, an intact registered HTML is still delivered;
 never regenerate it. A changed or missing HTML fails with an explicit artifact error and
