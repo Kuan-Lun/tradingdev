@@ -62,6 +62,7 @@ def repository() -> Iterator[tuple[Path, str]]:
         (".github/workflows/pr-agent.yml", "tooling"),
         (".github/workflows/deploy.yml", "code"),
         ("docs/pr_review.md", "tooling"),
+        ("docs/ml_research.md", "tooling"),
         ("docs/statistics_analysis.md", "tooling"),
         ("docs/statistics_bootstrap_methods.md", "tooling"),
         ("docs/statistics_leaderboard_integration.md", "tooling"),

@@ -115,7 +115,9 @@ stub 的 `Any` 預設值，使不存在的方法或錯誤輸入失去檢查。
 [排行榜整合](statistics_leaderboard_integration.md)，並在同一命名空間依序執行
 排行榜整合的 Python 範例。這三份指南在 [change_scope.py](../tooling/git/change_scope.py) 的
 `_TOOLING_FILES` 登錄，修改時須執行開發工具分流或完整分流，
-不能沿用修改前的測試證據。`check-docs.sh` 只做靜態檢查。
+不能沿用修改前的測試證據。[ML 研究](ml_research.md) 同樣登錄為工具測試輸入，
+因為[審查範圍測試](../tests/tooling/test_review_scope.py)會讀取實際章節，
+核對排名與選擇偏誤的原文及其上層脈絡。`check-docs.sh` 只做靜態檢查。
 
 [確認交付](../tests/mcp/test_server.py) 和[舊報告查找](../tests/mcp/test_report_version_lookup.py)
 會直接核對[操作說明](../README.md)、[執行需求](requirements/execution.md)、
@@ -1038,8 +1040,11 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 有尚未提交的最後階段時，先暫存相關檔案並以 `--staged` 取代 `--tree HEAD`，base 仍涵蓋
 先前所有階段，不能只比較 `HEAD` 與最後的暫存內容。`--repo <path>` 可指定 checkout。
 `verification_planned` 回覆固定 tree 身分與 `ChangeScope.payload` 產生的計畫，並非通過證明。
-`delivery_profile` 指定任務交付要跑的 `scripts/check-<profile>.sh`；`commit_profile`
-供 hook 使用，`candidate_checks` 是 PR／本機合併候選的檢查順序。
+`delivery_profile` 指定任務交付要跑的 `scripts/check-<profile>.sh`，
+`candidate_checks` 是 PR／本機合併候選的檢查順序。`commit_profile` 只適用於本次比較。
+若要預看下一次 commit hook，已有 HEAD 時另用
+`uv run --no-sync python -m tooling.git.change_scope --base HEAD --staged`。
+[提交檢查](../tooling/git/gate.py)的 `check_commit` 在沒有 HEAD tree 時採快速檢查。
 每階段仍只要求受影響的相關測試，當次 PR 候選另外核對必要證據；計畫不新增逐階段完整檢查。
 暫存模式不包含未暫存或未追蹤內容；這時提交使用 `git-flow-commit.sh "type: message"`，
 不再傳檔名。工具失敗時不能假設可走較輕的分流。
@@ -1060,17 +1065,23 @@ uv run --no-sync python -m tooling.git.change_scope --base origin/main --tree HE
 ./scripts/check-pr.sh 27
 ```
 
-程式與開發工具候選會先確認所選測試分流的前置環境，再啟動耗時檢查及模型審查；
-文件審查亦先確認 Codex CLI 登入，缺少時不啟動審查批次。一般文件與簡報候選
-仍只要求其分流需要的工具。環境確認不取代候選內容、版本與執行結果驗證。
+程式與開發工具候選先由 [check_environment](../tooling/environment.py)
+檢查 Python 套件、Git 和 uv，完整分流另確認 Docker 與策略映像。
+涉及簡報檢查時，簡報 snapshot 會先核對 Node.js 與 Marp 工具鏈。
+文件語意審查前會確認 Codex CLI 登入。這些前置檢查不保證
+[離線 ML 報告瀏覽器](#離線-ml-報告瀏覽器)可用。請在啟動前完成設定。
+完整分流判斷能否[沿用測試證據](#測試證據與文件修正)前，會嘗試核對
+Node.js、工具鏈及瀏覽器的環境指紋。實際執行瀏覽器測試時仍會驗證所需工具與瀏覽器。
 
 須有乾淨且已提交的工作樹、可存取 repository 的 `gh`，以及開啟且指向主線的 PR。
-PR 與本機候選都須從已包含[統計指南和產品測試輸入文件登錄](#執行離線測試)的 checkout 啟動。
+PR 與本機候選都須從已包含[工具及產品測試輸入文件登錄](#執行離線測試)的 checkout 啟動。
 [候選驗證](../tooling/git/candidates.py)在執行檢查快照前，以啟動端的
 `classify_changes` 決定分流。只 fetch 主線或 PR 不會更新檢查器。舊版可能把只修改
-統計指南或只修改 `README.md` 的候選分到一般文件，漏掉 Codex 審查。
-前者還會漏掉統計文件測試與排行榜範例執行，後者會漏掉完整測試。
-工具在隔離 repository 檢查合併候選，不切換開發分支。同一 PR 或同組本機 refs
+統計指南、ML 研究契約或 `README.md` 的候選分到一般文件，漏掉 Codex 審查與必要測試。
+候選的暫存 repository 隔開檔案，不切換開發分支。測試仍以本機帳號及環境執行，
+包括排行榜整合指南的 Python 範例。即使只改 Markdown，啟動本機檢查前也應先審閱待執行內容。
+
+同一 PR 或同組本機 refs
 已有文件審查執行時，先等該次執行結束並核對結果。仍有需要時，審閱者可手動重查。
 代理自動重試前須先依[獨立範圍審查與停止條件](#開發階段的程式碼審查)判斷是否繼續。
 
@@ -1323,7 +1334,8 @@ Squash／rebase 合併可能無法證明祖先關係。遠端分支、worktree �
 ## 尚未建立 PR 的本機檢查
 
 啟動端的檢查器決定分流，單獨 fetch 比較基準不會更新它。
-請在乾淨、已提交且已包含[統計指南和產品測試輸入文件登錄](#執行離線測試)的工作樹執行下列命令。
+測試使用本機權限，請先[審閱待執行內容](#2-在-github-建立-pr交由審閱者檢查)。
+請在乾淨、已提交且已包含[工具及產品測試輸入文件登錄](#執行離線測試)的工作樹執行下列命令。
 
 ```bash
 uv run --no-sync python -m tooling.git.gate full --base main

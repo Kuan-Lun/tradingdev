@@ -145,6 +145,20 @@ def test_executable_or_unknown_changes_invalidate_even_after_a_docs_commit(
     assert checks == ["full", "full"]
 
 
+@pytest.mark.parametrize("profile", ["tooling", "full"])
+def test_ml_review_input_change_invalidates_suite_evidence(
+    repository: Path, checks: list[str], profile: str
+) -> None:
+    (repository / "docs").mkdir()
+    guide = "docs/ml_research.md"
+    heading = "### Signal ranking and selection bias\n"
+    _commit(repository, guide, heading + "\n`rank_entries`\n")
+    _check(repository, profile)
+    _commit(repository, guide, heading)
+    _check(repository, profile)
+    assert checks == [profile, profile]
+
+
 @pytest.mark.parametrize("change", ["add", "delete", "rename"])
 def test_ordinary_documentation_structural_changes_need_only_docs(
     repository: Path,
