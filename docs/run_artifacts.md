@@ -1216,9 +1216,10 @@ rejection; and
 every `trade_id` must match the saved entry and direction. A case must keep
 the exit index supplied by a closed trade. When the trade omits `exit_idx`,
 the case can have a null `exit_bar_index`. Check the saved status with
-`get_run_trades`. A present `entry_idx` or `exit_idx` must be an in-range
-integer. A null, boolean, noninteger or out-of-range value fails observation
-validation before case lookup. See [`ScopeObservations.aligned_observations`](../src/tradingdev/domain/performance/artifacts.py).
+`get_run_trades`. If observation validation fails, follow
+[Verifying saved observations](performance_artifacts.md#performance-scopes-and-provenance)
+to inspect the original indices, including the distinction between missing and
+invalid values.
 A foreign scope,
 an out-of-range bar or a disagreement in those fields is rejected, and a report
 refuses to publish instead of showing the mismatch.

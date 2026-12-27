@@ -36,8 +36,15 @@ in [observations.json](performance_artifacts.md#performance-scopes-and-provenanc
 against the [shared snapshot](run_artifacts.md#fixed-comparison-evidence).
 It converts the snapshot timestamps to UTC with `timestamp_index` and requires
 an exact ordered match to their `isoformat()` strings. If publication returns
-`comparison_report_invalid`, read the error detail first. For a timestamp
-mismatch, inspect the order and spelling of the child labels.
+`comparison_report_invalid`, read the detail. A child timestamp mismatch shares
+one error with parameter, performance and data-scope differences.
+`get_run_equity` normalizes the labels. To check their original order and
+spelling, find the child's `observations_json` through `list_artifacts` and
+[verify all get_artifact pages](performance_artifacts.md#performance-scopes-and-provenance)
+against the registered SHA-256. Comparing them with the verified parent
+`snapshot.parquet` requires workspace access. Ask the operator to compare the `full` labels with the snapshot's
+`timestamp_index` values formatted by `isoformat()`, in row order, as in
+[the report comparison checks](../src/tradingdev/app/report_comparison.py).
 A label ending in `Z` can pass observation validation yet fail this check
 against `+00:00` for the same instant.
 Final conversational delivery may identify the complete comparison by its exact
@@ -298,10 +305,11 @@ timestamps. Without either prerequisite, use the saved comparison table.
 When available, the overlay plots growth multiples at strategy bar positions, matching exact
 UTC instants even when offsets are written differently. Unmatched or unavailable
 baseline points leave gaps and imply no return estimate. Invalid or duplicate
-strategy timestamps and unequal baseline timestamp and equity counts fail
-saved-result validation before rendering. If otherwise readable baseline
-evidence has invalid or duplicate UTC timestamps, the renderer omits the
-overlay and preserves the saved comparison table.
+strategy timestamps fail saved-result validation before rendering. So do
+unequal timestamp and equity counts for an available baseline. An unavailable
+or undefined baseline may retain timestamps without equity and shows its saved
+reason. If otherwise readable baseline evidence has invalid or duplicate UTC
+timestamps, the renderer omits the overlay and preserves the saved comparison table.
 The baseline is not selected by the client: there is no request parameter for it,
 and the same market always yields the same reference. An undefined asset class
 or an unusable baseline is reported with its reason and never as a zero return.
@@ -725,8 +733,9 @@ either bar index, the provider counts the record in every segment and omits
 its reference because overlap is unknown. Both groups are excluded from the
 contribution and make attribution `partial` even when the residual is zero.
 An invalid saved index, including an explicit null, fails
-[observation validation](run_artifacts.md#saved-trade-cases) before the report
-or `get_run_diagnostics` can compute attribution. Inspect the saved observations.
+[observation validation](performance_artifacts.md#performance-scopes-and-provenance)
+before the report or `get_run_diagnostics` can compute attribution.
+Use the linked inspection procedure to check the registered bytes.
 
 The residual is the peak-to-trough equity change less the contribution.
 Only an absolute residual above `1e-9` gets a `residual_reason`. Possible
@@ -752,6 +761,10 @@ At most eight related trade references are returned per segment. The aggregate
 includes qualifying trades omitted by that cap, so the full contribution cannot
 be independently recomputed from the capped references alone.
 
+Use a scope with observations. On a walk-forward `test_summary`, the two
+built-in diagnostics can both return `unavailable` while `get_run_equity`
+fails with `scope_has_no_observations`. Choose a specific train or test fold
+and repeat `get_run_diagnostics` there before looking up its bars.
 With the same `run_id` and `scope`, match each `bar_index` to the rows from
 `get_run_equity` and, when available, `get_run_account_history`. Page through
 `get_run_trades` to match the saved `trade_id` values and inspect trades
@@ -884,9 +897,13 @@ HTTP exports return a capability URL using the common
 [reading artifact delivery contract](run_artifacts.md#reading-artifact-delivery).
 The former archive-only `/research-download/` route is replaced by
 `/artifact-download/`; deployments must expose that route and obtain fresh links.
-Use `get_research_archive(archive_id)` to refresh a saved ZIP without reading its
-original note or reports. With the ZIP artifact ID and registered SHA-256, call
-`get_artifact_download` directly. A fresh URL still requires a reachable endpoint.
+Use `get_research_archive(archive_id)` to refresh a saved ZIP. It verifies
+the registered ZIP and checks the embedded manifest identity and note
+without reopening the mutable source note or original reports.
+For file delivery alone, `get_artifact_download` with the ZIP artifact ID
+and registered SHA-256 verifies the ZIP bytes. Issuance can succeed even if
+the configured address is unreachable. Check access from the reader's
+environment before reporting delivery.
 Discover IDs through `list_artifacts(artifact_type="research_archive_zip")`. CLI uses
 `archive ARCHIVE_ID`. Missing or changed files fail rather than regenerate.
 Stdio and CLI return server-local

@@ -212,14 +212,23 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 `unknown_bar_frequency`. Numeric JSON values remain finite; unavailable values
 use `null`.
 
-`observations.json` has the same run and manifest identity. Backtest scopes retain
+To verify saved observations, start with `observations.json`. It has the same
+run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
 records. Each saved ISO timestamp identifies a fixed instant. A date alone means
 midnight UTC, and a timestamp without an offset uses UTC. Instants must be
 unique and strictly increasing within each scope. Publication and structured
 observation reads validate the entire file. A relative label such as `today`
 or `now` in any scope makes the file invalid, including for queries of another
-scope (`performance_artifact_invalid`). After checking registration, path and digest,
+scope (`performance_artifact_invalid`).
+
+A trade may omit `entry_idx` or `exit_idx`. Each supplied index must be an
+integer within the observation sequence of that scope. Explicit nulls,
+booleans, other nonintegers and out-of-range indices invalidate the whole
+file before scope selection, even when no trade cases were saved. See
+[`ScopeObservations.aligned_observations`](../src/tradingdev/domain/performance/artifacts.py).
+
+After checking registration, path and digest,
 [`PerformanceStore.load_observations`](../src/tradingdev/adapters/storage/performance.py) decodes the
 observation bundle and validates it against the performance bundle. If either step
 fails and the bytes are valid UTF-8, the store attaches the artifact ID and verified
@@ -228,9 +237,15 @@ uses that reference to tell the caller how to inspect the original. A subsequent
 failure to verify approved research bounds returns `research_evidence_invalid`
 without this inspection hint.
 
-To inspect the registered bytes through MCP, use the ID with `get_artifact(include_content=true)` and pass
-the registered SHA-256 as `expected_sha256` on every page. See
-[Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
+To inspect the registered bytes through MCP, page `list_artifacts` for
+the run with `artifact_type="observations_json"` or use the error's verified
+reference. Read `get_artifact(include_content=true)` with that artifact ID
+and the registered SHA-256 as `expected_sha256` on every page. Start at
+`offset=0` and follow `content_page.next_offset` until null. Check the joined UTF-8
+against the same digest before inspecting the original labels and indices.
+See [Reading Artifact Text](run_artifacts.md#reading-artifact-text).
+If no verified bytes are available, ask the workspace operator for the
+original and a trusted digest.
 For a published run, `get_run_metrics` and `compare_runs` can still read saved
 scope metrics if the separate `performance.json` verifies.
 [Optimization selection evidence](#optimization-selection-evidence) also needs the
