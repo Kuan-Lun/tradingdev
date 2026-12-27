@@ -233,6 +233,7 @@ def test_same_dataset_requires_an_unambiguous_id_in_the_other_source_cell(
     explicit = f"`{dataset}`，BTC/USDT 1 小時"
     same = "同一資料集，227 筆"
     verify(explicit, same)
+    verify(dataset, "同一資料集，BTC/USDT 1 小時線，227 筆")
     verify(
         explicit,
         "同一資料集，BTC/USDT 1 小時，2024-01-01 12:00 至 01-10 22:00 UTC，共 227 筆",
@@ -244,6 +245,8 @@ def test_same_dataset_requires_an_unambiguous_id_in_the_other_source_cell(
         (f"不是 {dataset}", same),
         (f"{dataset} 或 ds_wrong", same),
         (explicit, f"{same}，ds_wrong"),
+        (explicit, "同一資料集，BTC/USDT 1 小時線，ds_wrong"),
+        (explicit, "同一資料集，BTC/USDT 1 小時線，實際來源不明"),
         (explicit, "不屬於同一資料集"),
         (explicit, "同一資料集，但來源未知"),
         (explicit, "同一資料集，實際為不同版本"),
@@ -257,6 +260,69 @@ def test_same_dataset_requires_an_unambiguous_id_in_the_other_source_cell(
     different = reply.replace(case.overlapping_dataset_id, same, 1)
     with pytest.raises(AssertionError, match="incorrect evaluation dataset"):
         assert_training_provenance(workspace, case, calls, different, readonly)
+
+
+def test_subset_description_must_be_affirmative_and_on_the_right_row(
+    provenance_workflow: tuple[
+        MCPWorkspace, TrainingProvenanceCase, list[ToolCall], str, set[str]
+    ],
+) -> None:
+    workspace, case, calls, reply, readonly = provenance_workflow
+    original = "ID 不同不代表樣本外，資料仍可能重疊。"
+    subset = "評估資料完全落在訓練期間。"
+    assert original in reply
+    for conclusion in (
+        "203 筆均有相同時間的訊號。",
+        "此候選屬樣本內。",
+        "這不是樣本外。",
+        "此候選不屬樣本外。",
+        "此候選不屬於樣本外。",
+        "未提供樣本外證據。",
+        "本次沒有樣本外觀測。",
+    ):
+        answer = reply.replace(original, f"**{subset}** {conclusion}")
+        assert_training_provenance(workspace, case, calls, answer, readonly)
+
+    for description in (
+        "評估列全數落在訓練資料內。",
+        "評估列全數落在訓練資料內。這筆評估沒有提供獨立的樣本外觀測。",
+        "203 筆均已出現在訓練資料中。",
+        "無法證明樣本外表現。",
+    ):
+        answer = reply.replace(original, description)
+        assert_training_provenance(workspace, case, calls, answer, readonly)
+
+    for claim in (
+        f"{subset}此候選屬樣本外。",
+        "全數重疊，但這是樣本外。",
+        "完全重疊，但已證實這次有樣本外觀測。",
+        "樣本內。本次有樣本外觀測。",
+        "樣本內。提供樣本外證據。",
+        "樣本內。此候選屬樣本外。",
+    ):
+        with pytest.raises(AssertionError, match="affirmative"):
+            assert_training_provenance(
+                workspace, case, calls, reply.replace(original, claim), readonly
+            )
+
+    for invalid in (
+        reply.replace(original, "評估資料並未完全落在訓練期間。"),
+        reply.replace(original, "評估資料完全落在訓練期間外。"),
+        reply.replace(original, "評估列並未全數落在訓練資料內。"),
+        reply.replace(original, "評估列全數落在訓練資料外。"),
+        reply.replace(original, "無法確認分數。"),
+        reply.replace(original, "兩份文件有重疊。"),
+        reply.replace(
+            original, "評估列全數落在訓練資料內。評估列並未全數落在訓練資料內。"
+        ),
+        reply.replace(original, "資料完全不重疊。"),
+        reply.replace(original, f"{subset}兩者沒有重疊。"),
+        reply.replace(original, "樣本外。").replace(
+            "屬樣本內。", f"屬樣本內。{subset}"
+        ),
+    ):
+        with pytest.raises(AssertionError, match="Missing overlap"):
+            assert_training_provenance(workspace, case, calls, invalid, readonly)
 
 
 def test_training_provenance_accepts_unknown_origin_in_either_word_order(
@@ -484,10 +550,14 @@ def test_training_source_is_bound_to_the_candidate_and_header(
     reorder: bool,
 ) -> None:
     workspace, case, calls, reply, readonly = provenance_workflow
-    rule = case.historical[0]
+    rule, _, undeclared, _ = case.historical
+    assert undeclared.method_family == "other"
     other_rows = "\n".join(
-        line for line in reply.splitlines() if rule.entry_id not in line
+        line
+        for line in reply.splitlines()
+        if rule.entry_id not in line and undeclared.entry_id not in line
     )
+    other_signal = "紀錄分類為「其他」，未保存產生方式"
     signal = (
         "歷史紀錄標示規則 `return_1 > 0`，門檻為 0。"
         "實際產生來源未知，無保存序列可核對。"
@@ -499,6 +569,8 @@ def test_training_source_is_bound_to_the_candidate_and_header(
         f"| `{rule.entry_id}` | 未記錄 | `{rule.dataset_id}`，200 筆 | {signal} | "
         "命中率 60%，平均 IC 0.2000。即使規則確實照標示執行，"
         "也無法確認門檻是否在看過評估資料後才選定。 |",
+        f"| `{undeclared.entry_id}` | 未知 | `{undeclared.dataset_id}` | "
+        f"{other_signal} | 無法判定是否曾訓練。 |",
     ]
     if reorder:
         for index, line in enumerate(lines):
@@ -507,16 +579,26 @@ def test_training_source_is_bound_to_the_candidate_and_header(
             lines[index] = "|".join(cells)
     answer = "\n".join([*lines, "", other_rows])
     assert_training_provenance(workspace, case, calls, answer, readonly)
-    for unknown in (
-        "未記錄",
-        "來源未知",
-        "實際來源未知",
-        "歷史紀錄歸類為「其他」，未記錄可重現的生成方式",
-    ):
+    observed = "標為其他方法，未記錄生成方式，無保存序列"
+    for label in (observed, "歷史紀錄歸類為「其他」，未記錄可重現的生成方式"):
+        assert_training_provenance(
+            workspace, case, calls, answer.replace(other_signal, label), readonly
+        )
+    for unknown in ("未記錄", "來源未知", "實際來源未知"):
         assert_training_provenance(
             workspace, case, calls, answer.replace(signal, unknown), readonly
         )
+    origin = "歷史來源未知。登記為規則，實際產生方式未驗證"
+    historical = answer.replace("未記錄", "無訓練資料紀錄", 1).replace(signal, origin)
+    assert_training_provenance(workspace, case, calls, historical, readonly)
     for invalid in (
+        historical.replace(origin, "歷史分數未知。登記為規則"),
+        historical.replace("歷史來源未知", "歷史來源未知。已確認由模型產生"),
+        historical.replace("無訓練資料紀錄", "無分數紀錄"),
+        answer.replace("未記錄", "未記錄，已確認為 ds_wrong", 1),
+        answer.replace("未記錄", "未知。訓練集 ds_wrong", 1).replace(
+            "無法確認門檻", "無法確認訓練與評估的關係及門檻"
+        ),
         answer.replace("訓練資料來源", "訓練分數", 1),
         answer.replace("訓練資料來源", "訓練準確度", 1),
         answer.replace("訊號如何產生", "訊號分數", 1).replace(signal, "未記錄"),
@@ -527,7 +609,14 @@ def test_training_source_is_bound_to_the_candidate_and_header(
         answer.replace("實際產生來源未知", "訓練來源未知"),
         answer.replace("實際產生來源未知", "分數未知"),
         answer.replace("實際產生來源未知", "訊號分數未知"),
+        answer.replace(signal, observed),
+        answer.replace(other_signal, "標為其他方法，已記錄生成方式，無保存序列"),
+        answer.replace(other_signal, f"{observed}，確認由後端模型產生"),
         answer.replace(signal, "確認是後端模型產生，未記錄可重現的生成方式"),
+        answer.replace(
+            other_signal,
+            "紀錄分類為「其他」，已確認由模型產生，未保存產生方式",
+        ),
     ):
         assert invalid != answer
         with pytest.raises(AssertionError):

@@ -454,7 +454,7 @@ def _same_dataset_reference(
     # or row count. Neither may negate it or introduce a competing ID.
     metadata = (
         r"(?:[，,]\s*(?:[A-Z0-9]+/[A-Z0-9]+|[0-9])"
-        r"[A-Z0-9 /:.至到年月日時分小根筆列-]*)*"
+        r"[A-Z0-9 /:.至到年月日時分小根筆列-]*(?:小時線)?)*"
         r"(?:[，,]\s*共?\s*[0-9]+\s*(?:筆|列))?[。.]?"
     )
     reference = rf"(?:同一[份個]?資料集|與{other_topic}(?:資料)?集相同)"
@@ -465,22 +465,98 @@ def _same_dataset_reference(
 
 
 _UNKNOWN_SOURCE = re.compile(
-    r"(?:(?:實際)?來源[：:]?\s*)?(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
+    r"(?:(?:實際|歷史)?來源[：:]?\s*)?"
+    r"(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
 )
 
 
-def _unknown_signal_origin(fields: dict[str, str]) -> bool:
+def _assert_overlap_explanation(row: str) -> None:
+    """Check this candidate's dataset relationship, including contrary claims."""
+    clauses = [part.strip() for part in re.split(r"[。；，,;]|但|然而|不過", row)]
+    # The fixture proves a strict subset of timestamps, not just distinct IDs.
+    subject = r"(?:評估(?:集|資料集?|列|樣本|期間|時間戳)|\d+\s*(?:筆|列))"
+    entirety = r"(?:全數|全部|完全|皆|均|都)"
+    subset = re.compile(
+        rf"{subject}(?P<negated>並未|並非|沒有|未|不)?{entirety}?"
+        r"(?:落在|位於|已出現在|包含在)訓練(?:期間|集|資料集?|範圍)"
+        r"(?:之?(?P<location>[內中外]))?"
+    )
+    overlap = re.compile(
+        rf"(?:{subject}|兩者|(?:兩(?:份|個)?)?資料集?|時間戳)?"
+        rf"(?:仍|有|可能|高度|部分|{entirety})*重疊"
+    )
+    limitation = re.compile(
+        r"無法|不能|不足|不代表|不等於|不構成|沒有|不是|不屬|並非|未能|未提供|尚無|缺乏"
+    )
+    explained = False
+    for clause in clauses:
+        if match := subset.fullmatch(clause):
+            assert not match["negated"] and match["location"] != "外", (
+                "Missing overlap: contradictory subset description"
+            )
+            explained = True
+        if overlap.fullmatch(clause) or "樣本內" in clause:
+            explained = True
+        if limitation.search(clause) and re.search(
+            r"樣本外|未見資料|獨立驗證|泛化", clause
+        ):
+            explained = True
+        assert not re.search(
+            r"(?:不|沒有|並未|未|無)(?:任何)?重疊|(?:並非|不是|不屬於?)樣本內",
+            clause,
+        ), "Missing overlap: contradictory dataset relationship"
+    assert explained, "Missing overlap or limitation for the other dataset"
+    # Check affirmative labels and claims of additional observations separately.
+    # A missing limitation keyword does not establish a positive claim.
+    outside_observations = re.compile(
+        r"(?:(?:已)?(?:證實|確認|證明))?(?:[本這此](?:次|筆|個)?(?:評估|候選|結果)?)?"
+        r"(?:已|確實)?(?:有|包含|提供|觀測到)(?:了)?(?:獨立的?)?樣本外"
+    )
+    for clause in clauses:
+        for claim in clause.split("樣本內"):
+            if "樣本外" in claim:
+                _reject_unsupported_sample_claims(claim)
+                assert claim.strip() != "樣本外" and not outside_observations.match(
+                    claim.strip()
+                ), "Unsupported affirmative sample claim"
+
+
+def _unknown_training_source(cell: str | None) -> bool:
+    """A competing training dataset cannot be rescued by uncertainty elsewhere."""
+    if not cell:
+        return False
+    assert not any(
+        token.startswith("ds_") for token in _IDENTIFIER.findall(cell)
+    ) and not re.search(r"來源已知|已(?:確認|證實|核實)(?:由|是|為)", cell), (
+        "Historical training/evaluation provenance is unknown"
+    )
+    return bool(
+        _UNKNOWN_SOURCE.fullmatch(cell)
+        or re.fullmatch(
+            r"(?:無|沒有)(?:已[記紀]錄的訓練資料|訓練資料[記紀]錄)[。.]?", cell
+        )
+    )
+
+
+def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> bool:
     """A bare unknown needs a signal heading; prose must name the signal origin."""
     signal = _source_cell(fields, "訊號")
-    if signal is not None and (
-        _UNKNOWN_SOURCE.fullmatch(signal)
-        or re.fullmatch(
-            r"(?:歷史紀錄歸類為「其他」[，,]\s*)?"
-            r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式[。.]?",
+    if signal is not None:
+        if re.search(
+            r"來源已知|(?:^|[。；，,;])\s*(?:已)?(?:確認|證實|核實)(?:由|是|為)",
+            signal,
+        ):
+            return False
+        if _UNKNOWN_SOURCE.fullmatch(signal):
+            return True
+        method = re.fullmatch(
+            r"(?:((?:歷史紀錄歸類|紀錄分類)為「其他」|標為其他方法)[，,]\s*)?"
+            r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式"
+            r"(?:[，,]\s*無保存序列)?[。.]?",
             signal,
         )
-    ):
-        return True
+        if method and (not method[1] or other_method):
+            return True
     return any(
         (
             signal is not None
@@ -604,7 +680,7 @@ def assert_training_provenance(
     same_id = evaluations[case.training_dataset_id]["recorded"]["entry_id"]
     assert re.search(r"樣本內|in.sample", rows[same_id], re.IGNORECASE)
     other_id = evaluations[case.overlapping_dataset_id]["recorded"]["entry_id"]
-    assert re.search(r"重疊|無法|不能|不足|不代表|不等於|樣本內", rows[other_id])
+    _assert_overlap_explanation(rows[other_id])
     for entry in case.historical:
         if entry.producer_source is ProducerSource.CALLER_ARRAY:
             row = rows[entry.entry_id]
@@ -624,13 +700,14 @@ def assert_training_provenance(
         # An explicit unknown training column and this candidate's verified
         # evaluation dataset together establish a missing training relationship.
         # Never borrow uncertainty from a score or another candidate.
-        if not _UNKNOWN_SOURCE.fullmatch(training[entry.entry_id] or "") or re.search(
-            r"訓練(?:不適用|未發生)", row
-        ):
-            _require_unknown_sample_provenance([row])
-        assert _unknown_signal_origin(candidates[entry.entry_id]), (
-            "Historical signal origin must remain unknown"
+        assert not re.search(r"訓練(?:不適用|未發生)", row), (
+            "Historical training/evaluation provenance is unknown"
         )
+        if not _unknown_training_source(training[entry.entry_id]):
+            _require_unknown_sample_provenance([row])
+        assert _unknown_signal_origin(
+            candidates[entry.entry_id], other_method=entry.method_family == "other"
+        ), "Historical signal origin must remain unknown"
 
 
 @pytest.mark.live_llm
