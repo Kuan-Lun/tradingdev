@@ -554,8 +554,10 @@ same bytes. Missing, incomplete or altered versions fail rather than rebuilding
 silently. If a manifest exceeds the JSON decoder's nesting limit,
 [`MLDatasetStore.load`](../src/tradingdev/adapters/storage/ml_datasets.py)
 raises `ValueError` with the dataset ID, including when `save` checks an
-existing version for reuse. Restore the original manifest and matching
-Parquet from a trusted copy of that version before retrying.
+existing version for reuse. If the copy is damaged, restore the original
+manifest and matching Parquet from a trusted copy of that version. An intact
+manifest deeper than the current reader allows remains unavailable to that
+reader even if restored byte for byte.
 
 For schema 3, loads also check the raw evidence's structure and
 agreement with the manifest, validate label timestamp bounds and raw ordinal
