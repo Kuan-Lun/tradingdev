@@ -550,7 +550,11 @@ For a report HTML or manifest page, MCP returns `report_verification` when
 the expected, observed and registered digests agree and the artifact ID and
 type identify the same kind of report file. This confirms the file bytes
 at read time. It does not confirm scope, access, or that text retrieval is
-complete. Metadata alone provides no such verification.
+complete. Metadata alone provides no such verification. A successful text
+read can match a caller-supplied hash without matching the registration.
+Require a non-null `report_verification` on report pages before relying on
+that registration. Clients with a closed response schema must refresh
+`get_artifact`'s `outputSchema` via `tools/list` to accept the new field.
 Link the verified original directly. Transferring a copy still requires every page.
 
 Publication prevents overwriting different content. Reuse of a registered
@@ -586,10 +590,12 @@ validation while the earlier HTML remains readable. The manifest records `sectio
 analysis, so earlier versions can be distinguished from saved evidence alone.
 
 For redelivery by exact HTML artifact ID or `report_id` alone, go directly
-to HTML verification below. For an exact ID with scope constraints, use
-`get_artifact` to look up `report:<report_id>:manifest`. Verify that
-manifest and check all requested run and ML constraints before delivery.
-Neither path requires listing other versions.
+to HTML verification below. An exact ID avoids listing other versions.
+Keep all other constraints, including when the ID is supplied after an
+incomplete search. Verify `report:<report_id>:manifest` with `get_artifact`
+as described below for scope, saved sections, template or commentary.
+Check publication time against the registration and any visual clues against
+the verified published HTML. Only deliver a confirmed match.
 
 Never call `generate_report` for lookup.
 Do not infer the saved report's scope from the request. It may name one run
@@ -627,6 +633,9 @@ For an explicit ML candidate set, also require exact agreement with
 `ml_entry_ids`. ML-only reports have empty run sets and different reports
 can cover the same runs. For a specific recording, match the candidate's
 `scope_id` in `ml.scopes` and check its `metadata.series_artifact_id`.
+This binds the series to that report. To attribute it to a separate
+recording, use the original evaluation response or independent evidence
+as described by `get_ml_contract` under `guidance.reports`.
 Missing evidence cannot establish a match.
 
 When the user explicitly limits the scope, keep only reports whose complete
