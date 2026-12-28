@@ -539,11 +539,12 @@ def _version_table_claims(
                 # full digests and ellipsis-marked prefixes still bind a row.
                 id_column = i in id_columns
                 if not id_column and ("·" in label or "｜" in label):
-                    # "A｜設定版 · ID…" has both a description and an ID.
-                    # Check each identity before reducing the cell to its option.
-                    option, *details = (
+                    # Apply the same label rules to "ID…｜設定版" and "ID…".
+                    # In "A｜設定版 · ID…" the trailing ID also binds the row.
+                    label, *details = (
                         part.strip() for part in re.split("[·｜]", label)
                     )
+                    assert label, diagnostic
                     for identity in details:
                         if identity.startswith("report:") or _REPORT_IDENTITY.fullmatch(
                             identity
@@ -551,11 +552,6 @@ def _version_table_claims(
                             _check_report_identity(
                                 identity, kind, artifacts, diagnostic, id_column=True
                             )
-                            label = option
-                            assert label, diagnostic
-                    if re.fullmatch("[a-z0-9]+", option):
-                        # Keep "A｜設定版" bound to later mentions of option A.
-                        label = option
                 _check_report_identity(
                     label,
                     kind,

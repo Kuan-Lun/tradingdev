@@ -921,6 +921,34 @@ def test_saved_sections_bind_choices_to_each_unique_prefix() -> None:
             check(wrong)
 
 
+@pytest.mark.parametrize(
+    "version",
+    [
+        "{prefix}｜{name}",
+        "{option}｜{prefix} · {name}",
+        "{option}｜{name} · {prefix}",
+    ],
+)
+def test_report_prefix_binds_the_row_in_each_position(version: str) -> None:
+    limited, full = SECOND_ID[:8], FIRST_ID[:8]
+
+    def check(first: str, second: str) -> None:
+        a = version.format(prefix=f"`{first}…`", option="AA", name="設定版")
+        b = version.format(prefix=f"`{second}…`", option="01", name="總覽＋設定版")
+        table = (
+            "| 版本 | 已保存的章節 |\n|---|---|\n"
+            f"| {a} | 設定與資料覆蓋 |\n"
+            f"| {b} | 參數與結果比較總覽、設定與資料覆蓋 |\n"
+        )
+        _assert_html_evidence(_turn(table, manifest_ids=(FIRST, SECOND)))
+
+    check(limited, full)
+    with pytest.raises(AssertionError):
+        check(full, limited)
+    with pytest.raises(AssertionError):
+        check(full, full)
+
+
 def test_table_with_version_prefixes_and_separate_omissions() -> None:
     report = (
         "| 選項 | 包含的章節 | 省略的章節 |\n"
