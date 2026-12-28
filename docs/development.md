@@ -705,8 +705,10 @@ Local 的 HTTP 狀態錯誤仍含原始錯誤文字，可能露出網址。
 分享前請檢查這些診斷、原例外鏈、請求與回應物件及回呼例外的附註。
 
 Gemini 在送出請求和清理連線時抑制程序共用的 `httpx`、`httpcore` 日誌。
-並行測試可能缺少診斷，最後一個重疊區段結束後才復原。新設的 handler 不一定受既有過濾器保護，
-請查 [`_suppress_http_dependency_logs`](../tests/e2e/gemini_client.py)。
+並行測試可能缺少診斷，最後一個重疊區段結束後才復原。
+[`_suppress_http_dependency_logs`](../tests/e2e/gemini_client.py) 在首個區段停用當時已有的相關
+logger，並過濾當時的 root handlers。分享前也要檢查後來新設的 handler，
+以及可能收到新子 logger 訊息的既有非 root handler。
 分享測試進度與錯誤輸出前，請檢查回覆節錄、工具診斷、`httpx` 的 HTTP 狀態錯誤
 訊息全文（含重新導向行）與關閉用戶端的錯誤。後兩者的原始錯誤訊息只替換 Gemini
 金鑰，可能仍含有效的重新導向網址。本文摘要的處理見 [`_error_body_summary`](../tests/e2e/gemini_client.py)。
@@ -725,18 +727,22 @@ Gemini 遇到 HTTP 429 時，每秒、每分鐘限流及無法分類的回應都
 只在同一情境期限內重送當前模型請求，不重播已完成的 MCP 呼叫。
 排查 [`run_gemini_model`](../tests/e2e/gemini_client.py) 時，先區分以下情況。
 
-- 非串流 `send` 成功返回前會讀完本文，讀取與關閉串流都可能在此失敗，尚未判定是否重試。
-  HTTPX 逾時會進入情境逾時診斷，其他 `httpx.HTTPError` 包裝為 `RequestError`，其他例外可能直接傳出。
-  退避前的 `response.aclose()` 不會再次關閉已關閉的串流。此呼叫在傳送錯誤包裝之外，分享前仍須檢查原始訊息。
+- 非串流 `send` 在判斷 429 前讀完本文。未預載的回應正常讀完即關閉串流。
+  讀取失敗時也會嘗試 `response.aclose()`，關閉錯誤可能取代讀取逾時。
+  以 `send` 最後傳出的例外判讀，HTTPX 逾時進入情境逾時診斷，
+  其他 `httpx.HTTPError` 包裝為 `RequestError`，其餘例外可能直接傳出。
+  退避前的 `response.aclose()` 在傳送錯誤包裝之外，不會重關已關閉的串流。
+  分享前仍須檢查原始訊息。用戶端 `AsyncClient.aclose()` 另有清理期限。
 - 收到完整 429 且仍有重試次數時，若算出的等待時間不小於剩餘時間，請查 `rate-limit retry skipped`。
   此時及重試次數用盡時會回報 429。已進入退避後才耗盡情境期限則查逾時診斷。
 - 免費層多回合情境可能耗盡每日配額。核對同檔 `_rate_limit_retry_delay` 與
-  `_is_non_retryable_quota`。即使有等待提示，結構化違規的配額 ID 或 metric
-  含 `perday` 或 `per_day`（不分大小寫），或明細解析出非正配額時仍停止。
-  訊息中的 `limit: 0` 可依前文及同一配額的正額明細排除誤判，後置的其他名稱可能漏判。
+  `_is_non_retryable_quota`。結構化判斷只讀 `@type` 以 `QuotaFailure` 結尾的明細中的
+  `violations` 清單。配額 ID 或 metric 含 `perday` 或 `per_day`（不分大小寫）、
+  配額解析為非正數或違規描述含可辨識的 `limit: 0`，即使有等待提示也停止重試。
+  只有頂層訊息的 `limit: 0` 可依前文及同一配額的正額明細排除誤判，後置的其他名稱可能漏判。
 - `_reports_daily_exhaustion` 從訊息或違規描述辨識出明示的每日配額耗盡時，即使有短期限流也停止重試。
   這項判定略過可辨識的條件句。`_is_non_retryable_quota` 另有 `per day` 後備判斷。
-  違規描述只看該筆有無可辨識的秒或分鐘限流，頂層訊息則合看各筆。缺少這類依據時，
+  這項後備判斷對違規描述只看該筆有無可辨識的秒或分鐘限流，對頂層訊息則合看各筆。缺少這類依據時，
   條件句仍可能觸發停止。服務措辭也可能導致額度耗盡時仍重試。
 
 CodeBuddy 測試需要 POSIX 程序群組及已登入的 CodeBuddy Code CLI
@@ -918,7 +924,13 @@ CodeBuddy 工具回呼提供未節錄、未遮蔽網址的解碼值，模擬使�
 | HTTP 確認單可讀／不可讀、使用者拒絕執行、既有報告與封存網址交付 | [test_llm_http_delivery.py](../tests/e2e/test_llm_http_delivery.py)（`-k http_delivery`） |
 | 授權後的草稿清理 | [test_llm_cleanup.py](../tests/e2e/test_llm_cleanup.py) |
 
-測試使用隔離工作區與固定合成行情，不下載市場資料；需要使用者決策的情境會在
+排查訓練來源情境時，請對照上表 ML 測試的 `assert_training_provenance`。
+重疊測資另核對評估時間戳集合是訓練時間戳集合的真子集，回覆只說明無法證實樣本外也可能通過。
+檢查器按候選比對重疊、呼叫端陣列與歷史未知來源的常見表述。
+[離線回歸](../tests/e2e/test_ml_workflow_evidence.py)使用真實 MCP 與固定回覆。
+真實模型的解讀仍須逐候選人工核對，選擇性出版不保證報告已交付。
+
+測試使用隔離工作區與固定合成行情，不下載市場資料。需要使用者決策的情境會在
 同一對話注入模擬回覆。正常完成驗證後會清理測試工作區。
 共用檔案情境使用 [`ObservedPlanUser`](../tests/e2e/conversation_user.py) 時，
 每次呈現新建或修訂的計畫，模型都須在準備該計畫後的同一回合內，透過 MCP `get_artifact`
@@ -977,6 +989,10 @@ TLS、連接埠轉送及讀者瀏覽器的可達性。CodeBuddy 可用的參數�
 筆記、版本與雜湊都須相符。測試另比對封存內的報告位元組，並要求非空的 `index.html`。
 回覆須說明解壓及開啟 `index.html` 的方式。這項斷言只查原始回覆中的字樣，請人工確認讀者能看見指示。
 [取回指定版本](../tests/e2e/test_llm_research_delivery.py)另查網址、狀態與雜湊，未套用下列期限斷言。
+首回合的 `_assert_two_versions_were_compared` 會檢查兩版的章節說法，並禁止呼叫 `get_artifact_download`。
+就列舉與讀取而言，只要求有清單嘗試及每版 HTML 或 manifest 的連續分頁與雜湊紀錄。
+請依[已出版版本驗收](requirements/results.md#fr-res-003-紀錄查詢與可離線報告)
+另核對完整列舉、逐版重組 manifest 與重算雜湊。
 
 `_verify_link` 以 `_has_expiry_notice` 核對下載期限，請與計畫核准期限分開敘述。
 兩種寫法都須有中文期限詞。可用「連結有效 15 分鐘」標示簽發有效期（勿寫剩餘分鐘），
@@ -1004,7 +1020,9 @@ stdio 的 `MCPWorkspace.connect` 在初始化及伺服器名稱與指引斷言�
 未標記且清理成功才會移除目錄。若仍無法復原遺留的 Docker 執行單元或仍有活動租約，
 工作區也會保留，請依[容器復原指引](#容器建置與驗證)排查。
 HTTP fixture 使用替代 worker 執行方式，等待伺服器及 SSE 監看工作結束，未執行上述 worker 停止及 Docker 復原。
-若無法確認關閉，會取消未結束的工作，收尾後保留目錄並拋出 `RuntimeError`，請另查例外鏈。
+若無法確認關閉，會取消未結束的工作並保留目錄。最後的 `asyncio.gather` 沒有獨立期限，
+返回後才拋出 `RuntimeError`。若等待未結束或再遭外部取消，可能看不到這項訊息，
+請另查工作狀態及例外鏈。
 它不替真人保留報告，也不驗證桌面客戶端的互動。自然語言解讀仍須審閱輸出的最終
 回覆與報告評語；機械斷言通過不等於語意正確。使用者實際驗收的成果保存遵守
 [AGENTS.md](../AGENTS.md#測試與清理)。
