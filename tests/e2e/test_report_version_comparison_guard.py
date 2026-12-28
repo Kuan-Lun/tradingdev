@@ -876,6 +876,33 @@ def test_report_section_table_binds_the_id_prefix_and_choice_to_each_row(
             check(wrong)
 
 
+@pytest.mark.parametrize(
+    ("limited", "full"),
+    [(SECOND_HTML, FIRST_HTML), (SECOND, FIRST)],
+    ids=["html", "manifest"],
+)
+def test_complete_artifact_ids_bind_rows_even_in_supplementary_columns(
+    limited: str, full: str
+) -> None:
+    def check(a: str, b: str) -> None:
+        table = (
+            "| 選項 | 報告章節 | 來源檔案 |\n"
+            "|---|---|---|\n"
+            f"| A | 設定 | `{a}` |\n"
+            f"| B | 總覽、設定 | `{b}` |\n"
+        )
+        _assert_html_evidence(_turn(table, manifest_ids=(FIRST, SECOND)))
+
+    check(limited, full)
+    for wrong in (
+        (full, limited),
+        (limited, limited),
+        (f"report:{'0' * 64}:html", full),
+    ):
+        with pytest.raises(AssertionError):
+            check(*wrong)
+
+
 def test_saved_sections_bind_choices_to_each_unique_prefix() -> None:
     limited, full = SECOND_ID[:8], FIRST_ID[:8]
     table = (

@@ -533,6 +533,12 @@ def _version_table_claims(
                 row, sections, omissions, overview, settings, diagnostic
             )
             kinds.add(kind)
+            # A complete artifact ID identifies a version regardless of column title.
+            for i, cell in enumerate(row):
+                if i not in choices and re.fullmatch(
+                    r"report:[a-f0-9]{64}:(?:html|manifest)", cell
+                ):
+                    _check_report_identity(cell, kind, artifacts, diagnostic)
             for i in choices:
                 label = row[i]
                 # Choices like 01 and AA are labels. Explicit artifact IDs,
