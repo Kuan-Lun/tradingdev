@@ -60,6 +60,9 @@ def _publish_series(
         pearson_ic=pd.Series(ic, dtype="float64"),
         spearman_ic=pd.Series(ic if spearman is None else spearman, dtype="float64"),
     )
+    if timestamps is not None:
+        # A custom producer may preserve different ISO precisions per row.
+        frame["timestamp"] = timestamps
     if boolean_returns:
         frame["realized_return"] = True
     bundle = build_bundle(
@@ -292,6 +295,20 @@ def test_matching_incomplete_or_invalid_evaluation_is_unusable(
     failure = comparison.compare(side, side)["unavailable"]
     assert failure["reason"] == "incompatible_definitions"
     assert "horizon" in failure["next_step"] and "window" in failure["next_step"]
+
+
+def test_verified_mixed_iso_precision_keeps_the_same_grid(
+    service: SignalContext,
+) -> None:
+    workspace, comparison = service
+    times = _timestamps(30)
+    times[9] = times[9].replace("+00:00", ".000Z")
+    a = _publish_series(workspace, "mixed", ic=[0.3] * 30, timestamps=times)
+    b = _publish_series(workspace, "uniform", ic=[0.1] * 30)
+    result = comparison.compare(_select(a), _select(b))
+    assert result["status"] == "available", result.get("unavailable")
+    assert result["alignment"]["overlap"] == 30
+    assert result["result"]["estimate"] == pytest.approx(0.2)
 
 
 def test_cadence_uses_each_original_utc_series(service: SignalContext) -> None:

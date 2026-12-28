@@ -46,9 +46,9 @@ class ValidationSchemeSummary(ContractModel):
 class RollingSchemeSummary(ContractModel):
     """A rolling retraining geometry a bundled strategy may enable by name.
 
-    Listed whether or not any strategy enables it: the menu describes what can
-    be declared, while the strategy's own ``rolling_gen.enabled`` decides
-    whether the classic retraining loop is replaced.
+    The menu always lists available schemes. Set ``rolling_gen.enabled: true``
+    to override window geometry and schedule in the same rolling core.
+    Omit the switch or set it to false to keep automatic geometry.
     """
 
     name: str

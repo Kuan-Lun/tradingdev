@@ -70,6 +70,8 @@ def test_confirmation_shows_each_candidate_without_combining_capital_or_results(
     assert document.identity.manifest_hash == manifest.manifest_hash
     assert "不進行自動搜尋" in html
     assert "失敗、取消或未執行時列出原因" in html
+    assert "比較檢查開始至該組收據產生的累計時間" in html
+    assert "固定比較不模擬合成案例" in html
     parameters = next(
         section for section in document.sections if section.id == "parameters"
     )

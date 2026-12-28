@@ -16,9 +16,16 @@
 * 「目前勝率要多少才損益兩平，成本與周轉多大？」→ ``breakeven`` 的
   ``summarize_breakeven``。
 * 「年化 Sharpe 有多不確定？」→ ``sharpe`` 的 ``sharpe_ratio``、
-  ``sharpe_interval_outcome``、``probabilistic_sharpe_ratio``、
-  ``deflated_sharpe_ratio``。方法選擇與證據分界見
+  ``sharpe_interval_outcome``、``probabilistic_sharpe_ratio``。方法選擇與證據分界見
   ``docs/statistics_bootstrap_methods.md``；區間不是名目覆蓋率保證。
+* 「從多次試驗挑出最佳 Sharpe，如何修正？」→ 用整數嘗試次數時呼叫
+  ``sharpe.deflated_sharpe_ratio``。分析保存網格時，請以 MCP ``analyze_run_statistics``
+  或 CLI ``tradingdev-statistics`` 指定勝出 trial 的訓練範圍。
+  服務核對所選 trial 的原始 UTC 時刻是否落在執行 manifest 固定的訓練期，
+  再比對各 trial 的原始時刻與日報酬日期。資格與拒絕條件見
+  ``docs/statistics_analysis.md`` 的「有效獨立試驗數與 DSR 母體」。直接呼叫
+  ``trials.estimate_effective_trials`` 時須自行核對時刻，該函式只以長度檢查對齊。
+  將估得的有效獨立試驗數傳給 ``sharpe.deflated_sharpe_ratio_with_effective_trials``。
 * 「最佳參數是否落在平臺上？」→ ``plateau`` 的 ``trials_from_metrics``、
   ``plateau_summary``、``plateau_grid``。domain 仍只做純計算；保存到 MCP 的
   ``analyze_parameter_plateau``／``get_parameter_plateau`` 與來源契約見

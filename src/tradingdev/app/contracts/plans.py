@@ -38,7 +38,13 @@ class CaseArtifact(ContractModel):
 
 
 class CaseSummary(ContractModel):
-    """Availability and deliverables of optional synthetic cases, never approval."""
+    """Registration metadata for optional synthetic cases, never approval.
+
+    Before relying on cases, call get_execution_plan_cases(plan_id) to verify
+    files, plan binding, fixture identity (required for available cases)
+    and algorithm version. Disclose stale status separately. On failure,
+    check get_execution_plan for the main plan's status.
+    """
 
     available: bool
     reason: str | None = None

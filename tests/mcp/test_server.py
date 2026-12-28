@@ -289,9 +289,28 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
     assert "No code block, file:// or invented URI" in instructions
     assert "append an inaccessible original link" in instructions
     assert "do not claim the user can read the HTML" in instructions
+    assert "withhold confirmation_summary" in instructions
+    assert "prepare_* or get_execution_plan" in instructions
+    evidence = asyncio.run(
+        server.call_tool("get_strategy_contract", {"section": "evidence"})
+    )
+    assert isinstance(evidence, CallToolResult)
+    assert evidence.structured_content is not None
+    rules = evidence.structured_content["content"]["confirmation_and_results"]
+    guidance = " ".join(rules)
+    assert "confirmation_artifact.artifact_id" in guidance
+    assert "confirmation_artifact.sha256 as expected_sha256" in guidance
+    assert "get_artifact_download" in guidance
+    assert "every get_artifact page from offset 0" in guidance
+    assert "readable confirmation HTML before quoting" in guidance
+    assert "confirmation_summary verbatim" in guidance
+    assert "later explicit decision" in guidance
+    assert "formal or historical backtests" in guidance
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     assert "get_artifact" in tools
     assert "get_artifact_download" in tools
+    lookup = " ".join((tools["get_execution_plan"].description or "").split())
+    assert "withhold confirmation_summary" in lookup
     for name in (
         "prepare_backtest",
         "prepare_comparison",
@@ -301,6 +320,9 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
         description = " ".join((tools[name].description or "").split())
         assert "confirmation_summary" in description and "verbatim" in description, name
         assert "confirmation_artifact" in description, name
+        assert description.index("confirmation_artifact") < description.index(
+            "confirmation_summary"
+        ), name
         assert "HTML" in description and "end the turn" in description, name
         schema = tools[name].output_schema
         assert schema is not None
@@ -315,6 +337,9 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
         artifact = schema["$defs"]["ConfirmationArtifact"]
         assert {"artifact_id", "sha256", "server_path"} <= set(artifact["required"])
         assert artifact["properties"]["sha256"]["pattern"] == "^[0-9a-f]{64}$"
+        cases = " ".join(schema["$defs"]["CaseSummary"]["description"].split())
+        assert "fixture identity (required for available cases)" in cases
+        assert "check get_execution_plan" in cases
     decision = " ".join((tools["submit_execution_decision"].description or "").split())
     assert "explicit later decision" in decision
     assert "questions and ambiguous replies are not consent" in instructions
@@ -344,14 +369,20 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
         "link that same verified original",
         "encode special path characters",
         "A missing, partial or hash-changed file is a delivery failure",
-        "stop while waiting for confirmation",
+        "For main plan HTML only, stop while waiting for confirmation",
     ):
         assert phrase in artifact, phrase
     for phrase in (
+        "For ZIP use get_research_archive",
+        "failed or unreachable text/HTML links",
         "choose delivery by what the reader can actually open",
         "verify that exact file with get_artifact",
         "encode special path characters",
         "For a private server path, page from offset=0",
+        "Paging verifies bytes with a trusted digest",
+        "HTTP eligibility",
+        "write or attach a complete verified copy",
+        "If no readable route works, report failure",
     ):
         assert phrase in download, phrase
 
@@ -386,6 +417,52 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
         "docs/execution_plans.md#execution-plans-and-confirmation-documents",
     ):
         assert phrase in readme, phrase
+
+
+def test_saved_run_reports_do_not_require_stateful_job_polling(
+    runtime_root: Path,
+) -> None:
+    server = create_server(WorkspacePaths(runtime_root / "workspace"))
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+    status = tools["get_job_status"].annotations
+    assert status and status.read_only_hint is False
+    for name in ("list_runs", "get_run"):
+        annotations = tools[name].annotations
+        assert annotations and annotations.read_only_hint is True
+    guidance = " ".join((server.instructions or "").split())
+    assert "get_job_status can change state" in guidance
+    assert "For saved runs use list_runs/get_run without polling" in guidance
+    analysis = " ".join((tools["analyze_run_statistics"].description or "").split())
+    assert "get_job_status" not in analysis
+    assert "read-only until a prior parent record" in analysis
+    assert "operator-verified ledger" in analysis
+    assert "matches run_id to a succeeded candidate" in analysis
+    assert "Poll only for progress" in analysis
+
+
+def test_report_delivery_keeps_the_verified_shared_path(runtime_root: Path) -> None:
+    server = create_server(WorkspacePaths(runtime_root / "workspace"))
+    instructions = " ".join((server.instructions or "").split())
+    assert (
+        "Link the verified shared original. Copy its path exactly, "
+        "encoding only special characters." in instructions
+    )
+
+
+def test_report_references_are_nested_in_the_advertised_analysis(
+    runtime_root: Path,
+) -> None:
+    server = create_server(WorkspacePaths(runtime_root / "workspace"))
+    tool = next(
+        item
+        for item in asyncio.run(server.list_tools())
+        if item.name == "generate_report"
+    )
+    assert "analysis.references" in (server.instructions or "")
+    assert "analysis.references" in (tool.description or "")
+    schema = tool.input_schema
+    assert "references" not in schema["properties"]
+    assert "references" in schema["$defs"]["ReportAnalysis"]["required"]
 
 
 def test_preparation_schema_separates_code_checks_from_historical_execution(

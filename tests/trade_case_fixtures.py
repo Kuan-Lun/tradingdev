@@ -103,7 +103,7 @@ def _varied_frame() -> pd.DataFrame:
 
 
 def _busy_frame() -> pd.DataFrame:
-    """Twelve alternating long entries, ending flat so nothing is liquidated."""
+    """Twelve long entries. The last opens and liquidates on the final bar."""
     frame = market_frame(48)
     for index in range(12):
         start = 2 + index * 4
@@ -350,13 +350,14 @@ def publish_case_run(
     tmp_path: Path,
     kind: str = "mixed",
     *,
+    source: BacktestResult | None = None,
     run_id: str = "run",
     with_cases: bool = True,
 ) -> PublishedCaseRun:
     """Publish performance and case evidence for one fixed executed result."""
     workspace = WorkspacePaths(tmp_path / "workspace")
     store = SQLiteStore(workspace)
-    result = fixture_result(kind)
+    result = fixture_result(kind) if source is None else source
     scope, observations = scope_from_backtest(result)
     performance = build_artifacts(
         run_id, None, "full", {"full": scope}, {"full": observations}

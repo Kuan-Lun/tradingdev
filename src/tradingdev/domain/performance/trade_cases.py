@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     )
 
 from tradingdev.domain.backtest.execution_records import captured_signal_values
+from tradingdev.domain.data.observation_dates import parse_market_time
 from tradingdev.domain.performance.artifacts import executed_scopes
 from tradingdev.domain.performance.rolling_trace import storable_trace
 
@@ -586,24 +587,19 @@ def _valid_roll_entry(entry: Any) -> bool:
     """Reject a roll whose flags or windows cannot describe a real retrain."""
     if not isinstance(entry, dict):
         return False
-    trained = entry.get("trained")
-    if trained is not None and not isinstance(trained, bool):
+    if "trained" in entry and not isinstance(entry["trained"], bool):
         return False
-    retrain_bar = entry.get("retrain_bar")
-    if retrain_bar is not None and (
-        isinstance(retrain_bar, bool)
-        or not isinstance(retrain_bar, int)
-        or retrain_bar < 0
-    ):
-        return False
+    if "retrain_bar" in entry:
+        retrain_bar = entry["retrain_bar"]
+        if type(retrain_bar) is not int or retrain_bar < 0:
+            return False
     for start_key, end_key in (
         ("train_start", "train_end"),
         ("test_start", "test_end"),
     ):
-        start, end = entry.get(start_key), entry.get(end_key)
-        if start is None and end is None:
+        if start_key not in entry and end_key not in entry:
             continue
-        if not _window_ordered(start, end):
+        if not _window_ordered(entry.get(start_key), entry.get(end_key)):
             return False
     return True
 
@@ -643,11 +639,11 @@ def _window_bound(value: Any) -> int | float | datetime | None:
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, str):
-        text = value.strip()
-        if not text:
-            return None
         try:
-            return datetime.fromisoformat(text.replace("Z", "+00:00"))
+            # Keep nanoseconds and the original timezone awareness. Pandas
+            # also accepts year zero, outside the producer's calendar.
+            stamp = parse_market_time(value.strip())
+            return stamp if stamp.year >= 1 else None
         except ValueError:
             return None
     return None
@@ -713,7 +709,7 @@ def build_trade_cases(
         return _unavailable(
             **common,
             reason="missing_model_evidence",
-            detail="The rolling provenance recorded no usable model or revision entry",
+            detail="Rolling provenance is invalid or lacks usable model evidence",
         )
     if result.timestamps is None:
         return _unavailable(**common, reason="missing_timestamps")
@@ -949,9 +945,8 @@ def _verify_case(
         raise ValueError("Case trade reference differs from the saved trade")
     if _direction(trade.get("direction")) != case.direction:
         raise ValueError("Case trade reference differs from the saved trade")
-    # A closed trade must keep its exit; only a position still open at the end
-    # may omit it. Dropping the exit from a closed trade would let a report show
-    # "期末未出場" for a trade that the execution closed.
+    # Preserve a recorded close. A missing index alone cannot establish status,
+    # and an open position can have a final valuation index without an exit.
     expected_exit = (
         _bar_index(trade.get("exit_idx")) if trade.get("status") == "closed" else None
     )

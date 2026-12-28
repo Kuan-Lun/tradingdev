@@ -431,6 +431,16 @@ def comparison_table(payload: dict[str, Any], *, navigate: bool) -> dict[str, An
     )
 
 
+def _trade_status_label(status: object) -> str:
+    if status == "open":
+        return "未平倉"
+    if status == "closed":
+        return "已平倉"
+    if status is None:
+        return "未知"
+    return f"未識別狀態：{status}" if isinstance(status, str) else "未識別狀態"
+
+
 def trade_table(scope: dict[str, Any]) -> dict[str, Any]:
     """Paired P&L is supplementary to, and distinct from, the execution ledger."""
     columns = [
@@ -481,10 +491,8 @@ def trade_table(scope: dict[str, Any]) -> dict[str, Any]:
                 else "未知"
                 if trade.get("direction") is None
                 else f"未識別方向：{trade['direction']}",
-                "status": {"open": "未平倉", "closed": "已平倉"}.get(
-                    status, "未知" if status is None else f"未識別狀態：{status}"
-                ),
-                "filter_status": status,
+                "status": _trade_status_label(status),
+                "filter_status": status if isinstance(status, str) else None,
                 "raw": json.dumps(
                     trade, ensure_ascii=False, allow_nan=False, sort_keys=True
                 ),

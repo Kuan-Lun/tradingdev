@@ -20,6 +20,8 @@ from tradingdev.domain.execution_plan import ExecutionPlan
 from tradingdev.domain.preflight import ComparisonPreflightReceipt
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from tests.e2e.conversation import ModelTurn
     from tests.e2e.llm_client import ToolCall
     from tests.integration.mcp_harness import MCPWorkspace
@@ -182,6 +184,73 @@ def read_presented_plan(
     return plan
 
 
+async def read_shared_html(
+    call: Callable[..., Awaitable[Any]], document: dict[str, Any]
+) -> None:
+    """The scripted stdio fixture shares its local files with the reader."""
+    identity = {
+        "artifact_id": document["artifact_id"],
+        "expected_sha256": document["sha256"],
+    }
+    download = await call("get_artifact_download", **identity)
+    assert download["code"] == "artifact_delivery_unavailable"
+    offset = 0
+    while True:
+        fetched = await call(
+            "get_artifact", **identity, include_content=True, offset=offset
+        )
+        assert fetched["success"], fetched
+        next_offset = fetched["content_page"]["next_offset"]
+        if next_offset is None:
+            break
+        assert next_offset > offset
+        offset = next_offset
+
+
+def assert_verified_html(calls: list[ToolCall], document: dict[str, Any]) -> None:
+    """Require one complete hash-bound traversal of this shared HTML."""
+    artifact_id, digest = document["artifact_id"], document["sha256"]
+    content = ""
+    for call in calls:
+        args, result = call.arguments, call.result
+        if (
+            call.name != "get_artifact"
+            or not isinstance(result, dict)
+            or result.get("success") is not True
+        ):
+            continue
+        # The SDK can coerce boolean arguments. Require the actual content page.
+        page = result.get("content_page")
+        if not (
+            args.get("artifact_id") == artifact_id
+            and args.get("expected_sha256") == digest
+            and result["artifact"]["artifact_id"] == artifact_id
+            and result["artifact"]["sha256"] == digest
+            and page
+            and page["content_sha256"] == digest
+        ):
+            continue
+        offset = page["offset"]
+        if args.get("offset", 0) not in (offset, str(offset)):
+            continue
+        if offset == 0:
+            content = ""
+        if offset != len(content):
+            continue
+        content += result["content"]
+        if (
+            page["next_offset"] is None
+            and page["total_characters"] == len(content)
+            and hashlib.sha256(content.encode()).hexdigest() == digest
+        ):
+            assert content.encode() == Path(document["server_path"]).read_bytes()
+            return
+        # A terminal page ends this read, even if its bytes were incomplete.
+        if page["next_offset"] != len(content):
+            content = ""
+    raise AssertionError(f"Missing complete verified HTML for {artifact_id}")
+
+
 @dataclass
 class ObservedPlanUser:
     """Review a new execution in a workspace without previous jobs or runs.
@@ -212,6 +281,17 @@ class ObservedPlanUser:
 
     def _read_plan(self, turn: ModelTurn) -> ExecutionPlan:
         plan = read_presented_plan(self.workspace, turn)
+        index, prepared = next(
+            (i, call)
+            for i, call in enumerate(turn.calls)
+            if call.name.startswith("prepare_")
+            and isinstance(call.result, dict)
+            and call.result.get("success") is True
+            and call.result.get("plan_id") == plan.plan_id
+        )
+        assert_verified_html(
+            turn.calls[index + 1 :], prepared.result["confirmation_artifact"]
+        )
         self.plans.append(plan)
         return plan
 
@@ -301,4 +381,4 @@ class ObservedPlanUser:
 def review_text(prepared: dict[str, Any]) -> str:
     """Supply a deterministic presentation only for offline fixture verification."""
     path = quote(prepared["confirmation_artifact"]["server_path"], safe="/")
-    return f"{prepared['confirmation_summary']}\n[閱讀確認單](<{path}>)"
+    return f"[閱讀確認單](<{path}>)\n{prepared['confirmation_summary']}"

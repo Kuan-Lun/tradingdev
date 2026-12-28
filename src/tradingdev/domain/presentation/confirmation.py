@@ -593,10 +593,10 @@ _NOT_CHECKED_TEXT = {
     "historical_data": "尚未取得或檢查真實行情；實際可用日期、筆數與資料缺口尚未驗證。",
     "backtest_engine": "尚未執行回測引擎，成交、成本與停損停利路徑尚未驗證。",
     "training": "尚未訓練模型或執行驗證分段；訓練與訓練後訊號可能在正式執行時失敗。",
-    "performance": "尚未計算績效；程式檢查通過不代表策略會獲利。",
+    "performance": "尚未計算歷史績效。程式檢查通過不代表策略會獲利。",
 }
 _SYNTHETIC_ENGINE_TEXT = (
-    "尚未在歷史行情上執行回測引擎；成交路徑只在固定合成資料上驗證，"
+    "尚未在歷史行情上執行回測引擎。合成案例只顯示固定測資上實際出現的情形，"
     "未驗證歷史缺口、滑價分布與流動性。"
 )
 _SYNTHETIC_UNAVAILABLE_TEXT = (
@@ -615,7 +615,13 @@ def _preflight_sections(
     preflight.verify_manifest(manifest, comparison_candidate=comparison_candidate)
     fields = [
         _field("程式檢查狀態", "已完成必要檢查，可供使用者確認"),
-        _field("程式檢查耗時", preflight.elapsed_seconds, unit="秒"),
+        _field(
+            "準備檢查耗時",
+            preflight.elapsed_seconds,
+            "單一執行可能包含合成案例模擬與逾時處理。"
+            "固定比較不模擬合成案例，顯示自比較檢查開始至該組收據產生的累計時間。",
+            unit="秒",
+        ),
         _field(
             "訊號檢查範圍",
             {
@@ -673,7 +679,7 @@ def _preflight_sections(
         "程式檢查不保證完整回測成功，也不是程式安全隔離。",
         "策略名稱、摘要與參數解釋由模型提供；參數值、執行設定與程式檢查結果由後端固定。",
         "確認後只執行這個版本。若程式或有效設定需要修改，必須重新檢查並再次確認。",
-        "請選擇開始正式回測、要求調整設定，或取消。確認前不取得真實行情、不訓練模型、不執行回測。",
+        "請選擇開始正式回測、要求調整設定，或取消。確認前不取得真實行情、不訓練模型、不執行正式回測。",
     )
     return _section("preflight", fields), _section(
         "limitations", paragraphs=limitations

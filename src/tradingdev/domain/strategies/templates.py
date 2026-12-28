@@ -42,11 +42,11 @@ _CONTRACT_SECTIONS = (
     {"id": "example", "description": "Complete Python and YAML example to adapt."},
     {
         "id": "configuration",
-        "description": "Full execution YAML schema and metric settings.",
+        "description": "Full execution YAML schema, costs and metric settings.",
     },
     {
         "id": "runtime",
-        "description": "Generated isolation, resource policy and failure recovery.",
+        "description": "Isolation, resource limits, rolling traces and recovery.",
     },
 )
 
@@ -175,6 +175,40 @@ def strategy_contract_payload(
                 "Training state stays within one "
                 "instance; application services and backtest engines remain on "
                 "the host and cannot be constructor parameters.",
+                "When building a scope from a backtest, including before saving "
+                "optimization trial evidence, the system checks non-null "
+                "rolling_trace encoding and readback at the deepest walk-forward "
+                "summary nesting. Failure "
+                "there can omit even a trace that passed standalone JSON checks "
+                "and leave signal cases without model evidence. Absent or null "
+                "traces do not trigger this omission. "
+                "For signal-mode trade cases the system takes the first present "
+                "key in rolling_trace among rolls, entries, folds, in that order. "
+                "Its value must be an array of objects or null. Null counts as "
+                "empty and blocks fallback to later keys. All selected entries "
+                "must be valid even with an initial model or another named model. "
+                "If a flag, position or window is unknown, omit it "
+                "instead of sending null. "
+                "If present, trained must be boolean and retrain_bar a non-negative "
+                "integer. Supply both train_start and train_end or neither. The "
+                "same applies to test_start and test_end. Use ordered numeric "
+                "bounds or ordered ISO strings with a complete calendar date "
+                "(year 0001 to 9999, YYYY-MM-DD or YYYYMMDD). A date alone is "
+                "valid. Separate date and time with T or a space. Time needs "
+                "hours and minutes (HH:MM or HHMM), optionally seconds (:SS or "
+                "SS respectively). Use a period before at most nine fractional "
+                "second digits after the seconds. Optional zone: Z or signed HH, "
+                "HHMM or HH:MM (hours 00-23, minutes 00-59) and no offset seconds, "
+                "e.g. 2024-01-01T00:00:00.000000001Z. "
+                "The timestamp must be representable at "
+                "that precision. Keep timezone awareness consistent within "
+                "a pair. Compare offset-aware bounds by instant at the recorded "
+                "precision. One malformed roll can make cases unavailable with "
+                "missing_model_evidence even if the trace was saved. To support "
+                "cases, a trace needs initial_model_available=true, a roll with "
+                "a nonblank model, model_id, revision or revision_id string, "
+                "or a roll with trained=true, a training window and a retrain_bar "
+                "inside the scored frame.",
             ],
             "operation": [
                 "An operator must provide a local Unix Docker endpoint with "
@@ -298,6 +332,8 @@ def strategy_contract_payload(
                 "research section. See prepare_walk_forward for explicit windows. "
                 "The backend adds "
                 "research provenance and strategy identity. Do not manufacture them.",
+                "Backtest fees and slippage must be finite and non-negative. "
+                "Both accept zero. Specify any explicit MCP rates in research.",
                 "Fixed configuration fields reject unknown names; "
                 "strategy.parameters and bundled strategy.fit are strategy-specific. "
                 "Use validation training/test windows for training-required "

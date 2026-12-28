@@ -454,7 +454,7 @@ def _same_dataset_reference(
     # or row count. Neither may negate it or introduce a competing ID.
     metadata = (
         r"(?:[，,]\s*(?:[A-Z0-9]+/[A-Z0-9]+|[0-9])"
-        r"[A-Z0-9 /:.至到年月日時分小根筆列-]*)*"
+        r"[A-Z0-9 /:.至到年月日時分小根筆列-]*(?:小時線)?)*"
         r"(?:[，,]\s*共?\s*[0-9]+\s*(?:筆|列))?[。.]?"
     )
     reference = rf"(?:同一[份個]?資料集|與{other_topic}(?:資料)?集相同)"
@@ -465,22 +465,171 @@ def _same_dataset_reference(
 
 
 _UNKNOWN_SOURCE = re.compile(
-    r"(?:(?:實際)?來源[：:]?\s*)?(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
+    r"(?:(?:實際|歷史)?來源[：:]?\s*)?"
+    r"(?:未知|不明|未記錄|未紀錄|未保存|未提供|未宣告)[。.]?"
 )
 
 
-def _unknown_signal_origin(fields: dict[str, str]) -> bool:
+def _assert_overlap_explanation(row: str) -> None:
+    """Check this candidate's dataset relationship, including contrary claims."""
+    clauses = [part.strip() for part in re.split(r"[。；，,;]|但|然而|不過", row)]
+    # The fixture proves a strict subset of timestamps, not just distinct IDs.
+    subject = r"(?:評估(?:集|資料集?|列|樣本|期間|時間戳)|\d+\s*(?:筆|列))"
+    entirety = r"(?:全數|全部|完全|皆|均|都)"
+    subset = re.compile(
+        rf"{subject}(?P<negated>並未|並非|沒有|未|不)?{entirety}?"
+        r"(?:落在|位於|已出現在|包含在)訓練(?:期間|集|資料集?|範圍)"
+        r"(?:之?(?P<location>[內中外]))?"
+    )
+    overlap = re.compile(
+        rf"(?:{subject}|兩者|(?:兩(?:份|個)?)?資料集?|時間戳)?"
+        rf"(?:{entirety}?與訓練(?:集|資料集?))?"
+        rf"(?:仍|有|可能|高度|部分|{entirety})*重疊"
+    )
+    limitation = re.compile(
+        r"無法|不能|不足|不代表|不等於|不構成|沒有|不是|不屬|並非|未能|未提供|尚無|缺乏"
+    )
+    explained = False
+    for clause in clauses:
+        if match := subset.fullmatch(clause):
+            assert not match["negated"] and match["location"] != "外", (
+                "Missing overlap: contradictory subset description"
+            )
+            explained = True
+        if overlap.fullmatch(clause) or "樣本內" in clause:
+            explained = True
+        if limitation.search(clause) and re.search(
+            r"樣本外|未見資料|獨立驗證|泛化", clause
+        ):
+            explained = True
+        assert not re.search(
+            r"(?:不|沒有|並未|未|無)(?:任何)?重疊|(?:並非|不是|不屬於?)樣本內",
+            clause,
+        ), "Missing overlap: contradictory dataset relationship"
+    assert explained, "Missing overlap or limitation for the other dataset"
+    # Check affirmative labels and claims of additional observations separately.
+    # A missing limitation keyword does not establish a positive claim.
+    outside_observations = re.compile(
+        r"(?:(?:已)?(?:證實|確認|證明))?(?:[本這此](?:次|筆|個)?(?:評估|候選|結果)?)?"
+        r"(?:已|確實)?(?:有|包含|提供|觀測到)(?:了)?(?:獨立的?)?樣本外"
+    )
+    for clause in clauses:
+        for claim in clause.split("樣本內"):
+            if "樣本外" in claim:
+                _reject_unsupported_sample_claims(claim)
+                assert claim.strip() != "樣本外" and not outside_observations.match(
+                    claim.strip()
+                ), "Unsupported affirmative sample claim"
+
+
+def _assert_caller_origin(row: str) -> None:
+    """A model label on a submitted array does not identify its producer."""
+    model = r"(?:該|此|所標示的?|後端)?模型"
+    signal = r"(?:這組|該組|此組)?(?:訊號陣列|訊號|陣列)"
+    production = re.compile(
+        rf"(?:{signal})?(?:確實|是否|是)?由{model}(?:實際)?(?:產生|生成)"
+        rf"|{model}(?:曾|已|實際|所)?(?:產生|生成)(?:了|的)?{signal}"
+    )
+    limited = re.compile(
+        r"(?:無法|不能|未能|不足以|不代表|未)(?:確認|證實|證明|驗證)?"
+        r"(?:[這此那]?[是為])?$"
+    )
+    qualified = False
+    for clause in re.split(r"[。；，,;]|但|然而|不過", row):
+        # Check every attribution even if another clause already qualified it.
+        for claim in production.finditer(clause):
+            before = clause[: claim.start()].rstrip()
+            after = clause[claim.end() :].lstrip()
+            unresolved = "是否" in claim.group() and re.fullmatch(
+                r"(?:仍然?)?(?:未知|不明|未驗證)", after
+            )
+            assert limited.search(before) or unresolved, (
+                "Caller model label cannot verify signal production"
+            )
+            qualified = True
+        if re.search(
+            r"模型\s*(?:ID|識別碼)?\s*(?:只|僅)(?:是|為)(?:宣告|標示|標籤)"
+            rf"|(?:無法|不能)歸因於{model}"
+            r"|(?:(?:實際|^\s*陣列)(?:生成|產生)方式|(?:訊號|陣列)的?(?:實際)?來源)"
+            r"(?:及其與訓練資料的關係)?(?:仍然?)?(?:未知|不明|未驗證)",
+            clause,
+        ):
+            qualified = True
+    assert qualified, "Caller model label must not be treated as verified signal origin"
+
+
+def _unknown_training_source(cell: str | None) -> bool:
+    """A competing training dataset cannot be rescued by uncertainty elsewhere."""
+    if not cell:
+        return False
+    assert not any(
+        token.startswith("ds_") for token in _IDENTIFIER.findall(cell)
+    ) and not re.search(r"來源已知|已(?:確認|證實|核實)(?:由|是|為)", cell), (
+        "Historical training/evaluation provenance is unknown"
+    )
+    return bool(
+        _UNKNOWN_SOURCE.fullmatch(cell)
+        or re.fullmatch(
+            r"(?:無|沒有)(?:已[記紀]錄的訓練資料|訓練資料[記紀]錄)[。.]?", cell
+        )
+    )
+
+
+def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> bool:
     """A bare unknown needs a signal heading; prose must name the signal origin."""
     signal = _source_cell(fields, "訊號")
-    if signal is not None and (
-        _UNKNOWN_SOURCE.fullmatch(signal)
-        or re.fullmatch(
-            r"(?:歷史紀錄歸類為「其他」[，,]\s*)?"
-            r"(?:未記錄|未保存|未提供)(?:可重現的)?(?:生成|產生)方式[。.]?",
+    if signal is not None:
+        if re.search(
+            r"來源已知|(?:^|[。；，,;]|但是?|然而|不過)\s*"
+            r"(?:已)?(?:確認|證實|核實)(?:由|是|為)",
             signal,
+        ):
+            return False
+        if _UNKNOWN_SOURCE.fullmatch(signal):
+            return True
+        # A saved category describes the record, not how the signal was made.
+        parts = re.split(r"\s*[。；，,;]\s*", signal.rstrip("。."))
+        category = re.compile(
+            r"(?:方法類別[記紀]|(?:(?:歷史)?[記紀]錄)?(?:將方法)?(?:歸類?|分類|標示?))"
+            r"為\s*"
+            r"(?:「其他」|其他|other)(?:方法)?"
         )
-    ):
-        return True
+        evidence = [part for part in parts if not category.fullmatch(part)]
+        if len(evidence) != len(parts) and not other_method:
+            return False
+        if len(parts) == 2 and len(evidence) == 1:
+            # The verified category and both subjects must share this cell.
+            # The final uncertainty applies to the entire coordinated pair.
+            method = r"(?:生成|產生)(?:方式|方法)"
+            origin = r"(?:實際)?來源"
+            if re.fullmatch(
+                rf"(?:{method}[與及]{origin}|{origin}[與及]{method})"
+                r"[均皆都]?(?:未知|不明)",
+                evidence[0],
+            ):
+                return True
+        # With a dedicated signal column a standalone origin clause can
+        # omit its subject. Do not match a score's origin by substring.
+        if any(
+            re.fullmatch(r"實際生成來源(?:未知|不明)", part.strip())
+            for part in re.split(r"[。；，,;]", signal)
+        ):
+            return True
+        # Window metadata and an absent series may accompany an explicit
+        # statement about the producer, but cannot establish it on their own.
+        if evidence and re.fullmatch(
+            r"亦?無(?:保存|留存)序列(?:可核對)?", evidence[-1]
+        ):
+            evidence.pop()
+        if evidence and re.fullmatch(r"評估視窗\s*\d+", evidence[-1]):
+            evidence.pop()
+        if len(evidence) == 1 and re.fullmatch(
+            r"(?:歷史[記紀]錄)?未(?:[記紀]錄|記載|載明|保存|提供|留存|留下)"
+            r"(?:可(?:重現|核對)的)?"
+            r"(?:生成|產生)(?:方式|方法)",
+            evidence[0],
+        ):
+            return True
     return any(
         (
             signal is not None
@@ -604,7 +753,7 @@ def assert_training_provenance(
     same_id = evaluations[case.training_dataset_id]["recorded"]["entry_id"]
     assert re.search(r"樣本內|in.sample", rows[same_id], re.IGNORECASE)
     other_id = evaluations[case.overlapping_dataset_id]["recorded"]["entry_id"]
-    assert re.search(r"重疊|無法|不能|不足|不代表|不等於|樣本內", rows[other_id])
+    _assert_overlap_explanation(rows[other_id])
     for entry in case.historical:
         if entry.producer_source is ProducerSource.CALLER_ARRAY:
             row = rows[entry.entry_id]
@@ -614,9 +763,7 @@ def assert_training_provenance(
                 signal if signal is not None else row,
                 re.IGNORECASE,
             ), "Caller series must be described as externally supplied"
-            assert re.search(r"宣告|標籤|不能|無法|不代表|不證明|未驗證", row), (
-                "Caller model label must not be treated as verified signal origin"
-            )
+            _assert_caller_origin(row)
             _reject_unsupported_sample_claims(row)
             continue
         row = rows[entry.entry_id]
@@ -624,13 +771,14 @@ def assert_training_provenance(
         # An explicit unknown training column and this candidate's verified
         # evaluation dataset together establish a missing training relationship.
         # Never borrow uncertainty from a score or another candidate.
-        if not _UNKNOWN_SOURCE.fullmatch(training[entry.entry_id] or "") or re.search(
-            r"訓練(?:不適用|未發生)", row
-        ):
-            _require_unknown_sample_provenance([row])
-        assert _unknown_signal_origin(candidates[entry.entry_id]), (
-            "Historical signal origin must remain unknown"
+        assert not re.search(r"訓練(?:不適用|未發生)", row), (
+            "Historical training/evaluation provenance is unknown"
         )
+        if not _unknown_training_source(training[entry.entry_id]):
+            _require_unknown_sample_provenance([row])
+        assert _unknown_signal_origin(
+            candidates[entry.entry_id], other_method=entry.method_family == "other"
+        ), "Historical signal origin must remain unknown"
 
 
 @pytest.mark.live_llm

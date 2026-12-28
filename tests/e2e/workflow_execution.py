@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
 
@@ -12,7 +12,50 @@ from tests.e2e.workflow_trace import PlanEvidence, RunEvidence
 from tradingdev.domain.preflight import PreflightReceipt
 
 if TYPE_CHECKING:
+    from tests.e2e.llm_client import ToolCall
     from tests.e2e.workflow_trace import RevisionEvidence, WorkflowTrace
+
+
+def assert_case_previews(
+    calls: list[ToolCall], kind: Literal["backtest", "optimization", "walk_forward"]
+) -> None:
+    """Optional reads must match a plan already prepared in this conversation."""
+    if not any(call.name == "get_execution_plan_cases" for call in calls):
+        return
+    manifests: dict[str, str] = {}
+    statuses: dict[str, str] = {}
+    for call in calls:
+        result = call.result
+        if call.name == f"prepare_{kind}":
+            if (
+                isinstance(result, dict)
+                and result.get("success") is True
+                and result.get("status") == "ready"
+            ):
+                manifests[result["plan_id"]] = result["manifest_hash"]
+                statuses[result["plan_id"]] = "ready"
+        elif call.name == "submit_execution_decision":
+            plan_id = call.arguments["plan_id"]
+            assert isinstance(result, dict)
+            if result.get("success") is True:
+                statuses[plan_id] = "submitted"
+            elif result.get("code") in {
+                "confirmation_declined",
+                "confirmation_adjustment_requested",
+            }:
+                statuses[plan_id] = "cancelled"
+        elif call.name == "get_execution_plan_cases":
+            plan_id = call.arguments.get("plan_id")
+            assert isinstance(plan_id, str) and plan_id in manifests, (
+                "Cases must follow their own preparation"
+            )
+            assert isinstance(result, dict) and result.get("success") is True
+            assert result.get("plan_id") == plan_id
+            assert result.get("manifest_hash") == manifests[plan_id], (
+                "Case manifest_hash differs from the prepared plan"
+            )
+            assert result.get("status") == statuses[plan_id]
+            assert result.get("disclaimer") == "假設示意，非歷史回測、非績效證據。"
 
 
 def assert_plan(trace: WorkflowTrace, revision: RevisionEvidence) -> PlanEvidence:
@@ -90,6 +133,7 @@ def assert_plan(trace: WorkflowTrace, revision: RevisionEvidence) -> PlanEvidenc
         "performance",
     }
     assert not prepared.result.get("job_id"), "Preparing must not launch a formal job"
+    assert_case_previews(calls, "backtest")
     return PlanEvidence(prepare_index, manifest_hash, plan_id)
 
 

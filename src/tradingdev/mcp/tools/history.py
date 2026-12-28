@@ -208,22 +208,22 @@ def register(
         trade_id: int | None = None,
         case_id: str | None = None,
     ) -> RunCasesResponse | HistoryQueryError:
-        """Read bounded K-bar cases saved by the original backtest execution.
-
-        Copies the executed OHLC, signal, target, position and recorded fills with
-        fees and slippage; never re-downloaded or re-simulated. The fixed-rule
-        excerpt has a case and window cap and is not a complete behaviour or
-        performance sample. Without a selector, lists the excerpt and its
-        selection. With trade_id or case_id, returns that case's bars; case_id
-        reaches a rejected attempt that has no trade. The two selectors are
-        mutually exclusive; supplying both is invalid_history_query. A trade that
-        exists but was not kept by the excerpt is not_selected with
-        trade_outside_saved_cases, which does not mean it never filled; a
-        trade_id beyond the saved sequence is not_selected with trade_not_found
-        and says that scope has no such trade; an unknown case_id is
-        not_selected with case_not_found and proves nothing about trades. Runs
-        published before case evidence existed report case_artifact_missing.
-        Viewing never reruns a strategy.
+        """Saved signal backtest cases. No market downloads or strategy reruns.
+        Volume unsupported. Scope defaults. Walk-forward needs train/test
+        fold even by ID (no test_summary bars). case_artifact_missing means
+        no registered file despite scalar observations (legacy/optimization).
+        missing_model_evidence: get_strategy_contract(section="runtime").
+        Bounded excerpts cannot represent overall behavior or performance.
+        Omit IDs for summaries and selection. A match adds bars with OHLC,
+        signals, targets and actual positions. Target is flat at scope bar 0,
+        then prior close signal (possibly outside excerpt).
+        Stops/take-profits can fill on decision bars.
+        empty_reason=no_trades means no event qualified. Check get_run_trades
+        and get_run_executions. trade_id selects first saved match. Use case_id
+        for rejections without trades. Both IDs give invalid_history_query.
+        not_selected keeps selection. trade_not_found skips listing (absent trade).
+        Other lists can be empty. trade_outside_saved_cases means existing
+        trade omitted. case_not_found says nothing about trades.
         """
         result = history.get_run_cases(
             run_id, scope=scope, trade_id=trade_id, case_id=case_id
@@ -234,13 +234,13 @@ def register(
 
     @mcp.tool(annotations=read_only)
     def get_report_sections() -> ReportSectionCatalog:
-        """Section IDs and optional recipes. Omit sections for full defaults unless
-        the user explicitly selects them. Topics and missing data do not count.
-        Read descriptions for ledger (order/account reconciliation) and trades
-        (paired-trade PnL). Client interprets. Server renders saved data.
-        For a previously published version, do not call generate_report: use
-        list_artifacts/get_artifact, list differences, and
-        wait for the user's choice before get_artifact_download.
+        """Current sections and recipes. See ledger for order/account reconciliation,
+        trades for paired PnL. Interpret saved data.
+        For previously published reports do not call generate_report. Exact ID alone
+        uses get_artifact HTML. Compare verified manifests for searches or constraints
+        per list_artifacts/get_artifact. If several match show missing sections or full
+        sets, other differences if identical. Keep labels/IDs bound to versions and
+        wait for the user's choice.
         """
         return ReportSectionCatalog.model_validate(reports.get_report_sections())
 
@@ -264,49 +264,34 @@ def register(
         ml_allow_mixed: bool = False,
         ml_require_verified_baseline: bool = False,
     ) -> ReportResponse | ErrorResponse:
-        """Render saved evidence: run_ids (1..8), comparison_job_id, or ML entries.
+        """Render saved evidence. Never rerender for lookup. Use get_artifact by ID or
+        list_artifacts by description/run (page and verify all unfiltered
+        research_report_manifest entries before matching, even with a run ID).
 
-        run_ids and comparison_job_id are mutually exclusive. ML can stand alone or
-        accompany either: select 1..50 distinct ml_entry_ids from rank_candidates
-        with a signal.<metric> or from recorded evaluate_signal results. For the
-        same score, pass the bare name as ml_ranking_metric. Never infer model/run
-        associations.
-        ML is cost-free signal research, not a backtest;
-        unsaved series stay unavailable.
-        If a currently referenced signal_evaluation fails validation for a missing
-        required column (including either IC reason), generation and reuse return
-        report_generation_failed even if ML is hidden. Do not recompute the rows.
-        Recover published HTML by artifact_id without rerendering. If unknown, page
-        list_artifacts(artifact_type="research_report_html") without run_id and
-        match get_artifact metadata to the publication. Clarify ambiguous versions.
-        Pin HTML sha256 (not report_id) as expected_sha256. For shared paths,
-        get_artifact(include_content=true, limit=1) checks all bytes. Link the
-        original. For copies pin every page and verify joined UTF-8. For HTTP
-        use get_artifact_download.
-        The HTML omits pointwise signal rows.
-        Read get_ml_contract for ml_ comparison options and frozen market checks.
-        A comparison needs a terminal job and complete ledger; every candidate,
-        including failed/cancelled/not_run reasons, remains visible with any sections.
-        Use its parent job ID even when zero candidates succeeded.
-
-        Omit sections unless the user explicitly selects them. Analysis topics
-        and missing data do not count. Default is full standard + selected ML
-        (['ml'] for ML alone). Use get_report_sections IDs in detail order or
-        [] to omit optional sections.
-        Fixed candidates precede the selected overview. Switching requires a loaded
-        result and a detail section.
-        Every report embeds all loaded scopes/config/trades/equity even with []; section
-        selection does not redact data. Supply analysis with summary, evidence-based
-        observations, hypotheses_and_limits, next_steps and exact backtest run/scope
-        references. ML-only: empty references; name selected entry IDs in prose.
-        Explain each candidate; identify unanalysed scopes. Specific loss/regime claims
-        require inspected evidence. Missing analysis is visibly not provided.
-        Commentary is optional supplementary plain text, labelled
-        separately from calculations (at most 20 entries, 20,000 total characters).
-        Returns an artifact and local path; no strategy or market download runs. Deliver
-        the link with selected IDs/scopes and the returned navigation_instructions
-        in the final answer, not only an intermediate message. Preserve reports and
-        source evidence after server shutdown.
+        Use run_ids (1..8) OR comparison_job_id. ML optional or standalone. Select
+        1..50 distinct ml_entry_ids from rank_candidates (signal.<metric>) or recorded
+        evaluate_signal results. Pass the bare name as ml_ranking_metric to match.
+        No implied model/run link. ML is cost-free signal research, not a backtest.
+        HTML omits pointwise rows. Never recompute missing series. Missing required
+        signal_evaluation columns (including either IC reason) cause
+        report_generation_failed on generation/reuse even if ML hidden. See
+        get_ml_contract for ml_ options and frozen market checks.
+        Fixed comparisons need a terminal parent ID and complete ledger, even if all
+        failed. Show all candidates and failed/cancelled/not_run reasons before
+        overview. Switching needs loaded result and detail section.
+        Omit sections unless explicitly selected. Topics or missing data don't count.
+        Default full standard + selected ML (['ml'] for ML alone). Use
+        get_report_sections IDs in detail order or [] to omit optional sections. Even
+        [] embeds all loaded scopes/config/trades/equity. No redaction.
+        Give analysis with summary, evidence-based observations, hypotheses_and_limits,
+        next_steps and references. Put exact run_id/scope pairs in analysis.references,
+        never at top level. ML alone uses [] and prose entry IDs. Explain each
+        candidate. Flag unanalysed scopes. Check loss/regime evidence. Absent analysis
+        marked. Optional plain commentary (max 20 entries, 20,000 characters total).
+        Returns artifact and local path. No strategy run or market download. Verify
+        HTML via get_artifact or get_artifact_download. Deliver link, selected
+        IDs/scopes and navigation_instructions in final answer. Preserve reports and
+        sources after shutdown.
         """
         result = reports.generate_report(
             run_ids,

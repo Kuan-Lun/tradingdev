@@ -31,6 +31,7 @@ from tooling.process_guard import (
 )
 
 from tests.e2e import codebuddy_harness
+from tests.e2e.codex_harness import LIFECYCLE_TOOLS
 from tests.e2e.llm_client import ToolCall
 from tests.integration.mcp_harness import MCPWorkspace, temporary_mcp_workspace
 
@@ -118,6 +119,19 @@ def test_orphan_result_is_not_silently_excluded_from_the_turn() -> None:
     events = [*_mcp_turn(), _tool_result("missing-call", {"success": False})]
     with pytest.raises(AssertionError, match="Unmatched CodeBuddy tool_result"):
         codebuddy_harness.codebuddy_calls(events)
+
+
+def test_default_confirmation_workflow_permits_optional_case_lookup() -> None:
+    name = "get_execution_plan_cases"
+    tool = {"toolName": f"mcp__tradingdev__{name}", "params": {"plan_id": "p"}}
+    calls = codebuddy_harness.codebuddy_calls(
+        [
+            _tool_use("p", "DeferExecuteTool", tool),
+            _tool_result("p", {"success": True}),
+        ],
+        allowed_tools=set(LIFECYCLE_TOOLS),
+    )
+    assert [call.name for call in calls] == [name]
 
 
 @pytest.mark.parametrize("params", [None, [], False, 0, "", "invalid"])

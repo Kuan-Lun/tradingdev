@@ -885,6 +885,11 @@ def test_statistics_schema_documents_only_implemented_behaviour(tmp_path: Path) 
         )
 
     schema, summary, breakeven = asyncio.run(check())
+    properties = _success_response(schema)["properties"]
+    version = properties["algorithm_version"]["description"]
+    assert "statistics-analysis-v2" in version and "v3" in version
+    assert "UTC training bounds" in version and "UTC bar instants" in version
+    assert "analyze_run_statistics" in version and "save_artifact=false" in version
     # The two frozen inputs can be null without an entry in unavailable.
     unavailable = summary["properties"]["unavailable"]["description"]
     assert "init_cash" in unavailable
@@ -903,6 +908,9 @@ def test_statistics_schema_documents_only_implemented_behaviour(tmp_path: Path) 
         "Sharpe-maximizing grid",
     ):
         assert phrase in dsr
+    outcome = _resolve(schema, inference["properties"]["dsr"])["description"]
+    assert "top_k" in outcome and "ranking" in outcome
+    assert "per-trial scan" in outcome and "later unreadable trials" in outcome
 
 
 def _validate_advertised(
@@ -1101,14 +1109,30 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
         raw = tools["get_run_cases"].description or ""
         description = " ".join(raw.split())
         for phrase in (
-            "saved by the original backtest execution",
-            "never re-downloaded or re-simulated",
-            "reaches a rejected attempt that has no trade",
-            "trade_outside_saved_cases",
-            "trade_not_found",
-            "case_not_found and proves nothing about trades",
+            "Saved signal backtest cases",
+            "No market downloads or strategy reruns",
+            "test_summary",
+            "trade_id selects first saved match",
+            "Omit IDs for summaries and selection",
+            "A match adds bars",
+            "targets and actual positions",
+            "Target is flat at scope bar 0",
+            "then prior close signal (possibly outside excerpt)",
+            "Bounded excerpts cannot represent overall behavior or performance",
+            "empty_reason=no_trades means no event qualified",
+            "get_run_trades",
+            "get_run_executions",
+            "optimization",
+            "Volume unsupported",
+            "case_id for rejections without trades",
+            "Both IDs give invalid_history_query",
+            "trade_outside_saved_cases means existing trade omitted",
+            "case_not_found says nothing about trades",
             "case_artifact_missing",
-            "Viewing never reruns a strategy",
+            "no registered file despite scalar observations",
+            "not_selected keeps selection",
+            "trade_not_found skips listing (absent trade)",
+            "Other lists can be empty",
         ):
             assert phrase in description
         payload = await _call(server, "get_run_cases", {"run_id": "run"})
@@ -1116,6 +1140,7 @@ def test_run_cases_tool_states_its_source_and_unavailable_reason(
         assert payload["reason"] == "case_artifact_missing"
         assert payload["source"] == "saved_execution"
         assert payload["cases"] == []
+        assert payload.get("empty_reason") is None
         missing = await _call(server, "get_run_cases", {"run_id": "missing"})
         assert missing["success"] is False
         assert missing["code"] == "run_not_found"

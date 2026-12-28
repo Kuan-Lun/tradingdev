@@ -39,13 +39,12 @@ class UnavailableSelectionEvidence(ArtifactModel):
 class SearchPopulation(ArtifactModel):
     """The verified trials that participated in one selection and their coverage.
 
-    This is evidence, not a correlation estimate. ``raw_attempted`` counts
-    recorded grid positions, ``available_trials`` those with a finite saved
-    Sharpe, and ``comparable_trials`` those whose aligned return series could
-    enter an independent-trial estimate. ``excluded_trials`` keeps the reason
-    and count for every trial that exists but is not comparable; nothing is
-    dropped silently. ``grid_digest`` binds the ordered parameter axes,
-    objective, direction and selected scope.
+    ``raw_attempted`` counts recorded grid positions. ``available_trials``
+    counts successfully read trials with a finite saved Sharpe.
+    ``comparable_trials`` counts trials that passed the individual checks,
+    even if the full set cannot support a correlation estimate.
+    ``excluded_trials`` groups excluded trials by reason. ``grid_digest``
+    binds the ordered parameter axes, objective, direction and selected scope.
 
     ``available_trials`` and ``comparable_trials`` are ``None`` when the
     service refused before evaluating any trial (non-Sharpe objective,
@@ -54,9 +53,8 @@ class SearchPopulation(ArtifactModel):
     not a measured zero, because the saved run can still hold usable Sharpes
     and aligned returns.
 
-    ``coverage`` names what the population does *not* cover: a single recorded
-    grid. Manual searches across runs, unrecorded trials and partial searches
-    are outside it.
+    ``coverage`` is limited to one verified complete grid. Partial, unrecorded and
+    cross-run searches are excluded.
     """
 
     kind: Literal["single_complete_grid"] = "single_complete_grid"

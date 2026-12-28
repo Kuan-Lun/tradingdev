@@ -12,7 +12,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from tests.app.test_paired_runs import _publish_run
+from tests.app.test_paired_runs import _publish_run, _timestamps
 from tests.app.test_paired_signals import _publish_series
 from tests.app.test_saved_walk_forward import _paired_fold_artifacts, _save_fold_run
 
@@ -80,6 +80,20 @@ def test_tools_advertise_constrained_schemas(
             Draft202012Validator.check_schema(tool.input_schema)
             Draft202012Validator.check_schema(tool.output_schema)
             # An input-only chat client may expose just this one tool.
+            options = tool.input_schema["properties"]
+            block = Draft202012Validator(options["block_size"])
+            assert block.is_valid(None) and block.is_valid(1)
+            assert not block.is_valid(1.5)
+            mode = options["mode"]["description"]
+            assert "int>=1 (finite as float)" in mode
+            assert (
+                "full shared UTC" in mode
+                and "each side finite after its warm-up" in mode
+            )
+            delivery = options["save_artifact"]["description"]
+            assert (
+                "Keep IDs/hashes" in delivery and "Lost IDs: list_artifacts" in delivery
+            )
             inputs = json.dumps(tool.input_schema)
             for clue in (
                 "candidate",
@@ -89,6 +103,11 @@ def test_tools_advertise_constrained_schemas(
                 "forward market return",
                 "forward_return",
                 "regular UTC",
+                "Row-wise parsing",
+                "day/month ambiguities",
+                "saved timestamps via get_evaluation_series_page",
+                "operator to check verified times",
+                "pd.to_datetime(...,utc=True,format='mixed')",
                 "caller_array",
                 "10000",
                 "signed URL",
@@ -99,6 +118,7 @@ def test_tools_advertise_constrained_schemas(
                 assert clue in inputs, (name, clue)
             if name == "compare_saved_series":
                 help_text = " ".join((tool.description or "").split())
+                assert "Only run/product pairs must match init_cash" in help_text
                 assert "run or another zero_cost" in help_text
                 assert "Intraday closes" in help_text
                 assert "daily returns labeled at UTC midnight" in help_text
@@ -204,6 +224,38 @@ def test_referenced_signal_manifest_is_recoverable_without_publishing(
         assert manifest["content_hash"] == ref["source_hash"]
         assert manifest["artifact_id"] == artifact
         assert not (workspace.root / "paired_comparisons").exists()
+
+    asyncio.run(check())
+
+
+def test_signal_page_preserves_the_label_that_comparison_parses_as_utc(
+    server: tuple[MCPServer, WorkspacePaths],
+) -> None:
+    instance, workspace = server
+    stamps = _timestamps(30)
+    stamps[9] = "2024-01-10T08:00:00.000+08:00"
+    left = _publish_series(workspace, "offset", ic=[0.2] * 30, timestamps=stamps)
+    right = _publish_series(workspace, "utc", ic=[0.1] * 30)
+
+    async def check() -> None:
+        page = await _call(
+            instance,
+            "get_evaluation_series_page",
+            {"artifact_id": left, "offset": 9, "limit": 1},
+        )
+        assert page["rows"][0]["timestamp"] == stamps[9]
+        pair = await _call(
+            instance,
+            "compare_signal_series",
+            {
+                "artifact_id_a": left,
+                "artifact_id_b": right,
+                "column_a": "pearson_ic",
+                "column_b": "pearson_ic",
+            },
+        )
+        assert pair["status"] == "available"
+        assert pair["alignment"]["overlap"] == len(stamps)
 
     asyncio.run(check())
 
@@ -403,6 +455,9 @@ def test_copy_both_published_artifacts_through_hash_checked_mcp_pages(
         }
         lookup_help = descriptions["list_artifacts"] or ""
         assert "omit run_id" in lookup_help
+        assert "each readable verified file even if one fails" in " ".join(
+            lookup_help.split()
+        )
         response = await _call(
             instance,
             "compare_saved_series",

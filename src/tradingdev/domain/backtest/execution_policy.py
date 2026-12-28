@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from math import inf, nan
+from math import inf, isfinite, nan
 
 EXECUTION_POLICY_VERSION = "execution-v3"
 DEFAULT_VOLUME_POSITION_SIZE = 200.0
+
+
+def validate_execution_costs(fees: float, slippage: float) -> None:
+    """The execution ledger records non-negative costs and cannot model rebates."""
+    if any(not isfinite(value) or value < 0 for value in (fees, slippage)):
+        raise ValueError("fees and slippage must be finite and non-negative")
 
 
 def signal_execution_defaults() -> dict[str, object]:

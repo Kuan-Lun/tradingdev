@@ -1,22 +1,21 @@
 """Fixed-seed calibration matrix for implied independent trials and the DSR.
 
-The matrix fixes the seed, sample size, candidate count, trial bound and error
-standard so the measured numbers can be reproduced and quoted as the method's
-validated range. It uses three known designs:
+The matrix uses independent Monte Carlo replications under a zero true Sharpe
+with a fixed seed, sample size and candidate count for three designs:
 
 * independent trials: the implied count should stay at ``M`` and the DSR should
   remove the selection inflation, centring near 0.5 under a zero true Sharpe;
 * fully duplicated trials: every series is identical, so ``N = 1`` and the DSR
-  equals the PSR, which is calibrated at the nominal 5% tail;
+  equals the PSR against zero;
 * group-correlated trials: four groups of ten with within-group correlation
   0.9. The paper's linear interpolation gives an analytic ``N`` near 31.9 for
   ``M = 40``; the resulting DSR is expected to be conservative because the
   average-correlation interpolation is not the number of common factors.
 
-The DSR is a probability, not a p-value with a uniform null distribution. The
-calibration claim measured here is therefore: under a zero true Sharpe the DSR
-of the selected trial is centred near 0.5, while the uncorrected PSR is near 1,
-and the 0.95 threshold is crossed no more often than its nominal 5%.
+For each design, the fraction of selected trials with DSR at least 0.95 may
+exceed the nominal 5% by at most two Monte Carlo standard errors. Only the
+independent design requires a median uncorrected PSR of at least 0.90.
+The grouped design allows a median DSR at or below 0.5.
 """
 
 from __future__ import annotations

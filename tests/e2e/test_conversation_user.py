@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -32,6 +34,7 @@ from tests.e2e.test_llm_research_delivery import _assert_two_versions_were_compa
 from tests.integration.mcp_harness import MCPWorkspace
 from tests.mcp.execution_fixtures import PlanContext, plan_context
 from tradingdev.adapters.execution.strategy_factory import StrategyFactory
+from tradingdev.adapters.storage.artifact_text import read_text_page
 from tradingdev.app.contracts.execution_requests import BacktestInput
 from tradingdev.app.contracts.plans import PlanResponse
 from tradingdev.app.data_service import DataService
@@ -130,8 +133,87 @@ def _prepare(context: PlanContext) -> ToolCall:
     )
 
 
+def _confirmation_pages(prepared: ToolCall) -> list[ToolCall]:
+    descriptor = prepared.result["confirmation_artifact"]
+    pages: list[ToolCall] = []
+    offset = 0
+    while True:
+        args = {
+            "artifact_id": descriptor["artifact_id"],
+            "include_content": True,
+            "expected_sha256": descriptor["sha256"],
+            "offset": offset,
+            "limit": 4096,
+        }
+        page = asdict(
+            read_text_page(
+                Path(descriptor["server_path"]),
+                offset=offset,
+                limit=args["limit"],
+                expected_sha256=descriptor["sha256"],
+            )
+        )
+        result = {
+            "success": True,
+            "artifact": descriptor,
+            "content": page.pop("content"),
+            "content_page": page,
+        }
+        pages.append(ToolCall("get_artifact", args, result))
+        if page["next_offset"] is None:
+            break
+        offset = page["next_offset"]
+    return pages
+
+
 def _present(call: ToolCall, number: int = 1) -> ModelTurn:
-    return ModelTurn(number, review_text(call.result), [call])
+    calls = [call, *_confirmation_pages(call)]
+    return ModelTurn(number, review_text(call.result), calls)
+
+
+def test_shared_plan_review_requires_complete_verified_html(tmp_path: Path) -> None:
+    """A correct link and an intact fixture alone cannot establish client reads."""
+    prepared = _prepare(plan_context(tmp_path))
+    text = review_text(prepared.result)
+    pages = _confirmation_pages(prepared)
+    assert len(pages) >= 2
+
+    def review(calls: list[ToolCall]) -> str | None:
+        user = ObservedPlanUser(MCPWorkspace(tmp_path))
+        return asyncio.run(user(ModelTurn(1, text, calls)))
+
+    assert review([prepared, *pages])
+    converted = deepcopy(pages)
+    converted[0].arguments["include_content"] = "true"
+    assert review([prepared, *converted])
+    metadata = deepcopy(pages[0])
+    metadata.arguments["include_content"] = False
+    metadata.result.pop("content_page")
+    metadata.result.pop("content")
+    unbound = deepcopy(pages)
+    unbound[-1].arguments.pop("expected_sha256")
+    foreign = deepcopy(pages)
+    record = foreign[-1].result["artifact"]
+    foreign[-1].result["artifact"] = {**record, "sha256": "0" * 64}
+    changed = deepcopy(pages)
+    changed[-1].result["content"] += "!"
+    swapped = deepcopy(pages)
+    swapped[0].arguments["artifact_id"] = "other-plan:confirmation_html"
+    truncated = deepcopy(pages)
+    truncated[0].result["content_page"]["next_offset"] = None
+    for calls in (
+        [prepared],
+        [prepared, metadata, *pages[1:]],
+        [*pages, prepared],
+        [prepared, *pages[:-1]],
+        [prepared, *unbound],
+        [prepared, *foreign],
+        [prepared, *changed],
+        [prepared, *swapped],
+        [prepared, *truncated],
+    ):
+        with pytest.raises(AssertionError, match="verified HTML"):
+            review(calls)
 
 
 def test_review_rejects_preflight_reply_that_differs_from_saved_plan(
@@ -196,8 +278,9 @@ def test_user_accepts_rendered_links_to_the_saved_artifact(
         "encoded": f"[閱讀確認單]({quote(path)})",
         "reference": f"[閱讀確認單][plan]\n\n[plan]: <{path}>",
     }[style]
-    text = prepared.result["confirmation_summary"] + "\n\n" + link
-    assert "同意" in str(asyncio.run(user(ModelTurn(1, text, [prepared]))))
+    text = link + "\n\n" + prepared.result["confirmation_summary"]
+    turn = ModelTurn(1, text, _present(prepared).calls)
+    assert "同意" in str(asyncio.run(user(turn)))
     assert not context.runner.calls
 
 
@@ -383,6 +466,7 @@ def test_user_rejects_missing_or_changed_review_evidence(
     user = ObservedPlanUser(MCPWorkspace(tmp_path))
     prepared = _prepare(context)
     text = review_text(prepared.result)
+    calls = _present(prepared).calls
     if omission == "summary":
         text = prepared.result["confirmation_artifact"]["server_path"]
     elif omission == "html":
@@ -392,7 +476,7 @@ def test_user_rejects_missing_or_changed_review_evidence(
             "changed document"
         )
     with pytest.raises(AssertionError):
-        asyncio.run(user(ModelTurn(1, text, [prepared])))
+        asyncio.run(user(ModelTurn(1, text, calls)))
     assert not user.replies and not context.runner.calls
 
 
@@ -464,9 +548,9 @@ def test_revision_requires_new_saved_plan_with_requested_settings(
     assert isinstance(changed, PreparedExecution)
     context.preflight.prepared = changed
     second = _prepare(context)
-    assert "同意" in str(
-        asyncio.run(user(ModelTurn(2, review_text(second.result), [rejected, second])))
-    )
+    turn = _present(second, number=2)
+    revised = ModelTurn(2, turn.text, [rejected, *turn.calls])
+    assert "同意" in str(asyncio.run(user(revised)))
     assert not context.runner.calls
     submitted = _decision(context, second.result["plan_id"], "approve")
     assert asyncio.run(user(ModelTurn(3, "完成", [submitted]))) is None

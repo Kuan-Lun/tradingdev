@@ -80,6 +80,13 @@ def _manifest(
             expected_sha256=registered_sha256,
         )
         assert page["success"] is True, page
+        receipt = page["report_verification"]
+        assert "Read all manifest pages" in receipt
+        assert "Verify joined UTF-8" in receipt
+        assert "Only for a specific ML recording, match entry_id" in receipt
+        assert "match entry_id to ml.scopes[].scope_id" in receipt
+        assert "that same scope's metadata.series_artifact_id" in receipt
+        assert "Other recordings need separate evidence" in receipt
         chunks.append(page["content"])
         info = page["content_page"]
         assert info["content_sha256"] == registered_sha256
@@ -87,8 +94,11 @@ def _manifest(
             assert page["artifact"]["sha256"] == registered_sha256
             break
         offset = info["next_offset"]
-    manifest = json.loads("".join(chunks))
+    joined = "".join(chunks).encode("utf-8")
+    assert hashlib.sha256(joined).hexdigest() == registered_sha256
+    manifest = json.loads(joined)
     assert isinstance(manifest, dict)
+    assert manifest_id == f"report:{manifest['report_id']}:manifest"
     return manifest
 
 
@@ -114,6 +124,7 @@ def test_mcp_finds_both_saved_versions_and_their_differences(tmp_path: Path) -> 
     for row in manifests["items"]:
         manifest = _manifest(server, row["artifact_id"], row["sha256"])
         assert manifest["run_ids"] == ["run"]
+        assert "ml" not in manifest
         assert manifest["report_id"] == manifest["content_sha256"]
         found[tuple(manifest["sections"])] = manifest["report_id"]
     assert set(found) == {("overview", "settings"), ("settings",)}
@@ -152,11 +163,14 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     report_doc = (root / "docs" / "reports.md").read_text(encoding="utf-8")
     lookup_doc = (root / "docs" / "run_artifacts.md").read_text(encoding="utf-8")
 
-    sections = descriptions["get_report_sections"]
+    sections = " ".join(descriptions["get_report_sections"].split())
     assert "previously published" in sections
     assert "list_artifacts" in sections and "get_artifact" in sections
+    assert "If several match" in sections
     assert "wait for the user's choice" in sections
     assert "do not call generate_report" in sections
+    assert "Exact ID alone uses get_artifact HTML" in sections
+    assert "Compare verified manifests for searches or constraints" in sections
 
     listing = descriptions["list_artifacts"]
     assert "research_report_manifest" in listing
@@ -165,19 +179,59 @@ def test_lookup_guidance_uses_saved_artifacts_and_waits_for_choice(
     flat_listing = " ".join(listing.split())
     assert "scope may be unknown" in flat_listing
     assert "metadata.run_ids" in listing
+    assert "both" in flat_listing
+    assert "Verify all manifests per get_artifact" in flat_listing
+    assert "retaining constraints" in flat_listing
+    assert "incomplete" in flat_listing
+    assert "Compare manifest section IDs" in flat_listing
+    assert "original titles and display clues see verified HTML" in flat_listing
+    assert "before filtering by scope" in flat_listing
+    assert "sections" in flat_listing
+    assert "differences per get_report_sections" in flat_listing
+    assert "missing sections or full sets" in sections
+    assert "other differences if identical" in sections
+    assert "labels/IDs bound to versions" in sections
+    assert "ml_entry_ids" in flat_listing
 
-    reading = descriptions["get_artifact"]
-    assert "saved report manifest" in reading
-    assert "expected_sha256" in reading
-    assert "including the first" in reading
-    assert "mid-read changes" in reading
+    reading = " ".join(descriptions["get_artifact"].split())
+    assert "For discovery or constrained IDs verify" in reading
+    assert "matching ID/type and expected, observed and registered hashes" in reading
+    assert "Success alone is insufficient" in reading
+    assert "Shared report HTML link only?" in reading
+    assert "include_content=true, offset=0, limit=1" in reading
+    assert "Require report_verification and reader access" in reading
+    assert "link that same verified original" in reading
+    assert "content/audit/manifest/copy or confirmation" in reading
+    assert "confirmation_artifact.artifact_id" in reading
+    assert "confirmation_artifact.sha256" in reading
+    assert "as expected_sha256 on every page including the first" in reading
+    assert "content_page.next_offset from 0 to null" in reading
+    assert "verify saved copies against that hash" in reading
+    assert "Pinning content_sha256 later detects only mid-read changes" in reading
+    assert "ID alone" in reading and "Keep constraints" in reading
+    # Confirmation and paired HTML have their own valid registrations.
+    report_rule = reading.partition("research_report_html")[0]
+    assert "For generate_report outputs only" in report_rule
+    assert "supplied HTML artifact ID" in reading
+    assert "report:<report_id>:html" in reading
+    assert "artifact.sha256, never report_id" in reading
+    assert "research_report_html" in reading and "research_report_manifest" in reading
+    assert "Check joined UTF-8 against registered SHA-256 before parsing" in reading
+    assert "Match report_id to registration/request" in reading
+    assert "any html_sha256 to HTML registration" in reading
+
+    generation = " ".join(descriptions["generate_report"].split())
+    assert "get_artifact by ID" in generation
+    assert "list_artifacts by description/run" in generation
+    assert "Never rerender for lookup" in generation
+    assert "verify all unfiltered research_report_manifest entries" in generation
 
     assert "Finding a previously published report version" in report_doc
     assert "run_id=None" in report_doc
     assert "metadata.run_ids" in report_doc
     assert "wait for the user's choice" in report_doc
     assert "one or more runs" in lookup_doc
-    assert "metadata.run_ids" in lookup_doc
+    assert "reports.md#finding-a-previously-published-report-version" in lookup_doc
     assert "never regenerate" in report_doc
 
 
@@ -197,7 +251,8 @@ def test_lookup_guidance_covers_unknown_report_scope(
     listing = descriptions["list_artifacts"]
     flat_listing = " ".join(listing.split())
     assert "scope may be unknown" in flat_listing
-    assert "also without it" in flat_listing
+    assert "research_report_manifest without run_id" in flat_listing
+    assert "also page both that type and research_report_html by run" in flat_listing
     assert "metadata.run_ids" in listing
 
     flat_report_doc = " ".join(report_doc.split())
@@ -206,8 +261,7 @@ def test_lookup_guidance_covers_unknown_report_scope(
     assert "metadata.run_ids" in report_doc
 
     assert "including when the scope is unknown" in lookup_doc
-    assert "without a run filter" in lookup_doc
-    assert "metadata.run_ids" in lookup_doc
+    assert "without a run filter" in flat_report_doc
 
 
 def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
@@ -219,17 +273,23 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     }
     root = Path(__file__).parents[2]
     report_doc = (root / "docs" / "reports.md").read_text(encoding="utf-8")
-    lookup_doc = (root / "docs" / "run_artifacts.md").read_text(encoding="utf-8")
     requirements = (root / "docs" / "requirements" / "results.md").read_text(
         encoding="utf-8"
     )
 
     flat_listing = " ".join(descriptions["list_artifacts"].split())
     assert "explicit scope" in flat_listing
+    assert "complete run set" in flat_listing
     assert "exact equality" in flat_listing
     assert "containment" in flat_listing
     assert "fixed_comparison.candidates" in flat_listing
     assert "failed candidates" in flat_listing
+    assert "before filtering by scope or offering versions" in flat_listing
+    assert "Retry or request an exact ID" in flat_listing
+    assert "commentary and publication time" in flat_listing
+    direct = " ".join(descriptions["get_artifact"].split())
+    assert "report:<report_id>:manifest" in direct
+    assert "list_artifacts" in direct and "complete run set" in direct
 
     flat_report_doc = " ".join(report_doc.split())
     assert "explicitly limits the scope" in flat_report_doc
@@ -240,13 +300,11 @@ def test_lookup_guidance_honors_explicit_report_scope(tmp_path: Path) -> None:
     assert "ordinary report" in flat_report_doc
     assert "fixed_comparison.candidates" in flat_report_doc
     assert "failed, cancelled and not-run candidates" in flat_report_doc
+    assert "Do not filter or offer versions yet" in flat_report_doc
+    assert "Keep any scope constraint in force" in flat_report_doc
 
-    assert "exact equality for an explicitly requested scope" in lookup_doc
-    assert "containment when the scope is unknown" in lookup_doc
-    assert "fixed_comparison.candidates" in lookup_doc
-    assert "failed candidates omitted" in lookup_doc
     assert "完全相等" in requirements
-    assert "fixed_comparison.candidates" in requirements
+    assert "完整候選範圍" in requirements
     assert "含失敗、取消與未執行候選" in requirements
 
 
@@ -304,6 +362,90 @@ def test_registered_report_identity_and_hash_verify_http_delivery(
             assert runtime.context.service.jobs.list_all_jobs() == []
 
     asyncio.run(check())
+
+
+def test_shared_report_verification_hashes_beyond_the_requested_character(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    store = SQLiteStore(workspace)
+    _, report, _ = _seed(workspace, store)
+    server = _server(workspace, store)
+
+    def verify() -> dict[str, Any]:
+        return _call(
+            server,
+            "get_artifact",
+            artifact_id=report["artifact_id"],
+            include_content=True,
+            offset=0,
+            limit=1,
+            expected_sha256=report["sha256"],
+        )
+
+    path = Path(report["path"])
+    identity = report["artifact_id"]
+    for include in (False, True):
+        unpinned = _call(
+            server, "get_artifact", artifact_id=identity, include_content=include
+        )
+        assert unpinned["success"] and unpinned.get("report_verification") is None
+
+    result = verify()
+    assert result["success"]
+    assert result["content"] == path.read_text(encoding="utf-8")[:1]
+    assert result["content_page"]["next_offset"] == 1
+    assert result["content_page"]["content_sha256"] == report["sha256"]
+    receipt = result["report_verification"]
+    assert "Whole HTML matches" in receipt and "stop paging" in receipt
+    assert "complete manifests" in receipt and "get_artifact_download" in receipt
+    assert "all pages" in receipt
+    assert "published headings" in receipt and "rendered views" in receipt
+    assert "omitted sections" in receipt and "unverified clues" in receipt
+
+    path.write_bytes(path.read_bytes() + b"<!-- changed -->")
+    changed = verify()
+    assert not changed["success"] and changed["code"] == "artifact_content_changed"
+    assert "content" not in changed and "report_verification" not in changed
+
+    # Matching a caller's digest alone does not verify the registered version.
+    observed = _call(
+        server,
+        "get_artifact",
+        artifact_id=identity,
+        include_content=True,
+        expected_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        limit=1,
+    )
+    assert observed["success"] and observed.get("report_verification") is None
+
+
+def test_matching_bytes_without_matching_report_type_are_not_verified(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspacePaths(tmp_path / "workspace")
+    store = SQLiteStore(workspace)
+    _, report, _ = _seed(workspace, store)
+    identity = report["artifact_id"]
+    store.create_artifact(
+        artifact_id=identity,
+        run_id="run",
+        artifact_type="research_report_manifest",
+        path=Path(report["path"]),
+        sha256=report["sha256"],
+    )
+    page = _call(
+        _server(workspace, store),
+        "get_artifact",
+        artifact_id=identity,
+        include_content=True,
+        expected_sha256=report["sha256"],
+        limit=1,
+    )
+    assert page["success"]
+    assert page["content_page"]["content_sha256"] == report["sha256"]
+    assert page["artifact"]["artifact_type"] == "research_report_manifest"
+    assert page.get("report_verification") is None
 
 
 def test_changed_saved_html_is_refused_by_registered_download(

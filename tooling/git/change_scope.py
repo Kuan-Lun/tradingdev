@@ -42,7 +42,7 @@ _TOOLING_FILES = frozenset(
         # beginning with the separate change that first adds those files.
         ".github/workflows/pr-agent.yml",
         "docs/pr_review.md",
-        # test_review_scope reads the recorded signal evaluation contract.
+        # test_review_scope checks the actual ranking section and its ancestors.
         "docs/ml_research.md",
         # tests/tooling/test_statistics_docs_243.py reads these guides and
         # executes the integration guide's Python examples.

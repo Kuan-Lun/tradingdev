@@ -6,6 +6,8 @@ import math
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+from tradingdev.domain.backtest.execution_policy import validate_execution_costs
+
 if TYPE_CHECKING:
     import pandas as pd
 
@@ -40,11 +42,7 @@ class BaseBacktestEngine(ABC):
             not math.isfinite(periods_per_year) or periods_per_year <= 0
         ):
             raise ValueError("periods_per_year must be finite and positive")
-        # A rebate is not a fee: the execution ledger and the saved case model
-        # both record a non-negative cost, so a negative rate is rejected here
-        # instead of surfacing as unavailable case evidence after the run.
-        if any(not math.isfinite(value) or value < 0 for value in (fees, slippage)):
-            raise ValueError("fees and slippage must be finite and non-negative")
+        validate_execution_costs(fees, slippage)
         if any(
             not math.isfinite(value) or value <= -1
             for value in (risk_free_rate, required_return)

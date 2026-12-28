@@ -251,19 +251,25 @@ def verify_optimization_selection(
     winner: str | None = None
     winner_value: float | None = None
     objective_available = 0
-    missing_objective = False
+    missing_objective: str | None = None
     train_config = optimization_backtest(manifest, "train")
     train_context = _optimization_scope_context(manifest, train_config)
     for index, parameters in enumerate(combos):
         scope_id = f"trial/{index}/train"
         scope = performance.scopes[scope_id]
-        if scope.trial_index != index or canonical(scope.parameters) != canonical(
-            parameters
-        ):
-            raise ManifestError("Research trial differs from its fixed grid position")
-        _verify_optimization_scope(scope, "train", train_config, train_context)
-        effective_scope_parameters(manifest, scope)
-        missing_objective |= search.optimization_metric not in scope.values
+        try:
+            if scope.trial_index != index or canonical(scope.parameters) != canonical(
+                parameters
+            ):
+                raise ManifestError(
+                    "Research trial differs from its fixed grid position"
+                )
+            _verify_optimization_scope(scope, "train", train_config, train_context)
+            effective_scope_parameters(manifest, scope)
+        except ValueError as exc:
+            raise ManifestError(f"{scope_id}: {exc}") from exc
+        if search.optimization_metric not in scope.values:
+            missing_objective = missing_objective or scope_id
         value = finite_metric_value(scope.values.get(search.optimization_metric))
         objective_available += value is not None
         if is_better_metric(value, winner_value, search.direction):
@@ -284,9 +290,11 @@ def verify_optimization_selection(
         test, "test", test_config, _optimization_scope_context(manifest, test_config)
     )
     effective_scope_parameters(manifest, test)
-    if missing_objective:
+    if missing_objective is not None:
         if performance.optimization_selection is not None:
-            raise ManifestError("Research trial lacks its recorded objective")
+            raise ManifestError(
+                f"{missing_objective}: Research trial lacks its recorded objective"
+            )
         return None
     selection = OptimizationSelection(
         selected_train_scope=winner,

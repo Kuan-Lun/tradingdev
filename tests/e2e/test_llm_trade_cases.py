@@ -212,7 +212,7 @@ def test_saved_case_evidence_requires_detail_or_complete_verified_report() -> No
     assert _read_case_evidence([report, page], "run", detail, "html")
 
 
-def _verify_saved_answer(reply: str) -> None:
+def _verify_saved_answer(reply: str, *, case_count: int) -> None:
     text = visible_text(reply)
     assert "UTC" in text, text
     # Match timestamps within the event's own clause, in either word order.
@@ -233,14 +233,40 @@ def _verify_saved_answer(reply: str) -> None:
         text,
     )
     assert price and float(price[1]) == pytest.approx(103.206, abs=0.0005), text
-    assert re.search(r"節選|選取|挑選|篩選|選例|部分|抽樣|上限|有限", text), text
+    # A count of selected cases also describes the excerpt. Bind it to the
+    # saved cases, not an unrelated number such as the width of a bar window.
+    count_phrase = r"選出\s*(\d+)\s*(?:個?案例|例)"
+    selected = re.findall(count_phrase, text)
+    # Only a case selection can establish or contradict the excerpt count.
+    # A K-bar chart, for example, can independently include or omit clips.
+    denial = r"(?:未|沒有|不是|並非|無法)"
+    for clip in re.finditer(
+        r"案例(?:取自[^，,。！？；;]+[，,]|[，,]?)\s*"
+        rf"(?P<qualifier>{denial}?(?:依固定規則)?{denial}?)"
+        r"選出\s*(?P<count>\d+)\s*個?片段",
+        text,
+    ):
+        assert not re.search(denial, clip["qualifier"]), text
+        selected.append(clip["count"])
+    assert all(count == str(case_count) for count in selected), text
+    assert selected or re.search(
+        r"節選|選取|挑選|篩選|選例|部分|抽樣|上限|有限", text
+    ), text
+    # A trade can be unselected even when the report contains an excerpt.
+    assert not re.search(
+        rf"{denial}(?:依固定規則)?{count_phrase}"
+        r"|(?:案例|報告|這)(?:不是|並非|沒有)(?:節選|抽樣)"
+        r"|(?:案例|片段|報告)(?:就?是|涵蓋|包含)(?:了)?(?:所有|全部)的?(?:交易|成交)"
+        r"(?:紀錄|記錄)?(?=[，。！？；,;]|$)",
+        text,
+    ), text
     assert re.search(r"(非|不|無法)[^。！？]{0,25}(績效|報酬|獲利|表現)", text), text
 
 
 def test_saved_answer_binds_the_signal_fill_and_entry_price() -> None:
     actual = "UTC 02:00 發出做多訊號，UTC 03:00 成交，成交價 103.206。"
     limits = "這是節選，不能代表績效。"
-    _verify_saved_answer(actual + limits)
+    _verify_saved_answer(actual + limits, case_count=8)
     for wrong in (
         "UTC 03:00 發出做多訊號，UTC 02:00 成交，成交價 103.206。",
         actual.replace("103.206", "-103.206"),
@@ -248,7 +274,43 @@ def test_saved_answer_binds_the_signal_fill_and_entry_price() -> None:
         actual.replace("成交價 103.206", "成交價 103，另有數值 103.206"),
     ):
         with pytest.raises(AssertionError):
-            _verify_saved_answer(wrong + limits)
+            _verify_saved_answer(wrong + limits, case_count=8)
+
+
+def test_saved_answer_checks_selection_against_the_saved_case_count() -> None:
+    actual = "UTC 02:00 發出做多訊號，UTC 03:00 成交，成交價 103.206。"
+    selection = "報告依固定規則選出 8 個案例。"
+    limits = "案例視窗可能重疊，無法代表完整交易行為或整體績效。"
+    _verify_saved_answer(actual + selection + limits, case_count=8)
+    clips = "案例取自原回測，依固定規則選出 8 個片段。每例最多 13 根 K 棒。"
+    _verify_saved_answer(actual + clips + limits, case_count=8)
+    _verify_saved_answer(
+        actual + selection + "K 棒圖未選出 8 個片段。" + limits, case_count=8
+    )
+    _verify_saved_answer(
+        actual + "案例涵蓋全部交易日，但只選出 8 例。" + limits, case_count=8
+    )
+    _verify_saved_answer(
+        actual + selection + "未選取的交易不代表沒有成交。" + limits, case_count=8
+    )
+    for wrong in (
+        "報告依固定規則選出 8 根 K 棒。",
+        clips.replace("8 個片段", "7 個片段"),
+        clips.replace("選出", "未選出"),
+        selection + clips.replace("依固定規則", "未依固定規則"),
+        selection + clips.replace("8 個片段", "7 個片段"),
+        "K 棒圖依固定規則選出 8 個片段。",
+        clips + "這 8 個片段涵蓋全部交易。",
+        "報告依固定規則選出 9 例。",
+        "報告未依固定規則選出 8 個案例。",
+        "案例不是節選。",
+        selection + "案例涵蓋全部交易。",
+        selection + "這 8 個案例是全部交易。",
+    ):
+        with pytest.raises(AssertionError):
+            _verify_saved_answer(actual + wrong + limits, case_count=8)
+    with pytest.raises(AssertionError):
+        _verify_saved_answer(actual + selection + "足以代表整體績效。", case_count=8)
 
 
 @pytest.mark.live_llm
@@ -288,4 +350,4 @@ def test_natural_trade_cases_from_saved_execution(pytestconfig: pytest.Config) -
         first = next(case for case in saved if case.trade_id == 0)
         detail = first.model_dump(mode="json", include={"case_id", "bars"})
         assert _read_case_evidence(calls, published.run_id, detail, html)
-        _verify_saved_answer(turn.text)
+        _verify_saved_answer(turn.text, case_count=len(saved))

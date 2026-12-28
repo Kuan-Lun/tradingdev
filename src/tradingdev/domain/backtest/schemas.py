@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from tradingdev.domain.backtest.execution_policy import validate_execution_costs
 from tradingdev.domain.data.calendar_periods import CalendarEnd, CalendarStart
 from tradingdev.domain.data.observation_dates import utc_instant
 from tradingdev.domain.data.requirements import FeatureSpec, MarketDataSpec
@@ -198,6 +199,13 @@ class BacktestRunConfig(BaseModel):
     def validate_raw_json(cls, value: object) -> object:
         """Reject lossy raw values before Pydantic serializers can normalize them."""
         strict_json_value(value, allow_dates=True)
+        return value
+
+    @field_validator("backtest")
+    @classmethod
+    def check_execution_costs(cls, value: BacktestConfig) -> BacktestConfig:
+        """Reject invalid rates before loading data while keeping history readable."""
+        validate_execution_costs(value.fees, value.slippage)
         return value
 
     @model_validator(mode="after")

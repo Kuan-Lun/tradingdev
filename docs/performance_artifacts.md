@@ -77,19 +77,51 @@ folds cannot overwrite earlier snapshots. The summary retains those values in
 A strategy can report
 `metadata.rolling_trace`: the rolls it actually ran, each with its training
 window, labelled rows, whether a model was fitted, and how many bars it scored.
-The optional trace hook is saved beside `strategy_parameters` for a full backtest,
-each walk-forward fold frame, each fixed-comparison candidate, each optimization
-training trial and the optimization's selected `test` evaluation. For bundled
-ML strategies it is recorded for both automatic and named geometry; other
-strategies that do not implement the hook retain their existing metadata. A trace
-that cannot be stored as JSON is omitted from the saved metadata, which records
-`rolling_trace_omitted: "unserializable"` instead; the completed backtest is still
-published, and the saved trade cases treat that scope by their own availability
-rules rather than by the omitted trace. These
-bundled strategies require training and support walk-forward execution only;
-the hook on the other paths does not expand their supported modes. A supported
-comparison candidate is a backtest in its own right, so its `full` scope can
-carry the trace.
+When the publication check below passes, the trace is saved beside
+`strategy_parameters` for a full backtest, each walk-forward fold frame, each
+fixed-comparison candidate, each optimization training trial and the
+optimization's selected `test` evaluation.
+`XGBoostStrategy` and `SafetyVolumeStrategy` produce traces for both automatic
+and named geometry. Both require training and support walk-forward execution
+only. Strategies without the hook retain their existing metadata.
+
+Generated-strategy validation and dry-run exercise signals on synthetic
+fixtures. They do not call `rolling_trace()`. In a real optimization the
+[worker](../src/tradingdev/adapters/execution/strategy_worker.py) can reject
+an unsupported return value before scope construction. This can stop the
+job without a saved trial scope or omission marker for that attempt.
+
+When the CLI or a background job builds a scope from a backtest,
+including a single run, [`scope_from_backtest`](../src/tradingdev/domain/performance/artifacts.py)
+checks each non-null trace with
+[`storable_trace`](../src/tradingdev/domain/performance/rolling_trace.py).
+This checks whether the normalized JSON can be encoded and read back at
+the deepest nesting used by a walk-forward summary. A trace can pass a
+standalone round trip and fail here. In that case the scope omits the trace
+and records `rolling_trace_omitted: "unserializable"` in its metadata.
+An absent or null trace does not trigger this marker. Omission permits the
+performance JSON to be built. A CLI or background pipeline save separately
+requires a serializable pickle.
+[`BacktestResult.__getstate__`](../src/tradingdev/domain/backtest/result.py)
+drops capture arrays but retains the original trace in `metric_metadata`.
+A pickle failure can still roll back publication.
+
+The optimization worker applies the same check when building scopes before
+saving trial evidence. Final publication assembles those saved scopes
+without a pipeline pickle.
+A supported comparison candidate is a backtest in its own right, so its
+`full` scope can carry the trace.
+
+[`RunPublisher._prepare`](../src/tradingdev/app/run_publisher.py) accepts
+at most one of these detailed inputs.
+
+- A pipeline supplies the backtests for scope construction and
+  [saved cases](run_artifacts.md#saved-trade-cases). The case contract
+  explains how omission affects availability and the trace digest.
+- A prebuilt `PerformanceArtifacts` pair undergoes validation of its
+  actual JSON structure as a whole. Failure blocks publication. This path
+  neither repeats the depth check nor builds cases.
+
 A fold captures an independent deep snapshot of the trace of each
 frame separately, because the training replay and the evaluation frame call
 `generate_signals` in turn and each produces its own schedule.
@@ -113,15 +145,21 @@ available in the saved artifact rather than in the compact query projection.
 | `unavailable_counts` | Counts by unavailable reason; definitions are maintained in [UnavailableReason](../src/tradingdev/domain/ml/rolling_gen/engine.py). |
 | `rolls` | One entry per roll, in order. |
 
-Each `rolls` entry carries `index`; `retrain_bar`, its position in the scored
-frame of the scheduled retrain attempt (fitting can be skipped); `train_start` and `train_end`, half-open
-positions in the concatenated history-plus-scored frame, ending at the bar being
-scored; `test_start` and `test_end`, the scored-frame interval that model was
-assigned to score; `n_train_rows`, the labelled rows the window offered — zero
-when the raw window could not contain one mature feature row and transformation
-was not attempted;
-`trained`, false when the window was too small and the previous model was kept;
-and `bars_scored`, the subset of its interval that was actually scored.
+Each bundled `rolls` entry records its `index` and the scored-frame position
+of the scheduled attempt (`retrain_bar`), even if fitting was skipped.
+`train_start` and `train_end` delimit a half-open interval in the concatenated
+history-plus-scored frame, ending at the bar being scored. `test_start` and
+`test_end` delimit the assigned interval in the scored frame. `bars_scored`
+counts the bars actually scored in that interval. `n_train_rows` counts the
+labelled rows offered by the window. It is zero when the raw window could not
+contain one mature feature row and transformation was skipped. `trained` is
+false when the window was too small and the previous model was kept.
+
+Trusted host hooks can supply Python dates or datetimes as window bounds.
+Publication converts them to ISO-8601 text. Generated hooks must send
+the text directly because [`finite_strategy_value`](../src/tradingdev/domain/strategies/execution.py)
+rejects date objects in the worker. For accepted case windows and timestamp
+syntax use `get_strategy_contract(section="runtime")`.
 
 `get_run_metrics` and `compare_runs` return a compact projection of every
 `rolling_trace`, including nested `test_summary.metadata.fold_metadata` traces.
@@ -144,12 +182,14 @@ the SQLite trial ledger and sets
 `artifact_id` and `json_pointer`. The current query API exposes only the summary
 for these scopes.
 
-Coordinates are positions rather than timestamps, and they use two frames.
+Bundled positional traces use two frames.
 `train_start` and `train_end` are positions in the concatenated
 history-plus-scored frame. `retrain_bar`, `test_start`, `test_end` and every entry
-of `unscored_bars` are positions in the scored frame alone. A bar's model is
-therefore the roll whose `test_start`–`test_end` interval contains its
-scored-frame position, unless that position appears in `unscored_bars`.
+of `unscored_bars` are positions in the scored frame alone. The half-open
+interval `[test_start, test_end)` identifies the scheduled roll. Positions
+in `unscored_bars` received no score. For a scored bar, the model comes from
+the most recent successful fit (`trained=true`) up to and including that roll,
+or from the available initial model if no fit has succeeded.
 
 Optimization keeps its existing meaning: `parameters` contains the trial's
 searched values (or the selected values for `test`), while
@@ -172,14 +212,23 @@ context, and unavailable-value reasons. Examples include `not_applicable`,
 `unknown_bar_frequency`. Numeric JSON values remain finite; unavailable values
 use `null`.
 
-`observations.json` has the same run and manifest identity. Backtest scopes retain
+To verify saved observations, start with `observations.json`. It has the same
+run and manifest identity. Backtest scopes retain
 initial capital, equity, per-bar returns, UTC ISO timestamps and normalized trade
 records. Each saved ISO timestamp identifies a fixed instant. A date alone means
 midnight UTC, and a timestamp without an offset uses UTC. Instants must be
 unique and strictly increasing within each scope. Publication and structured
 observation reads validate the entire file. A relative label such as `today`
 or `now` in any scope makes the file invalid, including for queries of another
-scope (`performance_artifact_invalid`). After checking registration, path and digest,
+scope (`performance_artifact_invalid`).
+
+A trade may omit `entry_idx` or `exit_idx`. Each supplied index must be an
+integer within the observation sequence of that scope. Explicit nulls,
+booleans, other nonintegers and out-of-range indices invalidate the whole
+file before scope selection, even when no trade cases were saved. See
+[`ScopeObservations.aligned_observations`](../src/tradingdev/domain/performance/artifacts.py).
+
+After checking registration, path and digest,
 [`PerformanceStore.load_observations`](../src/tradingdev/adapters/storage/performance.py) decodes the
 observation bundle and validates it against the performance bundle. If either step
 fails and the bytes are valid UTF-8, the store attaches the artifact ID and verified
@@ -188,9 +237,15 @@ uses that reference to tell the caller how to inspect the original. A subsequent
 failure to verify approved research bounds returns `research_evidence_invalid`
 without this inspection hint.
 
-To inspect the registered bytes through MCP, use the ID with `get_artifact(include_content=true)` and pass
-the registered SHA-256 as `expected_sha256` on every page. See
-[Reading Artifact Text](run_artifacts.md#reading-artifact-text) for paging details.
+To inspect the registered bytes through MCP, page `list_artifacts` for
+the run with `artifact_type="observations_json"` or use the error's verified
+reference. Read `get_artifact(include_content=true)` with that artifact ID
+and the registered SHA-256 as `expected_sha256` on every page. Start at
+`offset=0` and follow `content_page.next_offset` until null. Check the joined UTF-8
+against the same digest before inspecting the original labels and indices.
+See [Reading Artifact Text](run_artifacts.md#reading-artifact-text).
+If no verified bytes are available, ask the workspace operator for the
+original and a trusted digest.
 For a published run, `get_run_metrics` and `compare_runs` can still read saved
 scope metrics if the separate `performance.json` verifies.
 [Optimization selection evidence](#optimization-selection-evidence) also needs the
@@ -279,22 +334,64 @@ Check `metric_compatibility["total_pnl"]`, periods, currencies and
 costs before interpreting the difference.
 
 Detailed reads verify supported schema, run/manifest identity and recorded
-artifact digest. Missing or corrupted artifacts are errors rather than a request
-to rerun a strategy. Publication validates and encodes data before writing;
-existing different content is not overwritten. Retrying a background job's same
-result also checks all registered artifact files and hashes before reporting
-success; missing or corrupted files are explicit errors. File publication and SQLite writes
-are not a cross-system transaction. A per-run `.result-publication` marker prevents
-concurrent publishers. Handled exceptions restore the prior files and remove new
-run/artifact records. An externally terminated process can leave the marker;
-queries report the publication as busy instead of treating incomplete output as
-legacy data. Ordinary readers do not delete the marker or repair stored data.
+artifact digest. Missing or corrupted artifacts are explicit errors. A read
+never reruns the strategy.
+
+**Background publication retries.** Before comparing an existing run,
+`RunPublisher._prepare` checks the owning job, applicable execution manifest,
+configuration, strategy source and research evidence. A retry must preserve
+the registered run's identity, including the saved configuration hash. Comparison children
+also require matching parent membership, candidate state and dataset
+receipt. Pipeline cases are built and checked against the supplied
+observations before the stored result is compared.
+
+- With detailed results, [`PerformanceStore.publication`](../src/tradingdev/adapters/storage/performance.py)
+  validates the pair and metrics projection, then acquires the per-run
+  `.result-publication` marker. For an existing run it first compares
+  metrics directly with SQLite. It then checks the performance and
+  observations JSON files in order, verifying each file's registration,
+  run, type, path, SHA-256 and content before comparing it. After both
+  match, it checks all registered file hashes.
+  `RunPublisher._verify_existing` then checks run identity, metrics,
+  research evidence and required or registered cases.
+- A permitted summary-only retry of a registered run skips the pair
+  comparison and the publication marker. The publisher checks still apply.
+  An outstanding case requirement or registered cases without matching
+  evidence can block this retry before the final registered-file hash
+  check. Separately, [`JobStore.save_result`](../src/tradingdev/app/job_store.py)
+  can write a legacy summary when the ID has no job, registered run or
+  comparison reservation. It creates no run and accepts no execution manifest.
+
+Two compatibility checks can reject an unchanged pipeline and intact files
+with `performance_artifact_invalid`. The pair can differ if the depth check
+now omits a previously saved trace. Even with a matching pair and hashes,
+the entire regenerated [case bundle](run_artifacts.md#saved-trade-cases)
+must match registered cases, including the detail text for
+`missing_model_evidence`. That wording has changed. A roll naming a model with
+a `trained`, `retrain_bar` or paired window field that is present but null
+after normalization can also lose case eligibility while retaining the same trace digest. The same can happen
+for a backwards window previously treated as equal after microsecond truncation.
+For example, a window starting at `2024-01-01T00:00:00.000000002Z`
+and ending at `2024-01-01T00:00:00.000000001Z` runs backwards by one nanosecond.
+The current [case check](run_artifacts.md#saved-trade-cases) can return
+`missing_model_evidence` for this trace. A mismatch leaves
+the saved evidence intact. Historical reads retain the stored trace and
+case status. The saved pickle omits the full capture arrays.
+
+File publication and SQLite writes are separate. For new detailed results,
+the publication marker excludes other publishers using this protocol.
+Handled exceptions restore prior files and remove new run/artifact records.
+An externally terminated process can leave the marker. Queries report the
+publication as busy. Ordinary readers do not remove the marker or repair data.
 Comparison recovery is an explicit exception: after the caller confirms that the
 owning worker has stopped, `ComparisonService.reconcile` may use
 `RunPublisher.verify_published` to recover an already complete child publication.
 It verifies the approved parent/child identity, all registered artifact paths and
-digests, and the complete performance/observations pair before removing a leftover
-marker and recording success. Partial or corrupt output remains unavailable;
+digests, and the complete performance/observations pair. It also checks
+registered cases against observations and refuses a required case publication
+without a registration. See [case recovery](run_artifacts.md#saved-trade-cases)
+for the marker and retry rules. Only then can it remove the result-publication
+marker and record success. Partial or corrupt output remains unavailable;
 recovery does not rerun strategy code or load a pipeline pickle. The worker's own
 synchronous failure handler can also reconcile through this verification path;
 external recovery must first confirm worker cleanup.
@@ -323,39 +420,22 @@ measurement periods.
 Trials with an undefined objective count in all three. The finite objective count
 and the unavailable objective count describe the values available to selection.
 Partial jobs expose recorded attempts separately through `get_optimization_trials`.
-An older bundle provides selection evidence only when its full scopes and original
-observations verify against the saved manifest. Read-time verification leaves the
-historical files intact. Newly published optimization bundles require a reader
+When a saved selection is present, `get_selection_evidence` verifies it against
+the grid and manifest. Reconstruction without a saved selection also checks
+all training and test observations against their respective periods. Read-time
+verification leaves the historical files intact. Newly published optimization bundles require a reader
 that recognizes `optimization_selection`.
 
 Use `get_selection_evidence` to page saved training trials behind a ranked
 optimization. The [saved-run ranking contract](run_artifacts.md#ranking-saved-run-scopes)
 describes the required reference, continuation and interpretation limits.
 
-The statistics analysis builds its deflated-Sharpe population from the same
-verified record, not from a ranking page. It re-verifies the manifest grid,
-requires the complete set of `trial/<index>/train` scopes, and binds the
-parameter axes, objective, direction, selected training scope, planned,
-attempted and completed counts into a `grid_digest`, with the analysis source
-hash and manifest hash stored beside it. Each trial must supply a finite Sharpe
-and an aligned daily excess-return series on the frozen execution basis: mode,
-capital, fees, slippage, frequency, annualisation, risk-free rate,
-`return_std_ddof` and the observation grid. The equal-weighted average
-off-diagonal correlation gives the paper's implied independent trial count
-(`N = rho + (1 - rho) M`, Bailey and López de Prado 2014, Appendix A.3),
-capped to `[1, M]`: negative average correlation would extrapolate above the
-recorded attempts, so the reported `effective_trials` never exceeds `M`.
-Recorded attempts, trials with a finite saved Sharpe, trials with aligned
-returns, and the implied count are reported separately. A trial whose saved
-Sharpe is null is excluded with `saved_sharpe_missing` even when its equity
-could recompute a Sharpe; a missing, constant, unaligned or otherwise not
-comparable trial keeps its reason and count in `excluded_trials` and makes the
-DSR unavailable. A refusal before evaluation (non-Sharpe objective,
-non-maximizing direction or over the trial bound) reports the two counts as
-null with `not_evaluated`, not as measured zeros. The search size is never
-inferred from the page or `top_k`. See the
+Deflated Sharpe analysis uses the saved training grid independently of ranking
+pages and `top_k`. Loading committed research evidence checks all training and
+test periods. Without it, DSR checks the selected training period and aligns
+training trials without validating the dates of test observations. See the
 [single-run statistics contract](statistics_analysis.md#有效獨立試驗數與-dsr-母體)
-for the refusal reasons, computation bounds and measured calibration.
+for trial eligibility, alignment, counts and refusal reasons.
 
 ## Benchmarks
 

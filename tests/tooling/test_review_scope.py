@@ -1181,6 +1181,59 @@ def test_invalid_scope_is_not_treated_as_empty_context() -> None:
 
 
 @pytest.mark.parametrize(
+    ("path", "headings", "responsible", "evidence", "child"),
+    [
+        (
+            "docs/execution_plans.md",
+            ("Execution Plans", "Execution Plans and Confirmation Documents"),
+            {"strategy", "execution", "results", "interfaces"},
+            "research_evidence_binding_invalid",
+            "Plan states and confirmation delivery",
+        ),
+        (
+            "docs/ml_research.md",
+            ("ML Research", "ML Research Artifacts", "Recorded Signal Evaluations"),
+            {"ml", "results", "interfaces"},
+            "signal_fingerprint",
+            "Signal ranking and selection bias",
+        ),
+        (
+            "docs/reports.md",
+            ("Reports", "Composable Offline Reports"),
+            {"results", "interfaces"},
+            "navigation_instructions",
+            "Delivering registered report HTML",
+        ),
+    ],
+)
+def test_registered_parent_retains_its_scope_and_supplies_child_context(
+    path: str,
+    headings: tuple[str, ...],
+    responsible: set[str],
+    evidence: str,
+    child: str,
+) -> None:
+    text = (Path(__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
+    sections = markdown_sections(path, text)
+    parent = next(s for s in sections if s.headings == headings)
+    assert evidence in parent.text
+    # Keep line numbers intact while testing the parent's own responsibility
+    # without descendants. The complete document also needs the child's ancestry.
+    registered = "".join(text.splitlines(keepends=True)[: parent.end_line])
+    lineage = (*headings, child)
+    required = [
+        next(s for s in sections if s.headings == lineage[:depth])
+        for depth in range(1, len(lineage) + 1)
+    ]
+    for scope in SCOPES:
+        assert (parent in sections_for_scope(scope, path, registered)) == (
+            scope in responsible or scope == "general"
+        )
+        selected = sections_for_scope(scope, path, text)
+        assert all(section in selected for section in required)
+
+
+@pytest.mark.parametrize(
     ("path", "owner", "heading", "scopes", "evidence"),
     [
         (
@@ -1221,15 +1274,15 @@ def test_invalid_scope_is_not_treated_as_empty_context() -> None:
         (
             "docs/ml_research.md",
             "ml",
-            "Recorded Signal Evaluations",
-            {"ml", "results", "interfaces"},
-            "signal_fingerprint",
+            "Signal ranking and selection bias",
+            set(SCOPES),
+            "rank_entries",
         ),
         (
             "docs/execution_plans.md",
             "execution",
-            "Execution Plans and Confirmation Documents",
-            {"strategy", "execution", "results", "interfaces"},
+            "Plan states and confirmation delivery",
+            set(SCOPES),
             "confirmation_adjustment_requested",
         ),
         (
@@ -1256,9 +1309,9 @@ def test_invalid_scope_is_not_treated_as_empty_context() -> None:
         (
             "docs/reports.md",
             "results",
-            "Composable Offline Reports",
-            {"results", "interfaces"},
-            "navigation_instructions",
+            "Delivering registered report HTML",
+            set(SCOPES),
+            "get_artifact_download",
         ),
     ],
 )

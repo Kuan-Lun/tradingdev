@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from tradingdev.domain.backtest.result import BacktestResult
     from tradingdev.domain.execution import ExecutionManifest
 
-CASE_ALGORITHM_VERSION = "confirmation-case-v1"
+CASE_ALGORITHM_VERSION = "confirmation-case-v2"
 CASE_FIXTURE_ID = "synthetic-dry-run-240-v1"
 MAX_CASE_BARS = 40
 FINAL_CASE_BARS = 16
@@ -37,9 +37,12 @@ MAX_CASE_INDICATORS = 2
 MIN_CASE_BARS = 8
 CASE_DISCLAIMER = "假設示意，非歷史回測、非績效證據。"
 CASE_KNOWN_RULES = (
-    "訊號成立後，於下一根 K 棒開盤成交（固定延遲一根）。",
-    "成交價依設定的滑價率調整；手續費與滑價成本分開顯示。",
-    "期末仍有持倉時，以最後一根收盤價平倉並計入出場成本。",
+    "一般訊號延後一根 K 棒處理，委託可能不成交。成交時以次根開盤價為基準。",
+    "訊號模式的一般成交價與期末平倉價均反映滑價，"
+    "停損停利出場不另計滑價。"
+    "固定金額模式保留成交價，滑價另計。兩種模式都依設定計收手續費。",
+    "期末仍有持倉時，平倉委託以最後一根收盤價為基準，成交時計入出場成本。"
+    "訊號模式若未能全數平倉，模擬失敗，無法提供案例。",
 )
 
 type CaseBehavior = Literal[
@@ -130,7 +133,7 @@ class CaseExecutionSettings(_CaseModel):
 
 
 class CaseBinding(_CaseModel):
-    """Everything that makes this evidence valid for exactly one plan."""
+    """Bind case evidence to an execution manifest, fixture and rules."""
 
     manifest_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     strategy_id: str
@@ -305,6 +308,8 @@ class CaseEvidence(_CaseModel):
             raise ValueError("Case evidence belongs to another execution")
         if self.binding.binding_hash != self.binding.recompute_hash():
             raise ValueError("Case evidence binding changed")
+        if self.available and self.binding.fixture is None:
+            raise ValueError("Available case evidence requires a fixture identity")
         if (
             self.binding.fixture is not None
             and self.binding.fixture != current_case_fixture()
@@ -315,7 +320,7 @@ class CaseEvidence(_CaseModel):
 
     @property
     def stale(self) -> bool:
-        """Saved cases remain readable after an algorithm change, never as new."""
+        """Compare algorithm versions independently of manifest and fixture checks."""
         return self.binding.algorithm_version != CASE_ALGORITHM_VERSION
 
     @property

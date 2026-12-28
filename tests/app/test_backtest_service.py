@@ -205,6 +205,20 @@ def test_run_raw_config_simple_backtest_serializes_metrics(tmp_path: Path) -> No
     manifest.verify()
 
 
+@pytest.mark.parametrize("cost", ["fees", "slippage"])
+def test_negative_execution_cost_is_rejected_before_loading_market_data(
+    tmp_path: Path, cost: str
+) -> None:
+    service, data_service, _loader, _strategy = _service(tmp_path)
+    config = _raw_config()
+    config["backtest"][cost] = -0.001
+
+    with pytest.raises(ValueError, match="non-negative"):
+        service.run_raw_config(config)
+
+    assert data_service.loads == []
+
+
 @pytest.mark.parametrize(
     ("actual_timeframe", "declared_timeframe", "declared_symbol"),
     [("3h", "1h", "BTC/USDT"), ("1h", "3h", "BTC/USDT"), ("1h", "1h", "AAPL")],

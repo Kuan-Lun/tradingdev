@@ -118,8 +118,15 @@ def research_evidence_contract() -> dict[str, Any]:
         "confirmation_and_results": [
             "Preparation checks only code/settings/synthetic fixtures. It adds the "
             "backend's versioned execution assumptions to the saved confirmation. "
-            "Present the returned plain-language summary and HTML link, then wait "
-            "for explicit approval. Do not download history, train or backtest first.",
+            "Use the saved plan's confirmation_artifact.artifact_id and pass "
+            "confirmation_artifact.sha256 as expected_sha256 to get_artifact_download "
+            "or on every get_artifact page from offset 0. Follow those tools' "
+            "delivery and fallback rules. Verify and deliver the complete "
+            "readable confirmation HTML before quoting confirmation_summary "
+            "verbatim. End the turn and wait for a later explicit decision. "
+            "If delivery or verification fails, withhold the summary and do not "
+            "ask for approval. Wait for explicit approval before downloading "
+            "history, training or running formal or historical backtests.",
             "The resulting HTML preserves formulas, origins, sources, limitations "
             "and saved execution assumptions. Report sections are discoverable "
             "through get_report_sections; research is included in standard recipes. "

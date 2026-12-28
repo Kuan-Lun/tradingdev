@@ -12,10 +12,10 @@ so ``rho = 1`` (identical trials) gives ``N = 1`` and ``rho = 0`` gives
 number of statistical factors behind the returns.
 
 This module is pure computation. It takes already aligned per-trial return
-series and never reads runs, artifacts, or caches. Callers own the evidence
-gates: the series must come from the same verified training scope, the same
-frequency, annualisation, risk-free rate, capital and cost basis, and the same
-observation grid. A scalar Sharpe list cannot supply these correlations.
+series and never reads runs, artifacts, or caches. For a saved search, callers
+verify each trial's training scope in one complete grid. They check the same
+observation times, frequency, annualisation, risk-free rate, capital and cost
+basis across trials. A scalar Sharpe list cannot supply these correlations.
 
 Limits, following the paper and the project's inference floor:
 
@@ -26,9 +26,8 @@ Limits, following the paper and the project's inference floor:
 * More trials than common observations is refused: the paper notes that the
   sample correlation matrix is then ill-conditioned and the average
   correlation may itself be overfit.
-* Every trial must have a varying, finite series. Constant and unaligned
-  series keep their own unavailable reason instead of being dropped, zero
-  filled, or treated as independent.
+* All values must be finite. With multiple trials, every series must vary
+  for its correlations to be defined.
 
 The result is capped at ``M``. Eq. 9 extrapolates above ``M`` when the
 average correlation is negative (perfectly opposed trials give ``M + 1``), but
@@ -132,10 +131,10 @@ def estimate_effective_trials(
     """Estimate implied independent trials from aligned trial return series.
 
     ``trial_returns`` holds one series per recorded trial, in grid order, and
-    every series must have the same length. ``raw_attempted`` is the saved
-    search size; it must equal the number of supplied series for an available
-    estimate, because dropping a trial would understate the search and
-    under-correct the selection hurdle.
+    alignment is checked by length only. Callers must verify matching time
+    coordinates. The saved search size ``raw_attempted`` must equal the number
+    of supplied series for an available estimate. Dropping a trial would
+    understate the search and under-correct the selection hurdle.
 
     Refusals are checked in this order, so the first that applies wins:
 
@@ -145,17 +144,17 @@ def estimate_effective_trials(
     * ``"insufficient_observations"``: fewer than
       ``MIN_TRIAL_OBSERVATIONS`` common observations.
     * ``"search_exceeds_observations"``: more trials than common observations.
-    * ``"constant_returns"``: a trial series has no dispersion, so its
-      correlation is undefined.
+    * ``"constant_returns"``: with multiple trials, a series has no dispersion.
     * ``"undefined_correlation"``: the computed correlations are not finite.
 
-    A single trial is available with ``effective_trials == 1`` and
-    ``average_correlation is None``: there is no selection to deflate.
+    A single finite series meeting the observation minimum yields
+    ``effective_trials == 1`` and ``average_correlation is None`` even if constant.
 
     Raises:
         ValueError: If ``raw_attempted`` is not a positive built-in integer,
-            a series is not numeric, is not one-dimensional, or more series
-            are supplied than ``raw_attempted``.
+            a series is nonnumeric or not one-dimensional, or more series
+            are supplied than ``raw_attempted``. Nonfinite returns raise only
+            after the population, length and observation-count checks pass.
     """
     raw = positive_int(raw_attempted, "raw_attempted")
     series = [

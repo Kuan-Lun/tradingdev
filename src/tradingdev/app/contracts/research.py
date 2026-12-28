@@ -199,6 +199,12 @@ class ArtifactResponse(ContractModel):
 
     success: Literal[True]
     artifact: ArtifactRecord
+    report_verification: str | None = None
+    """Non-null for report text pages with matching registration ID/type and
+    expected, observed and registered SHA-256. Verifies the whole file at read
+    time only. Check scope, reader access, HTTP eligibility and any reassembly
+    separately.
+    """
     content: str | None = None
     content_page: ArtifactContentPage | None = None
 

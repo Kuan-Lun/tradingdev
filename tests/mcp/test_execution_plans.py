@@ -414,6 +414,18 @@ def test_optional_cases_are_read_only_and_never_approve(tmp_path: Path) -> None:
             annotations = tools["get_execution_plan_cases"].annotations
             assert annotations is not None
             assert annotations.read_only_hint is True
+            description = tools["get_execution_plan_cases"].description or ""
+            assert "stale" in description and "fill labels" in description
+            assert "warn separately" in description and "cost" in description
+            assert "no URL" in description and "expected_sha256" in description
+            guidance = " ".join(description.split())
+            assert "before interpreting or sharing cases" in guidance
+            assert "this result's IDs/hashes" in guidance
+            assert "MCP error" in guidance
+            assert "available=false or success=false" in guidance
+            assert "check get_execution_plan." in guidance
+            assert "only if ready and verified confirmation HTML delivered" in guidance
+            assert "withhold summary and approval request" in guidance
             cases = await _call(
                 client, "get_execution_plan_cases", plan_id=prepared["plan_id"]
             )

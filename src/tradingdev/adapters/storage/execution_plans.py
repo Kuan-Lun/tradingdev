@@ -190,6 +190,7 @@ class ExecutionPlanStore:
         directory = self.directory(plan_id)
         rows: dict[str, dict[str, Any]] = {}
         missing: list[str] = []
+        case_json: bytes | None = None
         for artifact_type, name in _CASE_FILES:
             row = self.store.get_artifact(f"{plan_id}:{artifact_type}")
             if row is None:
@@ -209,6 +210,7 @@ class ExecutionPlanStore:
             if hashlib.sha256(content).hexdigest() != row["sha256"]:
                 raise ValueError("Saved synthetic case has changed")
             if artifact_type == "confirmation_cases":
+                case_json = content
                 metadata = row.get("metadata")
                 if isinstance(metadata, str):
                     metadata = json.loads(metadata)
@@ -217,11 +219,9 @@ class ExecutionPlanStore:
             rows[artifact_type] = row
         if not rows:
             return None
-        if missing:
+        if missing or case_json is None:
             raise ValueError("Saved synthetic case registration is incomplete")
-        evidence = CaseEvidence.model_validate_json(
-            (directory / "cases.json").read_text(encoding="utf-8")
-        )
+        evidence = CaseEvidence.model_validate_json(case_json)
         evidence.verify_for_manifest(plan.manifest.manifest_hash)
         return evidence, rows
 

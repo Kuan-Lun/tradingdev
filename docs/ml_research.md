@@ -338,7 +338,9 @@ ranking metric is `ic_mean`; `ml_ranking_metric` selects another directed metric
 and the [report options](reports.md#composable-offline-reports) apply the same
 surface and baseline checks. The report freezes the structured verdict across
 the selected candidates at publication.
-Deliver the returned report link and navigation instructions. The artifact saves
+Deliver [verified HTML the reader can open](reports.md#delivering-registered-report-html)
+with the returned navigation instructions. A server-local path alone does not
+establish access. The artifact saves
 the selected content even if those leaderboard entries are later replaced; it
 does not prove a model-to-run relationship or persist missing time series. Full
 selection, visibility and retention semantics are in the
@@ -407,7 +409,7 @@ callers are validated before rolling refits or scoring.
 Insufficient actual history or missing/degenerate values can still leave a bar
 unavailable even with valid geometry.
 
-The schedule, execution and saved trace consume one resolved `RollingGeometry`.
+The schedule, execution and scoring trace use one resolved `RollingGeometry`.
 For Python inspection, use `FeatureContext.for_features(fe)` and
 `resolve_geometry(scheme, lookback=..., retrain_interval=..., context=...,
 history_bars=..., label_horizon=...)`, then
@@ -448,20 +450,23 @@ prediction and never determines which bars are scored. SafetyVolume applies its
 holding policy. Neither consumer borrows a neighbouring score or substitutes a
 numerical probability for an unavailable estimate.
 
-Both geometry modes record `rolling_trace` in metric metadata. Each roll reports
+Both geometry modes produce a trace during scoring. Each roll reports
 its training window, mature row count, whether it fitted a model and how many
 bars it scored. Windows too short for even one mature feature row are skipped
 before transformation and record zero measured training rows. Unscored positions
 and reason counts remain available in the trace. An unsuccessful scoring call
 clears the strategy's previous trace rather than exposing stale evidence.
-Saved traces are independent snapshots for each walk-forward train/test frame.
+For each walk-forward train/test frame with a non-null `rolling_trace`, the
+publisher saves an independent snapshot in metric metadata if it can encode
+and read it back. A failed check adds `rolling_trace_omitted`. A missing or
+null trace alone does not add that marker.
 SafetyVolume's optional ML direction also uses this core and records its own
 trace under `direction`; both models obey the same replay causality boundary.
 These bundled strategies still require training and support walk-forward
 execution; the trace hook does not add simple backtest or optimization support.
-Metric queries return compact summaries and a reference to the complete saved
-artifact. [Performance artifacts](performance_artifacts.md#performance-scopes-and-provenance)
-defines trace fields, coordinates and paged evidence retrieval.
+For saved traces, metric queries return compact summaries and a reference to
+the complete artifact. See [Performance artifacts](performance_artifacts.md#performance-scopes-and-provenance)
+for omission handling, trace fields, coordinates and paged evidence retrieval.
 
 This is not fold validation. `validation_schemes` cut one dataset into
 train/test folds to estimate the training procedure; `rolling_gen` decides how
@@ -546,7 +551,15 @@ file remains available to coordinate later writers.
 Every dataset load validates the ID syntax, schema, manifest identity, Parquet
 content hash and row count before exposing a frame. Hashing and parsing use the
 same bytes. Missing, incomplete or altered versions fail rather than rebuilding
-silently. For schema 3, loads also check the raw evidence's structure and
+silently. If a manifest exceeds the JSON decoder's nesting limit,
+[`MLDatasetStore.load`](../src/tradingdev/adapters/storage/ml_datasets.py)
+raises `ValueError` with the dataset ID, including when `save` checks an
+existing version for reuse. If the copy is damaged, restore the original
+manifest and matching Parquet from a trusted copy of that version. An intact
+manifest deeper than the current reader allows remains unavailable to that
+reader even if restored byte for byte.
+
+For schema 3, loads also check the raw evidence's structure and
 agreement with the manifest, validate label timestamp bounds and raw ordinal
 bounds and ordering, and recompute the evaluation-row digest from Parquet.
 Loading reads only the manifest and retained Parquet rows. Recomputing the
@@ -773,9 +786,14 @@ and a combined `availability_reason`. The standard writer keeps each IC
 independent and sets the combined reason to `partial` when the individual
 reasons differ. Interpret each IC from its own reason. Verification checks
 that its value is finite exactly when its reason is `ok`. It does not
-recompute the combined reason for custom data. IC warm-up and
-constant windows keep their original coordinates and reasons; their values are
-`null`, never zero, and no row is dropped or renumbered. `manifest.json` binds
+recompute the combined reason for custom data. IC warm-up and constant windows
+keep their original coordinates and reasons. Their values are `null`, never
+zero, and no row is dropped or renumbered. If a stored IC cell cannot be
+interpreted as a number or missing value,
+including a nullable scalar reaching the verifier as `pd.NA`, `verify_series`
+raises `ValueError` naming the IC family and artifact ID.
+
+`manifest.json` binds
 the artifact ID, schema version, evaluation ID, leaderboard `entry_id`, dataset
 ID and hash, calculation settings, candidate identity and declared or effective
 parameters under `settings.candidate`, method family, producer source, full
@@ -813,7 +831,10 @@ rewritten and cannot establish what was saved at recording time. To identify
 a particular candidate and recording, use its original evaluation response
 or independent evidence linking both to the artifact ID. In an HTML report
 verified against its publication hash, find the candidate's `scope_id` in
-`report-data` → `ml.scopes` and use its `metadata.series_artifact_id`.
+`report-data` → `ml.scopes` and read its `metadata.series_artifact_id`.
+This identifies the series captured by that report. The candidate could have
+been recorded again before publication, so a separately requested recording
+still needs its own evidence.
 An empty reference cannot be replaced by the current ranking. If that evidence
 is missing or conflicts, report only the comparison of the specified
 artifacts. See [version lookup in workspace Python](paired_comparison.md#比較已保存的-ml-訊號).
@@ -870,8 +891,12 @@ could raise a response validation error. The current verifier rejects
 all three cases before row conversion or report publication and reuse.
 See [ML series evidence](reports.md#composable-offline-reports).
 
-Both MCP tools require all three reason keys in
-[EvaluationSeriesSignalRow](../src/tradingdev/app/contracts/ml.py).
+To diagnose schema errors, find `get_evaluation_series_page` or
+`export_evaluation_series` in MCP `tools/list`. Follow the `rows` references
+in its `outputSchema` for required keys, types and nullability. If the client
+hides this schema, disclose that limitation and ask the workspace operator to
+check [`EvaluationSeriesSignalRow` and `EvaluationSeriesFoldRow`](../src/tradingdev/app/contracts/ml.py)
+for the running version. Both MCP tools require all three signal reason keys.
 Old replies missing an individual key no longer parse. A blank reason may
 be an old default. Keep any recorded value and treat its reason as unknown.
 
@@ -1139,11 +1164,13 @@ leaderboard rows do not store definition snapshots; they are not historical
 producer definitions recovered from those rows. Report selection, presentation
 and snapshot publication are defined in [Reports](reports.md#composable-offline-reports).
 
-`rank_candidates(metric="signal.ic_mean", dataset_id=...)` verifies and selects one immutable dataset
-version, so models on it can be compared separately from rebuilt versions.
-Records must match its manifest's data context and row count; unknown or invalid
-IDs fail. Other filters combine with this selector. Different IC windows or
-quantile counts require `allow_parameter_axes=True` or `allow_mixed=True`; neither
+By default, signal rankings require the same measurement context, including
+the data fingerprint, without separately requiring equal dataset IDs. See
+[`EvaluationContext.key`](../src/tradingdev/domain/ml/leaderboard.py) for the comparison fields.
+`rank_candidates(metric="signal.ic_mean", dataset_id=...)` first loads and verifies
+one immutable dataset version. Unknown or invalid IDs fail. The service then
+checks the filtered records against its manifest's data context and row count.
+Different IC windows or quantile counts require `allow_parameter_axes=True` or `allow_mixed=True`; neither
 bypasses dataset verification.
 
 `allow_parameter_axes=True` is the narrower opt-in a sensitivity study needs: it
@@ -1157,8 +1184,9 @@ coordinates, including those with unavailable scores.
 Rankings return `market_comparison` when the selection spans multiple horizons
 or `require_verified_baseline=True`. With fewer than two distinct horizons and
 strict verification disabled, `market_comparison` is `null`. When present, it
-covers all selected candidates before paging, with separate `raw_baseline` and
-`evaluation_rows` results.
+covers all filtered candidates after context checks and before ranking or paging,
+including those later skipped for an unavailable metric. It returns separate
+`raw_baseline` and `evaluation_rows` results.
 Both give a status and reasons. `verified` means all candidates have matching
 saved evidence for that check. `mismatch` means known evidence differs. The
 raw baseline checks symbol membership and each symbol's provider, effective
@@ -1196,8 +1224,9 @@ evaluation, and a newly verified evaluation cannot replace or upgrade an old
 provenance. The store also rejects an attempted replacement of an existing ID
 with a different source. Ranked rows and reports display source alongside identity
 so same-name entries remain distinguishable. Each distinct selected entry counts
-as a candidate under the existing ranking and selection-bias rules; repeating the
-same source identity does not add a candidate.
+toward the candidate total. Recording the same source identity again does not
+add a candidate. See [signal ranking and selection bias](#signal-ranking-and-selection-bias)
+for the narrower count used in the warning.
 
 `LeaderboardStore.record` holds `.leaderboard.lock` across its read, update and
 write. It flushes a unique temporary file beside the destination and atomically
@@ -1206,3 +1235,27 @@ old or new file. Temporary files are removed after successful and failed writes,
 the lock file is retained. Re-recording an entry returns `replaced=True` rather
 than increasing the candidate count. Unreadable records fail the read instead
 of being skipped and silently reducing that count.
+
+#### Signal ranking and selection bias
+
+[`rank_entries`](../src/tradingdev/domain/ml/leaderboard.py) warns about
+selection bias when at least two filtered entries have a usable ranking
+score. [`rank_candidates`](../src/tradingdev/domain/ranking.py) counts them
+before `top_k` or paging. Skipped entries and research attempts outside the
+selection do not enter this count.
+
+The warning evaluates only the first row in the full ordering. Exact ties
+use ascending candidate ID, so even tied leaders can have different companion
+statistics. The metric must have an IC or Rank IC t-statistic in
+`_T_STAT_COMPANION` in the leaderboard module and the first row must supply
+that value for the warning to compare it with the threshold. For example,
+ranking by `ic_std` yields a general warning without judging a t-statistic.
+
+`required_t_stat` in the same module uses a two-sided Bonferroni normal
+approximation. The signed statistic must reach the positive threshold.
+A large negative value cannot clear it. The threshold can be too low for short
+samples. [`ic_statistics`](../src/tradingdev/domain/ml/evaluation/metrics.py)
+estimates effective periods as the number of bars divided by the window
+length, rounded down with a minimum of one. This estimate cannot establish
+independence. Clearing the threshold does not establish significance for
+other metrics or a difference between the top two candidates.
