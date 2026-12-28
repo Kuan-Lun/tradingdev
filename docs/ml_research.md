@@ -338,7 +338,7 @@ ranking metric is `ic_mean`; `ml_ranking_metric` selects another directed metric
 and the [report options](reports.md#composable-offline-reports) apply the same
 surface and baseline checks. The report freezes the structured verdict across
 the selected candidates at publication.
-Deliver [verified HTML the reader can open](run_artifacts.md#reading-artifact-delivery)
+Deliver [verified HTML the reader can open](reports.md#delivering-registered-report-html)
 with the returned navigation instructions. A server-local path alone does not
 establish access. The artifact saves
 the selected content even if those leaderboard entries are later replaced; it

@@ -6,7 +6,8 @@ MCP `analyze_run_statistics` 與 CLI `tradingdev-statistics` 共用這項服務�
 MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到各結果區塊的欄位、可為 `null` 的值
 及重要計算口徑；這些定義直接取自[回覆契約](../src/tradingdev/app/contracts/statistics.py)的型別，
 開發者查同一份契約，不另維護欄位清單。
-本文的分析欄位路徑從分析物件起算。鎖定的 MCP SDK 將分析與查詢錯誤包在 `structuredContent.result`。
+本文的分析欄位路徑從分析物件起算。先排除協定或工具錯誤，確認取得結構化回覆。
+鎖定的 MCP SDK 將分析與應用層查詢錯誤包在 `structuredContent.result`。
 從 `outputSchema.properties.result.anyOf` 依同一份 schema 的本機 `$ref` 解析各分支，
 `success: true` 才讀取分析結果，失敗時依查詢錯誤分支處理。
 方法選擇與證據邊界見[Sharpe 推論方法](statistics_bootstrap_methods.md)；
@@ -32,7 +33,8 @@ MCP 用戶端可從工具清單的 `analyze_run_statistics.outputSchema` 查到�
   先依[績效產物契約](performance_artifacts.md#performance-scopes-and-provenance)驗證整份觀察檔，再選取分析範圍。
   任一範圍含相對日期時，統計分析無法載入該 run。省略 `scope` 時使用 run 的預設範圍，空字串按具名範圍查詢。
   彙總的 `test_summary` 缺少原始觀察值，會回報 `fold_summary_unsupported` 並列出可重試的範圍。
-- 若所選範圍內混用帶時區與無時區的固定時間，研究期間仍可按 UTC 核驗。
+- 若同一範圍內混用帶時區與無時區的固定時間，研究期間仍可按 UTC 核驗。
+  下列解析限制也適用於 DSR 逐一重算的訓練 trial，格點核驗通過仍可能無法計算摘要。
   Sharpe 推論先檢查計算設定與 K 棒間隔。若在這些步驟已判定不可用，會回報該步的原因，
   例如缺少年化係數的 `missing_annualization` 或 K 棒有缺口的 `observation_gap_unsupported`。
   描述摘要或 Sharpe 推論只有在該項計算進入 [`equity_series` 的時間解析器 `to_utc_index`](../src/tradingdev/domain/statistics/periods.py)，
@@ -185,7 +187,10 @@ manifest 的訓練期內（含起訖兩個 UTC 日）。此時若越界，即使
 
 查詢失敗時，回覆保留請求的 `run_id`、`scope`，並以 `unavailable.next_step` 指出復原方式。找不到 run 時，先核對工作區。MCP 使用者可呼叫 `list_runs` 查找已保存的 run ID；CLI 使用者可向工作區管理者取得 ID，再以 `--run-id` 重試。選到彙總或未知 scope 時，可從 `available_scopes` 改選有觀察值的範圍。若所選 scope 的參數無法與已核驗的執行 manifest 合併，整項查詢回報 `parameters_unavailable`，即使同一 run 另有範圍，清單也可能為空。未宣告 manifest 的舊 run 使用保存的 scope 參數。若已宣告的研究證據未通過核驗，整項查詢回報 `research_evidence_invalid`。出版中斷或證據損壞時，請工作區管理者核對原始紀錄，或改選已核驗的 run。
 
-DSR 回報 `search_evidence_incomplete` 時，先從 `unavailable.detail` 確認缺少的證據。
+DSR 回報 `search_evidence_incomplete` 或其他主因時，請讀完整的 `unavailable.detail`。
+主因保留先發現的問題，後續無法讀取的 trial 仍可能列在明細。若整項查詢回報
+`research_evidence_invalid`，請先查 `error` 是否指名 trial。此時 `get_run_equity` 也可能失敗，
+可先查仍可讀取的 `get_run_metrics` 或依下列步驟核對登錄原件。
 MCP 使用者可用 `list_artifacts(run_id=..., artifact_type="execution_manifest")` 找出執行設定，
 以登錄的 `artifact_id` 和檔案 `sha256` 呼叫
 `get_artifact(artifact_id=..., include_content=true, expected_sha256=...)`，
@@ -253,6 +258,6 @@ MCP 回傳的 `path` 是 server 本機路徑。讀取內容時，以回傳的 `a
 ## 驗證入口
 
 需求與驗收測試入口見 [FR-RES-009](requirements/results.md#fr-res-009-單一-runscope-統計分析)。
-自然語言情境以保存結果核對模型交付的統計值與不可用原因，並檢查已取得工具回覆的嘗試紀錄。
-Gemini 在派送前拒絕整批呼叫時，情境失敗，無法由回覆紀錄還原該批嘗試。執行方式見
+自然語言情境以保存結果核對模型交付的統計值與不可用原因，並檢查觀察者實際取得的呼叫紀錄。
+執行方式與各測試轉接器的紀錄限制見
 [開發指南](development.md#選擇性-llm-測試)。

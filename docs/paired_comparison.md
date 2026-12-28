@@ -171,11 +171,11 @@ else:
 
 遇到 `incompatible_definitions` 時，請核對所選欄位及兩份 manifest 的 `settings`。[incompatible_signal_settings](../src/tradingdev/app/paired_signal_sources.py) 將解碼後的其餘設定按鍵名排序，再編碼成 JSON 比對。型別、值與浮點零的正負號都須相同。浮點捨入可能掩蓋原始小數的差異。若差異會影響解讀，請另核對兩份原始 `manifest.json` 的設定，證據不足時保留此限制。
 
-標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請先按實際來源時區解讀時間，再轉為 UTC，並保留原始精度。保存序列核驗與配對都以 UTC 解讀時間，同一欄可混用整秒與含小數秒的 ISO 時間戳。未標示時區的時間會視為 UTC，直接填入本地時間可能配到錯誤時刻。請保存固定的絕對時間戳。即使檔案雜湊相同，`now` 等相對時間在同一天重讀也可能得到不同時刻。
+標準訊號評估保存含完整日期的 ISO UTC 時間戳。自行建立產物時，請先按實際來源時區解讀時間，再轉為 UTC，並保留原始精度。`signal_evaluation` 的保存序列核驗與兩類產物的配對都以 UTC 解讀時間，同一欄可混用整秒與含小數秒的 ISO 時間戳。自建分折序列在儲存核驗時檢查來源列座標是否重複，時間戳仍可能在配對載入或核對頻率時才被拒絕。未標示時區的時間會視為 UTC，直接填入本地時間可能配到錯誤時刻。請保存固定的絕對時間戳。即使檔案雜湊相同，`now` 等相對時間在同一天重讀也可能得到不同時刻。
 
-核驗不強制使用上述格式。配對會逐列推斷格式。若舊版自建序列含有日、月順序不明的日期，即使產物 ID 未變，解析結果也可能與先前按整欄推斷時不同，改變交集或導致頻率核驗失敗。`get_evaluation_series_page` 分頁回傳保存的時間戳，無法直接取得配對解析後的完整 UTC 時間軸。
+核驗不強制使用上述格式。配對會逐列推斷格式。若舊版自建序列含有日、月順序不明的日期，即使產物 ID 未變，解析結果也可能與先前按整欄推斷時不同，改變交集或導致頻率核驗失敗。符合 MCP 列格式時，`get_evaluation_series_page` 分頁回傳保存的時間戳，無法直接取得配對解析後的完整 UTC 時間軸。整數時間戳即使能配對，也可能因列格式要求字串而無法分頁讀取。
 
-遇到日期歧義或 `frequency_unknown`，請工作區管理者先用 `bundle = store.load(artifact_id)` 核驗該側原件。以 pandas 匯入名 `pd`，依 [`load_signal_source`](../src/tradingdev/app/paired_signal_sources.py) 使用 `pd.to_datetime(bundle.frame["timestamp"], utc=True, format="mixed")`，按原列序逐列核對 UTC 時刻、相鄰間距與產生端原意。若載入失敗，先依下文查核來源。整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
+遇到日期歧義、`frequency_unknown` 或無法讀取時間戳時，請工作區管理者先用 `bundle = store.load(artifact_id)` 核驗該側原件。以 pandas 匯入名 `pd`，依 [`load_signal_source`](../src/tradingdev/app/paired_signal_sources.py) 使用 `pd.to_datetime(bundle.frame["timestamp"], utc=True, format="mixed")`，按原列序逐列核對 UTC 時刻、相鄰間距與產生端原意。若載入失敗，先依下文查核來源。整數時間戳會按奈秒解讀，誤填秒數仍可能呈現等距。所選觀察值會轉成 `float64`，超出可精確表示範圍的整數可能變成同值，影響平均差與相關性。
 
 `store.load` 核驗 `signal_evaluation` 時，若時間戳缺失（含轉換後為 `NaT`）、無法解析、重複或逆序，配對會先回報 `series_unavailable`。此時兩側身分都是占位值，請[核驗或復原原始訊號產物](#核驗與復原訊號來源)。
 

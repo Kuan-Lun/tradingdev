@@ -347,10 +347,11 @@ observations before the stored result is compared.
 
 - With detailed results, [`PerformanceStore.publication`](../src/tradingdev/adapters/storage/performance.py)
   validates the pair and metrics projection, then acquires the per-run
-  `.result-publication` marker. For an existing run it compares saved metrics,
-  performance and observations in order. Each component's registration,
-  run, type, path, SHA-256 and content are verified before comparing it.
-  After both components match, it checks all registered file hashes.
+  `.result-publication` marker. For an existing run it first compares
+  metrics directly with SQLite. It then checks the performance and
+  observations JSON files in order, verifying each file's registration,
+  run, type, path, SHA-256 and content before comparing it. After both
+  match, it checks all registered file hashes.
   `RunPublisher._verify_existing` then checks run identity, metrics,
   research evidence and required or registered cases.
 - A permitted summary-only retry of a registered run skips the pair
@@ -367,8 +368,8 @@ now omits a previously saved trace. Even with a matching pair and hashes,
 the entire regenerated [case bundle](run_artifacts.md#saved-trade-cases)
 must match registered cases, including the detail text for
 `missing_model_evidence`. That wording has changed. A roll naming a model with
-explicitly null `trained`, `retrain_bar` or paired window bounds can also lose
-case eligibility while retaining the same trace digest. The same can happen
+a `trained`, `retrain_bar` or paired window field that is present but null
+after normalization can also lose case eligibility while retaining the same trace digest. The same can happen
 for a backwards window previously treated as equal after microsecond truncation.
 For example, a window starting at `2024-01-01T00:00:00.000000002Z`
 and ending at `2024-01-01T00:00:00.000000001Z` runs backwards by one nanosecond.

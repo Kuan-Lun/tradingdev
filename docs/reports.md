@@ -622,6 +622,8 @@ Registration uses the sole manifest `run_ids` entry when there is one, otherwise
 `run_id=None`. Even a report registered to one run can cover additional failed
 candidates that a filter on their run ID would miss. Use the registration's
 `created_at` for publication time and `sha256` for file verification.
+Identify which file the timestamp belongs to. The HTML and manifest
+registrations can have different timestamps.
 `get_artifact` adds producer metadata to these listing fields. Treat
 `metadata.run_ids` as a discovery hint only.
 
@@ -632,7 +634,9 @@ ID and a valid registered SHA-256. A missing digest leaves the lookup
 incomplete. Call
 `get_artifact(artifact_id=artifact.artifact_id, include_content=true, offset=0, expected_sha256=artifact.sha256)`
 with the registered manifest ID and hash. Follow `content_page.next_offset`
-until null, pinning the same hash on every page. Verify the joined UTF-8
+until null, pinning the same hash on every page. Each page must carry
+[non-null `report_verification`](#delivering-registered-report-html).
+Also verify the joined UTF-8
 bytes against that digest and parse the JSON. Match the manifest's
 `report_id` to the ID in the registration and any exact ID requested.
 If a listing or manifest check fails or remains incomplete, report the gap. Do not filter or offer versions yet. Retry discovery or ask the user

@@ -456,6 +456,9 @@ Non-finite numbers in execution configuration or search values are rejected inst
 being converted to `null`. Invalid resolved execution settings return
 `invalid_execution_request` for backtest/walk-forward submissions or
 `invalid_optimization_request` for optimization, without creating a job.
+For Python `JobService` backtest and walk-forward submissions, the
+original backtest settings must pass cost validation before overrides.
+Walk-forward also validates the main file before trying a preset. Any selected preset must pass validation too.
 For refusal codes and caller-specific error handling, use the relevant
 [MCP execution tools](../src/tradingdev/mcp/tools/execution.py),
 [JobService](../src/tradingdev/app/job_service.py) or
@@ -736,7 +739,7 @@ the registered MCP schemas. Tool definitions and response models are maintained 
 | Artifact metadata or original file text | `list_artifacts`, `get_artifact` |
 | Paired difference between two saved series | `compare_saved_series`, `compare_signal_series`; see [Paired Comparison](paired_comparison.md) |
 | Registered prices for a zero-cost benchmark | Use `list_artifacts(artifact_type="raw_price_series")` without a `run_id` filter. Inspect the chosen ID with [get_artifact](#reading-artifact-text). [Register prices](#performance-scopes-and-provenance) in workspace Python. Use `compare_saved_series` or Python to [compare paired returns](paired_comparison.md#比較基準). |
-| Earlier version of a saved report for one or more runs, including when the scope is unknown | Search by description or run with `list_artifacts` and `get_artifact`. For an exact ID, use `get_artifact` directly and verify the manifest if scope is constrained. See [report version lookup](reports.md#finding-a-previously-published-report-version) for scope matching, disambiguation and verified delivery. |
+| Earlier version of a saved report for one or more runs, including when the scope is unknown | Search by description or run with `list_artifacts` and `get_artifact`. For an exact ID alone, use `get_artifact` directly to verify the HTML. For additional constraints (including scope or sections), also verify the manifest. See [report version lookup](reports.md#finding-a-previously-published-report-version) for scope matching, disambiguation and verified delivery. |
 | Optional synthetic confirmation cases | `get_execution_plan_cases`; availability, read-only behavior and delivery are defined in [Execution Plans](execution_plans.md#execution-plans-and-confirmation-documents) |
 
 ### Discovery Pages
@@ -764,6 +767,12 @@ The separate conversation service and reading CLI also provide paged discovery;
 see the [conversation contract](reports.md#recorded-conversations).
 
 ### Reading Artifact Text
+
+Clients that reject unknown response fields should refresh
+`get_artifact.outputSchema` from `tools/list`, even for non-report files.
+The nullable `report_verification` field is required as evidence only on
+content pages for [registered reports](reports.md#delivering-registered-report-html).
+Other files retain their own digest checks.
 
 `get_artifact` returns metadata by default. Set `include_content=true` for one
 original UTF-8 text page. Offsets count Unicode code points, not bytes. Bounds and
@@ -1171,9 +1180,9 @@ was built - the artifact and the saved observations disagree - is an internal
 inconsistency, so publication fails instead of publishing evidence it cannot
 verify.
 
-An empty signal-mode input that still recorded its timestamps captures no bars to
-select from and reports `no_trades`. Without timestamps the scope reports
-`missing_timestamps`. A query for a scalar scope with no registered case file
+After the mode, market-bar capture and rolling evidence checks pass, a
+missing timestamp array yields `missing_timestamps`. A complete, consistent
+capture with zero bars has no candidates and reports `no_trades`. A query for a scalar scope with no registered case file
 returns `case_artifact_missing`.
 
 **Rolling evidence.** `rolling_trace_sha256` identifies the trace stored in
@@ -1255,8 +1264,9 @@ observations before clearing the result-publication marker.
 Retrying `RunPublisher.publish` with registered cases requires a pipeline
 that produces matching evidence, even when the metrics and files are intact.
 Reloading the pickle alone cannot restore the original capture arrays.
-When the marker survives without a registration, a retry supplying cases
-can complete the missing publication. Legacy runs never wrote the marker.
+When `.cases-required` survives without a registration, a retry supplying
+cases can complete the missing publication once `.result-publication` no
+longer blocks it. Legacy runs never wrote the marker.
 The CLI save path (`cache_pipeline_result`) publishes the case artifact
 directly after verifying it and writes no marker. Each CLI save creates a new run
 with its own identifier, so repeating a save adds a new run; it does not restore
