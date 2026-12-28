@@ -506,6 +506,8 @@ def _version_table_claims(
             "顯示的章節",
             "保存的章節",
             "保存章節",
+            "已保存的章節",
+            "已保存章節",
             "報告章節",
             "包含章節",
             "包含的章節",
@@ -537,22 +539,21 @@ def _version_table_claims(
                 # full digests and ellipsis-marked prefixes still bind a row.
                 id_column = i in id_columns
                 if not id_column and ("·" in label or "｜" in label):
-                    option, identity = re.split("[·｜]", label, maxsplit=1)
-                    option = option.strip()
-                    identity = identity.strip()
-                    if identity.startswith("report:") or _REPORT_IDENTITY.fullmatch(
-                        identity
-                    ):
-                        _check_report_identity(
-                            identity,
-                            kind,
-                            artifacts,
-                            diagnostic,
-                            id_column=True,
-                        )
-                        label = option
-                        assert label, diagnostic
-                    elif headers[i] == "選項" and re.fullmatch("[a-z0-9]+", option):
+                    # "A｜設定版 · ID…" has both a description and an ID.
+                    # Check each identity before reducing the cell to its option.
+                    option, *details = (
+                        part.strip() for part in re.split("[·｜]", label)
+                    )
+                    for identity in details:
+                        if identity.startswith("report:") or _REPORT_IDENTITY.fullmatch(
+                            identity
+                        ):
+                            _check_report_identity(
+                                identity, kind, artifacts, diagnostic, id_column=True
+                            )
+                            label = option
+                            assert label, diagnostic
+                    if re.fullmatch("[a-z0-9]+", option):
                         # Keep "A｜設定版" bound to later mentions of option A.
                         label = option
                 _check_report_identity(
@@ -567,7 +568,7 @@ def _version_table_claims(
                 # Read "A：設定版" only after checking any trailing report ID.
                 # The short choice and the original version label both matter.
                 if (
-                    headers[i] == "選項"
+                    not id_column
                     and not label.startswith("report:")
                     and (short := re.fullmatch(r"([a-z0-9]+)\s*[:：]\s*(.+)", label))
                 ):

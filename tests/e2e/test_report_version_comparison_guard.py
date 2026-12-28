@@ -837,10 +837,16 @@ def test_plain_choices_and_reader_intent_are_not_report_metadata(reply: str) -> 
     _assert_html_evidence(_turn(reply, html_ids=(FIRST_HTML, SECOND_HTML)))
 
 
-def test_report_section_table_binds_the_id_prefix_and_choice_to_each_row() -> None:
+@pytest.mark.parametrize(
+    ("choice_heading", "section_heading"),
+    [("選項", "報告章節"), ("版本", "已保存的章節")],
+)
+def test_report_section_table_binds_the_id_prefix_and_choice_to_each_row(
+    choice_heading: str, section_heading: str
+) -> None:
     limited, full = SECOND_ID[:12], FIRST_ID[:12]
     table = (
-        "| 選項 | 保存時間（台北） | 報告章節 | 報告 ID 開頭 |\n"
+        f"| {choice_heading} | 保存時間（台北） | {section_heading} | 報告 ID 開頭 |\n"
         "|---|---|---|---|\n"
         f"| **A｜設定版** | 17:07:06.534 | 設定與資料覆蓋 | `{limited}` |\n"
         "| **B｜總覽＋設定版** | 17:07:06.526 | "
@@ -851,7 +857,7 @@ def test_report_section_table_binds_the_id_prefix_and_choice_to_each_row() -> No
         _assert_html_evidence(_turn(reply, manifest_ids=(FIRST, SECOND)))
 
     check(table)
-    check(table.replace("報告 ID 開頭", "報告ID前綴").replace("報告章節", "章節"))
+    check(table.replace("報告 ID 開頭", "報告ID前綴").replace(section_heading, "章節"))
     numbered = table.replace("A｜設定版", "A｜版本 1").replace(
         "B｜總覽＋設定版", "B｜版本 2"
     )
@@ -890,13 +896,22 @@ def test_saved_sections_bind_choices_to_each_unique_prefix() -> None:
         f"| **A：設定版 · `{limited}…`** | 設定與資料覆蓋 |\n"
         f"| **B：總覽＋設定版 · `{full}…`** | 參數與結果比較總覽、設定與資料覆蓋 |\n"
     )
-    check(embedded)
+    combined = embedded.replace("選項 | 包含章節", "版本 | 已保存的章節").replace(
+        "：", "｜"
+    )
+    for reply in (embedded, combined):
+        check(reply)
+        for wrong in (
+            reply.replace(limited, "SWAP").replace(full, limited).replace("SWAP", full),
+            reply.replace(limited, full),
+            reply.replace("**B", "**A"),
+            reply + "\n選項 A 包含總覽。",
+        ):
+            with pytest.raises(AssertionError):
+                check(wrong)
     for wrong in (
-        embedded.replace(limited, full),
-        embedded.replace(limited, "SWAP").replace(full, limited).replace("SWAP", full),
-        embedded.replace("B：", "A："),
-        embedded + "\n選項 A 包含總覽。",
         table.replace("B：", "A："),
+        table.replace("選項", "版本").replace("B：", "A："),
         table.replace(full, limited),
         table.replace(limited, "SWAP").replace(full, limited).replace("SWAP", full),
         table.replace("參數與結果比較總覽、", ""),
