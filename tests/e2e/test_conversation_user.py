@@ -278,7 +278,7 @@ def test_user_accepts_rendered_links_to_the_saved_artifact(
         "encoded": f"[閱讀確認單]({quote(path)})",
         "reference": f"[閱讀確認單][plan]\n\n[plan]: <{path}>",
     }[style]
-    text = prepared.result["confirmation_summary"] + "\n\n" + link
+    text = link + "\n\n" + prepared.result["confirmation_summary"]
     turn = ModelTurn(1, text, _present(prepared).calls)
     assert "同意" in str(asyncio.run(user(turn)))
     assert not context.runner.calls

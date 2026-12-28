@@ -79,7 +79,9 @@ replaces only this value. Each `candidates[].receipt.elapsed_seconds` runs
 from the same start in worker preparation until that receipt is built. The
 worker checks the entire comparison before building the first receipt.
 Neither the cumulative values nor their differences measure individual
-candidate preparation time.
+candidate preparation time. Read the overall duration from the MCP response's
+`preflight.elapsed_seconds`. The comparison HTML and text show the cumulative
+child times. The prepared chat summary omits both timings.
 Use `get_execution_plan(plan_id)` to retrieve the status and any job ID.
 When presenting a `ready` plan after preparation or lookup, quote
 `confirmation_summary` verbatim only after
@@ -190,8 +192,9 @@ start a job. The following rules govern case generation during preparation.
 - Fixed comparisons save no case files. Successful preparation checks both
   synthetic fixtures for every candidate, including bundled strategies.
   [Preparation](../src/tradingdev/app/research_preparation.py) stops at the
-  first candidate failure. A strategy that requires training is rejected
-  before the candidate loop. Inspect the strategy with `get_strategy`.
+  first candidate failure. A declared `training_requirement="required"`
+  blocks comparison before the loop. A generated strategy marked `unknown`
+  can still need training and fail later. Inspect it with `get_strategy`.
   If the user wants walk-forward evaluation, confirm the
   [validation settings](strategy_contract.md#strategy-walk-forward-settings)
   before using `prepare_walk_forward`.
@@ -201,6 +204,8 @@ for the preflight worker only. For a single execution, the
 [worker's `main`](../src/tradingdev/adapters/execution/preflight_worker.py)
 first saves a complete response with the mandatory receipt and an unavailable
 notice, then runs just the case builder under a separate short budget.
+The Python signal handler enforcing this budget can be delayed by native
+calls.
 A simulation failure, an invalid optional binding or expiry of that budget
 yields an unavailable reason. Validation of the resulting payload and atomic
 replacement of the checkpoint run under the overall worker deadline. Even if
@@ -219,7 +224,9 @@ On normal completion a well-formed `success: false` propagates the worker's
 code and message, including validated guidance for a training-mode rejection.
 A missing or non-Boolean `success` yields `invalid_preflight_response`.
 Timeout recovery requires verified process cleanup and a valid success
-response in that invocation's result file. It discards both rejections and
+response in that invocation's result file after cleanup. The worker can
+replace the checkpoint while stopping. The parent does not verify when
+that replacement occurred. It discards both rejections and
 invalid responses and reports `preflight_timeout`.
 The service does not compare each resolved input with the original request
 arguments. The saved response may contain the earlier notice or completed
@@ -276,7 +283,10 @@ Both `engine` and `terminal_liquidation` leave that link null. Only the separate
 end-of-data closing fill counts as `terminal_liquidation`. Signal mode identifies
 it by execution ID and classifies other fills using the prior signal, position
 change, requested price and stop rules. A stop at the open retains priority
-even when its price matches the signal exit. Volume mode uses recorded
+even when its price matches the signal exit. In signal mode `engine` is
+also a fallback. For example, a same-side reduction does not match
+`_signal_requested`. Neither the label nor a missing signal-bar link
+identifies the specific trigger. Volume mode uses recorded
 entry and exit reasons, grouping stop exits, stop re-entries and monthly loss
 exits under `engine`. For example, with re-entry enabled, a nonzero shifted
 signal and order size can reopen a position at the stop bar's close, even in

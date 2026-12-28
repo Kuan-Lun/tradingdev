@@ -923,7 +923,17 @@ CodeBuddy 工具回呼提供未節錄、未遮蔽網址的解碼值，模擬使�
 共用檔案情境使用 [`ObservedPlanUser`](../tests/e2e/conversation_user.py) 時，
 每次呈現新建或修訂的計畫，模型都須在準備該計畫後的同一回合內，透過 MCP `get_artifact`
 以登錄的雜湊完整讀取該版確認單。該檔的 `assert_verified_html` 會核對分頁、雜湊與檔案內容。
-只提供正確連結仍無法進入模擬決策，包含 CodeBuddy 的模糊回覆與拒絕情境。交易案例仍屬選讀。
+只提供正確連結仍無法進入模擬決策，包含 CodeBuddy 的模糊回覆與拒絕情境。
+檢查器從該回合清單取準備成功之後的呼叫。清單順序無法證明準備回覆早於讀取派送，
+尤其 CodeBuddy 按工具使用事件排序，結果可亂序抵達。核對時序請依
+[確認單驗收](requirements/execution.md#fr-exec-001-準備與明確確認)比對起訖事件。
+模擬使用者在後續澄清或拒絕時不要求重讀同一份確認單，呈現新計畫時則重新核驗。
+
+交易案例仍屬選讀。若已查詢，請對照
+[`assert_case_previews`](../tests/e2e/workflow_execution.py) 檢查同段紀錄中的準備順序、
+計畫 ID、manifest 雜湊、狀態及免責說明。修訂與拒絕按各計畫的決策回覆判定狀態。
+此處接受成功回覆中案例不可用，但無法解碼為成功物件或查詢遭拒都會失敗，即使後續重試成功。
+產品的復原操作與狀態持久化須依[執行驗收](requirements/execution.md)另驗。
 
 判讀工具觀察回呼時，先核對結果型別。[`run_direct_mcp_model`](../tests/e2e/llm_client.py)
 轉送回呼設定。Local 與 Gemini 在每筆 MCP 呼叫完成並解碼後、下次模型請求前，
