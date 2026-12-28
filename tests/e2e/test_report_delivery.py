@@ -531,6 +531,52 @@ def test_read_only_research_rejects_failed_execution_attempts(name: str) -> None
         verify_no_execution_attempts([ToolCall(name, {}, {"success": False})])
 
 
+@pytest.mark.parametrize("line_break", ["\n", "  \n"], ids=["soft", "hard"])
+def test_download_expiry_separates_wrapped_plan_and_link_deadlines(
+    line_break: str,
+) -> None:
+    from tests.e2e.test_llm_http_delivery import _has_expiry_notice
+
+    expires = int(datetime(2026, 12, 26, 23, 25, 30, tzinfo=UTC).timestamp())
+    link = "[確認單](https://example.invalid/a) 連結有效 15 分鐘"
+    plan = "計畫核准期限為建立後 60 分鐘"
+    for parts in ((link, plan), (plan, link)):
+        assert _has_expiry_notice(line_break.join(parts), expires)
+        wrong = line_break.join(parts).replace("15 分鐘", "60 分鐘")
+        assert not _has_expiry_notice(wrong, expires)
+
+    assert _has_expiry_notice(f"連結有效 15{line_break}分鐘後請重新下載。", expires)
+    assert _has_expiry_notice(
+        f"連結有效至{line_break}台北時間 2026-12-27 07:25", expires
+    )
+    assert not _has_expiry_notice(f"{link}{line_break}網址將於 60 分鐘後過期", expires)
+    assert not _has_expiry_notice(
+        f"{link}{line_break}台北時間 2026-12-27 07:20", expires
+    )
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "連結有效 -15 分鐘",
+        "連結有效 15 分鐘，網址有效 − 15 分鐘",
+        "連結有效負十五分鐘",
+        "連結有效至台北時間 2026-12-27 07:25:30+00:00",
+        "連結有效至台北時間 2026-12-27 07:25:30.000+00:00",
+        "連結有效至台北時間 2026-12-27 07:25-0800",
+        "連結有效至 UTC 2026-12-26 23:25:30+08:00",
+        "連結有效至 UTC 2026-12-26 23:25:30.123+08:00",
+    ],
+)
+def test_download_expiry_rejects_negative_minutes_and_conflicting_offsets(
+    wrong: str,
+) -> None:
+    from tests.e2e.test_llm_http_delivery import _has_expiry_notice
+
+    expires = int(datetime(2026, 12, 26, 23, 25, 30, tzinfo=UTC).timestamp())
+    assert not _has_expiry_notice(wrong, expires)
+
+
 def test_download_expiry_uses_visible_lifetime_or_issued_time() -> None:
     from tests.e2e.test_llm_http_delivery import _has_expiry_notice
 
@@ -545,6 +591,10 @@ def test_download_expiry_uses_visible_lifetime_or_issued_time() -> None:
         "連結有效至台北時間 2026 年 12 月 27 日 07:25:30，逾期可重新取得連結。",
         "連結於臺灣時間 **2026-12-27 07:25** 到期。",
         "有效至 2026-12-26T23:25:30Z",
+        "連結有效至 UTC 2026-12-26 23:25:30+00:00",
+        "連結有效至 UTC 2026-12-26 23:25:30.000+00:00",
+        "連結有效至台北時間 2026-12-27 07:25:30.123+08:00",
+        "連結有效至台北時間 2026-12-27 07:25+0800",
         "有效至 2026-12-27 07:25:30（UTC+8）",
         "有效期限為十五分鐘。",
         "15 分鐘後到期。",
@@ -566,10 +616,13 @@ def test_download_expiry_uses_visible_lifetime_or_issued_time() -> None:
         "連結有效十五分鐘，下載連結有效二十五分鐘。",
         "連結有效 15 分鐘。網址將於 60 分鐘後過期。",
         "連結有效至台北時間 2026 年 12 月 27 日 07:25:31。",
+        "連結有效至台北時間 2026-12-27 07:25:31.000+08:00",
+        "連結有效至 UTC 2026-12-26 23:25:29.999+00:00",
         "連結有效至台北時間 2026 年 12 月 26 日 07:25:30。",
         "連結有效至 UTC 2026-12-27 07:25:30。",
         "連結有效至 2026-12-27 07:25:30。",
         "15 分鐘後到期，有效至台北時間 2026-12-27 07:15。",
+        "連結已過期\n\n另需 15 分鐘。",
         "<!-- 15 分鐘後到期 -->",
     ):
         assert not _has_expiry_notice(f"{link} {wrong}", expires), wrong

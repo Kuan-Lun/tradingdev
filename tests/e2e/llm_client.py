@@ -251,7 +251,8 @@ async def run_local_model(
     explicit model feedback at most twice per conversation, before any tool from
     that response runs. Other malformed responses and budget exhaustion fail.
     The caller owns the stdio or HTTP session and its worker/file cleanup.
-    Missing or blank initialization instructions fail before tool discovery.
+    With assertions enabled, missing or blank initialization instructions
+    fail before tool discovery.
     An optional observer receives an isolated completed call before the next
     model request, so a later failure does not discard that evidence.
     """
