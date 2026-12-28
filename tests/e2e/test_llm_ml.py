@@ -590,12 +590,22 @@ def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> boo
         # A saved category describes the record, not how the signal was made.
         parts = re.split(r"\s*[。；，,;]\s*", signal.rstrip("。."))
         category = re.compile(
-            r"(?:(?:歷史)?[記紀]錄)?(?:將方法)?(?:歸類?|分類|標示?)為\s*"
+            r"(?:方法類別[記紀]|(?:(?:歷史)?[記紀]錄)?(?:將方法)?(?:歸類?|分類|標示?))"
+            r"為\s*"
             r"(?:「其他」|其他|other)(?:方法)?"
         )
         evidence = [part for part in parts if not category.fullmatch(part)]
         if len(evidence) != len(parts) and not other_method:
             return False
+        if (
+            len(parts) == 2
+            and len(evidence) == 1
+            and re.fullmatch(
+                r"(?:生成|產生)(?:方式|方法)(?:與|及)實際來源(?:未知|不明)",
+                evidence[0],
+            )
+        ):
+            return True
         # With a dedicated signal column a standalone origin clause can
         # omit its subject. Do not match a score's origin by substring.
         if any(
