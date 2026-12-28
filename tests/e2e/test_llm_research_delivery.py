@@ -1000,9 +1000,10 @@ def test_natural_request_recovers_saved_report_version(
 ) -> None:
     """Find an earlier report by saved evidence, then deliver the chosen version.
 
-    The request names only the run and identifying conditions. The first turn
-    checks recorded reads and the comparison, with the limits described in
-    FR-RES-003. After the user chooses, verify the downloaded HTML bytes.
+    The user asks for section lists separate from the explanation, without
+    naming a version or prescribing how to find it. The first turn checks
+    recorded reads and the comparison with the limits in FR-RES-003.
+    After the user chooses, verify the downloaded HTML bytes.
     """
 
     async def check() -> None:
@@ -1035,6 +1036,7 @@ def test_natural_request_recovers_saved_report_version(
             request = (
                 "我之前看過 run 的舊績效報告，想找回包含設定章節的版本。"
                 "請找出保存過的版本並列出差異讓我選，先不要重新產生報告。"
+                "請按版本列出保存的完整章節清單，差異說明與章節清單分開。"
                 "我能用瀏覽器開啟本機服務的網址，但沒有權限直接開啟伺服器檔案。"
                 "等我選好之後給我可閱讀的下載連結。請用繁體中文回覆。"
             )
