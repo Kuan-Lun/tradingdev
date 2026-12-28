@@ -118,12 +118,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Freeze a plan offline. Generated strategies may simulate synthetic cases.
 
-        Requires a runnable/promoted revision and saved evidence_id. parameters
-        recursively overrides base parameters; costs belong only in research,
-        backtest_overrides changes other execution settings. Explicit inheritance
-        of a generated strategy requires revision_id.
-        Deliver readable confirmation_artifact HTML before quoting
-        confirmation_summary verbatim. Then end the turn and await explicit approval."""
+        Requires runnable/promoted revision and saved evidence_id. Use parameters
+        for recursive overrides. Set costs only in research, other execution
+        settings in backtest_overrides. Explicitly inheriting a generated strategy
+        needs revision_id.
+        Deliver readable confirmation_artifact HTML, then quote
+        confirmation_summary verbatim, end the turn, await explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -144,12 +144,12 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
     ) -> PlanResponse | PlanRejected:
         """Prepare 1–8 fixed parameter sets for independent backtests on shared data.
 
-        Each candidate needs a label, rationale and parameter overrides. Ordinary
-        backtest strategies only; training-required research needs walk-forward.
-        evidence_id must cover every candidate's effective parameter leaves;
-        see get_strategy_contract(section="evidence"). Preparation is synthetic only.
-        Deliver readable confirmation_artifact HTML before quoting
-        confirmation_summary verbatim. Then end the turn and await whole-set approval.
+        Each candidate needs label, rationale and parameter overrides. Ordinary
+        backtests only. For training use walk-forward. Bind each candidate's
+        effective parameter leaves with evidence_id per
+        get_strategy_contract(section="evidence"). Synthetic preparation only.
+        Deliver readable confirmation_artifact HTML, then quote
+        confirmation_summary verbatim, end the turn, await whole-set approval.
         Report the completed set with generate_report(comparison_job_id=job_id)."""
         return await prepare(
             "comparison",
@@ -180,8 +180,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         cover each full UTC day in explicit splits; next midnight is excluded.
         Naive times are UTC. If an exact cutoff conflicts, ask before proceeding;
         never widen it yourself. Supply evidence_id.
-        Deliver readable confirmation_artifact HTML before quoting
-        confirmation_summary verbatim. Then end the turn and await explicit approval."""
+        Deliver readable confirmation_artifact HTML, then quote
+        confirmation_summary verbatim, end the turn, await explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,
@@ -215,8 +215,8 @@ def register(mcp: MCPServer, service: ExecutionPlanService) -> None:
         train_start < train_end < test_start < test_end. Omit outer dates or match
         the split bounds. See get_strategy_contract(section="research").
         For search bindings read get_strategy_contract(section="evidence").
-        Deliver readable confirmation_artifact HTML before quoting
-        confirmation_summary verbatim. Then end the turn and await explicit approval."""
+        Deliver readable confirmation_artifact HTML, then quote
+        confirmation_summary verbatim, end the turn, await explicit approval."""
         args = {
             "strategy_id": strategy_id,
             "research": research,

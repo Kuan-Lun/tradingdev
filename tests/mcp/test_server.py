@@ -337,6 +337,9 @@ def test_confirmation_rules_are_shared_with_brief_tool_reminders(
         artifact = schema["$defs"]["ConfirmationArtifact"]
         assert {"artifact_id", "sha256", "server_path"} <= set(artifact["required"])
         assert artifact["properties"]["sha256"]["pattern"] == "^[0-9a-f]{64}$"
+        cases = " ".join(schema["$defs"]["CaseSummary"]["description"].split())
+        assert "fixture identity (required for available cases)" in cases
+        assert "check get_execution_plan" in cases
     decision = " ".join((tools["submit_execution_decision"].description or "").split())
     assert "explicit later decision" in decision
     assert "questions and ambiguous replies are not consent" in instructions
@@ -366,7 +369,7 @@ def test_confirmation_delivery_contract_covers_shared_original_and_private_copy(
         "link that same verified original",
         "encode special path characters",
         "A missing, partial or hash-changed file is a delivery failure",
-        "stop while waiting for confirmation",
+        "For main plan HTML only, stop while waiting for confirmation",
     ):
         assert phrase in artifact, phrase
     for phrase in (

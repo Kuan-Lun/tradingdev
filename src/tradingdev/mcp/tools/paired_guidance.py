@@ -14,8 +14,9 @@ PairedMode = Annotated[
     Field(
         description=(
             f"Same verified cadence, >={MIN_BOOTSTRAP_OBSERVATIONS} finite pairs. "
-            "Gaps descriptive only. Infer: full shared UTC days/hours, finite "
-            f"post-warmup. reps {MIN_REPS}..{MAX_REPS}, seed>=0, block_size "
+            "Shared gaps: descriptive only. Infer: full shared UTC days/hours, "
+            "each side finite after its warm-up. "
+            f"reps {MIN_REPS}..{MAX_REPS}, seed>=0, block_size "
             "null/int>=1 (finite as float), 0<confidence<1."
         )
     ),
@@ -24,16 +25,17 @@ PublishPairedFiles = Annotated[
     StrictBool,
     Field(
         description=(
-            "On request: Markdown + offline HTML. No signed URL. IDs: "
-            "list_artifacts. Verify SHA-256s via get_artifact or host/operator "
-            "(saved copy). Name failed files/steps."
+            "On request: Markdown + offline HTML. No signed URL. Keep IDs/hashes. "
+            "Lost IDs: list_artifacts. Check SHA-256s via get_artifact or "
+            "operator (saved copy). Name failed files/steps."
         )
     ),
 ]
 
 SAVED_SERIES_DESCRIPTION = """\
 Mean(A)-mean(B). Use known IDs/scopes or full server.
-Run/product: omit/null=default scope, "" literal. Match init_cash,
-periods_per_year, risk_free_rate. zero_cost ignores scope. Check source/dates
-(raw_price_series via list_artifacts/operator). Intraday closes give daily
-returns labeled at UTC midnight. Pair with a run or another zero_cost."""
+Run/product: omit/null=default scope, "" literal. Only run/product pairs
+must match init_cash, periods_per_year, risk_free_rate. zero_cost ignores
+scope. Check source/dates (raw_price_series via list_artifacts/operator).
+Intraday closes give daily returns labeled at UTC midnight.
+Pair with a run or another zero_cost."""

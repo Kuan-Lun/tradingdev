@@ -38,12 +38,13 @@ type ComparisonColumn = Annotated[
     Literal["realized_return", "pearson_ic", "spearman_ic"],
     Field(
         description=(
-            "IDs/saved timestamps via get_evaluation_series_page. Row-wise parsing: "
-            "day/month ambiguities may shift pairs/cadence. Ask operator to check "
-            "verified times: pd.to_datetime(...,utc=True,format='mixed'). Match "
-            "column/settings except candidate. Int horizon>=1, window>=2, regular "
-            "UTC grid, producer string. Empty/'unknown' bars inference. caller_array "
-            "may qualify. No fold forward_return. Standard signal evaluation on a "
+            "IDs/saved timestamps via get_evaluation_series_page if readable. "
+            "Row-wise parsing: day/month ambiguities may shift pairs/cadence. Ask "
+            "operator to check verified times: pd.to_datetime(...,utc=True,"
+            "format='mixed'). Match column/settings except candidate. Int "
+            "horizon>=1, window>=2, regular UTC grid, producer string. "
+            "Empty/'unknown' bars inference. caller_array may qualify. "
+            "No fold forward_return. Standard signal evaluation on a "
             "standard dataset: pre-cost forward market return (realized_return) "
             "without auditing costs. For custom datasets or artifacts check the "
             "producer's cost basis."

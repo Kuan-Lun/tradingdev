@@ -84,7 +84,16 @@ def test_tools_advertise_constrained_schemas(
             block = Draft202012Validator(options["block_size"])
             assert block.is_valid(None) and block.is_valid(1)
             assert not block.is_valid(1.5)
-            assert "int>=1 (finite as float)" in options["mode"]["description"]
+            mode = options["mode"]["description"]
+            assert "int>=1 (finite as float)" in mode
+            assert (
+                "full shared UTC" in mode
+                and "each side finite after its warm-up" in mode
+            )
+            delivery = options["save_artifact"]["description"]
+            assert (
+                "Keep IDs/hashes" in delivery and "Lost IDs: list_artifacts" in delivery
+            )
             inputs = json.dumps(tool.input_schema)
             for clue in (
                 "candidate",
@@ -109,6 +118,7 @@ def test_tools_advertise_constrained_schemas(
                 assert clue in inputs, (name, clue)
             if name == "compare_saved_series":
                 help_text = " ".join((tool.description or "").split())
+                assert "Only run/product pairs must match init_cash" in help_text
                 assert "run or another zero_cost" in help_text
                 assert "Intraday closes" in help_text
                 assert "daily returns labeled at UTC midnight" in help_text
@@ -445,6 +455,9 @@ def test_copy_both_published_artifacts_through_hash_checked_mcp_pages(
         }
         lookup_help = descriptions["list_artifacts"] or ""
         assert "omit run_id" in lookup_help
+        assert "each readable verified file even if one fails" in " ".join(
+            lookup_help.split()
+        )
         response = await _call(
             instance,
             "compare_saved_series",
