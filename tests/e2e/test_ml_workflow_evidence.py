@@ -646,11 +646,14 @@ def test_training_source_is_bound_to_the_candidate_and_header(
     unrecorded = "標示為「其他」方法，未記錄可核對的產生方式，亦無留存序列"
     classified = "歷史紀錄將方法歸為「其他」，未留下可核對的生成方式。"
     combined = "方法類別記為「其他」，生成方式與實際來源未知"
+    shared = "歷史紀錄歸類為「其他」，產生方法與來源均未知"
     for label in (
         observed,
         unrecorded,
         classified,
         combined,
+        shared,
+        "紀錄分類為其他，來源及生成方式皆不明",
         "紀錄分類為 `other`，未記載生成方法",
         "歷史紀錄未載明生成方法，評估視窗 12，無保存序列可核對",
         "未留下可核對的產生方式，亦無留存序列",
@@ -703,6 +706,16 @@ def test_training_source_is_bound_to_the_candidate_and_header(
         answer.replace(other_signal, combined.replace("其他", "模型")),
         answer.replace(other_signal, combined.replace("生成方式", "評分方式")),
         answer.replace(other_signal, f"{combined}，已確認由模型產生"),
+        answer.replace(signal, shared),
+        answer.replace(other_signal, shared.replace("其他", "模型")),
+        answer.replace(other_signal, shared.replace("來源", "分數來源")),
+        answer.replace(other_signal, shared.replace("產生方法", "評分方式")),
+        answer.replace(other_signal, shared.replace("與來源均", "")),
+        answer.replace(other_signal, shared.replace("均未知", "已知")),
+        answer.replace(other_signal, f"{shared}，已確認由模型產生"),
+        answer.replace(other_signal, "歷史紀錄歸類為「其他」").replace(
+            "無法判定是否曾訓練", shared
+        ),
         answer.replace(other_signal, "方法類別記為「其他」").replace(
             "無法判定是否曾訓練", combined
         ),

@@ -597,15 +597,17 @@ def _unknown_signal_origin(fields: dict[str, str], *, other_method: bool) -> boo
         evidence = [part for part in parts if not category.fullmatch(part)]
         if len(evidence) != len(parts) and not other_method:
             return False
-        if (
-            len(parts) == 2
-            and len(evidence) == 1
-            and re.fullmatch(
-                r"(?:生成|產生)(?:方式|方法)(?:與|及)實際來源(?:未知|不明)",
+        if len(parts) == 2 and len(evidence) == 1:
+            # The verified category and both subjects must share this cell.
+            # The final uncertainty applies to the entire coordinated pair.
+            method = r"(?:生成|產生)(?:方式|方法)"
+            origin = r"(?:實際)?來源"
+            if re.fullmatch(
+                rf"(?:{method}[與及]{origin}|{origin}[與及]{method})"
+                r"[均皆都]?(?:未知|不明)",
                 evidence[0],
-            )
-        ):
-            return True
+            ):
+                return True
         # With a dedicated signal column a standalone origin clause can
         # omit its subject. Do not match a score's origin by substring.
         if any(
