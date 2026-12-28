@@ -704,7 +704,9 @@ Local 在驗證模型回覆失敗時，即使還沒執行回呼，也可能顯�
 Local 的 HTTP 狀態錯誤仍含原始錯誤文字，可能露出網址。
 分享前請檢查這些診斷、原例外鏈、請求與回應物件及回呼例外的附註。
 
-Gemini 轉接器在請求及清理連線時抑制 `httpx` 與 `httpcore` 的一般日誌。
+Gemini 在送出請求和清理連線時抑制程序共用的 `httpx`、`httpcore` 日誌。
+並行測試可能缺少診斷，最後一個重疊區段結束後才復原。新設的 handler 不一定受既有過濾器保護，
+請查 [`_suppress_http_dependency_logs`](../tests/e2e/gemini_client.py)。
 分享測試進度與錯誤輸出前，請檢查回覆節錄、工具診斷、`httpx` 的 HTTP 狀態錯誤
 訊息全文（含重新導向行）與關閉用戶端的錯誤。後兩者的原始錯誤訊息只替換 Gemini
 金鑰，可能仍含有效的重新導向網址。本文摘要的處理見 [`_error_body_summary`](../tests/e2e/gemini_client.py)。
@@ -721,22 +723,21 @@ HTTP MCP 測試伺服器與 pytest 在同一程序內，共用環境。
 Gemini 遇到 HTTP 429 時，每秒、每分鐘限流及無法分類的回應都可能重試。
 測試端優先採用服務提供的等待提示，缺少可用提示時採有上限的指數退避，
 只在同一情境期限內重送當前模型請求，不重播已完成的 MCP 呼叫。
-鎖定版 HTTPX 的非串流 `send` 成功返回時已載入完整本文，未預載的串流在讀完時關閉。
-[`run_gemini_model`](../tests/e2e/gemini_client.py) 其後才判斷是否重試 429，
-退避前再呼叫 `response.aclose()`，已關閉時不會再次關閉底層串流。
-此呼叫在傳送錯誤包裝之外，若有例外，分享前另查原始訊息有無金鑰與網址。
-結構化 `QuotaFailure` 的配額 ID 或 metric 指向每日配額，或違規明細列出非正配額時，即使另有等待提示也停止。
-錯誤訊息的 `limit: 0` 可依同一配額的正額明細排除誤判。`_is_non_retryable_quota`
-只在各個 `limit` 前方比對配額名稱，遇上一筆 `limit`、換行或分號即止，
-因此可能漏掉數值後方才出現的另一個配額並繼續重試。
-若用戶端從錯誤訊息或違規說明辨識出每日配額已耗盡，即使同時有短期限流與等待提示也會停止。
-[`_reports_daily_exhaustion`](../tests/e2e/gemini_client.py) 只在辨識明示耗盡時
-略過可辨識的條件句。同檔 `_is_non_retryable_quota` 還有獨立的 `per day` 後備判定。
-例如「If your per day quota has run out」在缺乏可辨識的結構化每秒或每分鐘限流依據時，
-即使附有等待提示仍可停止重試。其他措辭也可能讓短期限流提早停止，或在額度用盡時重試。
-剩餘時間不足或重試次數用盡時也會停止。
-免費層多回合情境可能在完成前耗盡每日配額。重試判定見
-[`_rate_limit_retry_delay`](../tests/e2e/gemini_client.py)。
+排查 [`run_gemini_model`](../tests/e2e/gemini_client.py) 時，先區分以下情況。
+
+- 非串流 `send` 成功返回前會讀完本文，讀取與關閉串流都可能在此失敗，尚未判定是否重試。
+  HTTPX 逾時會進入情境逾時診斷，其他 `httpx.HTTPError` 包裝為 `RequestError`，其他例外可能直接傳出。
+  退避前的 `response.aclose()` 不會再次關閉已關閉的串流。此呼叫在傳送錯誤包裝之外，分享前仍須檢查原始訊息。
+- 收到完整 429 且仍有重試次數時，若算出的等待時間不小於剩餘時間，請查 `rate-limit retry skipped`。
+  此時及重試次數用盡時會回報 429。已進入退避後才耗盡情境期限則查逾時診斷。
+- 免費層多回合情境可能耗盡每日配額。核對同檔 `_rate_limit_retry_delay` 與
+  `_is_non_retryable_quota`。即使有等待提示，結構化違規的配額 ID 或 metric
+  含 `perday` 或 `per_day`（不分大小寫），或明細解析出非正配額時仍停止。
+  訊息中的 `limit: 0` 可依前文及同一配額的正額明細排除誤判，後置的其他名稱可能漏判。
+- `_reports_daily_exhaustion` 從訊息或違規描述辨識出明示的每日配額耗盡時，即使有短期限流也停止重試。
+  這項判定略過可辨識的條件句。`_is_non_retryable_quota` 另有 `per day` 後備判斷。
+  違規描述只看該筆有無可辨識的秒或分鐘限流，頂層訊息則合看各筆。缺少這類依據時，
+  條件句仍可能觸發停止。服務措辭也可能導致額度耗盡時仍重試。
 
 CodeBuddy 測試需要 POSIX 程序群組及已登入的 CodeBuddy Code CLI
 （`codebuddy /login`，國際版 `.ai` 帳號）。若找不到 CLI，請核對 `codebuddy --version`，
@@ -809,15 +810,20 @@ CodeBuddy 入口在選定情境後，以隔離 workspace 使用該次選定的�
 Codex、Local、Gemini 和 CodeBuddy 共用 [LIFECYCLE_TOOLS](../tests/e2e/codex_harness.py)
 作為預設清單，含選讀案例的 `get_execution_plan_cases`。情境指定 `tool_names` 時取代預設清單。
 Local 和 Gemini 在準備宣告時各查一次 `list_tools()`，用清單篩選該頁提供給模型的工具。
-目前伺服器一次列出所有工具。若有分頁，stdio fixture 會逐頁收集輸出契約，HTTP fixture 只查第一頁，
-兩者的契約清單都不會自動補齊模型宣告。
+目前伺服器一次列出所有工具。stdio fixture 逐頁收集輸出契約，缺少 `outputSchema`
+會在交付連線前斷言失敗。HTTP fixture 只查第一頁，略過未宣告的契約。
+兩者都不會自動補齊模型宣告。`MCPClient.call` 派送後才核對 fixture 的契約，
+遇到缺少契約的斷言時請先查操作是否已生效。
 Codex 先以 [`_mcp_config`](../tests/e2e/codex_harness.py) 設定 `enabled_tools`，
 [CodexAppServer.dispatch](../tests/e2e/codex_app_server.py) 再於工具開始與完成事件核對清單，
-依呼叫 ID 計數。看見 `completed` 日誌不保證已通知 `on_tool_call`。
+依呼叫 ID 計數。`failed` 事件須無 CLI 層 `error`，且 `result` 物件內的
+`content` 或 `structuredContent` 至少一項有非空內容，否則會在通知前中止。
+看見 `completed` 日誌不保證已通知 `on_tool_call` 或應用操作成功。
 `completed_mcp_calls` 只保留狀態為 `completed` 或 `failed` 且 `result` 為物件的完成事件。
 遭拒或未完成的嘗試可能不在回呼內。收到通知後回合仍可能失敗或逾時，無法進入模擬使用者回呼。
 判讀交付時依 [`_final_turn_text`](../tests/e2e/codex_harness.py) 取最後一則已完成的助理訊息，
-須在最後一次已完成的工具呼叫之後，且標為最終回答或未指定階段。進度與部分答案不算交付。
+須標為最終回答或未指定階段。若該回合有已完成的工具呼叫，訊息須在最後一次呼叫之後。
+無工具回合也可交付，進度與部分答案不算交付。
 末回合無須回覆時，Codex 直接返回，不再排空事件。清理時等待 CLI 退出，未要求退出碼為零。
 
 下列回合間檢查與退出碼規則適用於 CodeBuddy。它使用隔離 MCP 設定，停用對話保存並明確附加 MCP 初始化指引。
@@ -825,7 +831,7 @@ Codex 先以 [`_mcp_config`](../tests/e2e/codex_harness.py) 設定 `enabled_tool
 [run_codebuddy](../tests/e2e/codebuddy_harness.py) 的 `read_events` 略過無法解析的完整 JSON 行
 與非物件值，不會將它們寫入事件檔。整次對話共用 stdout 位元組與已解析事件數上限，
 單行過長也可能使讀取失敗。CLI 回報成功後，`codebuddy_calls` 只就已解析的事件
-檢查工具與配對。呼叫與結果的 ID 都須是非空白字串，各自不可重複。
+檢查同一回合內的工具與配對。呼叫與結果的 ID 都須是非空白字串，在該回合各自不可重複。
 委派的 MCP `params` 省略時視為空物件，明示 `null` 會失敗。每筆結果都要能配對呼叫，
 包括探索結果。MCP 呼叫必須有結果，探索工具可沒有結果，也不列入 MCP 清單或觀察回呼。
 通過檢查及次數限制後，測試端才逐筆通知觀察回呼，並在交付回合前再檢查期限。
@@ -848,6 +854,8 @@ Codex 先以 [`_mcp_config`](../tests/e2e/codex_harness.py) 設定 `enabled_tool
 CodeBuddy CLI 通常須以狀態 0 結束。成功回合後若 CLI 超過正常退出期限，
 測試端確認其仍存活並成功送出停止訊號，且結果為相應的 SIGTERM 或 SIGKILL，
 才可接受該終止狀態。正的非零退出碼與其他訊號都會失敗。
+若後代仍持有 stdout，`process.wait()` 可能逾時。[`_wait_for_leader_exit`](../tests/e2e/codebuddy_harness.py) 會採用已記錄的
+CLI 退出碼（若有），請另查 stdout 讀取工作的收尾。
 CodeBuddy 的對話期限從 CLI 啟動後計算，登入探測與結束等待另有期限。
 同步回呼可能阻塞，測試端須等控制權交回才能判定逾時。對話期限無法限制整次檢查耗時。
 
@@ -956,19 +964,22 @@ TLS、連接埠轉送及讀者瀏覽器的可達性。CodeBuddy 可用的參數�
 驗證狀態與雜湊。純文字或程式碼中的網址也可能被辨識，請人工確認可點開及期限指涉。
 `verify_http_archive` 接受該回合最後一次成功匯出的 ZIP 網址，或同回合其後成功呼叫
 `get_research_archive` 為同一封存重簽的網址。重簽須指定同一封存，結果的封存、產物、
-筆記、版本與雜湊都須相符。測試另比對封存內的報告位元組。
+筆記、版本與雜湊都須相符。測試另比對封存內的報告位元組，並要求非空的 `index.html`。
+回覆須說明解壓及開啟 `index.html` 的方式。這項斷言只查原始回覆中的字樣，請人工確認讀者能看見指示。
 [取回指定版本](../tests/e2e/test_llm_research_delivery.py)另查網址、狀態與雜湊，未套用下列期限斷言。
 
 `_verify_link` 以 `_has_expiry_notice` 核對下載期限，請與計畫核准期限分開敘述。
 兩種寫法都須有中文期限詞。可用「連結有效 15 分鐘」標示簽發有效期（勿寫剩餘分鐘），
 或寫「連結有效至台北時間 2026-12-27 07:25」並換成實際到期時刻。
-日期、時刻及台北時間或 UTC 標示須在同一子句，整組也可置於期限詞後同句的下一個子句（以逗號分隔）。
-換句、換段或換行引入新主詞可能中斷辨識，請查 `_expiry_prose` 和 `_download_expiry_clauses`。
-辨識到的分鐘數須為正且符合簽發有效期，時刻須相符至寫出的分或秒，略過小數秒。
-時刻後直接附上的數字偏移（如 `+08:00`）也須符合時區標示。
-全英文或僅附數字偏移的 ISO 時刻可能無法通過，其他寫法及期限指涉仍須人工核對。
-[`comparison_prose`](../tests/e2e/conversation.py) 會略過圍欄程式碼及含行內 HTML
-的文字區塊，請將期限寫在一般 Markdown 段落。
+日期、時刻及一種時區標示須在同一子句，整組也可放在期限詞後以逗號分隔的下一個子句。
+請用台北時間或 UTC（可用時間後的 `Z`），勿在同一子句混列。辨識到的分鐘數須為正且符合簽發有效期，
+時刻比對至寫出的分或秒，略過小數秒。緊接時刻且可辨識的時區偏移（小時或小時與分鐘，如 `+08:00`）須符合標示。
+單獨的數字偏移無法替代時區標示，含秒的偏移及其他寫法仍須人工核對。
+
+期限請寫在一般 Markdown 段落。[`comparison_prose`](../tests/e2e/conversation.py)
+保留連結文字與行內程式碼，略過連結目的地、圍欄或縮排程式碼區塊、原始 HTML 區塊與含行內 HTML 的段落。
+即使能辨識 HTML 連結，期限也可能未被讀取。一般軟硬換行會接續，分段或換行引入新主詞可能中斷辨識，
+請查 `_expiry_prose` 和 `_download_expiry_clauses` 並人工確認期限指涉。
 
 若程序清理無法核實，請保留錯誤訊息指出的工作區，先依程序身分確認相關程序已停止。
 [stdio](../tests/integration/mcp_harness.py) 與 [HTTP](../tests/mcp/http_harness.py)
@@ -978,10 +989,12 @@ stdio 的 `MCPWorkspace.connect` 在初始化及伺服器名稱與指引斷言�
 離開該區段時會停止 worker，失敗可能成為最外層例外。初始化失敗時請另查外層清理。
 外層 `temporary_mcp_workspace` 收到例外後，不論保留標記都會嘗試停止 host worker，
 成功後呼叫 [`recover_test_strategy_units`](../tests/runtime_cleanup.py)。
-此次清理若發生一般錯誤會附註在原例外上，只有未標記時才會重試。
+此次清理若發生一般錯誤會附註在原例外上，只有未標記時才會重試。重試成功仍傳出原始失敗。
+重試也失敗時會保留目錄，請沿最外層 `RuntimeError` 的例外鏈查清理錯誤與原始失敗。
 未標記且清理成功才會移除目錄。若仍無法復原遺留的 Docker 執行單元或仍有活動租約，
 工作區也會保留，請依[容器復原指引](#容器建置與驗證)排查。
-HTTP fixture 使用替代 worker 執行方式，另核對伺服器關閉。
+HTTP fixture 使用替代 worker 執行方式，等待伺服器及 SSE 監看工作結束，未執行上述 worker 停止及 Docker 復原。
+若無法確認關閉，會取消未結束的工作，收尾後保留目錄並拋出 `RuntimeError`，請另查例外鏈。
 它不替真人保留報告，也不驗證桌面客戶端的互動。自然語言解讀仍須審閱輸出的最終
 回覆與報告評語；機械斷言通過不等於語意正確。使用者實際驗收的成果保存遵守
 [AGENTS.md](../AGENTS.md#測試與清理)。
