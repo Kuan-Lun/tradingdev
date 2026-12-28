@@ -833,6 +833,32 @@ def test_gemini_preserves_thought_signatures_and_batches_parallel_tool_calls() -
     asyncio.run(run())
 
 
+def test_gemini_progress_redacts_links_without_changing_the_reply(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client, _ = _mock_client()
+    url = "https://reports.invalid/download?token=private-download"
+    text = f"下載 [報告]({url})"
+    reply = AsyncMock(return_value=None)
+    asyncio.run(
+        run_gemini_model(
+            client,
+            "Report",
+            model="gemini-2.5-pro",
+            api_key="fixture-key",
+            timeout_seconds=5,
+            transport=httpx.MockTransport(lambda _: _gemini_response([{"text": text}])),
+            user_reply=reply,
+        )
+    )
+    reply.assert_awaited_once()
+    assert reply.await_args is not None
+    assert reply.await_args.args[0].text == text
+    output = capsys.readouterr().out
+    assert "下載 [報告]([redacted])" in output
+    assert "private-download" not in output
+
+
 def test_gemini_http_error_redacts_api_key() -> None:
     client, _ = _mock_client()
     secret = "secret-ai-studio-token-999"
@@ -945,6 +971,22 @@ def test_gemini_http_error_redacts_api_key() -> None:
             "get_strategy",
         ),
         ([{"text": "Truncated"}], "MAX_TOKENS", "MAX_TOKENS"),
+        (
+            [
+                {"functionCall": {"name": "list_strategies"}},
+                {"functionCall": {"name": "list_strategies", "args": None}},
+            ],
+            "STOP",
+            "arguments must be an object",
+        ),
+        (
+            [
+                {"functionCall": {"name": "list_strategies"}},
+                {"functionCall": {"name": "list_strategies", "id": "  "}},
+            ],
+            "STOP",
+            "Invalid or duplicate Gemini tool call id",
+        ),
         (
             [
                 {"functionCall": {"id": "dup", "name": "list_strategies", "args": {}}},
@@ -4148,6 +4190,9 @@ def test_gemini_normalizes_rejected_mcp_attempts_and_preserves_wire_error() -> N
         "Requests per day exceeded; please retry in 2s",
         "Daily quota exhausted; please retry in 2s",
         "Daily quota has been exhausted; please retry in 2s",
+        "Daily quota has run out; please retry in 2s",
+        "If your daily quota has run out, wait. Daily quota has run out.",
+        "Per-day token limits have run out; please retry in 2s",
         "Exceeded daily quota; please retry in 2s",
         "You reached your per-day token limit; please retry in 2s",
         "Daily free tier quota exceeded; please retry in 2s",
@@ -4217,6 +4262,9 @@ def test_gemini_429_explicit_daily_quota_stops_even_with_per_minute_detail(
     "message",
     [
         "See docs for daily limits; per minute quota exceeded; please retry in 2s",
+        "If your daily quota has run out, see help; please retry in 2s",
+        "Daily quota has not run out; per minute quota exceeded; please retry in 2s",
+        "Daily quota hasn't run out; per minute quota exceeded; please retry in 2s",
         (
             "You have not reached your daily limit; "
             "per minute quota exceeded; please retry in 2s"
@@ -4488,7 +4536,8 @@ def test_gemini_429_violation_description_distinguishes_incidental_daily_wording
                                             "quotaId": qid,
                                             "description": (
                                                 "Input tokens per minute exceeded; "
-                                                "see docs for per day limits"
+                                                "see docs for per day limits "
+                                                "if the daily quota has run out"
                                             ),
                                             "quotaValue": "250000",
                                         }
@@ -4520,6 +4569,11 @@ def test_gemini_429_violation_description_distinguishes_incidental_daily_wording
         assert sleeps == [pytest.approx(2.5)]
 
     for violation in (
+        {
+            "quotaId": "InputTokensPerMinute",
+            "description": "Daily quota has run out",
+            "quotaValue": "250000",
+        },
         {
             "quotaId": "InputTokensPerMinute",
             "description": "Requests per day exceeded",
